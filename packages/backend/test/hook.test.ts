@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { setMeta } from "../src/db/meta.js";
 import { openStore, type Store, writeTx } from "../src/db/open.js";
 import { guessProject } from "../src/db/project-guess.js";
 import { recordSessionStart } from "../src/db/session-writes.js";
@@ -579,6 +580,9 @@ describe("a summarized session in a guessed folder (final review, Important 3)",
     const store = openStore({ dataDir: dir });
     createProject(store, "user", { name: "Atlas Site" });
     createProject(store, "user", { name: "Other Thing" });
+    // A sweep just ran, so the hooks start no worker: one holding the database would make the next
+    // hook skip recording its session (by design, after 250 ms), which a slow machine can hit.
+    setMeta(store.db, "last_sweep_at", new Date().toISOString());
     store.close();
 
     const first = start(dir, "monday-1", "C:/work/atlas-site");

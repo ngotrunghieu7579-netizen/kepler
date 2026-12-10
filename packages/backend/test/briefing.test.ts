@@ -228,7 +228,7 @@ describe("briefing", () => {
     expect(atlas.length).toBeLessThanOrEqual(8_000);
     expect(atlas).toContain("- … more: use memory_search");
     expect(atlas).toContain("## Using Kepler");
-  });
+  }, 120_000); // 1,500 saves: a slow CI runner needs more than the default 20 s
 
   it("empty store says nothing saved yet and still has the guidance", () => {
     const text = buildBriefing(freshStore());

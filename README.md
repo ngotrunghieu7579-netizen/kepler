@@ -41,6 +41,15 @@ You need Windows, Node 24 and pnpm 12. Run these from the repo root in PowerShel
 | `pnpm --filter @kepler/desktop test:e2e` | Playwright tests of the built app (run `pnpm build` first). |
 | `pnpm dist` | Builds the Windows installer into `apps/desktop/release/`. |
 
+### Making a release
+
+1. Set `version` in `apps/desktop/package.json`, commit, and push.
+2. Push a matching tag, for example `git tag v0.1.0` then `git push origin v0.1.0`.
+3. The **Release** workflow lints, typechecks, tests and builds the installer on Windows. It then makes a **draft** release with `Kepler-Setup-<version>.exe` and its `.sha256` checksum attached. It stops if the tag and the version don't match.
+4. Try the installer, then publish the draft on GitHub.
+
+To build the installer without releasing anything, use **Run workflow** on the Actions tab. The installer is then a downloadable artifact of that run.
+
 The [architecture](docs/architecture/README.md) explains how the pieces fit together. The [feature list](docs/app/core%20functionalities.md) lists every control and MCP tool.
 
 ## Repo layout
