@@ -12,6 +12,7 @@
 import { execSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,6 +33,13 @@ function walk(dir: string): string[] {
     else files.push(path);
   }
   return files;
+}
+
+/** js-yaml as electron-updater itself loads it: the parser the installed app reads app-update.yml with. */
+function loadYaml(text: string): unknown {
+  const fromHere = createRequire(import.meta.url);
+  const fromUpdater = createRequire(fromHere.resolve("electron-updater"));
+  return (fromUpdater("js-yaml") as { load(t: string): unknown }).load(text);
 }
 
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
@@ -69,6 +77,10 @@ describe("what the installer is made from (always checked)", () => {
       /^publish:\n {2}provider: github\n {2}owner: ngotrunghieu7579-netizen\n {2}repo: kepler\n/m,
     );
     expect(config).toMatch(/^\s+differentialPackage: true$/m);
+    // electron-builder writes the feed only when packing for NSIS; dist packs --dir, then --prepackaged.
+    expect(read("scripts", "after-pack.cjs")).toContain(
+      'writeFileSync(join(context.appOutDir, "resources", "app-update.yml"), updateFeed(context))',
+    );
     const pkg = JSON.parse(read("package.json"));
     // Bundled into out/main by electron-vite: node_modules are not packed (files: above).
     expect(Object.keys(pkg.devDependencies)).toContain("electron-updater");
@@ -218,10 +230,15 @@ describe.runIf(process.env.KEPLER_PACKAGE_TEST === "1")(
     );
 
     it("has the update feed file, pointing at this repo's GitHub Releases", () => {
-      const feed = readFileSync(join(unpacked, "resources", "app-update.yml"), "utf8");
-      expect(feed).toMatch(/^provider: github$/m);
-      expect(feed).toMatch(/^owner: ngotrunghieu7579-netizen$/m);
-      expect(feed).toMatch(/^repo: kepler$/m);
+      const text = readFileSync(join(unpacked, "resources", "app-update.yml"), "utf8");
+      // Parsed as electron-updater parses it (js-yaml), so a value YAML can't read fails here.
+      const feed = loadYaml(text) as Record<string, string>;
+      expect(feed).toMatchObject({
+        provider: "github",
+        owner: "ngotrunghieu7579-netizen",
+        repo: "kepler",
+      });
+      expect(feed.updaterCacheDirName).toMatch(/updater$/);
     });
 
     it("bundles electron-updater into the main process (no node_modules are packed)", () => {
