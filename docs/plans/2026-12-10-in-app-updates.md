@@ -4,7 +4,7 @@ Date: 2026-12-10. Replaces "no auto-update in v1". The user chose full in-app up
 
 ## What the user sees
 
-- The installed app checks GitHub Releases about 30 s after it starts, then every 4 hours. A development build never checks: there is no `app-update.yml`, and the code doesn't load `electron-updater` unless `app.isPackaged`.
+- The installed app checks GitHub Releases about 30 s after it starts, then every 4 hours. A development build never checks: main constructs `electron-updater`'s `NsisUpdater` only when `app.isPackaged` (and not with `KEPLER_UPDATES=off`), and only the installed app has an `app-update.yml`.
 - A newer version downloads in the background. A calm notice then shows at the bottom left: **"Kepler X is ready. Restart to update"**, with a Restart button and a Dismiss button. Dismissing hides the notice for that version only; Settings → About still offers the restart.
 - Settings → About shows the version and a **Check for updates** button. The status is written out in words (checking, up to date, downloading with a percentage, ready, or what went wrong), never shown by colour alone.
 - Nothing installs unless the user clicks Restart (`autoInstallOnAppQuit = false`). After the click, the installer runs with `/S --updated --force-run`: no wizard, then Kepler opens again. The click is the consent; Windows shows no SmartScreen prompt for an update the app started itself.
@@ -32,13 +32,13 @@ What the NSIS update does (electron-builder 26.18.1 templates, read for this not
 2. The old uninstaller runs (`/S --updated`) and runs the same check again, so a hook or MCP process Claude started in between is ended too. It retries 5 times.
 3. The new files are written and Kepler starts again (`--force-run`).
 
-What can still go wrong: a `Kepler.exe` running **elevated** (Claude started as administrator) can't be ended by a per-user installer. In silent mode the installer then quits at step 1, **before removing anything**, so the old version stays whole and working. Kepler doesn't reopen by itself in that case; the next start offers the downloaded update again.
+What can still go wrong, **not verified**: a `Kepler.exe` running **elevated** (Claude started as administrator). A per-user installer can't end it, and probably doesn't even see it: `Win32_Process.ExecutablePath` is usually empty for an elevated process queried from a non-elevated one, so step 1 may pass over it. The old uninstaller then can't move the locked files aside (`atomicRMDir` in update mode), puts the folder back and gives up after 5 tries; `handleUninstallResult` shows an "uninstall failed" message box (it has no silent default, so it may show even with `/S`) and the installer quits. Either way the old version stays whole and working, but Kepler doesn't reopen by itself; the next start offers the downloaded update again.
 
 What the app does before handing over:
 
 1. Stops checking.
-2. Asks the back-end host to shut down: it stops its timers, ends the live worker (its pid is in the worker lease; a killed worker's `running` jobs are queued again by the next drain), closes the database cleanly and exits. Main waits up to 5 s, then kills it.
-3. Calls `quitAndInstall(true, true)`.
+2. Asks the back-end host to shut down: it stops its timers, ends the live worker and what it started, such as a `claude -p` summary (`taskkill /T`; its pid is in the worker lease; a killed worker's `running` jobs are queued again by the next drain), closes the database cleanly and exits. Main waits up to 5 s, then kills it.
+3. Calls `quitAndInstall(true, true)`, unless an error arrived during the wait. If the installer can't be started, the back end is started again and Settings says what failed.
 
 Claude's paths after an update: the install folder doesn't change. A per-user install always goes to `%LOCALAPPDATA%\Programs\Kepler`, there is no choice of folder (`allowToChangeInstallationDirectory: false`), and an update reuses the registered `InstallLocation`. So `Kepler.exe` and `resources\kepler\kepler.js` keep their paths, and every config, hook and plugin file keeps pointing at valid files. Settings → Claude already marks a connection "Needs reconnecting" when its `kepler.js` is missing or isn't the installed one. A test keeps the builder settings that hold the path stable.
 
@@ -58,4 +58,4 @@ Update checks are a third thing that leaves the PC (with summaries and the searc
 ## Not verified here
 
 - A real update from one published release to the next. That needs two releases (and a stable build only sees stable ones).
-- The silent update run against an elevated Claude process.
+- The silent update run against an elevated Claude process (see above).

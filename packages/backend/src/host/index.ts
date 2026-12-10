@@ -1,6 +1,7 @@
 // Entry for the app's back-end host, run by Electron as a utilityProcess.
 // Electron's types are described structurally here: @kepler/backend never imports Electron.
 
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { openStore } from "../db/open.js";
 import { runDoctor } from "../doctor.js";
@@ -105,6 +106,28 @@ parentPort.on("message", (e) => {
 });
 
 /**
+ * Ends a process and the processes it started: the worker may be running a `claude -p` summary,
+ * which would otherwise go on, on the user's subscription, with its Kepler MCP gone. On Windows
+ * `process.kill` ends only the one process, so taskkill /T does the tree. Best effort: the
+ * installer stops what is left under the install folder anyway.
+ */
+function endProcessTree(pid: number): void {
+  try {
+    if (process.platform === "win32") {
+      spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], {
+        stdio: "ignore",
+        timeout: 4000,
+        windowsHide: true,
+      });
+    } else {
+      process.kill(pid);
+    }
+  } catch {
+    // Already gone, or not ours to end.
+  }
+}
+
+/**
  * Before an update. The installer stops every process that runs from the install folder, then
  * replaces the files. End the detached worker this host may have started (it runs Kepler.exe from
  * there) and close the database now, so nothing of the app's own is left for the installer to kill.
@@ -113,12 +136,8 @@ parentPort.on("message", (e) => {
  */
 function shutDown(): void {
   for (const timer of timers) clearInterval(timer);
-  try {
-    const pid = liveWorkerPid(store.db);
-    if (pid !== null && pid !== process.pid) process.kill(pid);
-  } catch {
-    // Already gone, or not ours to end: the installer stops it anyway.
-  }
+  const pid = liveWorkerPid(store.db);
+  if (pid !== null && pid !== process.pid) endProcessTree(pid);
   try {
     host.close();
     store.close();

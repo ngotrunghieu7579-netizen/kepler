@@ -213,6 +213,12 @@ const updaterMock = vi.hoisted(() => ({
     Record<string, unknown> & { listeners: Record<string, (...a: unknown[]) => void> }
   >,
   calls: [] as string[],
+  /** Makes what checkForUpdates resolves with; null by default. */
+  checkResult: (() => null) as () => unknown,
+  /** Runs inside quitAndInstall, to fail it the way electron-updater does. */
+  onInstall: null as
+    | null
+    | ((updater: { listeners: Record<string, (...a: unknown[]) => void> }) => void),
 }));
 
 vi.mock("electron", () => ({
@@ -249,10 +255,11 @@ vi.mock("electron-updater", () => ({
     }
     async checkForUpdates() {
       updaterMock.calls.push("check");
-      return null;
+      return updaterMock.checkResult();
     }
     quitAndInstall(silent: boolean, forceRun: boolean) {
       updaterMock.calls.push(`quitAndInstall ${silent} ${forceRun}`);
+      updaterMock.onInstall?.(this as never);
     }
   },
 }));
@@ -274,6 +281,11 @@ describe("main's updater", () => {
     electron.sent = [];
     updaterMock.instances = [];
     updaterMock.calls = [];
+    updaterMock.checkResult = () => null;
+    updaterMock.onInstall = null;
+    host.shutdown.mockImplementation(async () => {
+      updaterMock.calls.push("host shutdown");
+    });
     host.shutdown.mockClear();
     host.resume.mockClear();
     process.env.KEPLER_UPDATES = undefined;
@@ -349,7 +361,7 @@ describe("main's updater", () => {
     expect(updaterMock.calls).toEqual(["host shutdown", "quitAndInstall true true"]);
   });
 
-  it("a restart that fails brings the back end back", async () => {
+  it("an error after the hand-over to the installer is shown, but the quitting app keeps its back end down", async () => {
     electron.isPackaged = true;
     await start(process.env.TEMP as string);
     const updater = updaterMock.instances[0];
@@ -357,7 +369,61 @@ describe("main's updater", () => {
     updater?.listeners["update-downloaded"]?.({ version: "2.0.0" });
     await electron.handlers["kepler:update:restart"]?.();
     updater?.listeners.error?.(new Error("spawn EACCES"));
-    expect(host.resume).toHaveBeenCalledOnce();
+    expect(host.resume).not.toHaveBeenCalled();
     expect((electron.sent.at(-1) as UpdateSnapshot).state.status).toBe("error");
+  });
+
+  it("a background download that fails is not an unhandled rejection: the error event says it", async () => {
+    electron.isPackaged = true;
+    await start(process.env.TEMP as string);
+    let download: Promise<unknown> | undefined;
+    // Made when the check runs, as electron-updater does; it rejects a tick later.
+    updaterMock.checkResult = () => {
+      download = Promise.reject(new Error("net::ERR_CONNECTION_RESET"));
+      return { downloadPromise: download };
+    };
+    await vi.advanceTimersByTimeAsync(30_000);
+    // Vitest fails the run on an unhandled rejection: main must have attached a handler.
+    expect(download).toBeDefined();
+    await expect(download).rejects.toThrow();
+  });
+
+  it("an error during the back end's shutdown: no installer, and the back end comes back", async () => {
+    electron.isPackaged = true;
+    await start(process.env.TEMP as string);
+    const updater = updaterMock.instances[0];
+    updater?.listeners["update-available"]?.({ version: "2.0.0" });
+    updater?.listeners["update-downloaded"]?.({ version: "2.0.0" });
+    host.shutdown.mockImplementation(async () => {
+      updaterMock.calls.push("host shutdown");
+      updater?.listeners.error?.(new Error("late failure"));
+    });
+    await electron.handlers["kepler:update:restart"]?.();
+    expect(updaterMock.calls).toEqual(["host shutdown"]);
+    expect(host.resume).toHaveBeenCalledOnce();
+  });
+
+  it("an installer that fails at once brings the back end back; an error after hand-over doesn't", async () => {
+    electron.isPackaged = true;
+    await start(process.env.TEMP as string);
+    const updater = updaterMock.instances[0];
+    updater?.listeners["update-available"]?.({ version: "2.0.0" });
+    updater?.listeners["update-downloaded"]?.({ version: "2.0.0" });
+    updaterMock.onInstall = (u) => u.listeners.error?.(new Error("No update filepath provided"));
+    await electron.handlers["kepler:update:restart"]?.();
+    expect(host.resume).toHaveBeenCalledOnce();
+
+    // A second run where quitAndInstall hands over, then a late spawn error while the app quits.
+    vi.resetModules();
+    updaterMock.instances = [];
+    updaterMock.onInstall = null;
+    host.resume.mockClear();
+    await start(process.env.TEMP as string);
+    const second = updaterMock.instances[0];
+    second?.listeners["update-available"]?.({ version: "2.0.0" });
+    second?.listeners["update-downloaded"]?.({ version: "2.0.0" });
+    await electron.handlers["kepler:update:restart"]?.();
+    second?.listeners.error?.(new Error("spawn ENOENT"));
+    expect(host.resume).not.toHaveBeenCalled();
   });
 });

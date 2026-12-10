@@ -43,6 +43,9 @@ export function startUpdates(dataDir: string, host: HostSupervisor): void {
   // The first check of a run, each manual check and each download go to network.log; the later
   // background checks don't, so What leaves this PC stays readable.
   let loggedFirstCheck = false;
+  // Set once quitAndInstall has handed over to the installer: a late error then must not restart
+  // the back end while the app quits.
+  let handedOver = false;
 
   const log = (line: string) => appendLog(dataDir, "updates.log", line);
   // Read through a function: TypeScript would keep a narrowing of `snapshot` across an await.
@@ -68,7 +71,11 @@ export function startUpdates(dataDir: string, host: HostSupervisor): void {
       loggedFirstCheck = true;
     }
     try {
-      await updater.checkForUpdates();
+      const result = await updater.checkForUpdates();
+      // With autoDownload the download runs on, and its promise rejects after the "error" event has
+      // already been sent. Nothing else catches it: without this, a failed download is an
+      // unhandled rejection in main.
+      result?.downloadPromise?.catch(() => {});
     } catch (error) {
       // The "error" event has normally been sent already; this covers a throw before any event.
       if (status() === "checking") {
@@ -107,11 +114,12 @@ export function startUpdates(dataDir: string, host: HostSupervisor): void {
     });
     updater.on("error", (error, message) => {
       const raw = `${message ?? ""}\n${error?.stack ?? error?.message ?? String(error)}`.trim();
-      log(`error ${raw}`);
+      // electron-updater's logger has already written the whole error; add only what Settings shows.
+      log(`shown as: ${friendlyError(raw)}`);
       const wasRestarting = status() === "restarting";
       apply({ type: "error", message: friendlyError(raw) });
       // The installer didn't start: bring the back end back, the app keeps running.
-      if (wasRestarting) {
+      if (wasRestarting && !handedOver) {
         host.resume();
         schedule();
       }
@@ -141,9 +149,13 @@ export function startUpdates(dataDir: string, host: HostSupervisor): void {
     // own `Kepler.exe ... kepler mcp` processes are ended by the installer (it stops every process
     // running from the install folder before it removes anything); see docs/architecture §6.
     await host.shutdown();
+    // An error during the wait (the error listener has already started the back end again).
+    if (status() !== "restarting") return;
     // Silent, then Kepler opens again: the user's click is the consent, and the assisted installer's
-    // wizard would only ask again where to install (it can't change).
+    // wizard would only ask again where to install (it can't change). A failure inside this call
+    // sends "error" at once (and the back end comes back); after it, the app is quitting.
     updater.quitAndInstall(true, true);
+    handedOver = status() === "restarting";
   });
 
   if (!updater) return;
