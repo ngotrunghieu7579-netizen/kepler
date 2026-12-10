@@ -1,0 +1,30 @@
+# When a release is published (or edited, or deleted), tells the Kepler website to fetch the releases
+# again, so its download button, version number and changelog change at once. Without this, the site
+# still catches up within the hour. Set up on this repo:
+# - variable WEBSITE_URL: the site's address, for example https://kepler.example (no trailing slash)
+# - secret RELEASES_REFRESH_SECRET: the same value as on the website
+# Without them the job is skipped.
+name: Notify website
+
+on:
+  release:
+    types: [published, edited, deleted]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  refresh:
+    if: vars.WEBSITE_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Refresh the website's releases
+        env:
+          WEBSITE_URL: ${{ vars.WEBSITE_URL }}
+          SECRET: ${{ secrets.RELEASES_REFRESH_SECRET }}
+        run: |
+          if [ -z "$SECRET" ]; then echo "::error::RELEASES_REFRESH_SECRET is not set"; exit 1; fi
+          curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors \
+            -X POST -H "Authorization: Bearer $SECRET" \
+            "${WEBSITE_URL%/}/api/releases/refresh"
