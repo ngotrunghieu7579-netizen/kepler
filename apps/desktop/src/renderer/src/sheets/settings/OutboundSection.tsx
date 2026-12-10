@@ -1,0 +1,44 @@
+import { useOutboundLog } from "../../data/queries";
+import { ErrorText, formatWhen, Section } from "./Section";
+import styles from "./settings.module.css";
+
+const RECENT = 10;
+
+/** Everything that ever goes over the network, and the last calls from logs\network.log. */
+export function OutboundSection() {
+  const log = useOutboundLog(RECENT);
+  const entries = log.data ?? [];
+
+  return (
+    <Section id="outbound">
+      <p className={styles.lead}>Your memory stays on this PC. Only two things go out:</p>
+      <ul className={styles.sources}>
+        <li>
+          <strong>Summaries.</strong> Claude Code runs on your Claude subscription to write each
+          session's summary, so that session's transcript goes to Claude.
+        </li>
+        <li>
+          <strong>The search model.</strong> It is downloaded once, when you run kepler model
+          download. Searching never leaves this PC.
+        </li>
+      </ul>
+      <h3 className={styles.subheading}>Recent</h3>
+      {log.isSuccess && entries.length === 0 && (
+        <p className={styles.empty}>Nothing has left this PC yet.</p>
+      )}
+      {entries.length > 0 && (
+        <ul className={`${styles.list} ${styles.outbound}`}>
+          {entries.map((e, i) => (
+            // Two lines can share a time and text; their place in the log tells them apart.
+            // biome-ignore lint/suspicious/noArrayIndexKey: the log only grows at the top
+            <li key={`${e.time}-${i}`}>
+              <span className={styles.when}>{formatWhen(e.time)}</span>
+              <span className={styles.what}>{e.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <ErrorText error={log.error} />
+    </Section>
+  );
+}

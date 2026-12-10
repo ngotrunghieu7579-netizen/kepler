@@ -1,0 +1,85 @@
+/* The labels: flat DOM text over the space, always upright and pixel-sharp. The projector
+   (LabelDriver.tsx) writes each label's position as its transform; the label's own translate
+   centres it on that point. The overlay takes no pointer input except on the planet names. */
+.labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  translate: -50% 0;
+  margin: 0;
+  white-space: nowrap;
+  will-change: transform;
+  /* The void's own colour around the letters keeps them readable over a planet or the sun. */
+  text-shadow:
+    0 0 6px var(--void),
+    0 0 2px var(--void);
+}
+
+/* A label that lost its place to a higher one, or is off the screen: not seen, but a planet's
+   button stays reachable by keyboard and shows when it has focus. */
+.label[data-hidden] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.label[data-hidden]:focus-visible {
+  opacity: 1;
+}
+
+/* Planet names and the sun's: the app's type, quiet. */
+.planet {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  pointer-events: auto;
+}
+
+.planet:hover {
+  color: var(--text);
+}
+
+/* About me's name: the brightest, as the sun is. */
+.sun {
+  color: var(--text);
+  font-weight: 540;
+}
+
+/* Beside the name: its memory count, and a pill with what is new today. */
+.count,
+.fresh {
+  margin-left: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.count {
+  color: var(--tertiary);
+}
+
+.fresh {
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  box-shadow: 0 0 0 1px var(--line-strong);
+  color: var(--text);
+}
+
+/* While a body is in view, the other names step back. */
+.label[data-faded]:not([data-hidden]) {
+  opacity: 0.4;
+}
+
+.planet:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}

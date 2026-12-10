@@ -1,0 +1,43 @@
+/* The window is the space's: its canvas fills it (the void shows without WebGL), and the top bar,
+   the dock's stage and the windows float over it. */
+.window {
+  position: relative;
+  height: 100%;
+  background: var(--void);
+}
+
+/* Groups what setup makes inert without changing the layout: its children are placed against the window. */
+.base {
+  display: contents;
+}
+
+/* The space stays behind a sheet, dimmed and still. Fades in and out with the sheet. */
+.dim {
+  position: absolute;
+  z-index: var(--layer-sheet);
+  inset: 0;
+  background: var(--dim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-slow) var(--ease);
+}
+
+.dim[data-on] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* The undo toast floats just above the dock, centred on it. */
+.toastSlot {
+  position: absolute;
+  z-index: var(--layer-toast);
+  bottom: 88px;
+  left: 50%;
+  max-width: calc(100% - 32px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.toastSlot > * {
+  pointer-events: auto;
+}

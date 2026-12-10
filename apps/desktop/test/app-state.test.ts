@@ -1,0 +1,580 @@
+import { describe, expect, it } from "vitest";
+import {
+  type Action,
+  type AppState,
+  appReducer,
+  focusedProjectId,
+  initialState,
+  spaceDimmed,
+} from "../src/renderer/src/state/app-state";
+
+const everythingOpen: AppState = {
+  webgl: true,
+  sheet: "sessions",
+  sheetTarget: "abc",
+  paletteOpen: true,
+  activityOpen: false,
+  selectedMemoryId: "m1",
+  editing: "none",
+  focus: { kind: "planet", projectId: "p1" },
+  nav: { seq: 0, to: { kind: "system" }, home: false },
+  planetOrder: ["p1", "p2", "p3"],
+  searchLit: ["m1", "m2"],
+  draftDirty: false,
+  confirmDiscard: false,
+  firstRun: null,
+  moonMenu: null,
+};
+
+const run = (state: AppState, ...actions: Action[]) => actions.reduce(appReducer, state);
+
+describe("initialState", () => {
+  it("opens on the List sheet until the space exists, and without WebGL", () => {
+    expect(initialState(false, false).sheet).toBe("list");
+    expect(initialState(true, false).sheet).toBe("list");
+    expect(initialState(false, true).sheet).toBe("list");
+    expect(initialState(true, true).sheet).toBeNull();
+  });
+});
+
+describe("without WebGL the List sheet is the base layer", () => {
+  const noWebGL = initialState(false, false);
+
+  it("remembers whether WebGL is there", () => {
+    expect(noWebGL.webgl).toBe(false);
+    expect(initialState(true, false).webgl).toBe(true);
+  });
+
+  it("Esc never closes the List into an empty void", () => {
+    expect(run(noWebGL, { type: "escape" }).sheet).toBe("list");
+    const lit = { ...noWebGL, searchLit: ["m1"] };
+    // Esc goes on to what is under the sheet.
+    expect(run(lit, { type: "escape" })).toMatchObject({ sheet: "list", searchLit: [] });
+  });
+
+  it("closing another sheet goes back to the List", () => {
+    const settings = run(noWebGL, { type: "openSheet", sheet: "settings", target: "graphics" });
+    expect(run(settings, { type: "escape" })).toMatchObject({
+      sheet: "list",
+      sheetTarget: undefined,
+    });
+    expect(run(settings, { type: "closeSheet" })).toMatchObject({
+      sheet: "list",
+      sheetTarget: undefined,
+    });
+    expect(run(noWebGL, { type: "closeSheet" }).sheet).toBe("list");
+  });
+
+  it("with WebGL, closing the List shows the space", () => {
+    const withWebGL = initialState(true, false);
+    expect(run(withWebGL, { type: "escape" }).sheet).toBeNull();
+    expect(run(withWebGL, { type: "closeSheet" }).sheet).toBeNull();
+  });
+});
+
+describe("webglLost", () => {
+  it("turns into the no-WebGL state, and opens the List if the space was showing", () => {
+    const space = initialState(true, true);
+    expect(run(space, { type: "webglLost" })).toMatchObject({ webgl: false, sheet: "list" });
+    const settings = run(space, { type: "openSheet", sheet: "settings", target: "graphics" });
+    expect(run(settings, { type: "webglLost" })).toMatchObject({
+      webgl: false,
+      sheet: "settings",
+      sheetTarget: "graphics",
+    });
+    // From then on the List is the base layer.
+    expect(run(space, { type: "webglLost" }, { type: "escape" }).sheet).toBe("list");
+  });
+});
+
+describe("spaceDimmed", () => {
+  it("dims the space under a sheet, the palette or a dialog, not beside the reading panel", () => {
+    const space = initialState(true, true);
+    expect(spaceDimmed(space)).toBe(false);
+    expect(spaceDimmed({ ...space, sheet: "list" })).toBe(true);
+    expect(spaceDimmed({ ...space, paletteOpen: true })).toBe(true);
+    expect(spaceDimmed({ ...space, confirmDiscard: true })).toBe(true);
+    expect(spaceDimmed({ ...space, selectedMemoryId: "m1" })).toBe(false);
+  });
+});
+
+describe("escape", () => {
+  it("closes in order: palette, panel, sheet, focused planet, search lighting", () => {
+    const afterPalette = run(everythingOpen, { type: "escape" });
+    expect(afterPalette.paletteOpen).toBe(false);
+    expect(afterPalette.selectedMemoryId).toBe("m1");
+
+    const afterPanel = run(afterPalette, { type: "escape" });
+    expect(afterPanel.selectedMemoryId).toBeNull();
+    expect(afterPanel.sheet).toBe("sessions");
+
+    const afterSheet = run(afterPanel, { type: "escape" });
+    expect(afterSheet.sheet).toBeNull();
+    expect(afterSheet.sheetTarget).toBeUndefined();
+    expect(focusedProjectId(afterSheet)).toBe("p1");
+
+    const afterPlanet = run(afterSheet, { type: "escape" });
+    expect(focusedProjectId(afterPlanet)).toBeNull();
+    expect(afterPlanet.focus).toEqual({ kind: "system" });
+    expect(afterPlanet.searchLit).toEqual(["m1", "m2"]);
+
+    const afterLighting = run(afterPlanet, { type: "escape" });
+    expect(afterLighting.searchLit).toEqual([]);
+  });
+
+  it("does nothing, and returns the same state, when nothing is open", () => {
+    const quiet = initialState(true, true);
+    expect(appReducer(quiet, { type: "escape" })).toBe(quiet);
+  });
+
+  it("closes a panel that is editing a new memory with no text", () => {
+    const state = run(initialState(true, true), { type: "newMemory" }, { type: "escape" });
+    expect(state.editing).toBe("none");
+    expect(state.confirmDiscard).toBe(false);
+  });
+
+  it("asks to discard instead of closing when a new memory has text", () => {
+    const writing = run(
+      initialState(true, true),
+      { type: "newMemory" },
+      { type: "setDraftDirty", dirty: true },
+    );
+    const asked = run(writing, { type: "escape" });
+    expect(asked.confirmDiscard).toBe(true);
+    expect(asked.editing).toBe("new");
+    expect(asked.draftDirty).toBe(true);
+  });
+
+  it("closes the question first, keeping the draft, when asked again", () => {
+    const asked = run(
+      initialState(true, true),
+      { type: "newMemory" },
+      { type: "setDraftDirty", dirty: true },
+      { type: "escape" },
+      { type: "escape" },
+    );
+    expect(asked.confirmDiscard).toBe(false);
+    expect(asked.editing).toBe("new");
+    expect(asked.draftDirty).toBe(true);
+  });
+
+  it("closes the panel on discard and keeps the draft on cancel", () => {
+    const asked = run(
+      initialState(true, true),
+      { type: "newMemory" },
+      { type: "setDraftDirty", dirty: true },
+      { type: "escape" },
+    );
+    const kept = run(asked, { type: "cancelDiscard" });
+    expect(kept).toMatchObject({ editing: "new", draftDirty: true, confirmDiscard: false });
+    const gone = run(asked, { type: "confirmDiscard" });
+    expect(gone).toMatchObject({ editing: "none", draftDirty: false, confirmDiscard: false });
+  });
+
+  it("does not ask when an existing memory is being edited", () => {
+    const state = run(
+      { ...initialState(true, true), selectedMemoryId: "m1", editing: "existing" },
+      { type: "setDraftDirty", dirty: true },
+      { type: "escape" },
+    );
+    expect(state.confirmDiscard).toBe(false);
+    expect(state.editing).toBe("none");
+    expect(state.selectedMemoryId).toBeNull();
+  });
+});
+
+describe("a new memory with text is never dropped without asking", () => {
+  const writing = run(
+    initialState(true, true),
+    { type: "newMemory" },
+    { type: "setDraftDirty", dirty: true },
+  );
+
+  it("selecting another memory asks first, then opens it on Discard", () => {
+    const asked = run(writing, { type: "selectMemory", id: "m2" });
+    expect(asked).toMatchObject({ editing: "new", confirmDiscard: true, selectedMemoryId: null });
+    const opened = run(asked, { type: "confirmDiscard" });
+    expect(opened).toMatchObject({
+      selectedMemoryId: "m2",
+      editing: "none",
+      draftDirty: false,
+      confirmDiscard: false,
+    });
+    expect(opened.afterDiscard).toBeUndefined();
+  });
+
+  it("New memory asks first, then starts a clean one on Discard", () => {
+    const asked = run({ ...writing, paletteOpen: true }, { type: "newMemory" });
+    expect(asked).toMatchObject({ editing: "new", confirmDiscard: true, paletteOpen: false });
+    const fresh = run(asked, { type: "confirmDiscard" });
+    expect(fresh).toMatchObject({ editing: "new", draftDirty: false, confirmDiscard: false });
+  });
+
+  it("Keep writing, or Esc, forgets what was asked for", () => {
+    const asked = run(writing, { type: "selectMemory", id: "m2" });
+    for (const answer of [{ type: "cancelDiscard" }, { type: "escape" }] as Action[]) {
+      const kept = run(asked, answer);
+      expect(kept).toMatchObject({ editing: "new", draftDirty: true, confirmDiscard: false });
+      expect(kept.afterDiscard).toBeUndefined();
+      // Esc then closes the panel by asking again; Discard now only closes it.
+      expect(run(kept, { type: "escape" }, { type: "confirmDiscard" })).toMatchObject({
+        editing: "none",
+        selectedMemoryId: null,
+      });
+    }
+  });
+
+  it("an empty new memory is left without asking", () => {
+    const empty = run(initialState(true, true), { type: "newMemory" });
+    expect(run(empty, { type: "selectMemory", id: "m2" })).toMatchObject({
+      selectedMemoryId: "m2",
+      editing: "none",
+      confirmDiscard: false,
+    });
+  });
+});
+
+describe("editing in the panel", () => {
+  it("E edits the selected memory, and stopping returns to reading", () => {
+    const reading = run(initialState(true, true), { type: "selectMemory", id: "m1" });
+    const editing = run(reading, { type: "editMemory" });
+    expect(editing.editing).toBe("existing");
+    expect(run(editing, { type: "stopEditing" }).editing).toBe("none");
+  });
+
+  it("does nothing with no memory selected, or while writing a new one", () => {
+    const quiet = initialState(true, true);
+    expect(appReducer(quiet, { type: "editMemory" })).toBe(quiet);
+    const writing = run(quiet, { type: "newMemory" });
+    expect(appReducer(writing, { type: "editMemory" })).toBe(writing);
+    expect(appReducer(writing, { type: "stopEditing" })).toBe(writing);
+  });
+});
+
+describe("other actions", () => {
+  it("opens a sheet at a place and closes it", () => {
+    const open = run(initialState(true, true), {
+      type: "openSheet",
+      sheet: "settings",
+      target: "claude",
+    });
+    expect(open).toMatchObject({ sheet: "settings", sheetTarget: "claude" });
+    expect(run(open, { type: "closeSheet" })).toMatchObject({
+      sheet: null,
+      sheetTarget: undefined,
+    });
+  });
+
+  it("closes the palette when a sheet opens", () => {
+    const state = run(
+      initialState(true, true),
+      { type: "openPalette" },
+      {
+        type: "openSheet",
+        sheet: "list",
+      },
+    );
+    expect(state.paletteOpen).toBe(false);
+  });
+
+  it("selecting a memory shows it for reading", () => {
+    const state = run(initialState(true, true), { type: "selectMemory", id: "m9" });
+    expect(state).toMatchObject({ selectedMemoryId: "m9", editing: "none" });
+  });
+
+  it("opens a new memory with no selection and a clean draft", () => {
+    const state = run(
+      { ...initialState(true, true), selectedMemoryId: "m1", draftDirty: true },
+      { type: "newMemory" },
+    );
+    expect(state).toMatchObject({
+      editing: "new",
+      selectedMemoryId: null,
+      draftDirty: false,
+      confirmDiscard: false,
+    });
+  });
+
+  it("focuses a project and lights search matches", () => {
+    const state = run(
+      initialState(true, true),
+      { type: "focusProject", id: "p2" },
+      { type: "lightSearch", ids: ["a"] },
+    );
+    expect(state).toMatchObject({ focus: { kind: "planet", projectId: "p2" }, searchLit: ["a"] });
+    expect(focusedProjectId(state)).toBe("p2");
+  });
+});
+
+describe("first-run setup", () => {
+  const started = run(initialState(true, false), { type: "startFirstRun", importStep: true });
+
+  it("starts on the Welcome step, over the dimmed window, and the List stays under it", () => {
+    expect(started.firstRun).toEqual({ step: "welcome", importStep: true });
+    expect(started.sheet).toBe("list");
+    expect(spaceDimmed(started)).toBe(true);
+  });
+
+  it("goes through the steps in order, leaving out Import history when the run has none", () => {
+    const steps = (importStep: boolean) => {
+      let s = run(initialState(true, false), { type: "startFirstRun", importStep });
+      const seen = [s.firstRun?.step];
+      for (let i = 0; i < 8; i++) {
+        s = run(s, { type: "firstRunNext" });
+        seen.push(s.firstRun?.step);
+      }
+      return [...new Set(seen)];
+    };
+    expect(steps(true)).toEqual(["welcome", "summaries", "search", "claude", "import", "done"]);
+    expect(steps(false)).toEqual(["welcome", "summaries", "search", "claude", "done"]);
+  });
+
+  it("Esc skips a step, and does nothing on the last one", () => {
+    const skipped = run(started, { type: "escape" });
+    expect(skipped.firstRun?.step).toBe("summaries");
+    const last = run(
+      started,
+      ...Array.from({ length: 6 }, () => ({ type: "firstRunNext" }) as const),
+    );
+    expect(last.firstRun?.step).toBe("done");
+    expect(run(last, { type: "escape" })).toBe(last);
+  });
+
+  it("stops everything that would open something else, and still lets the space fail over", () => {
+    for (const action of [
+      { type: "openPalette" },
+      { type: "openSheet", sheet: "settings" },
+      { type: "closeSheet" },
+      { type: "newMemory" },
+      { type: "selectMemory", id: "m1" },
+      { type: "focusProject", id: "p1" },
+    ] as const) {
+      expect(run(started, action), action.type).toBe(started);
+    }
+    expect(run(started, { type: "webglLost" }).firstRun).toEqual(started.firstRun);
+  });
+
+  it("ends on the List, even when the space is what was under it", () => {
+    const withSpace = run(initialState(true, true), { type: "startFirstRun", importStep: false });
+    expect(withSpace.sheet).toBeNull();
+    const ended = run(withSpace, { type: "endFirstRun" });
+    expect(ended.firstRun).toBeNull();
+    expect(ended.sheet).toBe("list");
+    expect(spaceDimmed(run(started, { type: "endFirstRun" }))).toBe(true); // the List is a sheet
+  });
+});
+
+describe("the moon menu", () => {
+  const base = initialState(true, true);
+  const open = run(base, { type: "openMoonMenu", id: "m1", x: 120, y: 80 });
+
+  it("opens at the pointer, for one moon", () => {
+    expect(open.moonMenu).toEqual({ id: "m1", x: 120, y: 80 });
+    expect(run(open, { type: "closeMoonMenu" }).moonMenu).toBeNull();
+  });
+
+  it("Esc closes it before the panel", () => {
+    const withPanel = run(
+      open,
+      { type: "selectMemory", id: "m2" },
+      {
+        type: "openMoonMenu",
+        id: "m1",
+        x: 1,
+        y: 1,
+      },
+    );
+    const once = run(withPanel, { type: "escape" });
+    expect(once.moonMenu).toBeNull();
+    expect(once.selectedMemoryId).toBe("m2");
+    expect(run(once, { type: "escape" }).selectedMemoryId).toBeNull();
+  });
+
+  it("closes when anything else opens", () => {
+    for (const action of [
+      { type: "openSheet", sheet: "list" },
+      { type: "openPalette" },
+      { type: "selectMemory", id: "m9" },
+      { type: "newMemory" },
+      { type: "focusProject", id: "p1" },
+    ] as Action[]) {
+      expect(run(open, action).moonMenu, action.type).toBeNull();
+    }
+  });
+
+  it("does not open while first-run setup shows", () => {
+    const setup = run(base, { type: "startFirstRun", importStep: false });
+    expect(run(setup, { type: "openMoonMenu", id: "m1", x: 1, y: 1 }).moonMenu).toBeNull();
+  });
+});
+
+describe("selecting a memory with an intent", () => {
+  const base = initialState(true, true);
+
+  it("Edit opens the panel in edit mode", () => {
+    const s = run(base, { type: "selectMemory", id: "m1", intent: "edit" });
+    expect(s).toMatchObject({ selectedMemoryId: "m1", editing: "existing" });
+  });
+
+  it("Link to… asks the panel to open its Links picker, once", () => {
+    const s = run(base, { type: "selectMemory", id: "m1", intent: "link" });
+    expect(s).toMatchObject({ selectedMemoryId: "m1", editing: "none", linkPickerFor: "m1" });
+    expect(run(s, { type: "linkPickerShown" }).linkPickerFor).toBeNull();
+  });
+
+  it("a plain select clears an intent that was never used", () => {
+    const s = run(base, { type: "selectMemory", id: "m1", intent: "link" });
+    expect(run(s, { type: "selectMemory", id: "m2" }).linkPickerFor).toBeNull();
+  });
+
+  it("an intent that has to wait for the discard question is kept", () => {
+    const writing = { ...base, editing: "new" as const, draftDirty: true };
+    const asked = run(writing, { type: "selectMemory", id: "m1", intent: "edit" });
+    expect(asked.confirmDiscard).toBe(true);
+    expect(run(asked, { type: "confirmDiscard" })).toMatchObject({
+      selectedMemoryId: "m1",
+      editing: "existing",
+    });
+  });
+});
+
+describe("focus levels", () => {
+  const base = initialState(true, true);
+  const planet = (projectId: string) => ({ kind: "planet", projectId }) as const;
+
+  it("starts on the system, with the camera asked for nothing yet", () => {
+    expect(base.focus).toEqual({ kind: "system" });
+    expect(base.nav).toEqual({ seq: 0, to: { kind: "system" }, home: false });
+    expect(focusedProjectId(base)).toBeNull();
+  });
+
+  it("focusedProjectId is the planet's id, null for the system and the sun", () => {
+    expect(focusedProjectId(run(base, { type: "focusProject", id: "p2" }))).toBe("p2");
+    expect(focusedProjectId(run(base, { type: "focusSun" }))).toBeNull();
+    expect(run(base, { type: "focusSun" }).focus).toEqual({ kind: "sun" });
+    expect(focusedProjectId(run(base, { type: "focusProject", id: null }))).toBeNull();
+  });
+
+  it("every focus change asks the camera to go, even to where it already is", () => {
+    const a = run(base, { type: "focusProject", id: "p1" });
+    expect(a.nav).toEqual({ seq: 1, to: planet("p1"), home: false });
+    // The same planet again is another errand: the user may have zoomed away from it.
+    expect(run(a, { type: "focusProject", id: "p1" }).nav.seq).toBe(2);
+    expect(run(base, { type: "home" }).nav).toEqual({ seq: 1, to: { kind: "system" }, home: true });
+    expect(run(base, { type: "focusSun" }).nav.to).toEqual({ kind: "sun" });
+  });
+
+  it("a planet focused from a sheet closes the sheet, so it can be seen", () => {
+    const withSheet = run(base, { type: "openSheet", sheet: "projects", target: "p1" });
+    expect(run(withSheet, { type: "focusProject", id: "p1" })).toMatchObject({
+      sheet: null,
+      focus: planet("p1"),
+    });
+  });
+
+  it("without WebGL a project opens its page instead", () => {
+    const flat = initialState(false, false);
+    expect(run(flat, { type: "focusProject", id: "p1" })).toMatchObject({
+      sheet: "projects",
+      sheetTarget: "p1",
+      focus: { kind: "system" },
+    });
+    expect(run(flat, { type: "focusSun" })).toBe(flat);
+  });
+
+  it("selecting a memory asks for its moon, and closing the panel goes back to the focus", () => {
+    const focused = run(base, { type: "focusProject", id: "p1" });
+    const selected = run(focused, { type: "selectMemory", id: "m1" });
+    expect(selected.nav).toMatchObject({ seq: 2, to: { kind: "moon", id: "m1" } });
+    // Another memory is another errand, at once.
+    expect(run(selected, { type: "selectMemory", id: "m2" }).nav).toMatchObject({
+      seq: 3,
+      to: { kind: "moon", id: "m2" },
+    });
+    const closed = run(selected, { type: "escape" });
+    expect(closed.selectedMemoryId).toBeNull();
+    expect(closed.nav).toMatchObject({ seq: 3, to: planet("p1") });
+    // Nothing to leave: no new errand.
+    expect(run(closed, { type: "selectMemory", id: null }).nav.seq).toBe(3);
+  });
+
+  it("Home goes to the system from a focused moon, and closes the panel", () => {
+    const onMoon = run(
+      base,
+      { type: "focusProject", id: "p1" },
+      { type: "selectMemory", id: "m1" },
+    );
+    const home = run(onMoon, { type: "home" });
+    expect(home).toMatchObject({
+      focus: { kind: "system" },
+      selectedMemoryId: null,
+      nav: { to: { kind: "system" }, home: true },
+    });
+  });
+
+  it("Home leaves a new memory with text alone, and still goes home", () => {
+    const writing = run(base, { type: "newMemory" }, { type: "setDraftDirty", dirty: true });
+    const home = run(writing, { type: "home" });
+    expect(home.editing).toBe("new");
+    expect(home.nav.home).toBe(true);
+  });
+
+  it("the focus is stepped out of one level at a time: planet to system", () => {
+    const onPlanet = run(base, { type: "focusProject", id: "p2" });
+    const out = run(onPlanet, { type: "escape" });
+    expect(out.focus).toEqual({ kind: "system" });
+    expect(out.nav).toMatchObject({ to: { kind: "system" }, home: false });
+    expect(run(out, { type: "escape" })).toBe(out);
+    const sun = run(base, { type: "focusSun" }, { type: "escape" });
+    expect(sun.focus).toEqual({ kind: "system" });
+  });
+
+  describe("stepping through the planets", () => {
+    const ordered = run(base, { type: "setPlanetOrder", ids: ["big", "mid", "small"] });
+    const at = (s: AppState) => focusedProjectId(s);
+
+    it("] goes to the next planet by size and wraps from the last to the first", () => {
+      const a = run(ordered, { type: "stepPlanet", dir: 1 });
+      expect(at(a)).toBe("big");
+      const b = run(a, { type: "stepPlanet", dir: 1 });
+      expect(at(b)).toBe("mid");
+      const last = run(b, { type: "stepPlanet", dir: 1 });
+      expect(at(last)).toBe("small");
+      expect(at(run(last, { type: "stepPlanet", dir: 1 }))).toBe("big");
+    });
+
+    it("[ goes back, wrapping from the first to the last, and from the system to the last", () => {
+      expect(at(run(ordered, { type: "stepPlanet", dir: -1 }))).toBe("small");
+      const first = run(ordered, { type: "focusProject", id: "big" });
+      expect(at(run(first, { type: "stepPlanet", dir: -1 }))).toBe("small");
+      expect(
+        at(run(run(first, { type: "stepPlanet", dir: 1 }), { type: "stepPlanet", dir: -1 })),
+      ).toBe("big");
+    });
+
+    it("from the sun it takes the biggest planet, and with no planets it does nothing", () => {
+      expect(at(run(ordered, { type: "focusSun" }, { type: "stepPlanet", dir: 1 }))).toBe("big");
+      expect(run(base, { type: "stepPlanet", dir: 1 })).toBe(base);
+    });
+
+    it("a new order that is the same changes nothing; a focused planet that is gone leaves the system", () => {
+      expect(run(ordered, { type: "setPlanetOrder", ids: ["big", "mid", "small"] })).toBe(ordered);
+      const onMid = run(ordered, { type: "focusProject", id: "mid" });
+      const without = run(onMid, { type: "setPlanetOrder", ids: ["big", "small"] });
+      expect(without.focus).toEqual({ kind: "system" });
+      expect(without.nav.seq).toBe(onMid.nav.seq + 1);
+      expect(without.planetOrder).toEqual(["big", "small"]);
+    });
+  });
+
+  it("first-run setup blocks every camera action", () => {
+    const setup = run(base, { type: "startFirstRun", importStep: false });
+    for (const action of [
+      { type: "focusSun" },
+      { type: "home" },
+      { type: "stepPlanet", dir: 1 },
+    ] as const) {
+      expect(run(setup, action), action.type).toBe(setup);
+    }
+  });
+});

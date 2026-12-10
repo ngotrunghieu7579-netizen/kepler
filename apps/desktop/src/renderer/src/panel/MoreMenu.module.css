@@ -1,0 +1,108 @@
+.wrap {
+  position: relative;
+}
+
+/* A small island under the ⋯ button, aligned to its right edge. */
+.menu {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 4px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 4px;
+  background: var(--popover);
+  border-radius: var(--radius-card);
+  box-shadow: var(--elevation-popover);
+  transform-origin: 100% 0;
+  /* Menus drop in quickly and close at once. */
+  animation: drop var(--dur-fast) var(--ease);
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(var(--drop)) scale(var(--pop-scale));
+  }
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: transparent;
+  color: var(--body);
+  font-size: 13px;
+  font-family: var(--font-sans);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.item:hover,
+.item:focus-visible {
+  background: var(--raised);
+  color: var(--text);
+  outline: none;
+}
+
+.error {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  width: 240px;
+  padding: 8px 10px;
+  border-radius: var(--radius-card);
+  background: var(--popover);
+  box-shadow: var(--elevation-popover);
+}
+
+.merge {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.mergeStep {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mergeIntro {
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.combined {
+  width: 100%;
+  min-height: 160px;
+  max-height: 50vh;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: var(--raised);
+  box-shadow: var(--ring-hairline);
+  color: var(--text);
+  font-family: var(--font-memory);
+  font-size: 15px;
+  line-height: 1.6;
+  resize: vertical;
+  field-sizing: content;
+}
+
+.combined:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+.mergeActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}

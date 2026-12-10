@@ -1,0 +1,392 @@
+/* One session. A bar of actions on top, then a column that scrolls: the title, the summary in
+   the memory type, the memories, the transcript. The memory type is for the user's (title, summary, memories, what was
+   said); sans is the app. */
+
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 16px 8px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.scroller {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 24px 32px;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  max-width: 720px;
+  margin: 0 auto;
+  padding-top: 12px;
+}
+
+.state {
+  margin: 0;
+  padding: 48px 24px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+/* ---- The head ---- */
+
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.title {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-memory);
+  font-size: 28px;
+  font-weight: var(--weight-memory-title);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wide {
+  flex-basis: 100%;
+}
+
+.notice {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: var(--radius-button);
+  background: var(--raised);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+/* ---- Where the summary stands ---- */
+
+.status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: var(--radius-card);
+  background: var(--raised);
+  box-shadow: var(--ring-hairline);
+}
+
+.statusTitle {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.statusText {
+  max-width: 56ch;
+  margin: 0 0 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.status > :last-child {
+  margin-bottom: 0;
+}
+
+/* ---- Sections ---- */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sectionTitle {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.quiet {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+/* The summary: the memory itself. A click (not a drag) edits it, as in the reading panel. */
+.summary {
+  margin: 0 -8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-button);
+  color: var(--text);
+  font-family: var(--font-memory);
+  font-size: 16px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.summary:hover {
+  background: var(--raised);
+}
+
+.summary::selection,
+.said::selection {
+  background: var(--mark);
+}
+
+/* ---- Memories from the session ---- */
+
+.memories {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.memory {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.memoryOpen {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+}
+
+.memoryTitle,
+.memoryLine {
+  overflow: hidden;
+  font-family: var(--font-memory);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memoryTitle {
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.memoryLine {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.memory[data-archived] .memoryTitle,
+.memory[data-archived] .memoryLine {
+  color: var(--text-secondary);
+}
+
+.memoryOpen:hover .memoryTitle {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.memoryKind {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+/* ---- The transcript ---- */
+
+.transcript {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.message {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 100%;
+}
+
+.message[data-from="user"] {
+  padding: 8px 12px;
+  border-radius: var(--radius-card);
+  background: var(--raised);
+}
+
+.who {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.said {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+/* The Markdown inside a message uses the whole width and a slightly tighter rhythm. */
+.said .prose {
+  max-width: none;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+/* Claude's Insight note: set apart by a solid line, not a box. */
+.insight {
+  padding: 2px 0 2px 14px;
+  border-left: 1px solid var(--hairline);
+}
+
+.insightLabel {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.cut {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-style: italic;
+}
+
+.tools {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.fold {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  max-width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  text-align: start;
+}
+
+.fold:hover {
+  color: var(--text);
+}
+
+.fold::before {
+  align-self: center;
+  width: 5px;
+  height: 5px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  content: "";
+  transform: rotate(-45deg);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.fold[aria-expanded="true"]::before {
+  transform: rotate(45deg);
+}
+
+.names {
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0 0 0 15px;
+  list-style: none;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.steps [data-step="result"] {
+  padding-left: 12px;
+}
+
+.steps [data-step="call"] {
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fold::before {
+    transition: none;
+  }
+}

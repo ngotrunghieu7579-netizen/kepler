@@ -1,0 +1,35 @@
+# The Windows installer: unsigned NSIS, installed per user, no auto-update. `pnpm dist` builds it.
+appId: app.kepler.desktop
+productName: Kepler
+directories:
+  output: release
+files:
+  - out/**/*
+  - package.json
+  - "!**/node_modules/**"
+# The back end sits outside app.asar, in <install>/resources/kepler/ (kepler.js beside host.js), so its
+# native modules are real files. `pnpm stage:backend` makes stage/kepler; scripts/after-pack.cjs copies it.
+afterPack: scripts/after-pack.cjs
+# Nothing is rebuilt for Electron: the native modules are N-API (architecture section 3).
+npmRebuild: false
+nodeGypRebuild: false
+buildDependenciesFromSource: false
+# Never published, never updated by the app itself.
+publish: null
+win:
+  # The "Eclipse" icon, made from build/icon.svg by `pnpm icon`.
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch: x64
+  artifactName: Kepler-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: false
+  deleteAppDataOnUninstall: false
+  # No update feed, so no block map either.
+  differentialPackage: false
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico

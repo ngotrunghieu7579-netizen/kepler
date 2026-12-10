@@ -1,0 +1,98 @@
+/* 64px across the top. The search stays centred in the window whatever sits beside it. */
+.bar {
+  position: absolute;
+  z-index: var(--layer-dock);
+  top: 0;
+  right: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  height: 64px;
+  padding: 0 24px;
+  pointer-events: none;
+}
+
+.bar > * {
+  pointer-events: auto;
+}
+
+.bar > :last-child {
+  pointer-events: none;
+}
+
+.start {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+}
+
+.name {
+  flex: none;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(440px, 42vw);
+  height: 40px;
+  padding: 0 8px 0 14px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--tertiary);
+  font-size: 13px;
+  transition:
+    box-shadow var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.search:hover {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text-secondary);
+}
+
+.prompt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+}
+
+.prompt > svg {
+  color: var(--text-secondary);
+}
+
+/* A key cap: mono, a heavier bottom edge. */
+.key {
+  padding: 4px 6px;
+  border-radius: var(--radius-small);
+  box-shadow:
+    inset 0 0 0 1px var(--hairline),
+    inset 0 -1px 0 var(--line-strong);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+@media (max-width: 720px) {
+  .name {
+    display: none;
+  }
+}

@@ -1,0 +1,70 @@
+/* The Markdown editor: the text fills the pane; the save state and Done stay under it. */
+.editor {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.text {
+  flex: 1;
+  min-height: 160px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: var(--raised);
+  box-shadow: var(--ring-hairline);
+  color: var(--text);
+  caret-color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  line-height: 1.6;
+  resize: none;
+  scrollbar-width: thin;
+  tab-size: 2;
+}
+
+.text:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.text::selection {
+  background: var(--mark);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.status {
+  margin-right: auto;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+
+.conflict {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-button);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--selected-ring);
+}
+
+.conflictText {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.conflictHelp {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}

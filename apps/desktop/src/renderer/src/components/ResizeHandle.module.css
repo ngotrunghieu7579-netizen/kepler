@@ -1,0 +1,108 @@
+/* An edge to drag. The hit area is 8px, just inside the edge (surfaces clip what overflows them); what shows is a 2px line along it,
+   quiet (--line-strong) under the pointer after a moment, bright (--text) while dragging or
+   focused from the keyboard. Every resizable pane uses this one handle, so they all look and
+   behave alike. The line stays clear of rounded corners (--handle-inset). */
+.handle {
+  position: absolute;
+  z-index: 2;
+  touch-action: none;
+  --handle-inset: 12px;
+}
+
+.handle::after {
+  content: "";
+  position: absolute;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.handle:hover::after {
+  background: var(--line-strong);
+  transition-delay: 120ms;
+}
+
+.handle:focus-visible {
+  outline: none;
+}
+
+.handle:focus-visible::after,
+.handle:active::after {
+  background: var(--text);
+  transition-delay: 0ms;
+}
+
+/* Edges */
+.handle[data-edge="left"],
+.handle[data-edge="right"] {
+  top: var(--handle-inset);
+  bottom: var(--handle-inset);
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.handle[data-edge="left"] {
+  left: 0;
+}
+
+.handle[data-edge="right"] {
+  right: 0;
+}
+
+.handle[data-edge="left"]::after,
+.handle[data-edge="right"]::after {
+  top: 0;
+  bottom: 0;
+  width: 2px;
+}
+
+.handle[data-edge="left"]::after {
+  left: 0;
+}
+
+.handle[data-edge="right"]::after {
+  right: 0;
+}
+
+.handle[data-edge="top"],
+.handle[data-edge="bottom"] {
+  right: var(--handle-inset);
+  left: var(--handle-inset);
+  height: 8px;
+  cursor: ns-resize;
+}
+
+.handle[data-edge="top"] {
+  top: 0;
+}
+
+.handle[data-edge="bottom"] {
+  bottom: 0;
+}
+
+.handle[data-edge="top"]::after,
+.handle[data-edge="bottom"]::after {
+  right: 0;
+  left: 0;
+  height: 2px;
+}
+
+.handle[data-edge="top"]::after {
+  top: 0;
+}
+
+.handle[data-edge="bottom"]::after {
+  bottom: 0;
+}
+
+/* A splitter between two panes: placed by its sheet over the dividing line, full height, its
+   line centred in it. */
+.handle.splitter {
+  top: 0;
+  bottom: 0;
+  left: calc(var(--pane-width) - 4px);
+}
+
+.handle.splitter::after {
+  left: 3px;
+}

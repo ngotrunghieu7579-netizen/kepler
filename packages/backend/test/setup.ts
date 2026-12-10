@@ -1,0 +1,36 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll } from "vitest";
+
+// Every temporary folder a test file makes (freshDataDir, mkdtemp in tests, children's own temp)
+// goes under one per-file root, which is removed when the file ends (global-setup.ts sweeps what
+// was still locked then). os.tmpdir() reads these
+// variables each time it is called, so setting them here covers helpers and child processes alike.
+const root = mkdtempSync(join(tmpdir(), `kepler-test-${process.env.KEPLER_TEST_RUN ?? "adhoc"}-`));
+for (const name of ["TEMP", "TMP", "TMPDIR"]) process.env[name] = root;
+
+const removeRoot = (): void => {
+  try {
+    // A folder still held open (a database not closed) can fail: that is not a test failure.
+    rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+  } catch {}
+};
+afterAll(removeRoot);
+process.on("exit", removeRoot); // a worker stopped before afterAll ran
+
+// The detached workers the hooks start must not linger for 10 minutes after the test is over,
+// holding the database files open.
+process.env.KEPLER_WORKER_LINGER_MS = "0";
+
+// Never let a test resolve the real data folder (%USERPROFILE%\Kepler).
+process.env.KEPLER_DATA_DIR = mkdtempSync(join(root, "data-"));
+
+// Never let a test, or a worker or CLI a test starts (the environment is inherited), reach the
+// real Claude files or run the real `claude`. A test that needs other values overrides these.
+// KEPLER_CLAUDE_BIN is authoritative: a path that does not exist makes resolveClaudeBin return null.
+process.env.KEPLER_CLAUDE_HOME = mkdtempSync(join(root, "claude-home-"));
+process.env.KEPLER_CLAUDE_BIN = join(root, "no-such-claude", "claude.exe");
+process.env.KEPLER_DESKTOP_CONFIG = join(root, "desktop", "claude_desktop_config.json");
+// The same for Codex: its config.toml and its session files (the sweep reads them).
+process.env.KEPLER_CODEX_HOME = mkdtempSync(join(root, "codex-home-"));

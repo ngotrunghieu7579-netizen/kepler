@@ -1,0 +1,80 @@
+[
+  {
+    "name": "basalt-plains",
+    "file": "2k_mercury.jpg",
+    "url": "https://www.solarsystemscope.com/textures/download/2k_mercury.jpg",
+    "source": "Solar System Scope",
+    "licence": "CC BY 4.0"
+  },
+  {
+    "name": "regolith-mare",
+    "file": "2k_moon.jpg",
+    "url": "https://www.solarsystemscope.com/textures/download/2k_moon.jpg",
+    "source": "Solar System Scope",
+    "licence": "CC BY 4.0"
+  },
+  {
+    "name": "dust-basins",
+    "file": "2k_mars.jpg",
+    "url": "https://www.solarsystemscope.com/textures/download/2k_mars.jpg",
+    "source": "Solar System Scope",
+    "licence": "CC BY 4.0",
+    "softenPoles": 0.13
+  },
+  {
+    "name": "banded-haze",
+    "file": "2k_jupiter.jpg",
+    "url": "https://www.solarsystemscope.com/textures/download/2k_jupiter.jpg",
+    "source": "Solar System Scope",
+    "licence": "CC BY 4.0"
+  },
+  {
+    "name": "veiled-cloud",
+    "file": "2k_venus_atmosphere.jpg",
+    "url": "https://www.solarsystemscope.com/textures/download/2k_venus_atmosphere.jpg",
+    "source": "Solar System Scope",
+    "licence": "CC BY 4.0"
+  },
+  {
+    "name": "fractured-crust",
+    "file": "2k_venus_surface.jpg",
+    "url": "https://www.solarsystemscope.com/textures/download/2k_venus_surface.jpg",
+    "source": "Solar System Scope",
+    "licence": "CC BY 4.0"
+  },
+  {
+    "name": "pitted-slate",
+    "file": "2k_ceres_fictional.jpg",
+    "url": "https://www.solarsystemscope.com/textures/download/2k_ceres_fictional.jpg",
+    "source": "Solar System Scope",
+    "licence": "CC BY 4.0"
+  },
+  {
+    "name": "frost-shale",
+    "file": "2k_eris_fictional.jpg",
+    "url": "https://www.solarsystemscope.com/textures/download/2k_eris_fictional.jpg",
+    "source": "Solar System Scope",
+    "licence": "CC BY 4.0"
+  },
+  {
+    "name": "streaked-quartz",
+    "file": "2k_haumea_fictional.jpg",
+    "url": "https://www.solarsystemscope.com/textures/download/2k_haumea_fictional.jpg",
+    "source": "Solar System Scope",
+    "licence": "CC BY 4.0"
+  },
+  {
+    "name": "scoured-flats",
+    "file": "2k_makemake_fictional.jpg",
+    "url": "https://www.solarsystemscope.com/textures/download/2k_makemake_fictional.jpg",
+    "source": "Solar System Scope",
+    "licence": "CC BY 4.0"
+  },
+  {
+    "name": "moon-detail",
+    "file": "moon_meteor_01_disp_2k.jpg",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/moon_meteor_01/moon_meteor_01_disp_2k.jpg",
+    "source": "Poly Haven",
+    "licence": "CC0"
+  }
+]

@@ -1,0 +1,291 @@
+/* A project's documents, inside the Projects sheet: the tree and the recycle folder in a narrow
+   column, the document beside it. One column when the reading panel narrows the sheet. Sans for
+   the app's own words; the memory type for what the person wrote (document names and text). */
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 24px 20px 16px;
+  container-type: inline-size;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.split {
+  position: relative;
+  display: grid;
+  flex: 1;
+  grid-template-columns: var(--pane-width, 264px) minmax(0, 1fr);
+  gap: 28px;
+  min-height: 0;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding-left: 8px;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The edge to drag sits in the middle of the 28px gap. */
+.splitter {
+  left: calc(var(--pane-width) + 10px);
+}
+
+@container (max-width: 680px) {
+  .splitter {
+    display: none;
+  }
+
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(120px, 34%) minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.help {
+  margin: 0;
+  max-width: 56ch;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* ---- The tree ---- */
+
+.tree {
+  flex: 1;
+  min-height: 0;
+  margin-left: -8px;
+  padding: 2px 0;
+  border-radius: var(--radius-row);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* Dropping on the empty part of the tree moves to the top of the project. */
+.tree[data-over] {
+  background: var(--selected);
+}
+
+.tree > .help {
+  padding: 4px 8px;
+}
+
+.nodes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.node {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: transparent;
+  color: var(--text-secondary);
+  text-align: left;
+}
+
+.node:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.node[data-selected] {
+  background: var(--selected);
+  color: var(--text);
+}
+
+.node[data-over] {
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-ring);
+}
+
+.nodeName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
+  font-family: var(--font-memory);
+  font-size: 13.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.node[data-missing] .nodeName {
+  color: var(--muted);
+}
+
+.flag {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+}
+
+.chevron {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 12px;
+  color: var(--muted);
+}
+
+.chevron[data-open] {
+  transform: rotate(90deg);
+}
+
+/* ---- Naming ---- */
+
+.nameForm {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: var(--radius-row);
+  background: var(--raised);
+}
+
+.nameForm label {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.nameForm input {
+  background: var(--sheet);
+}
+
+/* ---- A selected folder ---- */
+
+.folderPane {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.folderName {
+  margin: 0;
+  font-family: var(--font-memory);
+  font-size: 22px;
+  font-weight: var(--weight-memory-title);
+  line-height: 1.25;
+}
+
+/* ---- Recycle folder ---- */
+
+.recycle {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  max-height: 40%;
+  margin-left: -8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+}
+
+.recycleHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-align: left;
+}
+
+.recycleHead:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.node:focus-visible,
+.recycleHead:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.count {
+  margin-left: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.recycleBody {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 0;
+  padding: 4px 8px 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.recycled {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recycledRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.recycledName {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--text);
+  font-family: var(--font-memory);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.when {
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+}

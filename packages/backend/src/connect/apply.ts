@@ -1,0 +1,457 @@
+// What `kepler connect` changes, and how a change is written.
+import { spawnSync } from "node:child_process";
+import {
+  constants,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname } from "node:path";
+import type { ClaudeBin } from "../claude-paths.js";
+import { KeplerError } from "../errors.js";
+import {
+  knownMarketplacePath,
+  MARKETPLACE_NAME,
+  nextVersion,
+  PLUGIN_ID,
+  type PluginContent,
+  readInstalledPlugin,
+  removePluginFiles,
+  writePluginFiles,
+} from "./claude-plugin.js";
+import { LEGACY_MARKETPLACE_NAME, LEGACY_PLUGIN_ID } from "./previous-name.js";
+
+export type JsonObject = Record<string, unknown>;
+
+/** How a JSON file was laid out, so a rewrite keeps it: a BOM, the indentation, the line ends, a final newline. */
+export interface JsonFormat {
+  bom: boolean;
+  indent: string;
+  eol: "\n" | "\r\n";
+  finalNewline: boolean;
+}
+
+const DEFAULT_FORMAT: JsonFormat = { bom: false, indent: "  ", eol: "\n", finalNewline: true };
+
+/** A whole-file change of a JSON config. `before` is the file as pretty-printed JSON, null when it did not exist. */
+export interface FileChange {
+  kind: "file";
+  path: string;
+  label: string;
+  before: string | null;
+  /** The changed file as pretty-printed JSON with a final newline: what the diff shows. */
+  after: string;
+  /** What is written: the same JSON in the file's own layout (BOM, indentation, line ends). */
+  text: string;
+  /** Not JSON (Codex's config.toml): `before`, `after` and `text` are the file's own text. */
+  raw?: true;
+}
+
+export interface McpEntry {
+  type?: string;
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+}
+
+/** Claude Code's `kepler` entry at user scope, from before the plugin: connect and disconnect only remove it (only `before` set). */
+export interface McpChange {
+  kind: "mcp";
+  /** The file that holds the entry (Claude Code's `.claude.json`). It is changed through `claude mcp`, never written here. */
+  path: string;
+  label: string;
+  /** The server's name in the config. Default `kepler`; the old name for the entry the app wrote before it was renamed. */
+  name?: string;
+  before: McpEntry | null;
+  after: McpEntry | null;
+  /** As PluginChange.configDir: set only in a sandbox, so `claude mcp` never reaches the real `.claude.json`. */
+  configDir?: string;
+}
+
+/**
+ * Kepler's Claude Code plugin (`kepler@kepler`). `after` set: write the plugin's files into the local
+ * marketplace at `path`, then install, update or turn it on through `claude plugin`. `after` null:
+ * uninstall it, drop the marketplace and its folder.
+ */
+export interface PluginChange {
+  kind: "plugin";
+  /** The local marketplace folder Kepler writes the plugin into. */
+  path: string;
+  label: string;
+  /** Claude Code's config folder, where it keeps its installed plugins. */
+  claudeHome: string;
+  /**
+   * Set only when Claude's folders are redirected (a sandbox): `claude` then gets it as
+   * CLAUDE_CONFIG_DIR. Never set for the real folder, where that variable would also move `.claude.json`.
+   */
+  configDir?: string;
+  /**
+   * The plugin the app installed before it was renamed (see previous-name.ts): `after` is null, and its files in
+   * the old data folder are left where they are.
+   */
+  legacy?: boolean;
+  /** What the installed copy does, null when it is not installed. */
+  before: PluginContent | null;
+  after: PluginContent | null;
+}
+
+export type Change = FileChange | McpChange | PluginChange;
+
+export function isPlainObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function pretty(value: unknown): string {
+  return JSON.stringify(value, null, 2);
+}
+
+/** The layout of a JSON text. Anything it cannot tell (an empty or one-line file) gets the default. */
+export function detectFormat(raw: string): JsonFormat {
+  const bom = raw.startsWith("\uFEFF");
+  const text = bom ? raw.slice(1) : raw;
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  const indent = /\n([ \t]+)\S/.exec(text)?.[1]?.slice(0, 10) ?? DEFAULT_FORMAT.indent;
+  return { bom, indent, eol, finalNewline: text.trim() === "" ? true : /\n\s*$/.test(text) };
+}
+
+/** The JSON text of `value` in `format`. */
+export function serializeJson(value: unknown, format: JsonFormat): string {
+  const body = JSON.stringify(value, null, format.indent).replaceAll("\n", format.eol);
+  return `${format.bom ? "\uFEFF" : ""}${body}${format.finalNewline ? format.eol : ""}`;
+}
+
+export interface ReadJson {
+  value: JsonObject;
+  exists: boolean;
+  format: JsonFormat;
+}
+
+/** Reads a JSON object file. Missing or empty gives `{}` and `exists` false/true. Anything else broken throws, so nothing is overwritten. */
+export function readJsonObject(path: string): ReadJson {
+  if (!existsSync(path)) return { value: {}, exists: false, format: DEFAULT_FORMAT };
+  const raw = readFileSync(path, "utf8");
+  const text = raw.replace(/^\uFEFF/, "");
+  if (!text.trim()) return { value: {}, exists: true, format: detectFormat(raw) };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    throw new Error(
+      `${path} is not valid JSON (${(error as Error).message}). Nothing was changed.`,
+    );
+  }
+  if (!isPlainObject(parsed))
+    throw new Error(`${path} does not hold a JSON object. Nothing was changed.`);
+  return { value: parsed, exists: true, format: detectFormat(raw) };
+}
+
+/** A FileChange from the parsed file and the edited copy, or null when they are the same JSON. */
+export function fileChange(
+  path: string,
+  label: string,
+  original: ReadJson,
+  edited: JsonObject,
+): FileChange | null {
+  const before = original.exists ? pretty(original.value) : null;
+  const after = pretty(edited);
+  if (before === after) return null;
+  return {
+    kind: "file",
+    path,
+    label,
+    before,
+    after: `${after}\n`,
+    text: serializeJson(edited, original.format),
+  };
+}
+
+/** The `yyyyMMdd-HHmmss` stamp used in folder and backup names (local time). */
+export function stampOf(now: Date): string {
+  const p = (n: number, w = 2) => String(n).padStart(w, "0");
+  return (
+    `${p(now.getFullYear(), 4)}${p(now.getMonth() + 1)}${p(now.getDate())}-` +
+    `${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}`
+  );
+}
+
+export interface ApplyContext {
+  /** Null when `claude` was not found: an MCP change then fails with a message, and a plugin change only writes or removes its files. */
+  claude: ClaudeBin | null;
+  now: Date;
+}
+
+function runClaude(
+  claude: ClaudeBin,
+  args: string[],
+  configDir?: string,
+): { ok: boolean; output: string } {
+  const r = spawnSync(claude.command, [...claude.prefixArgs, ...args], {
+    encoding: "utf8",
+    timeout: 120_000,
+    windowsHide: true,
+    env: configDir ? { ...process.env, CLAUDE_CONFIG_DIR: configDir } : process.env,
+  });
+  if (r.error) return { ok: false, output: r.error.message };
+  return { ok: r.status === 0, output: `${r.stdout ?? ""}${r.stderr ?? ""}`.trim() };
+}
+
+/** The command the user can run by hand when `claude` cannot be run from here. */
+export function manualMcpCommand(change: McpChange): string {
+  const name = change.name ?? "kepler";
+  if (!change.after) return `claude mcp remove --scope user ${name}`;
+  return `claude mcp add-json --scope user ${name} '${JSON.stringify(change.after)}'`;
+}
+
+/** The plugin and marketplace a change is about: Kepler's, or the pre-rename ones. */
+export function idsOf(change: Pick<PluginChange, "legacy">): {
+  pluginId: string;
+  marketplace: string;
+} {
+  return change.legacy
+    ? { pluginId: LEGACY_PLUGIN_ID, marketplace: LEGACY_MARKETPLACE_NAME }
+    : { pluginId: PLUGIN_ID, marketplace: MARKETPLACE_NAME };
+}
+
+/** The `claude plugin` commands that do a plugin change, for the user to run when Kepler can't. */
+export function manualPluginCommands(change: PluginChange): string[] {
+  const { pluginId, marketplace } = idsOf(change);
+  const installed = readInstalledPlugin(change.claudeHome, pluginId);
+  const known = knownMarketplacePath(change.claudeHome, marketplace);
+  if (!change.after)
+    return [
+      ...(installed ? [`claude plugin uninstall ${pluginId} --scope user`] : []),
+      ...(known !== null ? [`claude plugin marketplace remove ${marketplace}`] : []),
+    ];
+  // The same steps writePlugin takes. Removing the marketplace uninstalls the plugin.
+  const moved = known !== null && !samePathText(known, change.path);
+  const out: string[] = [];
+  if (moved) out.push(`claude plugin marketplace remove ${MARKETPLACE_NAME}`);
+  if (known === null || moved)
+    out.push(`claude plugin marketplace add "${change.path}" --scope user`);
+  if (!installed || moved) out.push(`claude plugin install ${PLUGIN_ID} --scope user`);
+  else {
+    out.push(`claude plugin update ${PLUGIN_ID} --scope user`);
+    if (!installed.enabled) out.push(`claude plugin enable ${PLUGIN_ID} --scope user`);
+  }
+  return out;
+}
+
+/** Copies `path` to `<path>.kepler-backup-<stamp>`, or `-2`, `-3`… when that name is taken. Never overwrites a backup. */
+function backUp(path: string, now: Date): string {
+  const base = `${path}.kepler-backup-${stampOf(now)}`;
+  for (let n = 1; ; n++) {
+    const target = n === 1 ? base : `${base}-${n}`;
+    try {
+      copyFileSync(path, target, constants.COPYFILE_EXCL);
+      return target;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST" || n > 1000) throw error;
+    }
+  }
+}
+
+/** `after` was worked out before the prompt and the copy: if somebody wrote the file since, don't overwrite them. */
+function assertUnchanged(change: FileChange): void {
+  const current = !existsSync(change.path)
+    ? null
+    : change.raw
+      ? readFileSync(change.path, "utf8")
+      : pretty(readJsonObject(change.path).value);
+  if (current !== change.before) {
+    throw new KeplerError(
+      "config_changed",
+      `${change.path} changed while connect was waiting; run it again.`,
+    );
+  }
+}
+
+/** Backs the file up (when there is one), then writes a temporary file beside it and renames it over. Returns the backup's path. */
+function writeFile(change: FileChange, now: Date): string | null {
+  mkdirSync(dirname(change.path), { recursive: true });
+  const backup = existsSync(change.path) ? backUp(change.path, now) : null;
+  const temp = `${change.path}.kepler-tmp-${process.pid}`;
+  try {
+    writeFileSync(temp, change.text, "utf8");
+    renameSync(temp, change.path);
+  } catch (error) {
+    try {
+      unlinkSync(temp);
+    } catch {
+      // It was never written, or it is already gone.
+    }
+    throw error;
+  }
+  return backup;
+}
+
+/** The MCP entry goes through Claude Code's own `claude mcp` commands. Throws on failure. */
+function writeMcp(change: McpChange, claude: ClaudeBin | null): void {
+  const run = (args: string[]) => runClaude(claude as ClaudeBin, args, change.configDir);
+  if (!claude)
+    throw new Error(
+      `Claude Code (claude) was not found. Run this yourself:\n  ${manualMcpCommand(change)}`,
+    );
+  const add = (entry: McpEntry) =>
+    run(["mcp", "add-json", "--scope", "user", change.name ?? "kepler", JSON.stringify(entry)]);
+  if (change.before) {
+    const removed = run(["mcp", "remove", "--scope", "user", change.name ?? "kepler"]);
+    if (!removed.ok) throw new Error(`claude mcp remove failed: ${removed.output}`);
+  }
+  if (change.after) {
+    const added = add(change.after);
+    if (!added.ok) {
+      if (change.before) add(change.before); // put the old entry back; if that fails too, the message says what to run
+      throw new Error(
+        `claude mcp add-json failed: ${added.output}\nRun this yourself:\n  ${manualMcpCommand(change)}`,
+      );
+    }
+  }
+}
+
+function samePathText(a: string, b: string): boolean {
+  const key = (p: string) => p.replace(/[\\/]+$/, "").replaceAll("\\", "/");
+  return process.platform === "win32"
+    ? key(a).toLowerCase() === key(b).toLowerCase()
+    : key(a) === key(b);
+}
+
+/**
+ * Writes the plugin and has Claude Code install it, or uninstalls it. Every step is checked against
+ * Claude Code's own files first, so running it again after a partial failure finishes the job.
+ * Throws on failure.
+ */
+function writePlugin(change: PluginChange, claude: ClaudeBin | null, now: Date): void {
+  const run = (args: string[]) => {
+    if (!claude) throw new Error("Claude Code (claude) was not found.");
+    const r = runClaude(claude, args, change.configDir);
+    if (!r.ok) throw new Error(`claude ${args.slice(0, 3).join(" ")} failed: ${r.output}`);
+  };
+  const { pluginId, marketplace } = idsOf(change);
+  const installed = readInstalledPlugin(change.claudeHome, pluginId);
+  const known = knownMarketplacePath(change.claudeHome, marketplace);
+  if (!change.after) {
+    // Without claude the manual commands uninstall it; the files are no longer needed either way.
+    // The pre-rename plugin's files sit in the old data folder, which Kepler never changes.
+    const dropFiles = () => {
+      if (!change.legacy) removePluginFiles(change.path);
+    };
+    if (!claude) {
+      dropFiles();
+      return;
+    }
+    if (installed) run(["plugin", "uninstall", pluginId, "--scope", "user"]);
+    if (known !== null) run(["plugin", "marketplace", "remove", marketplace]);
+    dropFiles();
+    return;
+  }
+  writePluginFiles(change.path, change.after, nextVersion(installed?.version, now));
+  if (!claude) return; // the files are there; the manual commands install them
+  if (known !== null && !samePathText(known, change.path))
+    run(["plugin", "marketplace", "remove", MARKETPLACE_NAME]);
+  if (known === null || !samePathText(known, change.path))
+    run(["plugin", "marketplace", "add", change.path, "--scope", "user"]);
+  // Removing a marketplace uninstalls its plugins (Claude Code 2.1.335), so look again.
+  const current = readInstalledPlugin(change.claudeHome);
+  if (!current) {
+    run(["plugin", "install", PLUGIN_ID, "--scope", "user"]);
+    return;
+  }
+  run(["plugin", "update", PLUGIN_ID, "--scope", "user"]);
+  if (!current.enabled) run(["plugin", "enable", PLUGIN_ID, "--scope", "user"]);
+}
+
+/**
+ * Writes one change. A file that changed since it was planned is refused. A file is backed up to `<file>.kepler-backup-<stamp>` first, then written
+ * to a temporary file in the same folder and renamed over the original.
+ * Throws on failure.
+ */
+export function applyChange(change: Change, { claude, now }: ApplyContext): void {
+  if (change.kind === "file") {
+    assertUnchanged(change);
+    writeFile(change, now);
+    return;
+  }
+  if (change.kind === "plugin") {
+    writePlugin(change, claude, now);
+    return;
+  }
+  writeMcp(change, claude);
+}
+
+export interface ApplyResult {
+  /** Every file written, and Claude Code's `.claude.json` when its MCP entry was changed. */
+  written: string[];
+  backups: string[];
+  /** `claude` commands to run by hand: `claude` was not found, so Claude Code's MCP entry was left alone and the plugin's files were written but not installed (or removed but not uninstalled). */
+  manual: string[];
+}
+
+/** Puts a file back as it was: from its backup, or gone when it was new. Best effort. */
+function restore(path: string, backup: string | null): void {
+  try {
+    if (backup) {
+      copyFileSync(backup, path);
+      unlinkSync(backup);
+    } else unlinkSync(path);
+  } catch {
+    // Nothing more can be done; the backup, if any, is still next to the file.
+  }
+}
+
+/**
+ * Writes all the changes or none. Every file is checked first, and one that changed since the plan
+ * stops everything. Then the files, then Claude Code's MCP entry, then its plugin: the plugin goes
+ * last because `claude plugin` itself writes Claude Code's settings.json. If a step fails, the
+ * files already written are put back from their backups and a removed MCP entry is added back.
+ * Without `claude` the MCP entry is skipped, the plugin's files are written but not installed, and
+ * the commands to finish by hand are returned in `manual`.
+ */
+export function applyChanges(changes: Change[], { claude, now }: ApplyContext): ApplyResult {
+  const files = changes.filter((c): c is FileChange => c.kind === "file");
+  const mcps = changes.filter((c): c is McpChange => c.kind === "mcp");
+  const plugins = changes.filter((c): c is PluginChange => c.kind === "plugin");
+  for (const change of files) assertUnchanged(change);
+
+  const result: ApplyResult = { written: [], backups: [], manual: [] };
+  const done: { path: string; backup: string | null }[] = [];
+  const mcpDone: McpChange[] = [];
+  try {
+    for (const change of files) {
+      const backup = writeFile(change, now);
+      done.push({ path: change.path, backup });
+      result.written.push(change.path);
+      if (backup) result.backups.push(backup);
+    }
+    for (const change of mcps) {
+      if (!claude) {
+        result.manual.push(manualMcpCommand(change));
+        continue;
+      }
+      writeMcp(change, claude);
+      mcpDone.push(change);
+      result.written.push(change.path);
+    }
+    for (const change of plugins) {
+      // Worked out before writing: the commands depend on what Claude Code has now.
+      const manual = claude ? [] : manualPluginCommands(change);
+      writePlugin(change, claude, now);
+      result.manual.push(...manual);
+      if (claude) result.written.push(change.path);
+    }
+  } catch (error) {
+    for (const change of mcpDone.reverse()) {
+      try {
+        writeMcp({ ...change, before: change.after, after: change.before }, claude);
+      } catch {
+        // Best effort: the message below still says what failed.
+      }
+    }
+    for (const { path, backup } of done.reverse()) restore(path, backup);
+    throw error;
+  }
+  return result;
+}

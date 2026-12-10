@@ -1,0 +1,88 @@
+{
+  "_about": "Made-up notes in the user's style (Vietnamese and English mixed) for the Task 13 embedding spike. Queries mostly share no words with their target, and several cross languages.",
+  "notes": [
+    {
+      "id": "n01",
+      "text": "Prefers answers in English but writes notes in Vietnamese when tired; reply in English unless asked."
+    },
+    {
+      "id": "n02",
+      "text": "Background phải là Porcelain #F6F6F3, không bao giờ dùng màu be hay kem."
+    },
+    {
+      "id": "n03",
+      "text": "Decided to use better-sqlite3 in WAL mode so the app and the MCP server can read at the same time."
+    },
+    {
+      "id": "n04",
+      "text": "Đã chọn Electron + TypeScript cho cả app desktop và back end, không dùng Tauri."
+    },
+    {
+      "id": "n05",
+      "text": "Works on Windows 11 with PowerShell; avoid bash-only commands in instructions."
+    },
+    {
+      "id": "n06",
+      "text": "Phở ở quán đầu ngõ Hàng Bạc ngon nhất, đi trước 7 giờ sáng mới còn chỗ."
+    },
+    {
+      "id": "n07",
+      "text": "Fonts are proprietary copies without a licence: never commit them or ship them in an installer."
+    },
+    {
+      "id": "n08",
+      "text": "Mỗi tuần chạy bộ ba buổi, sáng thứ Hai, thứ Tư và thứ Sáu quanh hồ Tây."
+    },
+    {
+      "id": "n09",
+      "text": "Accent Sky #5999D4 is only about 3:1 on white, so small text uses Deep sky #2F6DAE."
+    },
+    {
+      "id": "n10",
+      "text": "Bug: trên Windows, tên file 'Kế hoạch.md' và 'Kế Hoạch.md' là cùng một file, phải so sánh không phân biệt hoa thường."
+    },
+    {
+      "id": "n11",
+      "text": "Monthly budget: rent 6 triệu, food about 4 triệu, keep 3 triệu aside for savings."
+    },
+    {
+      "id": "n12",
+      "text": "Không muốn có trợ lý chat trong app ở bản v1; để dành cho sau, cùng với nhập giọng nói bằng Whisper."
+    },
+    {
+      "id": "n13",
+      "text": "Mom's birthday is 14 March; she likes green tea from Thái Nguyên, not flowers."
+    },
+    {
+      "id": "n14",
+      "text": "Claude Desktop chỉ nhận bản tóm tắt; Claude Code thì tự động có briefing khi bắt đầu phiên."
+    },
+    {
+      "id": "n15",
+      "text": "Reading list: 'Designing Data-Intensive Applications' chapter 3 on storage engines next."
+    },
+    { "id": "n16", "text": "Học tiếng Nhật 20 phút mỗi tối bằng Anki, đang ở bài N4." },
+    {
+      "id": "n17",
+      "text": "Never overwrite a memory without history; archive instead of delete, permanent delete is app-only."
+    },
+    { "id": "n18", "text": "Xe máy cần thay dầu ở mốc 12.000 km, lần trước thay ở 9.000 km." },
+    {
+      "id": "n19",
+      "text": "Prefers a short recommendation over a long list of options when a decision is needed."
+    },
+    { "id": "n20", "text": "Lịch khám răng định kỳ sáu tháng một lần, lần gần nhất là tháng Chín." }
+  ],
+  "queries": [
+    { "q": "what colour should the app background be", "expect": ["n02"] },
+    { "q": "cơ sở dữ liệu đọc ghi đồng thời", "expect": ["n03"] },
+    { "q": "which shell does the user use", "expect": ["n05"] },
+    { "q": "where to eat noodle soup in the morning", "expect": ["n06"] },
+    { "q": "exercise routine", "expect": ["n08"] },
+    { "q": "uppercase lowercase filenames on Windows", "expect": ["n10"] },
+    { "q": "chi tiêu hàng tháng", "expect": ["n11"] },
+    { "q": "gift idea for mother", "expect": ["n13"] },
+    { "q": "how does the Desktop app get context", "expect": ["n14"] },
+    { "q": "when is my next dentist appointment", "expect": ["n20"] }
+  ]
+}

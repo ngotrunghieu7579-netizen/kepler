@@ -1,0 +1,53 @@
+/* The right-click menu of a moon: a small island at the pointer, over the space and under the
+   dock's own surfaces. Same look as the reading panel's ⋯ menu. */
+.menu {
+  position: fixed;
+  z-index: var(--layer-popover);
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: 4px;
+  background: var(--popover);
+  border-radius: var(--radius-card);
+  box-shadow: var(--elevation-popover);
+  animation: appear var(--dur) var(--ease);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+.title {
+  max-width: 260px;
+  padding: 6px 10px 8px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: transparent;
+  color: var(--body);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.item:hover,
+.item:focus-visible {
+  background: var(--raised);
+  color: var(--text);
+  outline: none;
+}

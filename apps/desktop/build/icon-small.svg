@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- App icon "Eclipse", drawn for 24 px and below: a heavier edge, no halo, a thicker crescent. -->
+  <title>App icon</title>
+  <defs><radialGradient id="sun" cx="0.5" cy="0.5" r="0.5" fx="0.64" fy="0.36"><stop offset="0" stop-color="#FFF3D6"/><stop offset="0.45" stop-color="#FFDC8E"/><stop offset="0.75" stop-color="#F5AE4C"/><stop offset="0.92" stop-color="#D7792A"/><stop offset="1" stop-color="#8E4114"/></radialGradient><radialGradient id="night" cx="0.78" cy="0.22" r="0.8"><stop offset="0" stop-color="#2B3542"/><stop offset="0.45" stop-color="#14171C"/><stop offset="1" stop-color="#0D0E10"/></radialGradient></defs>
+  <rect x="10" y="10" width="236" height="236" rx="52" fill="#0F1012" stroke="#2A2C31" stroke-width="8"/>
+  <circle cx="128" cy="128" r="92" fill="url(#sun)"/>
+  <circle cx="98" cy="158" r="80" fill="url(#night)"/>
+</svg>

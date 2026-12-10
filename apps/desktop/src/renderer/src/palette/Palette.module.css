@@ -1,0 +1,280 @@
+/* Drops from the search field in the top bar: the scene stays visible behind it while the matches
+   light up. */
+.backdrop {
+  position: absolute;
+  z-index: var(--layer-palette);
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 12px 16px 0;
+}
+
+.palette {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 640px;
+  max-height: min(76vh, 620px);
+  background: var(--sheet);
+  border-radius: var(--radius-island);
+  box-shadow: var(--elevation-popover);
+  overflow: hidden;
+  transform-origin: 50% 0;
+  /* Opened from the keyboard many times a day: quick in, and Esc closes it at once. */
+  animation: drop var(--dur-fast) var(--ease);
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(var(--drop)) scale(var(--pop-scale));
+  }
+}
+
+.field {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  height: 52px;
+  padding: 0 16px;
+  color: var(--tertiary);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+}
+
+/* The open palette and the caret already say where typing goes; the global focus ring would
+   draw a square white frame across the palette's rounded top corners. */
+.input:focus-visible {
+  outline: none;
+}
+
+.input::placeholder {
+  color: var(--muted);
+}
+
+/* A key cap: mono, a heavier bottom edge. The same cap as the top bar's Ctrl K. */
+.key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: var(--radius-small);
+  box-shadow:
+    inset 0 0 0 1px var(--hairline),
+    inset 0 -1px 0 var(--line-strong);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+/* The tabs that narrow the search. Tab and Shift+Tab move between them from the box. */
+.scopes {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 0 12px 8px;
+  box-shadow: 0 1px 0 var(--divider);
+}
+
+.scope {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  transition: color var(--dur-fast) var(--ease);
+}
+
+.scope:hover {
+  color: var(--text);
+}
+
+.scope[aria-selected="true"] {
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-ring);
+  color: var(--text);
+}
+
+.scopeHint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--tertiary);
+  font-size: 12px;
+}
+
+.results {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 8px 8px;
+}
+
+/* Sans: the app's labels. Small text, so --tertiary at the least and never --muted. */
+.heading {
+  padding: 12px 10px 6px;
+  color: var(--tertiary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* One line each: the icon, the title, a quiet detail on the right, and Enter on the highlighted
+   row. No pills and no tiles: the group heading already says what kind of thing it is. */
+.option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-row);
+  color: var(--text);
+  cursor: default;
+}
+
+.option[aria-selected="true"] {
+  background: var(--accent-tint, var(--selected));
+  box-shadow: inset 0 0 0 1px var(--accent-line, var(--selected-ring));
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--tertiary);
+}
+
+.option[aria-selected="true"] .icon {
+  color: var(--text);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A memory is the user's own words: a step heavier than the app's labels. */
+.memoryTitle {
+  composes: title;
+  font-family: var(--font-memory);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* The part of a title the query found. */
+.mark {
+  border-radius: 2px;
+  background: var(--mark);
+  color: inherit;
+}
+
+.detail {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--tertiary);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Says what Enter does, on the highlighted row only; it keeps its place on the others so the
+   details don't shift as the highlight moves. */
+.enter {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-secondary);
+  visibility: hidden;
+}
+
+.option[aria-selected="true"] .enter {
+  visibility: visible;
+}
+
+.empty {
+  padding: 24px 18px 22px;
+  text-align: center;
+}
+
+.emptyTitle {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.emptyHint {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.emptyHint:first-child {
+  margin-top: 0;
+}
+
+.footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 16px;
+  height: 38px;
+  padding: 0 16px;
+  box-shadow: 0 -1px 0 var(--divider);
+  color: var(--tertiary);
+  font-size: 12px;
+}
+
+.hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hint .key:last-of-type {
+  margin-right: 2px;
+}
+
+.count {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+/* Read aloud, not shown. */
+.live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -1,0 +1,147 @@
+/* The home screen's quiet side text (HomeOverlay.tsx): no boxes, just text on the void at the left
+   edge, so the system stays the picture. It takes pointer input only on its own rows. */
+.overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity var(--dur) var(--ease);
+}
+
+.overlay[data-hidden] {
+  opacity: 0;
+}
+
+.legend {
+  position: absolute;
+  top: 50%;
+  left: 20px;
+  width: 220px;
+  translate: 0 -50%;
+}
+
+.latest {
+  position: absolute;
+  bottom: 24px;
+  left: 20px;
+  width: 300px;
+}
+
+.heading {
+  margin: 0 0 6px 8px;
+  color: var(--tertiary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row,
+.save {
+  display: grid;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background var(--dur-fast) var(--ease);
+}
+
+.row {
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  column-gap: 8px;
+  align-items: center;
+}
+
+.save {
+  grid-template-columns: 6px minmax(0, 1fr) auto;
+  column-gap: 10px;
+  align-items: baseline;
+  padding-block: 5px;
+}
+
+.row:hover,
+.save:hover {
+  background: var(--raised);
+}
+
+.row:focus-visible,
+.save:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+.swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  align-self: center;
+}
+
+.name {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  color: var(--tertiary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sub {
+  grid-column: 2 / 4;
+  color: var(--tertiary);
+  font-size: 12px;
+}
+
+.total {
+  display: flex;
+  justify-content: space-between;
+  margin: 10px 8px 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--divider);
+  color: var(--tertiary);
+  font-size: 12px;
+}
+
+.title {
+  overflow: hidden;
+  color: var(--body);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.when {
+  color: var(--tertiary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+/* A narrow window keeps only the system and the dock. */
+@media (max-width: 760px) {
+  .legend,
+  .latest {
+    display: none;
+  }
+}

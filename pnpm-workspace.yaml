@@ -1,0 +1,9 @@
+packages:
+  - packages/*
+  - apps/*
+
+allowBuilds:
+  esbuild: true
+  electron-winstaller: false
+  onnxruntime-node: true
+  protobufjs: true

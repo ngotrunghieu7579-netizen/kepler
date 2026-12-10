@@ -1,0 +1,233 @@
+// What goes into the Windows installer. Two levels:
+//
+// - Always (part of `pnpm test`, fast, no build, no network): the inputs that decide what is packed.
+//   electron-builder.yml packs only out/ and package.json and never names a font, the back end is
+//   copied to resources/kepler beside host.js, no .otf or .ttf is in the renderer's sources or in out/.
+// - Opt-in, KEPLER_PACKAGE_TEST=1 (`pnpm --filter @kepler/desktop check:package`; `pnpm dist` runs it
+//   before it makes the installer): builds everything first (`pnpm build`, then `pack:dir`), so it
+//   can never pass on a stale build, then checks the unpacked build in release/win-unpacked: kepler.js
+//   beside host.js, the Windows binaries, no proprietary font in the folders or inside app.asar (by
+//   extension, and by name and content hash against fonts/ or KEPLER_FONTS_DIR), and `kepler doctor`
+//   under Kepler.exe. It takes a few minutes and about 500 MB, and needs the network on a cold run.
+import { execSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { beforeAll, describe, expect, it } from "vitest";
+
+const desktop = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const repo = resolve(desktop, "..", "..");
+const FONT_EXT = /\.(otf|ttf)$/i;
+// Line ends normalized, so a checkout with CRLF reads the same.
+const read = (...parts: string[]) =>
+  readFileSync(join(desktop, ...parts), "utf8").replaceAll("\r\n", "\n");
+
+function walk(dir: string): string[] {
+  const files: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) files.push(...walk(path));
+    else files.push(path);
+  }
+  return files;
+}
+
+const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+
+describe("what the installer is made from (always checked)", () => {
+  const config = read("electron-builder.yml");
+
+  it("packs only out/ and package.json into app.asar, and names no font and no extra folder", () => {
+    const files = config.match(/^files:\n((?:[ \t]+- .*\n)+)/m)?.[1];
+    expect(files, "a files: list").toBeDefined();
+    const globs = (files as string).split("\n").flatMap((l) => {
+      const m = l.match(/^\s+- "?([^"]*)"?\s*$/);
+      return m ? [m[1] as string] : [];
+    });
+    expect(globs.filter((g) => !g.startsWith("!"))).toEqual(["out/**/*", "package.json"]);
+    expect(config).not.toMatch(/^(extraResources|extraFiles|asarUnpack):/m);
+    expect(config).not.toMatch(/fonts|\.otf|\.ttf/i);
+  });
+
+  it("copies the staged back end to resources/kepler, where the app looks for host.js beside kepler.js", () => {
+    expect(config).toMatch(/^afterPack: scripts\/after-pack\.cjs$/m);
+    expect(read("scripts", "after-pack.cjs")).toContain(
+      'cpSync(from, join(context.appOutDir, "resources", "kepler")',
+    );
+    // stage/kepler gets the back end's dist flat (kepler.js and host.js at its top) and its node_modules.
+    const stage = read("scripts", "stage-backend.mjs");
+    expect(stage).toContain('cpSync(join(deployDir, "dist"), out, { recursive: true })');
+    expect(read("src", "main", "paths.ts")).toContain(
+      'join(process.resourcesPath, "kepler", "host.js")',
+    );
+  });
+
+  it("has no auto-update: publish null, per user, no updater library", () => {
+    expect(config).toMatch(/^publish: null$/m);
+    expect(config).toMatch(/^\s+perMachine: false$/m);
+    const pkg = JSON.parse(read("package.json"));
+    expect(Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })).not.toContain(
+      "electron-updater",
+    );
+  });
+
+  it("has no .otf or .ttf in the app's sources (the renderer's public folder is copied into out/)", () => {
+    expect(walk(join(desktop, "src")).filter((f) => FONT_EXT.test(f))).toEqual([]);
+  });
+
+  const out = join(desktop, "out");
+  it.skipIf(!existsSync(out))(
+    `has no .otf or .ttf in out/, the folder app.asar is made from${existsSync(out) ? "" : " (skipped: no out/ yet, run pnpm build)"}`,
+    () => {
+      expect(walk(out).filter((f) => FONT_EXT.test(f))).toEqual([]);
+    },
+  );
+});
+
+/** The files inside an asar archive: header JSON after 16 bytes of sizes, file data after the header. */
+function asarEntries(file: string): { path: string; unpacked: boolean; bytes: () => Buffer }[] {
+  const buf = readFileSync(file);
+  const dataStart = 8 + buf.readUInt32LE(4);
+  const jsonLength = buf.readUInt32LE(12);
+  type Node = { files?: Record<string, Node>; offset?: string; size?: number; unpacked?: boolean };
+  const tree = JSON.parse(buf.subarray(16, 16 + jsonLength).toString("utf8")) as Node;
+  const entries: { path: string; unpacked: boolean; bytes: () => Buffer }[] = [];
+  const visit = (node: Node, prefix: string): void => {
+    for (const [name, child] of Object.entries(node.files ?? {})) {
+      if (child.files) {
+        visit(child, `${prefix}${name}/`);
+        continue;
+      }
+      const start = dataStart + Number(child.offset ?? 0);
+      entries.push({
+        path: `${prefix}${name}`,
+        unpacked: Boolean(child.unpacked),
+        bytes: () => buf.subarray(start, start + (child.size ?? 0)),
+      });
+    }
+  };
+  visit(tree, "");
+  return entries;
+}
+
+/** The proprietary fonts on this PC: the repo's fonts/ folder, or KEPLER_FONTS_DIR. */
+function localFonts(): string[] {
+  const dir = process.env.KEPLER_FONTS_DIR || join(repo, "fonts");
+  return existsSync(dir) ? walk(dir).filter((f) => FONT_EXT.test(f)) : [];
+}
+
+describe.runIf(process.env.KEPLER_PACKAGE_TEST === "1")(
+  "the unpacked installer build, freshly built (KEPLER_PACKAGE_TEST=1)",
+  () => {
+    const unpacked = join(desktop, "release", "win-unpacked");
+    const backend = join(unpacked, "resources", "kepler");
+    const asar = join(unpacked, "resources", "app.asar");
+    const fonts = localFonts();
+
+    beforeAll(() => {
+      // Always from scratch: the back end and the app (electron-vite), then the unpacked build.
+      execSync("pnpm build", { cwd: repo, stdio: "inherit", timeout: 300_000 });
+      execSync("pnpm run pack:dir", { cwd: desktop, stdio: "inherit", timeout: 540_000 });
+    }, 900_000);
+
+    it("is the build just made: its back end and app.asar match packages/backend/dist and out/", () => {
+      for (const file of ["kepler.js", "host.js"]) {
+        const built = readFileSync(join(repo, "packages", "backend", "dist", file));
+        expect(sha256(readFileSync(join(backend, file))), file).toBe(sha256(built));
+      }
+      // Also proves the asar reader below finds each entry's bytes.
+      const entries = asarEntries(asar);
+      for (const file of ["out/main/index.js", "out/preload/index.js", "out/renderer/index.html"]) {
+        const entry = entries.find((e) => e.path === file);
+        expect(entry, file).toBeDefined();
+        expect(sha256((entry as { bytes: () => Buffer }).bytes()), file).toBe(
+          sha256(readFileSync(join(desktop, file))),
+        );
+      }
+    });
+
+    it("has kepler.js beside host.js, as ES modules", () => {
+      expect(existsSync(join(backend, "kepler.js"))).toBe(true);
+      expect(existsSync(join(backend, "host.js"))).toBe(true);
+      expect(JSON.parse(readFileSync(join(backend, "package.json"), "utf8")).type).toBe("module");
+    });
+
+    it("carries the native modules for Windows x64 as plain files, outside app.asar", () => {
+      const nm = join(backend, "node_modules");
+      for (const file of [
+        "better-sqlite3/prebuilds/win32-x64.node",
+        "sqlite-vec-windows-x64/vec0.dll",
+        "onnxruntime-node/bin/napi-v6/win32/x64/onnxruntime_binding.node",
+      ]) {
+        expect(existsSync(join(nm, file)), file).toBe(true);
+      }
+      expect(readdirSync(join(nm, "@napi-rs")).some((d) => d.startsWith("keyring-win32-x64"))).toBe(
+        true,
+      );
+      // The other platforms are left out (about 250 MB).
+      expect(existsSync(join(nm, "onnxruntime-node/bin/napi-v6/linux"))).toBe(false);
+      expect(existsSync(join(nm, "better-sqlite3/prebuilds/linux-x64.node"))).toBe(false);
+    });
+
+    it("has no .otf or .ttf anywhere, in the folders or inside app.asar", () => {
+      expect(walk(unpacked).filter((f) => FONT_EXT.test(f))).toEqual([]);
+      expect(asarEntries(asar).filter((e) => FONT_EXT.test(e.path))).toEqual([]);
+    });
+
+    it.skipIf(fonts.length === 0)(
+      `contains none of the local fonts by name or by content, in the folders or inside app.asar${fonts.length ? "" : " (skipped: no fonts/ folder and no KEPLER_FONTS_DIR to compare against)"}`,
+      () => {
+        const names = new Set(fonts.map((f) => basename(f).toLowerCase()));
+        const sizes = new Set(fonts.map((f) => statSync(f).size));
+        const hashes = new Set(fonts.map((f) => sha256(readFileSync(f))));
+        const files = walk(unpacked);
+        const packed = asarEntries(asar).filter((e) => !e.unpacked); // unpacked ones are in `files`
+        expect(files.filter((f) => names.has(basename(f).toLowerCase()))).toEqual([]);
+        expect(packed.filter((e) => names.has(basename(e.path).toLowerCase()))).toEqual([]);
+        // Same bytes under another name.
+        const sameFile = files.filter(
+          (f) => sizes.has(statSync(f).size) && hashes.has(sha256(readFileSync(f))),
+        );
+        const sameEntry = packed.filter((e) => {
+          const bytes = e.bytes();
+          return sizes.has(bytes.length) && hashes.has(sha256(bytes));
+        });
+        expect(sameFile).toEqual([]);
+        expect(sameEntry.map((e) => e.path)).toEqual([]);
+      },
+    );
+
+    it("has no update feed file", () => {
+      expect(existsSync(join(unpacked, "resources", "app-update.yml"))).toBe(false);
+    });
+
+    it.skipIf(process.platform !== "win32")(
+      "runs kepler from where it is installed, under Electron's runtime (ELECTRON_RUN_AS_NODE=1 Kepler.exe kepler.js doctor)",
+      () => {
+        const data = mkdtempSync(join(tmpdir(), "kepler-package-"));
+        try {
+          const r = spawnSync(
+            join(unpacked, "Kepler.exe"),
+            [join(backend, "kepler.js"), "doctor"],
+            {
+              env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", KEPLER_DATA_DIR: data },
+              encoding: "utf8",
+              timeout: 60_000,
+              windowsHide: true,
+            },
+          );
+          expect(r.status, `${r.stdout}${r.stderr}`).toBe(0);
+          expect(r.stdout).toContain("Electron");
+          expect(r.stdout).toMatch(/SQLite:\s+3\./);
+          expect(r.stdout).toMatch(/sqlite-vec:\s+v/);
+          expect(r.stdout).toMatch(/Embedding:\s+ok/);
+        } finally {
+          rmSync(data, { recursive: true, force: true });
+        }
+      },
+      90_000,
+    );
+  },
+);

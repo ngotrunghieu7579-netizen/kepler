@@ -1,0 +1,149 @@
+/* A small popover under the chip: 272px, 30px rows, the menu recipe. It drops from the chip. */
+.popover {
+  position: absolute;
+  z-index: var(--layer-popover);
+  top: calc(100% + 8px);
+  left: 0;
+  width: 272px;
+  padding: 4px;
+  border-radius: var(--radius-card);
+  background: var(--popover);
+  box-shadow: var(--elevation-popover);
+  transform-origin: 0 0;
+  /* The menu recipe (MoreMenu, the palette): drops in quickly, closes at once. */
+  animation: drop var(--dur-fast) var(--ease);
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(var(--drop)) scale(var(--pop-scale));
+  }
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 26px;
+  padding: 0 4px 0 8px;
+}
+
+.title {
+  color: var(--tertiary);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 4px 0 8px;
+  border-radius: var(--radius-row);
+}
+
+.text {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row[data-mark="busy"] .text {
+  color: var(--text);
+}
+
+.row[data-mark="failed"] .text {
+  color: var(--failure-text);
+}
+
+/* The mark says the state by shape as well: an arc for running, a hollow ring for waiting, a
+   filled red dot for failed (with words beside it). */
+.mark {
+  justify-self: center;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--muted);
+}
+
+.row[data-mark="busy"] .mark {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--hairline);
+  border-top-color: var(--text);
+  border-right-color: var(--text);
+  box-shadow: none;
+}
+
+.row[data-mark="failed"] .mark {
+  width: 8px;
+  height: 8px;
+  background: var(--failure);
+  box-shadow: none;
+}
+
+.word {
+  padding-right: 4px;
+  color: var(--tertiary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.action,
+.retryFailed {
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.action:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.retryFailed {
+  background: var(--failure-fill);
+  color: var(--failure-text);
+  box-shadow: inset 0 0 0 1px var(--failure-line);
+}
+
+.retryFailed:hover {
+  color: var(--text);
+}
+
+.action:disabled,
+.retryFailed:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.quiet,
+.error {
+  margin: 0;
+  padding: 6px 8px 8px;
+  color: var(--tertiary);
+  font-size: 12px;
+}
+
+.error {
+  color: var(--failure-text);
+}

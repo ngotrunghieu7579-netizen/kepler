@@ -1,0 +1,187 @@
+import { type KeyboardEvent, type PointerEvent, type RefObject, useRef } from "react";
+import styles from "./ResizeHandle.module.css";
+import { clampSize } from "./sizes";
+
+/**
+ * One axis a handle changes. `measure` gives the surface's size now (in px), so a drag starts
+ * from what is on screen even when the size is still the CSS default. `grow` is +1 when moving
+ * the pointer right or down makes the surface bigger, -1 when left or up does. `factor` is 2 for
+ * a surface that stays centred, where one edge moving widens both sides.
+ */
+export interface ResizeAxis {
+  measure: () => number;
+  min: number;
+  /** Read when a drag or key press starts: the room there is now. */
+  max: () => number;
+  onChange: (px: number) => void;
+  grow: 1 | -1;
+  factor?: 1 | 2;
+}
+
+type Edge = "left" | "right" | "top" | "bottom";
+
+/** Arrow keys move an edge this far; with Shift, four times as far. */
+const KEY_STEP = 16;
+
+/**
+ * An edge of a resizable pane. Drag it to resize; double click to go back to the default size.
+ * It is also a focusable separator:
+ * arrow keys resize, Home and End go to the smallest and largest. While a drag runs, the window
+ * carries `data-resizing`, which keeps the cursor and stops transitions so the edge tracks the
+ * pointer exactly (base.css).
+ */
+export function ResizeHandle({
+  edge,
+  x,
+  y,
+  onReset,
+  label,
+  className,
+}: {
+  edge: Edge;
+  x?: ResizeAxis;
+  y?: ResizeAxis;
+  onReset: () => void;
+  /** What it resizes, for screen readers: "Resize the reading panel". */
+  label: string;
+  className?: string;
+}) {
+  const drag = useRef<{
+    px: number;
+    py: number;
+    w: number;
+    h: number;
+    maxW: number;
+    maxH: number;
+  } | null>(null);
+  const cursor = x ? "ew" : "ns";
+
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = {
+      px: e.clientX,
+      py: e.clientY,
+      w: x?.measure() ?? 0,
+      h: y?.measure() ?? 0,
+      maxW: x?.max() ?? 0,
+      maxH: y?.max() ?? 0,
+    };
+    document.documentElement.dataset.resizing = cursor;
+  };
+
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    if (x) {
+      const w = d.w + (e.clientX - d.px) * x.grow * (x.factor ?? 1);
+      x.onChange(clampSize(w, x.min, d.maxW));
+    }
+    if (y) {
+      const h = d.h + (e.clientY - d.py) * y.grow * (y.factor ?? 1);
+      y.onChange(clampSize(h, y.min, d.maxH));
+    }
+  };
+
+  const end = (e: PointerEvent<HTMLDivElement>) => {
+    if (!drag.current) return;
+    drag.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    delete document.documentElement.dataset.resizing;
+  };
+
+  const axis = x ?? y;
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!axis) return;
+    const step = e.shiftKey ? KEY_STEP * 4 : KEY_STEP;
+    // Arrow keys move the edge in the direction pressed, as a drag would.
+    const toward: Record<string, number> = x
+      ? { ArrowLeft: -1, ArrowRight: 1 }
+      : { ArrowUp: -1, ArrowDown: 1 };
+    let next: number | null = null;
+    if (e.key in toward) {
+      next = axis.measure() + (toward[e.key] ?? 0) * step * axis.grow * (axis.factor ?? 1);
+    } else if (e.key === "Home") next = axis.min;
+    else if (e.key === "End") next = axis.max();
+    else if (e.key === "Enter") {
+      e.preventDefault();
+      onReset();
+      return;
+    }
+    if (next === null) return;
+    e.preventDefault();
+    axis.onChange(clampSize(next, axis.min, axis.max()));
+  };
+
+  const classes = [styles.handle, className].filter(Boolean).join(" ");
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a focusable separator is the ARIA pattern for a splitter; <hr> can't take focus
+    <div
+      className={classes}
+      data-edge={edge}
+      role="separator"
+      tabIndex={0}
+      aria-label={label}
+      aria-orientation={x ? "vertical" : "horizontal"}
+      aria-valuemin={axis?.min}
+      aria-valuenow={axis ? Math.round(axis.measure()) : undefined}
+      title="Drag to resize. Double-click to reset."
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onLostPointerCapture={end}
+      onDoubleClick={onReset}
+      onKeyDown={onKeyDown}
+    />
+  );
+}
+
+/** Measures an element's width or height, for a ResizeAxis. */
+export function measureOf(ref: RefObject<HTMLElement | null>, side: "width" | "height") {
+  return () => ref.current?.getBoundingClientRect()[side] ?? 0;
+}
+
+/**
+ * The edge between a side pane and the content beside it: the Settings index, the documents
+ * tree. It sits over the grid's dividing line (`className` places it), stores the pane's width
+ * under `storageKey` and gives it back as `--pane-width` on the grid it is in.
+ */
+export function PaneSplitter({
+  pane,
+  width,
+  min,
+  max,
+  onChange,
+  onReset,
+  label,
+  className,
+}: {
+  pane: RefObject<HTMLElement | null>;
+  width: number;
+  min: number;
+  max: number;
+  onChange: (px: number) => void;
+  onReset: () => void;
+  label: string;
+  className?: string;
+}) {
+  return (
+    <ResizeHandle
+      edge="left"
+      label={label}
+      className={[styles.splitter, className].filter(Boolean).join(" ")}
+      onReset={onReset}
+      x={{
+        measure: () => pane.current?.getBoundingClientRect().width ?? width,
+        min,
+        max: () => max,
+        onChange,
+        grow: 1,
+      }}
+    />
+  );
+}

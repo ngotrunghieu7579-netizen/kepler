@@ -1,0 +1,189 @@
+// Codex support (2026-12-08): its client name, its rollout files read as transcripts, the sweep
+// and capture of Codex sessions, and `kepler connect codex` editing config.toml.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { captureSession } from "../src/capture/capture.js";
+import { sweep } from "../src/capture/sweep.js";
+import {
+  codexKeplerScript,
+  codexPluginEnabled,
+  planCodex,
+  planCodexDisconnect,
+} from "../src/connect/codex.js";
+import { codexState } from "../src/connect/status.js";
+import { callerFor } from "../src/mcp/server.js";
+import { condense } from "../src/transcripts/condense.js";
+import { readTranscriptMeta } from "../src/transcripts/read.js";
+import { freshDataDir, freshStore } from "./helpers.js";
+
+const ROLLOUT = join(import.meta.dirname, "fixtures", "transcripts", "codex-rollout.jsonl");
+const ID = "01b00000-0000-7000-8000-000000000001";
+
+/** Puts a rollout at <sessions>/2026/12/01/rollout-…-<id>.jsonl, with the id (and source) rewritten. */
+function placeRollout(
+  sessionsDir: string,
+  id: string,
+  opts: { subagent?: boolean; imported?: boolean } = {},
+): string {
+  const day = join(sessionsDir, "2026", "12", "01");
+  mkdirSync(day, { recursive: true });
+  let text = readFileSync(ROLLOUT, "utf8").replaceAll(ID, id);
+  if (opts.subagent)
+    text = text.replace(
+      '"source":"vscode"',
+      '"source":{"subagent":{"thread_spawn":{"parent_thread_id":"x","depth":1}}}',
+    );
+  if (opts.imported) text = text.replaceAll('"turn_id":"t1"', '"turn_id":"external-import-turn-1"');
+  const file = join(day, `rollout-2026-12-01T10-00-00-${id}.jsonl`);
+  writeFileSync(file, text);
+  return file;
+}
+
+describe("Codex as a client", () => {
+  it("is recognized by the name it connects with, over KEPLER_CLIENT", () => {
+    expect(callerFor("codex-mcp-client", { KEPLER_CLIENT: "claude-code" })).toBe("codex");
+    expect(callerFor("something-new", { KEPLER_CLIENT: "codex" })).toBe("codex");
+  });
+});
+
+describe("reading a Codex rollout", () => {
+  it("finds its id, folder, times and the first thing the person typed", () => {
+    const meta = readTranscriptMeta(ROLLOUT);
+    expect(meta).toMatchObject({
+      sessionId: ID,
+      cwd: "C:\\Work\\codex-demo",
+      firstAt: "2026-12-01T10:00:03.000Z",
+      lastAt: "2026-12-01T10:00:07.000Z",
+      title: "Add a dark mode toggle to the settings page",
+      entries: 12,
+    });
+  });
+
+  it("condenses to what was said and done, without injected text, reasoning or repeats", () => {
+    const { text } = condense(ROLLOUT);
+    expect(text).toBe(
+      [
+        "User: Add a dark mode toggle to the settings page",
+        "→ shell(rg toggle src)",
+        "← src/settings.tsx: no matches",
+        "Claude: I added the toggle.",
+      ].join("\n"),
+    );
+  });
+});
+
+describe("sweeping and capturing Codex sessions", () => {
+  it("captures a native session as a Codex session, and skips subagent threads and imports", () => {
+    const store = freshStore();
+    const sessionsDir = join(freshDataDir(), "codex-sessions");
+    const projectsDir = join(freshDataDir(), "claude-projects");
+    mkdirSync(projectsDir, { recursive: true });
+    placeRollout(sessionsDir, ID);
+    placeRollout(sessionsDir, "01b00000-0000-7000-8000-000000000002", { subagent: true });
+    placeRollout(sessionsDir, "01b00000-0000-7000-8000-000000000003", { imported: true });
+
+    expect(sweep(store, { projectsDir, codexSessionsDir: sessionsDir })).toEqual({ queued: 1 });
+    const job = store.db
+      .prepare("select payload from job where kind = 'capture_session'")
+      .get() as {
+      payload: string;
+    };
+    expect(JSON.parse(job.payload)).toEqual({ sessionId: ID, client: "codex" });
+
+    captureSession(store, { sessionId: ID, client: "codex" }, { codexSessionsDir: sessionsDir });
+    const row = store.db
+      .prepare("select client, cwd, title, transcript_path from session where id = ?")
+      .get(ID) as { client: string; cwd: string; title: string; transcript_path: string };
+    expect(row).toEqual({
+      client: "codex",
+      cwd: "C:\\Work\\codex-demo",
+      title: "Add a dark mode toggle to the settings page",
+      transcript_path: join("transcripts", `${ID}.jsonl`),
+    });
+    // Stored as it is: the stored copy is the rollout, byte for byte.
+    expect(readFileSync(join(store.dataDir, row.transcript_path), "utf8")).toBe(
+      readFileSync(ROLLOUT, "utf8"),
+    );
+    // Unchanged since the capture: the next sweep queues nothing new.
+    store.db.prepare("delete from job").run();
+    expect(sweep(store, { projectsDir, codexSessionsDir: sessionsDir }).queued).toBe(0);
+  });
+});
+
+describe("kepler connect codex", () => {
+  const CONFIG = [
+    'model = "gpt-test"',
+    "",
+    "[marketplaces.kepler]",
+    'source_type = "local"',
+    "",
+    '[plugins."kepler@kepler"]',
+    "enabled = true",
+    "",
+    "[mcp_servers.other]",
+    'command = "other.exe"',
+    "",
+  ].join("\r\n");
+  const input = (configPath: string) => ({
+    configPath,
+    nodeExe: "C:\\Program Files\\Kepler\\Kepler.exe",
+    electronAsNode: true,
+    keplerJs: "C:\\Program Files\\Kepler\\resources\\kepler\\kepler.js",
+    dataDir: "C:\\Users\\me\\Kepler",
+  });
+
+  it("adds Kepler's own server, turns off the plugin copy, and keeps every other line", () => {
+    const path = join(freshDataDir(), "config.toml");
+    writeFileSync(path, CONFIG);
+    const [change] = planCodex(input(path));
+    if (!change) throw new Error("expected a change");
+    const after = change.text;
+    expect(after.startsWith('model = "gpt-test"\r\n\r\n[marketplaces.kepler]\r\n')).toBe(true);
+    expect(after).toContain('[plugins."kepler@kepler"]\r\nenabled = false\r\n');
+    expect(after).toContain('[mcp_servers.other]\r\ncommand = "other.exe"\r\n');
+    expect(after).toContain(
+      '[mcp_servers.kepler]\r\ncommand = "C:\\\\Program Files\\\\Kepler\\\\Kepler.exe"\r\n',
+    );
+    expect(after).toContain('KEPLER_CLIENT = "codex"');
+    expect(codexKeplerScript(after)).toBe(
+      "C:\\Program Files\\Kepler\\resources\\kepler\\kepler.js",
+    );
+    expect(codexPluginEnabled(after)).toBe(false);
+
+    // Connecting again changes nothing.
+    writeFileSync(path, after);
+    expect(planCodex(input(path))).toEqual([]);
+
+    // A reconnect keeps per-tool settings the user added under Kepler's server.
+    const tools = `${after}\r\n[mcp_servers.kepler.tools.memory_save]\r\napproval_mode = "approve"\r\n`;
+    writeFileSync(path, tools);
+    const [again] = planCodex({ ...input(path), keplerJs: "D:\\kepler.js" });
+    expect(again?.text).toContain(
+      '[mcp_servers.kepler.tools.memory_save]\r\napproval_mode = "approve"',
+    );
+    expect(again?.text.match(/\[mcp_servers\.kepler\]/g)).toHaveLength(1);
+    expect(codexKeplerScript(again?.text ?? "")).toBe("D:\\kepler.js");
+
+    // Disconnect takes Kepler's tables out and nothing else.
+    const [off] = planCodexDisconnect({ configPath: path });
+    expect(off?.text).not.toContain("mcp_servers.kepler");
+    expect(off?.text).toContain("[mcp_servers.other]");
+    expect(off?.text).toContain('[plugins."kepler@kepler"]\r\nenabled = false');
+  });
+
+  it("reads the state: plugin only, both, or Kepler's own entry", () => {
+    const home = freshDataDir();
+    const env = { KEPLER_CODEX_HOME: home };
+    const dataDir = freshDataDir();
+    const path = join(home, "config.toml");
+    expect(codexState(dataDir, env)).toBe("not_connected");
+    writeFileSync(path, CONFIG);
+    expect(codexState(dataDir, env)).toBe("out_of_date"); // through Claude Code's plugin only
+    const keplerJs = join(dataDir, "kepler.js");
+    writeFileSync(keplerJs, "");
+    const [change] = planCodex({ ...input(path), keplerJs });
+    writeFileSync(path, change?.text ?? "");
+    expect(codexState(dataDir, env)).toBe("connected");
+  });
+});

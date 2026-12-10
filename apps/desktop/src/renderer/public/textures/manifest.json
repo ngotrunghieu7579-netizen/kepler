@@ -1,0 +1,69 @@
+{
+  "surfaces": [
+    {
+      "name": "basalt-plains",
+      "source": "Solar System Scope",
+      "licence": "CC BY 4.0"
+    },
+    {
+      "name": "regolith-mare",
+      "source": "Solar System Scope",
+      "licence": "CC BY 4.0"
+    },
+    {
+      "name": "dust-basins",
+      "source": "Solar System Scope",
+      "licence": "CC BY 4.0"
+    },
+    {
+      "name": "banded-haze",
+      "source": "Solar System Scope",
+      "licence": "CC BY 4.0"
+    },
+    {
+      "name": "veiled-cloud",
+      "source": "Solar System Scope",
+      "licence": "CC BY 4.0"
+    },
+    {
+      "name": "fractured-crust",
+      "source": "Solar System Scope",
+      "licence": "CC BY 4.0"
+    },
+    {
+      "name": "pitted-slate",
+      "source": "Solar System Scope",
+      "licence": "CC BY 4.0"
+    },
+    {
+      "name": "frost-shale",
+      "source": "Solar System Scope",
+      "licence": "CC BY 4.0"
+    },
+    {
+      "name": "streaked-quartz",
+      "source": "Solar System Scope",
+      "licence": "CC BY 4.0"
+    },
+    {
+      "name": "scoured-flats",
+      "source": "Solar System Scope",
+      "licence": "CC BY 4.0"
+    }
+  ],
+  "moonDetail": "moon-detail",
+  "credits": [
+    {
+      "source": "Solar System Scope",
+      "licence": "CC BY 4.0"
+    },
+    {
+      "source": "Poly Haven",
+      "licence": "CC0"
+    }
+  ],
+  "greyRange": {
+    "surfaces": [40, 216],
+    "moonDetail": [56, 200]
+  }
+}

@@ -1,0 +1,158 @@
+// Keyword search over memories, session summaries and documents.
+import { z } from "zod";
+import type { Store } from "../db/open.js";
+import { embed, embedderAvailable, embedderLoaded } from "../embed/model.js";
+import {
+  type ChunkCandidate,
+  ftsChunks,
+  ftsMemories,
+  ftsQuery,
+  type MemoryCandidate,
+  type SearchFilter,
+} from "../search/fts.js";
+import { boost, rrf } from "../search/rank.js";
+import { vectorChunks, vectorMemories } from "../search/vector.js";
+import { type Caller, MEMORY_KINDS, type SearchHit } from "../types.js";
+import { resolveProject } from "./projects.js";
+
+export const searchMemoryInput = z.object({
+  query: z.string().trim().min(1).max(500),
+  project: z.string().trim().min(1).optional().describe("Project name or id to search within"),
+  kinds: z.array(z.enum(MEMORY_KINDS)).optional().describe("Only memories of these kinds"),
+  include_archived: z.boolean().default(false).describe("Also search archived items"),
+  limit: z.number().int().min(1).max(50).default(10),
+});
+export type SearchMemoryInput = z.input<typeof searchMemoryInput>;
+
+export interface SearchOptions {
+  /**
+   * "always" (the MCP server) loads the model if it must; "if-loaded" (the app host) uses
+   * meaning-based search only when the model is already loaded in this process, so a search
+   * never waits for a load.
+   */
+  vectors?: "always" | "if-loaded";
+}
+
+/** Keyword search, merged with meaning-based search when the embedding model is present. */
+export async function searchMemory(
+  store: Store,
+  _caller: Caller,
+  raw: SearchMemoryInput,
+  { vectors = "always" }: SearchOptions = {},
+): Promise<SearchHit[]> {
+  const input = searchMemoryInput.parse(raw);
+  const q = ftsQuery(input.query);
+  const queryVec = await embedQuery(store, input.query, vectors);
+  if (!q && !queryVec) return [];
+
+  const projectId = input.project ? resolveProject(store, input.project).id : undefined;
+  const filter: SearchFilter = {
+    includeArchived: input.include_archived,
+    projectId,
+    kinds: input.kinds,
+  };
+  const run = (match: string) => ({
+    memories: ftsMemories(store.db, match, filter),
+    chunks: input.kinds ? [] : ftsChunks(store.db, match, filter),
+  });
+  let found: { memories: MemoryCandidate[]; chunks: ChunkCandidate[] } = {
+    memories: [],
+    chunks: [],
+  };
+  if (q) {
+    found = run(q.and);
+    if (found.memories.length === 0 && found.chunks.length === 0) found = run(q.or);
+  }
+  const near = queryVec
+    ? {
+        memories: vectorMemories(store.db, queryVec, filter),
+        chunks: input.kinds ? [] : vectorChunks(store.db, queryVec, filter),
+      }
+    : { memories: [], chunks: [] };
+
+  const scores = rrf([
+    found.memories.map((m) => `m:${m.id}`),
+    found.chunks.map((c) => `d:${c.docId}`),
+    near.memories.map((m) => `m:${m.id}`),
+    near.chunks.map((c) => `d:${c.docId}`),
+  ]);
+  // One entry per item; the keyword version wins because its snippet marks the matched words.
+  const memories = new Map([...near.memories, ...found.memories].map((m) => [m.id, m]));
+  const chunks = new Map([...near.chunks, ...found.chunks].map((c) => [c.docId, c]));
+  const now = new Date();
+  const hits: SearchHit[] = [
+    ...[...memories.values()].map((m) => memoryHit(m, scores, projectId, now)),
+    ...[...chunks.values()].map((c) => documentHit(c, scores, projectId, now)),
+  ];
+  hits.sort((a, b) => b.score - a.score || b.updatedAt.localeCompare(a.updatedAt));
+  return hits.slice(0, input.limit);
+}
+
+function memoryHit(
+  m: MemoryCandidate,
+  scores: Map<string, number>,
+  projectId: string | undefined,
+  now: Date,
+): SearchHit {
+  const inProject = projectId !== undefined && m.projectId === projectId;
+  const score = boost(
+    scores.get(`m:${m.id}`) ?? 0,
+    { pinned: m.pinned, inProject, updatedAt: m.updatedAt },
+    now,
+  );
+  const session = m.kind === "session_summary" && m.sessionId !== null;
+  return {
+    type: session ? "session" : "memory",
+    id: session ? (m.sessionId as string) : m.id,
+    title: m.title,
+    snippet: m.snippet,
+    kind: m.kind,
+    project: m.projectId && m.projectName ? { id: m.projectId, name: m.projectName } : null,
+    pinned: m.pinned,
+    updatedAt: m.updatedAt,
+    score,
+  };
+}
+
+function documentHit(
+  c: ChunkCandidate,
+  scores: Map<string, number>,
+  projectId: string | undefined,
+  now: Date,
+): SearchHit {
+  const score = boost(
+    scores.get(`d:${c.docId}`) ?? 0,
+    {
+      pinned: false,
+      inProject: projectId !== undefined && c.projectId === projectId,
+      updatedAt: c.updatedAt,
+    },
+    now,
+  );
+  return {
+    type: "document",
+    id: c.docId,
+    title: c.title,
+    snippet: c.snippet,
+    path: c.path,
+    project: { id: c.projectId, name: c.projectName },
+    pinned: false,
+    updatedAt: c.updatedAt,
+    score,
+  };
+}
+
+/** The query's vector, or null with no model (or if the model fails): search then stays keyword-only. */
+async function embedQuery(
+  store: Store,
+  text: string,
+  vectors: "always" | "if-loaded",
+): Promise<Float32Array | null> {
+  if (!embedderAvailable(store.dataDir)) return null;
+  if (vectors === "if-loaded" && !embedderLoaded(store.dataDir)) return null;
+  try {
+    return (await embed(store.dataDir, [text], "query"))[0] ?? null;
+  } catch {
+    return null;
+  }
+}

@@ -1,0 +1,593 @@
+import type { DocListEntry } from "@kepler/backend/protocol";
+import {
+  type CSSProperties,
+  type DragEvent,
+  type FormEvent,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
+import controls from "../../components/controls.module.css";
+import { BackIcon, ChevronIcon, DocIcon, FolderIcon, PlusIcon } from "../../components/icons";
+import { PaneSplitter } from "../../components/ResizeHandle";
+import { useStoredSize } from "../../components/sizes";
+import {
+  isDocChangedElsewhere,
+  useEmptyDocRecycle,
+  useMoveDoc,
+  useRestoreDoc,
+  useWriteDoc,
+} from "../../data/mutations";
+import { useDocs, useProject } from "../../data/queries";
+import { formatDay } from "../../panel/labels";
+import { DocPane } from "./DocPane";
+import styles from "./DocumentsPage.module.css";
+import {
+  baseName,
+  buildTree,
+  docFileName,
+  type FolderNode,
+  isWithin,
+  joinPath,
+  nameProblem,
+  parentOf,
+  pathTaken,
+  recycledDocs,
+  type TreeNode,
+  withoutMd,
+} from "./tree-model";
+
+type Selection = { type: "doc" | "folder"; path: string } | null;
+
+/** What the name form is for. `in`: the folder the new thing goes in. */
+type Naming =
+  | { what: "new-doc"; in: string }
+  | { what: "new-folder"; in: string }
+  | { what: "rename"; type: "doc" | "folder"; path: string };
+
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * A project's documents: the folder tree on the left with the recycle folder under it, and the
+ * selected document on the right. Documents are real Markdown files in the project's folder;
+ * Claude reads and writes the same ones.
+ */
+/** The tree's default width, and how far the edge beside it may be dragged. */
+const TREE_WIDTH = 264;
+const TREE_MIN = 180;
+const TREE_MAX = 480;
+
+export function DocumentsPage({
+  projectId,
+  initialPath,
+  onBack,
+}: {
+  projectId: string;
+  /** The document to open first, if any. */
+  initialPath: string | null;
+  onBack(): void;
+}) {
+  const project = useProject(projectId);
+  const docs = useDocs(projectId);
+  const [storedTreeWidth, setTreeWidth, resetTreeWidth] = useStoredSize("documents.tree");
+  const treeWidth = storedTreeWidth ?? TREE_WIDTH;
+  const treePane = useRef<HTMLElement>(null);
+  const write = useWriteDoc();
+  const move = useMoveDoc();
+  const [selected, setSelected] = useState<Selection>(
+    initialPath ? { type: "doc", path: initialPath } : null,
+  );
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [pending, setPending] = useState<string[]>([]);
+  const [naming, setNaming] = useState<Naming | null>(null);
+  const [justMade, setJustMade] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // The palette may name another document while this page is open.
+  useEffect(() => {
+    if (initialPath) setSelected({ type: "doc", path: initialPath });
+  }, [initialPath]);
+
+  const all = docs.data ?? [];
+  const tree = useMemo(() => buildTree(docs.data ?? [], pending), [docs.data, pending]);
+  const recycled = useMemo(() => recycledDocs(docs.data ?? []), [docs.data]);
+  const folders = useMemo(() => ["", ...allFolders(tree)], [tree]);
+
+  // A selected document's folders are open, so it can be seen in the tree.
+  const selectedPath = selected?.path;
+  useEffect(() => {
+    if (!selectedPath) return;
+    setExpanded((was) => {
+      const next = new Set(was);
+      for (let p = parentOf(selectedPath); p !== ""; p = parentOf(p)) next.add(p);
+      return next.size === was.size ? was : next;
+    });
+  }, [selectedPath]);
+
+  const entry =
+    selected?.type === "doc"
+      ? (all.find((d) => !d.recycled && d.path === selected.path) ?? null)
+      : null;
+  /** New things go in the selected folder, or beside the selected document. */
+  const targetFolder =
+    selected === null ? "" : selected.type === "folder" ? selected.path : parentOf(selected.path);
+
+  const select = (next: Selection) => {
+    setError(null);
+    setJustMade(null);
+    setSelected(next);
+  };
+  const toggle = (path: string) =>
+    setExpanded((was) => {
+      const next = new Set(was);
+      if (!next.delete(path)) next.add(path);
+      return next;
+    });
+
+  /** Moves or renames; the selection follows. */
+  const moveTo = async (type: "doc" | "folder", from: string, to: string) => {
+    if (from === to) return;
+    setError(null);
+    try {
+      await move.mutateAsync({ project: projectId, from, to });
+      setSelected((was) =>
+        was && isWithin(was.path, from) ? { ...was, path: to + was.path.slice(from.length) } : was,
+      );
+      if (type === "folder") {
+        setExpanded(
+          (was) =>
+            new Set([...was].map((p) => (isWithin(p, from) ? to + p.slice(from.length) : p))),
+        );
+      }
+    } catch (err) {
+      setError(`Couldn't move it. ${message(err)}`);
+    }
+  };
+
+  const submitName = async (name: string): Promise<string | null> => {
+    if (!naming) return null;
+    const problem = nameProblem(name);
+    if (problem) return problem;
+    if (naming.what === "new-folder") {
+      const path = joinPath(naming.in, name.trim());
+      if (pathTaken(all, path) || pending.includes(path)) return "That name is taken here.";
+      setPending((was) => [...was, path]);
+      setExpanded((was) => new Set(was).add(path).add(naming.in));
+      setSelected({ type: "folder", path });
+    } else if (naming.what === "new-doc") {
+      const path = joinPath(naming.in, docFileName(name));
+      try {
+        // 0: only if nothing is there yet, so an existing document is never replaced.
+        const made = await write.mutateAsync({
+          project: projectId,
+          path,
+          content: `# ${withoutMd(name.trim())}\n\n`,
+          expected_version: 0,
+        });
+        setPending((was) => was.filter((p) => !isWithin(made.path, p)));
+        setJustMade(made.path);
+        setSelected({ type: "doc", path: made.path });
+      } catch (err) {
+        return isDocChangedElsewhere(err) ? "That name is taken here." : message(err);
+      }
+    } else {
+      const isDoc = naming.type === "doc";
+      const to = joinPath(parentOf(naming.path), isDoc ? docFileName(name) : name.trim());
+      if (
+        to !== naming.path &&
+        to.toLowerCase() !== naming.path.toLowerCase() &&
+        pathTaken(all, to)
+      ) {
+        return "That name is taken here.";
+      }
+      if (!isDoc && pending.includes(naming.path)) {
+        setPending((was) => was.map((p) => (p === naming.path ? to : p)));
+        setSelected({ type: "folder", path: to });
+      } else {
+        await moveTo(naming.type, naming.path, to);
+      }
+    }
+    setNaming(null);
+    return null;
+  };
+
+  // ---- Drag to move ----
+  const [dragging, setDragging] = useState<{ type: "doc" | "folder"; path: string } | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const canDrop = (folder: string) =>
+    dragging !== null &&
+    parentOf(dragging.path) !== folder &&
+    !(dragging.type === "folder" && isWithin(folder, dragging.path));
+  const dropProps = (folder: string) => ({
+    onDragOver: (event: DragEvent) => {
+      if (!canDrop(folder)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOver(folder);
+    },
+    onDragLeave: () => setOver((was) => (was === folder ? null : was)),
+    onDrop: (event: DragEvent) => {
+      if (!dragging || !canDrop(folder)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOver(null);
+      void moveTo(dragging.type, dragging.path, joinPath(folder, baseName(dragging.path)));
+      setDragging(null);
+    },
+  });
+
+  const renderNodes = (nodes: TreeNode[], depth: number) => (
+    <ul className={styles.nodes} aria-label={depth === 0 ? "Folders and documents" : undefined}>
+      {nodes.map((node) => {
+        const isSelected = selected?.type === node.type && selected.path === node.path;
+        const open = node.type === "folder" && expanded.has(node.path);
+        return (
+          <li
+            key={`${node.type}:${node.path}`}
+            {...(node.type === "folder" ? dropProps(node.path) : {})}
+          >
+            <button
+              type="button"
+              className={styles.node}
+              style={{ paddingLeft: 8 + depth * 16 }}
+              aria-expanded={node.type === "folder" ? open : undefined}
+              aria-current={isSelected ? "true" : undefined}
+              data-selected={isSelected ? "" : undefined}
+              data-over={node.type === "folder" && over === node.path ? "" : undefined}
+              data-missing={node.type === "doc" && node.doc.missing ? "" : undefined}
+              draggable={!(node.type === "folder" && node.pending)}
+              onDragStart={() => setDragging({ type: node.type, path: node.path })}
+              onDragEnd={() => {
+                setDragging(null);
+                setOver(null);
+              }}
+              onClick={() => {
+                if (node.type === "folder") toggle(node.path);
+                select({ type: node.type, path: node.path });
+              }}
+            >
+              {node.type === "folder" ? (
+                <span className={styles.chevron} data-open={open ? "" : undefined}>
+                  <ChevronIcon />
+                </span>
+              ) : (
+                <span className={styles.chevron} />
+              )}
+              {node.type === "folder" ? <FolderIcon /> : <DocIcon />}
+              <span className={styles.nodeName}>{node.name}</span>
+              {node.type === "doc" && node.doc.missing && (
+                <span className={styles.flag}>File missing</span>
+              )}
+            </button>
+            {node.type === "folder" && open && renderNodes(node.children, depth + 1)}
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  const selectedFolder = selected?.type === "folder" ? findFolder(tree, selected.path) : null;
+
+  return (
+    <div className={styles.page}>
+      <div className={styles.top}>
+        <button type="button" className={controls.button} onClick={onBack}>
+          <BackIcon />
+          {project.data?.project.name ?? "Project"}
+        </button>
+        <h2 className={styles.title}>Documents</h2>
+      </div>
+
+      <div className={styles.split} style={{ "--pane-width": `${treeWidth}px` } as CSSProperties}>
+        <PaneSplitter
+          pane={treePane}
+          width={treeWidth}
+          min={TREE_MIN}
+          max={TREE_MAX}
+          onChange={setTreeWidth}
+          onReset={resetTreeWidth}
+          label="Resize the documents list"
+          className={styles.splitter}
+        />
+        <nav ref={treePane} className={styles.side} aria-label="Documents of this project">
+          <div className={styles.toolbar}>
+            <button
+              type="button"
+              className={controls.secondary}
+              onClick={() => setNaming({ what: "new-doc", in: targetFolder })}
+            >
+              <PlusIcon />
+              New document
+            </button>
+            <button
+              type="button"
+              className={controls.button}
+              onClick={() => setNaming({ what: "new-folder", in: targetFolder })}
+            >
+              New folder
+            </button>
+          </div>
+          {naming && (
+            <NameForm
+              key={JSON.stringify(naming)}
+              naming={naming}
+              onSubmit={submitName}
+              onCancel={() => setNaming(null)}
+            />
+          )}
+          {error && (
+            <p className={controls.error} role="alert">
+              {error}
+            </p>
+          )}
+
+          <div className={styles.tree} data-over={over === "" ? "" : undefined} {...dropProps("")}>
+            {docs.isError ? (
+              <p className={styles.help} role="alert">
+                {`Couldn't list the documents. ${docs.error.message}`}
+              </p>
+            ) : !docs.data ? (
+              <p className={styles.help}>Loading…</p>
+            ) : tree.length === 0 ? (
+              <p className={styles.help}>
+                No documents yet. Make one here, or ask Claude to write a plan or notes into this
+                project.
+              </p>
+            ) : (
+              renderNodes(tree, 0)
+            )}
+          </div>
+
+          <Recycle project={projectId} docs={recycled} />
+        </nav>
+
+        <div className={styles.main}>
+          {entry ? (
+            <DocPane
+              project={projectId}
+              entry={entry}
+              docs={all}
+              folders={folders}
+              startEditing={justMade === entry.path}
+              onOpen={(path) => select({ type: "doc", path })}
+              onRename={() => setNaming({ what: "rename", type: "doc", path: entry.path })}
+              onMove={(folder) =>
+                void moveTo("doc", entry.path, joinPath(folder, baseName(entry.path)))
+              }
+              onDeleted={() => select(null)}
+            />
+          ) : selectedFolder ? (
+            <div className={styles.folderPane}>
+              <h2 className={styles.folderName}>{selectedFolder.name}</h2>
+              <p className={styles.help}>
+                {selectedFolder.pending
+                  ? "This folder is empty. It is kept once it has a document."
+                  : plural(countDocs(selectedFolder), "document", "documents")}
+              </p>
+              <div className={controls.row}>
+                <button
+                  type="button"
+                  className={controls.secondary}
+                  onClick={() => setNaming({ what: "new-doc", in: selectedFolder.path })}
+                >
+                  <PlusIcon />
+                  New document here
+                </button>
+                <button
+                  type="button"
+                  className={controls.button}
+                  onClick={() =>
+                    setNaming({ what: "rename", type: "folder", path: selectedFolder.path })
+                  }
+                >
+                  Rename
+                </button>
+              </div>
+            </div>
+          ) : selected?.type === "doc" && docs.data && docs.isFetching ? (
+            // The list is on its way (the app's own write just changed it): not known to be missing.
+            <p className={styles.help}>Loading…</p>
+          ) : selected?.type === "doc" && docs.data ? (
+            <p className={styles.help}>
+              {`There is no document at ${selected.path} any more. It may have been moved or deleted.`}
+            </p>
+          ) : (
+            <p className={styles.help}>
+              Pick a document to read it. Documents are Markdown files in this project's folder, and
+              Claude reads and writes the same ones.
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function allFolders(nodes: TreeNode[]): string[] {
+  return nodes.flatMap((n) => (n.type === "folder" ? [n.path, ...allFolders(n.children)] : []));
+}
+
+function findFolder(nodes: TreeNode[], path: string): FolderNode | null {
+  for (const node of nodes) {
+    if (node.type !== "folder") continue;
+    if (node.path === path) return node;
+    const inside = findFolder(node.children, path);
+    if (inside) return inside;
+  }
+  return null;
+}
+
+const countDocs = (folder: FolderNode): number =>
+  folder.children.reduce((n, c) => n + (c.type === "doc" ? 1 : countDocs(c)), 0);
+
+// ---- Naming: new document, new folder, rename ----
+
+function NameForm({
+  naming,
+  onSubmit,
+  onCancel,
+}: {
+  naming: Naming;
+  /** Why the name was refused, or null when it was taken. */
+  onSubmit(name: string): Promise<string | null>;
+  onCancel(): void;
+}) {
+  const id = useId();
+  const [name, setName] = useState(
+    naming.what === "rename" ? withoutMd(baseName(naming.path)) : "",
+  );
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const where = naming.what === "rename" ? null : naming.in;
+  const label =
+    naming.what === "new-doc"
+      ? "Name of the new document"
+      : naming.what === "new-folder"
+        ? "Name of the new folder"
+        : `New name for ${baseName(naming.path)}`;
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      setProblem(await onSubmit(name));
+    } catch (error) {
+      setProblem(message(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      className={styles.nameForm}
+      onSubmit={(event) => void submit(event)}
+      onKeyDown={(event) => {
+        // Esc closes the form first; with no form, Esc is the window's again.
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          onCancel();
+        }
+      }}
+    >
+      <label htmlFor={id}>{label}</label>
+      {where !== null && where !== "" && <p className={styles.help}>{`In ${where}`}</p>}
+      <input
+        id={id}
+        className={controls.field}
+        value={name}
+        // biome-ignore lint/a11y/noAutofocus: the person just asked for this form
+        autoFocus
+        onChange={(event) => {
+          setName(event.target.value);
+          setProblem(null);
+        }}
+      />
+      {problem && (
+        <p className={controls.error} role="alert">
+          {problem}
+        </p>
+      )}
+      <div className={controls.row}>
+        <button type="submit" className={controls.primary} disabled={busy || name.trim() === ""}>
+          {naming.what === "rename" ? "Rename" : "Create"}
+        </button>
+        <button type="button" className={controls.button} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// ---- Recycle folder ----
+
+function Recycle({ project, docs }: { project: string; docs: DocListEntry[] }) {
+  const restore = useRestoreDoc();
+  const empty = useEmptyDocRecycle();
+  const [open, setOpen] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const listId = useId();
+
+  return (
+    <section className={styles.recycle} aria-label="Recycle folder">
+      <button
+        type="button"
+        className={styles.recycleHead}
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={() => setOpen((was) => !was)}
+      >
+        <span className={styles.chevron} data-open={open ? "" : undefined}>
+          <ChevronIcon />
+        </span>
+        Recycle folder
+        <span className={styles.count}>{docs.length}</span>
+      </button>
+      {open && (
+        <div id={listId} className={styles.recycleBody}>
+          {docs.length === 0 ? (
+            <p className={styles.help}>Deleted documents wait here until you empty it.</p>
+          ) : (
+            <>
+              <ul className={styles.recycled}>
+                {docs.map((d) => (
+                  // Two deleted documents can share a path (not a moment); the newest comes back first.
+                  <li key={`${d.path}:${d.updatedAt}`} className={styles.recycledRow}>
+                    <span className={styles.recycledName}>
+                      {d.path}
+                      <span className={styles.when}>{`Deleted ${formatDay(d.updatedAt)}`}</span>
+                    </span>
+                    <button
+                      type="button"
+                      className={controls.button}
+                      aria-label={`Restore ${d.path}`}
+                      disabled={restore.isPending}
+                      onClick={() => {
+                        setError(null);
+                        restore.mutate(
+                          { project, path: d.path },
+                          { onError: (e) => setError(`Couldn't restore it. ${e.message}`) },
+                        );
+                      }}
+                    >
+                      Restore
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <button type="button" className={controls.button} onClick={() => setAsking(true)}>
+                Empty…
+              </button>
+            </>
+          )}
+          {error && (
+            <p className={controls.error} role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+      {asking && (
+        <ConfirmDialog
+          title={`Delete ${plural(docs.length, "document", "documents")} forever?`}
+          confirmLabel="Delete forever"
+          busy={empty.isPending}
+          error={empty.isError ? `Couldn't empty it. ${empty.error.message}` : null}
+          onCancel={() => {
+            empty.reset();
+            setAsking(false);
+          }}
+          onConfirm={() => empty.mutate({ project }, { onSuccess: () => setAsking(false) })}
+        >
+          The files and their whole history are removed from this computer. This can't be undone.
+        </ConfirmDialog>
+      )}
+    </section>
+  );
+}

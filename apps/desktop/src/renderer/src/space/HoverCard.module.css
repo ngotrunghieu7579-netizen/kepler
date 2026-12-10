@@ -1,0 +1,87 @@
+/* The hover card: a small popover above what the pointer is on. The projector writes its
+   transform (the point just above the body); its own translate lifts it by its height and centres
+   it. It takes no pointer input, so it never steals the hover from the scene under it. */
+.card {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  translate: -50% -100%;
+  width: max-content;
+  max-width: 260px;
+  padding: 10px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-card);
+  background: var(--popover);
+  box-shadow: var(--elevation-popover);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.title {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-memory);
+  font-size: 14px;
+  font-weight: var(--weight-memory-title);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.description {
+  display: -webkit-box;
+  margin: 4px 0 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 0;
+}
+
+.pin {
+  display: inline-flex;
+  width: 12px;
+  height: 12px;
+  color: var(--text);
+}
+
+.pin svg {
+  width: 100%;
+  height: 100%;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 2px 16px;
+  margin: 8px 0 0;
+}
+
+.facts > div {
+  display: contents;
+}
+
+.facts dt {
+  color: var(--tertiary);
+}
+
+.facts dd {
+  margin: 0;
+  color: var(--text-secondary);
+  text-align: right;
+}
+
+.number {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}

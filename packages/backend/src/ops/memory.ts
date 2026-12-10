@@ -1,0 +1,752 @@
+// Memory operations. The MCP server and the app's back-end host both call these,
+// so Claude and the user can always do the same things (blueprint §2.1).
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import type { Db } from "../db/connection.js";
+import { getMemory, listVersions, recentMemories, writeVersion } from "../db/memory-rows.js";
+import { type Store, writeTx } from "../db/open.js";
+import { embed, embedderAvailable } from "../embed/model.js";
+import { KeplerError } from "../errors.js";
+import { enqueue } from "../jobs/queue.js";
+import { DUPLICATE_SIMILARITY, nearestMemory } from "../search/vector.js";
+import {
+  CALLERS,
+  type Caller,
+  MEMORY_KINDS,
+  type Memory,
+  type MemoryDetail,
+  type MemoryKind,
+  type MemoryVersion,
+} from "../types.js";
+import { insertLink, listLinks } from "./links.js";
+import { resolveProject } from "./projects.js";
+
+const linkKindSchema = z.enum(["related", "supersedes", "derived_from"]);
+
+function assertNotSummaryKind(kind: MemoryKind | undefined): void {
+  if (kind === "session_summary") {
+    throw new KeplerError(
+      "invalid",
+      'kind "session_summary" is only created by sessions; use session_save_summary.',
+    );
+  }
+}
+
+export const saveMemoryInput = z.object({
+  title: z.string().trim().min(1).max(200),
+  body: z.string().trim().min(1).max(20_000),
+  kind: z.enum(MEMORY_KINDS).default("note").describe("fact, preference, decision, event or note"),
+  project: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe("Project name or id; leave out for general memory"),
+  pinned: z
+    .boolean()
+    .default(false)
+    .describe("Appears in every briefing; use for lasting facts the user wants always loaded"),
+  links: z
+    .array(z.object({ to: z.string(), kind: linkKindSchema }))
+    .optional()
+    .describe(
+      "Link to other memories: to is a memory id, kind is related, supersedes or derived_from",
+    ),
+  reason: z
+    .string()
+    .trim()
+    .max(500)
+    .optional()
+    .describe("Why this is being saved, kept in the history"),
+  force: z.boolean().optional().describe("Save even when a near-duplicate exists"),
+});
+export type SaveMemoryInput = z.input<typeof saveMemoryInput>;
+
+export type SaveResult =
+  | { status: "saved"; memory: Memory }
+  | { status: "duplicate"; existing: Memory; hint: string };
+
+const SIMILAR_HINT =
+  "A memory with nearly the same meaning already exists. Use memory_update to change it, or save again with force: true if it is different.";
+
+const DUPLICATE_HINT =
+  "A memory with this title already exists. Use memory_update to change it, or save again with force: true if it is different.";
+
+/** Summarizer mode has neither memory_update nor force, so it gets advice it can follow. */
+const BOUND_HINT =
+  "Already saved. Don't save it again. Link to it with memory_link (related) if useful, or skip it.";
+
+/** Title as compared for duplicates: NFKC, lower case, no punctuation or symbols, one space. */
+function normalizeTitle(title: string): string {
+  return title
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\p{P}\p{S}]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function findDuplicate(db: Db, title: string, projectId: string | null): Memory | undefined {
+  const wanted = normalizeTitle(title);
+  const rows = db
+    .prepare(
+      "select id, title from memory where archived = 0 and kind != 'session_summary' and project_id is ? order by rowid",
+    )
+    .all(projectId) as { id: string; title: string }[];
+  const hit = rows.find((r) => normalizeTitle(r.title) === wanted);
+  return hit ? getMemory(db, hit.id) : undefined;
+}
+
+export interface MemoryRowFields {
+  title: string;
+  body: string;
+  kind: MemoryKind;
+  pinned: boolean;
+  projectId: string | null;
+  reason?: string | null;
+  sessionId?: string | null;
+}
+
+/**
+ * Inserts a memory, its version 1, and its embed job. Does no transaction of its own:
+ * call it inside a writeTx (saveMemory here, summaries in the sessions ops).
+ */
+export function saveMemoryRow(db: Db, caller: Caller, f: MemoryRowFields): Memory {
+  const id = randomUUID();
+  const now = new Date().toISOString();
+  db.prepare(
+    `insert into memory (id, title, body, kind, scope, project_id, source, session_id, pinned, created_at, updated_at)
+     values (:id, :title, :body, :kind, :scope, :projectId, :source, :sessionId, :pinned, :now, :now)`,
+  ).run({
+    id,
+    title: f.title,
+    body: f.body,
+    kind: f.kind,
+    scope: f.projectId ? "project" : "general",
+    projectId: f.projectId,
+    source: caller,
+    sessionId: f.sessionId ?? null,
+    pinned: f.pinned ? 1 : 0,
+    now,
+  });
+  writeVersion(db, id, caller, f.reason ?? null);
+  enqueue(db, "embed_memory", { memoryId: id });
+  return getMemory(db, id) as Memory;
+}
+
+/**
+ * Saves a memory unless one with the same title, or nearly the same meaning, already exists in
+ * its scope. The text is embedded before the transaction opens: a write transaction is
+ * synchronous and cannot wait for the model. With vectorCheck false (the app host, which must
+ * not load the model) only the title check runs.
+ */
+export async function saveMemory(
+  store: Store,
+  caller: Caller,
+  raw: SaveMemoryInput,
+  {
+    vectorCheck = true,
+    boundSessionId,
+  }: {
+    vectorCheck?: boolean;
+    /** Summarizer mode: the memory belongs to this session, links `derived_from` to it, and a `decision` without a project goes to the session's project. */
+    boundSessionId?: string;
+  } = {},
+): Promise<SaveResult> {
+  const input = saveMemoryInput.parse(raw);
+  assertNotSummaryKind(input.kind);
+  let vector: Float32Array | null = null;
+  if (vectorCheck && !input.force && embedderAvailable(store.dataDir)) {
+    try {
+      const text = [input.title, input.body].join("\n"); // as embedMemory builds it
+      vector = (await embed(store.dataDir, [text], "passage"))[0] ?? null;
+    } catch {
+      vector = null; // no model right now: the title check still runs
+    }
+  }
+  return writeTx(store, () => {
+    let projectId = input.project ? resolveProject(store, input.project).id : null;
+    if (boundSessionId) {
+      const session = store.db
+        .prepare("select project_id from session where id = ?")
+        .get(boundSessionId) as { project_id: string | null } | undefined;
+      if (!session) throw new KeplerError("not_found", `No session with id ${boundSessionId}.`);
+      if (!input.project && input.kind === "decision") projectId = session.project_id;
+    }
+    if (!input.force) {
+      const existing = findDuplicate(store.db, input.title, projectId);
+      if (existing)
+        return {
+          status: "duplicate",
+          existing,
+          hint: boundSessionId ? BOUND_HINT : DUPLICATE_HINT,
+        };
+      // Near-duplicates saved in quick succession aren't caught until embed_memory has run.
+      const near = vector ? nearestMemory(store.db, vector, projectId) : undefined;
+      if (near && near.similarity >= DUPLICATE_SIMILARITY) {
+        const similar = getMemory(store.db, near.id) as Memory;
+        return {
+          status: "duplicate",
+          existing: similar,
+          hint: boundSessionId ? BOUND_HINT : SIMILAR_HINT,
+        };
+      }
+    }
+    const memory = saveMemoryRow(store.db, caller, {
+      title: input.title,
+      body: input.body,
+      kind: input.kind,
+      pinned: input.pinned,
+      projectId,
+      reason: input.reason,
+      sessionId: boundSessionId,
+    });
+    if (boundSessionId) insertLink(store.db, caller, memory.id, boundSessionId, "derived_from");
+    for (const link of input.links ?? []) {
+      insertLink(store.db, caller, memory.id, link.to, link.kind);
+    }
+    return { status: "saved", memory };
+  });
+}
+
+export const idInput = z.object({ id: z.string().trim().min(1) });
+export type MemoryIdInput = z.input<typeof idInput>;
+
+function requireMemory(db: Db, id: string): Memory {
+  const m = getMemory(db, id);
+  if (!m) throw new KeplerError("not_found", `No memory with id ${id}.`);
+  return m;
+}
+
+export function getMemoryDetail(store: Store, _caller: Caller, raw: MemoryIdInput): MemoryDetail {
+  const { id } = idInput.parse(raw);
+  const memory = requireMemory(store.db, id);
+  const project = memory.projectId
+    ? ((store.db.prepare("select id, name from project where id = ?").get(memory.projectId) as
+        | { id: string; name: string }
+        | undefined) ?? null)
+    : null;
+  const session = memory.sessionId
+    ? ((store.db.prepare("select id, title from session where id = ?").get(memory.sessionId) as
+        | { id: string; title: string }
+        | undefined) ?? null)
+    : null;
+  return { memory, project, session, links: listLinks(store.db, memory.id) };
+}
+
+export const updateMemoryInput = idInput.extend({
+  title: z.string().trim().min(1).max(200).optional(),
+  body: z.string().trim().min(1).max(20_000).optional(),
+  kind: z.enum(MEMORY_KINDS).optional().describe("fact, preference, decision, event or note"),
+  // undefined = unchanged, null = general, a string = that project.
+  project: z
+    .string()
+    .trim()
+    .min(1)
+    .nullable()
+    .optional()
+    .describe("Project name or id; null moves it to general memory"),
+  pinned: z
+    .boolean()
+    .optional()
+    .describe("Appears in every briefing; use for lasting facts the user wants always loaded"),
+  reason: z.string().trim().max(500).optional().describe("Why it changed, kept in the history"),
+  expected_updated_at: z
+    .string()
+    .optional()
+    .describe(
+      "The updated_at you last saw. If the memory changed since, nothing is written and the current memory is returned",
+    ),
+});
+export type UpdateMemoryInput = z.input<typeof updateMemoryInput>;
+
+export interface MemoryChanges {
+  title?: string;
+  body?: string;
+  kind?: MemoryKind;
+  /** undefined = unchanged, null = general. */
+  projectId?: string | null;
+  pinned?: boolean;
+  archived?: boolean;
+}
+
+/**
+ * Applies the fields that really differ, then writes the next version and queues an embed when
+ * the text changed. Returns the memory untouched when nothing differs. Runs inside the caller's writeTx.
+ */
+export function applyMemoryUpdate(
+  db: Db,
+  caller: Caller,
+  id: string,
+  changes: MemoryChanges,
+  reason: string | null,
+): Memory {
+  const current = requireMemory(db, id);
+  const next = {
+    title: changes.title ?? current.title,
+    body: changes.body ?? current.body,
+    kind: changes.kind ?? current.kind,
+    projectId: changes.projectId === undefined ? current.projectId : changes.projectId,
+    pinned: changes.pinned ?? current.pinned,
+    archived: changes.archived ?? current.archived,
+  };
+  const textChanged = next.title !== current.title || next.body !== current.body;
+  const changed =
+    textChanged ||
+    next.kind !== current.kind ||
+    next.projectId !== current.projectId ||
+    next.pinned !== current.pinned ||
+    next.archived !== current.archived;
+  if (!changed) return current;
+
+  db.prepare(
+    `update memory set title = :title, body = :body, kind = :kind, scope = :scope,
+       project_id = :projectId, pinned = :pinned, archived = :archived, updated_at = :now
+     where id = :id`,
+  ).run({
+    id,
+    title: next.title,
+    body: next.body,
+    kind: next.kind,
+    scope: next.projectId ? "project" : "general",
+    projectId: next.projectId,
+    pinned: next.pinned ? 1 : 0,
+    archived: next.archived ? 1 : 0,
+    now: new Date().toISOString(),
+  });
+  writeVersion(db, id, caller, reason);
+  if (textChanged || next.archived !== current.archived)
+    enqueue(db, "embed_memory", { memoryId: id });
+  return requireMemory(db, id);
+}
+
+export function updateMemory(store: Store, caller: Caller, raw: UpdateMemoryInput): Memory {
+  const { id, project, reason, expected_updated_at, ...rest } = updateMemoryInput.parse(raw);
+  assertNotSummaryKind(rest.kind);
+  return writeTx(store, () => {
+    if (expected_updated_at !== undefined) {
+      const current = requireMemory(store.db, id);
+      if (current.updatedAt !== expected_updated_at) {
+        throw new KeplerError(
+          "changed_elsewhere",
+          "This memory changed since you opened it. Nothing was saved.",
+          { current },
+        );
+      }
+    }
+    const changes: MemoryChanges = { ...rest };
+    if (project !== undefined) {
+      changes.projectId = project === null ? null : resolveProject(store, project).id;
+    }
+    return applyMemoryUpdate(store.db, caller, id, changes, reason ?? null);
+  });
+}
+
+export const forgetInput = idInput.extend({ reason: z.string().trim().max(500).optional() });
+export type ForgetMemoryInput = z.input<typeof forgetInput>;
+
+/** Archives a memory. It stays in history and can be restored. */
+export function forgetMemory(store: Store, caller: Caller, raw: ForgetMemoryInput): Memory {
+  const { id, reason } = forgetInput.parse(raw);
+  return writeTx(store, () =>
+    applyMemoryUpdate(store.db, caller, id, { archived: true }, reason ?? null),
+  );
+}
+
+export function restoreMemory(store: Store, caller: Caller, raw: MemoryIdInput): Memory {
+  const { id } = idInput.parse(raw);
+  return writeTx(store, () => applyMemoryUpdate(store.db, caller, id, { archived: false }, null));
+}
+
+export function memoryHistory(store: Store, _caller: Caller, raw: MemoryIdInput): MemoryVersion[] {
+  const { id } = idInput.parse(raw);
+  requireMemory(store.db, id);
+  return listVersions(store.db, id);
+}
+
+export const restoreVersionInput = idInput.extend({
+  version: z.number().int().min(1),
+  reason: z.string().trim().max(500).optional(),
+});
+export type RestoreMemoryVersionInput = z.input<typeof restoreVersionInput>;
+
+/** Writes a new version carrying an old version's text, kind, project and pin. Nothing is lost. */
+export function restoreMemoryVersion(
+  store: Store,
+  caller: Caller,
+  raw: RestoreMemoryVersionInput,
+): Memory {
+  const { id, version, reason } = restoreVersionInput.parse(raw);
+  return writeTx(store, () => {
+    requireMemory(store.db, id);
+    const old = listVersions(store.db, id).find((v) => v.version === version);
+    if (!old) throw new KeplerError("not_found", `Memory ${id} has no version ${version}.`);
+    return applyMemoryUpdate(
+      store.db,
+      caller,
+      id,
+      {
+        title: old.title,
+        body: old.body,
+        kind: old.kind,
+        projectId: old.projectId,
+        pinned: old.pinned,
+      },
+      reason ?? `restored version ${version}`,
+    );
+  });
+}
+
+export const listMemoriesInput = z.object({
+  query: z.string().trim().max(500).optional(),
+  limit: z.number().int().min(1).max(500).default(100),
+});
+export type ListMemoriesInput = z.input<typeof listMemoriesInput>;
+
+/** Reads record nothing; the caller is taken so every op has the same shape. */
+export function listMemories(store: Store, _caller: Caller, raw: ListMemoriesInput): Memory[] {
+  const input = listMemoriesInput.parse(raw);
+  return recentMemories(store.db, { query: input.query || undefined, limit: input.limit });
+}
+
+/** The most rows the app's List sheet is sent: a safety stop, far past any real store. */
+export const MEMORY_ROWS_MAX = 50_000;
+/** The longest snippet, in characters, ellipsis included. */
+export const SNIPPET_MAX = 160;
+
+export const listMemoryRowsInput = z.object({
+  /** false (default): active memories only. true: archived ones only. */
+  archived: z.boolean().default(false),
+  project: z.string().trim().min(1).optional(),
+});
+export type ListMemoryRowsInput = z.input<typeof listMemoryRowsInput>;
+
+/** A memory as the List sheet shows it: a snippet in place of the body. */
+export type MemoryListRow = Omit<Memory, "body" | "scope"> & {
+  /** The body's first non-empty line, at most SNIPPET_MAX characters. */
+  snippet: string;
+};
+
+/** The body's first non-empty line, cut to SNIPPET_MAX characters with an ellipsis. */
+function snippetOf(head: string): string {
+  const line = head.trimStart().split(/\r?\n/, 1)[0]?.trimEnd() ?? "";
+  return line.length > SNIPPET_MAX ? `${line.slice(0, SNIPPET_MAX - 1)}…` : line;
+}
+
+/**
+ * Every memory for the app's List sheet, newest change first, without bodies: the sheet sorts and
+ * filters these itself. App-only, so not capped like Claude's memory_list.
+ */
+export function listMemoryRows(
+  store: Store,
+  _caller: Caller,
+  raw: ListMemoryRowsInput = {},
+): MemoryListRow[] {
+  const input = listMemoryRowsInput.parse(raw);
+  const where = ["archived = :archived"];
+  const params: Record<string, string | number> = {
+    archived: input.archived ? 1 : 0,
+    limit: MEMORY_ROWS_MAX,
+  };
+  if (input.project) {
+    where.push("project_id = :projectId");
+    params.projectId = resolveProject(store, input.project).id;
+  }
+  // Only the start of the body leaves SQLite; leading blank lines are rare, so a few hundred
+  // characters always hold the first line's first SNIPPET_MAX.
+  const rows = store.db
+    .prepare(
+      `select id, title, substr(body, 1, 400) as head, kind, project_id, source, session_id,
+              pinned, archived, created_at, updated_at
+       from memory where ${where.join(" and ")}
+       order by updated_at desc, rowid desc limit :limit`,
+    )
+    .all(params) as {
+    id: string;
+    title: string;
+    head: string;
+    kind: Memory["kind"];
+    project_id: string | null;
+    source: Memory["source"];
+    session_id: string | null;
+    pinned: 0 | 1;
+    archived: 0 | 1;
+    created_at: string;
+    updated_at: string;
+  }[];
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    snippet: snippetOf(r.head),
+    kind: r.kind,
+    projectId: r.project_id,
+    source: r.source,
+    sessionId: r.session_id,
+    pinned: r.pinned === 1,
+    archived: r.archived === 1,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  }));
+}
+
+const isoDate = (name: string) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe(`Only memories last changed ${name} this ISO date or datetime, e.g. 2026-12-01`);
+
+export const browseMemoriesInput = z.object({
+  project: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe("Project name or id. Leave out for every project and general memory"),
+  general: z.boolean().optional().describe("true: only general memory, the memories in no project"),
+  kinds: z
+    .array(z.enum(MEMORY_KINDS))
+    .optional()
+    .describe("Only these kinds. Session summaries are left out unless session_summary is listed"),
+  pinned: z.boolean().optional().describe("true: only pinned memories; false: only unpinned ones"),
+  source: z
+    .enum(CALLERS)
+    .optional()
+    .describe("Who saved it: claude-code, claude-desktop, codex, summarizer or user"),
+  archived: z
+    .boolean()
+    .default(false)
+    .describe("true lists archived memories instead of active ones"),
+  changed_since: isoDate("on or after"),
+  changed_before: isoDate("before"),
+  ids: z
+    .array(z.string().trim().min(1))
+    .min(1)
+    .max(100)
+    .optional()
+    .describe("Only these memories, archived or not: a way to read several at once"),
+  sort: z
+    .enum(["changed", "created", "title"])
+    .default("changed")
+    .describe(
+      "changed (newest change first, the default), created (newest first) or title (A to Z)",
+    ),
+  offset: z.number().int().min(0).default(0).describe("Skip this many, to read the next page"),
+  limit: z.number().int().min(1).max(200).default(50),
+  include_body: z
+    .boolean()
+    .default(false)
+    .describe("Return each full body instead of a one-line snippet (at most 50 a page)"),
+});
+export type BrowseMemoriesInput = z.input<typeof browseMemoriesInput>;
+
+/** A memory as memory_list returns it: its project's name, and a snippet unless bodies were asked for. */
+export type BrowsedMemory = Omit<Memory, "body" | "scope" | "projectId"> & {
+  project: { id: string; name: string } | null;
+  snippet?: string;
+  body?: string;
+};
+
+export interface MemoryPage {
+  /** How many memories match, over every page. */
+  total: number;
+  offset: number;
+  /** The offset of the next page, or null on the last one. */
+  nextOffset: number | null;
+  memories: BrowsedMemory[];
+}
+
+/** Bodies are long: a page that carries them holds at most this many. */
+const BODY_PAGE_MAX = 50;
+
+function isoParam(name: string, value: string): string {
+  const ms = Date.parse(value);
+  if (Number.isNaN(ms))
+    throw new KeplerError("invalid", `${name} must be an ISO date or datetime, got "${value}".`);
+  return new Date(ms).toISOString();
+}
+
+/**
+ * Claude's way to browse: every memory that matches the filters, one page at a time. Search ranks
+ * by meaning; this lists by date or title, so "list all my memories" has an answer.
+ */
+export function browseMemories(
+  store: Store,
+  _caller: Caller,
+  raw: BrowseMemoriesInput,
+): MemoryPage {
+  const input = browseMemoriesInput.parse(raw);
+  if (input.project && input.general) {
+    throw new KeplerError("invalid", "Pass project or general, not both.");
+  }
+  const where: string[] = [];
+  const params: Record<string, string | number> = {};
+  if (input.ids) {
+    // Asking for memories by id reads them as they are: archived or not.
+    const keys = input.ids.map((_, i) => `:id${i}`);
+    input.ids.forEach((id, i) => {
+      params[`id${i}`] = id;
+    });
+    where.push(`m.id in (${keys.join(", ")})`);
+  } else {
+    where.push("m.archived = :archived");
+    params.archived = input.archived ? 1 : 0;
+  }
+  if (input.project) {
+    where.push("m.project_id = :projectId");
+    params.projectId = resolveProject(store, input.project).id;
+  }
+  if (input.general) where.push("m.project_id is null");
+  if (input.kinds) {
+    const keys = input.kinds.map((_, i) => `:kind${i}`);
+    input.kinds.forEach((k, i) => {
+      params[`kind${i}`] = k;
+    });
+    where.push(`m.kind in (${keys.join(", ")})`);
+  } else if (!input.ids) {
+    // Summaries belong to sessions: session_list and session_get show them.
+    where.push("m.kind != 'session_summary'");
+  }
+  if (input.pinned !== undefined) {
+    where.push("m.pinned = :pinned");
+    params.pinned = input.pinned ? 1 : 0;
+  }
+  if (input.source) {
+    where.push("m.source = :source");
+    params.source = input.source;
+  }
+  if (input.changed_since) {
+    where.push("m.updated_at >= :since");
+    params.since = isoParam("changed_since", input.changed_since);
+  }
+  if (input.changed_before) {
+    where.push("m.updated_at < :before");
+    params.before = isoParam("changed_before", input.changed_before);
+  }
+
+  const filter = where.join(" and ");
+  const total = (
+    store.db.prepare(`select count(*) as n from memory m where ${filter}`).get(params) as {
+      n: number;
+    }
+  ).n;
+  const order =
+    input.sort === "title"
+      ? "m.title collate nocase asc, m.rowid asc"
+      : input.sort === "created"
+        ? "m.created_at desc, m.rowid desc"
+        : "m.updated_at desc, m.rowid desc";
+  const limit = input.include_body ? Math.min(input.limit, BODY_PAGE_MAX) : input.limit;
+  const rows = store.db
+    .prepare(
+      `select m.id, m.title, ${input.include_body ? "m.body" : "substr(m.body, 1, 400)"} as body,
+              m.kind, m.project_id, p.name as project_name, m.source, m.session_id, m.pinned,
+              m.archived, m.created_at, m.updated_at
+       from memory m left join project p on p.id = m.project_id
+       where ${filter} order by ${order} limit :limit offset :offset`,
+    )
+    .all({ ...params, limit, offset: input.offset }) as {
+    id: string;
+    title: string;
+    body: string;
+    kind: Memory["kind"];
+    project_id: string | null;
+    project_name: string | null;
+    source: Memory["source"];
+    session_id: string | null;
+    pinned: 0 | 1;
+    archived: 0 | 1;
+    created_at: string;
+    updated_at: string;
+  }[];
+  const memories = rows.map((r): BrowsedMemory => {
+    const text = input.include_body ? { body: r.body } : { snippet: snippetOf(r.body) };
+    return {
+      id: r.id,
+      title: r.title,
+      ...text,
+      kind: r.kind,
+      project:
+        r.project_id && r.project_name !== null ? { id: r.project_id, name: r.project_name } : null,
+      source: r.source,
+      sessionId: r.session_id,
+      pinned: r.pinned === 1,
+      archived: r.archived === 1,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    };
+  });
+  const end = input.offset + memories.length;
+  return { total, offset: input.offset, nextOffset: end < total ? end : null, memories };
+}
+
+export const updateMemoriesInput = z.object({
+  ids: z.array(z.string().trim().min(1)).min(1).max(200).describe("The memories to change"),
+  project: z
+    .string()
+    .trim()
+    .min(1)
+    .nullable()
+    .optional()
+    .describe("Move them to this project (name or id); null moves them to general memory"),
+  pinned: z.boolean().optional().describe("Pin or unpin them"),
+  kind: z.enum(MEMORY_KINDS).optional().describe("fact, preference, decision, event or note"),
+  archived: z
+    .boolean()
+    .optional()
+    .describe("true archives them, false restores them; archived memories can always be restored"),
+  reason: z.string().trim().max(500).optional().describe("Why they changed, kept in each history"),
+});
+export type UpdateMemoriesInput = z.input<typeof updateMemoriesInput>;
+
+export interface UpdateMemoriesResult {
+  /** How many memories really changed; the rest already were as asked. */
+  changed: number;
+  unchanged: number;
+  memories: { id: string; title: string }[];
+}
+
+/**
+ * The app's bulk actions for Claude: one change to many memories in one transaction. Each memory
+ * goes through applyMemoryUpdate, so each gets its own history version, exactly as memory_update.
+ * If any id is wrong, nothing is changed.
+ */
+export function updateMemories(
+  store: Store,
+  caller: Caller,
+  raw: UpdateMemoriesInput,
+): UpdateMemoriesResult {
+  const { ids, project, reason, ...rest } = updateMemoriesInput.parse(raw);
+  assertNotSummaryKind(rest.kind);
+  if (project === undefined && Object.values(rest).every((v) => v === undefined)) {
+    throw new KeplerError("invalid", "Nothing to change: pass project, pinned, kind or archived.");
+  }
+  const unique = [...new Set(ids)];
+  return writeTx(store, () => {
+    const changes: MemoryChanges = { ...rest };
+    if (project !== undefined) {
+      changes.projectId = project === null ? null : resolveProject(store, project).id;
+    }
+    const result: UpdateMemoriesResult = { changed: 0, unchanged: 0, memories: [] };
+    for (const id of unique) {
+      const current = requireMemory(store.db, id);
+      if (current.kind === "session_summary" && (project !== undefined || rest.kind)) {
+        throw new KeplerError(
+          "invalid",
+          `${id} is a session summary: move it with its session through session_update.`,
+        );
+      }
+      const differs =
+        (changes.projectId !== undefined && changes.projectId !== current.projectId) ||
+        (changes.pinned !== undefined && changes.pinned !== current.pinned) ||
+        (changes.kind !== undefined && changes.kind !== current.kind) ||
+        (changes.archived !== undefined && changes.archived !== current.archived);
+      const next = applyMemoryUpdate(store.db, caller, id, changes, reason ?? null);
+      if (differs) result.changed += 1;
+      else result.unchanged += 1;
+      result.memories.push({ id, title: next.title });
+    }
+    return result;
+  });
+}

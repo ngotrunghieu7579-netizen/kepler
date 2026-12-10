@@ -1,0 +1,73 @@
+/* A quiet island just above the dock, the popover recipe: small corners, a solid line. */
+.region {
+  display: flex;
+  justify-content: center;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  height: 36px;
+  padding: 0 4px 0 12px;
+  border-radius: var(--radius-card);
+  background: var(--popover);
+  box-shadow: var(--elevation-popover);
+  color: var(--text);
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+
+  /* A transition, not keyframes: a new message while one is leaving turns back smoothly. */
+  @starting-style {
+    opacity: 0;
+    transform: translateY(var(--rise));
+  }
+}
+
+/* Arrives in --dur, leaves one step faster, sinking a little the way it came. */
+.toast:not([data-leaving]) {
+  transition-duration: var(--dur);
+}
+
+.toast[data-leaving] {
+  opacity: 0;
+  transform: translateY(calc(var(--rise) / 2));
+}
+
+.text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The toast's one action: link text on a quiet button. */
+.undo {
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--link);
+  font-weight: 500;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.undo:active {
+  transform: scale(var(--press-scale));
+}
+
+.undo:hover {
+  background: var(--raised);
+  color: var(--accent-strong);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}

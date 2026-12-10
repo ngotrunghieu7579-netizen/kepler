@@ -1,0 +1,156 @@
+/* A rail of icons. On its own it is a small island; inside an open stage it sheds its own
+   surface and line (the stage sets --rail-bg and --rail-line), so the two read as one. */
+.dock {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 11px;
+  background: var(--rail-bg, var(--sheet));
+  box-shadow: 0 0 0 1px var(--rail-line, var(--hairline));
+  transition:
+    background-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+
+.button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.button:active {
+  transform: scale(var(--press-scale));
+}
+
+/* The icons are drawn at 16px and shown at 18px, so the rail reads at a glance. */
+.button > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.button:hover {
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+/* The active item: an inverted white pill, its label unfolding beside the icon. */
+.button[aria-current="page"] {
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: none;
+}
+
+.label {
+  display: inline-flex;
+  align-items: baseline;
+  max-width: 0;
+  margin-left: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition:
+    max-width var(--glide) var(--ease),
+    margin-left var(--glide) var(--ease),
+    opacity var(--dur) var(--ease);
+}
+
+.button[aria-current="page"] .label {
+  max-width: 160px;
+  margin-left: 9px;
+  opacity: 1;
+}
+
+/* The count rides in the pill, quieter than the label. */
+.count {
+  margin-left: 6px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.6;
+}
+
+/* New memory: always outlined, so it reads as an action rather than a place. */
+.create {
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+.create:hover {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.divider {
+  align-self: stretch;
+  width: 1px;
+  margin: 9px 4px;
+  background: var(--hairline);
+}
+
+/* A tooltip for the folded items: white, small, after a short wait (at once for the keyboard). */
+.button::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-small);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: pre;
+  opacity: 0;
+  transform: translate(-50%, calc(4px * var(--motion)));
+  pointer-events: none;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.button:hover::after {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  transition-delay: 400ms;
+}
+
+.button:focus-visible::after {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* Once one tooltip has shown, the others show at once while the pointer stays on the dock
+   (Dock.tsx): moving along the rail reads each label without waiting or watching it fade. */
+.dock[data-warm] .button::after {
+  transition-delay: 0ms;
+  transition-duration: 0ms;
+}
+
+.button[aria-current="page"]::after {
+  display: none;
+}
+
+.button:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px var(--void),
+    0 0 0 3.5px var(--focus);
+}

@@ -1,0 +1,451 @@
+/* The List sheet's memory browser: places | memories | the memory (MemoryBrowser.tsx). Tokens only. */
+.browser {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--nav-w, 240px) var(--list-w, 380px) minmax(0, 1fr);
+  border-top: 1px solid var(--divider);
+}
+
+.nav,
+.list,
+.read {
+  min-height: 0;
+  overflow-y: auto;
+  outline: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline) transparent;
+}
+
+/* Three tonal steps, all from tokens: places sit deepest, the memories on the sheet itself, and the
+   memory being read a touch lifted, so each pane reads as its own surface without a heavier line. */
+.nav {
+  padding: 12px 8px 16px;
+  background: var(--panel);
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin: 0 4px 14px;
+  padding: 0 8px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-button);
+  background: var(--raised);
+  color: var(--muted);
+}
+.search:focus-within {
+  border-color: var(--text-secondary);
+}
+.search svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: 13px / 1 var(--font-sans);
+  outline: none;
+}
+.search input::placeholder {
+  color: var(--muted);
+}
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-small);
+  font: 11px / 1 var(--font-mono);
+  color: var(--tertiary);
+}
+
+.navGroup + .navGroup {
+  margin-top: 14px;
+}
+
+.navHeading {
+  margin: 0 0 4px;
+  padding: 0 10px;
+  font: 500 12px / 1.4 var(--font-sans);
+  color: var(--tertiary);
+}
+
+.navItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: none;
+  color: var(--text-secondary);
+  font: 14px / 1.3 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.navItem:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+.navItem[aria-selected="true"] {
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-ring);
+  color: var(--text);
+}
+/* The pane that has the keys shows it by a stronger ring on its selection, never a white fill. */
+.nav[data-active="true"] .navItem[aria-selected="true"] {
+  box-shadow: inset 0 0 0 1px var(--text-secondary);
+}
+
+.navIcon {
+  display: grid;
+  place-items: center;
+  width: 12px;
+  flex: none;
+}
+.navLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  font: 12px / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--tertiary);
+}
+
+/* ---- The memories ---- */
+.list {
+  padding: 0 8px 24px;
+  border-left: 1px solid var(--divider);
+  background: var(--sheet);
+}
+
+/* The edges to drag (the shared ResizeHandle) sit on the lines between the panes. */
+/* (The role keeps these over the shared handle's own left, which follows --pane-width.) */
+.browser > .navSplitter[role="separator"] {
+  left: calc(var(--nav-w, 240px) - 4px);
+}
+
+.browser > .listSplitter[role="separator"] {
+  left: calc(var(--nav-w, 240px) + var(--list-w, 380px) - 4px);
+}
+
+.listHeader {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 10px 10px;
+  background: var(--sheet);
+}
+.listTitle {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 32px;
+}
+
+/* Sort, who saved it, pinned only: one quiet row of small controls under the title. */
+.listTools {
+  display: flex;
+  gap: 6px;
+}
+/* The two fields share what the pane leaves after Pinned only, and shrink with it. */
+.listTools > select {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.listTools > button {
+  flex: none;
+}
+.tool {
+  height: 28px;
+  font-size: 13px;
+}
+.toggle {
+  box-shadow: var(--ring-hairline);
+}
+
+/* The bulk bar takes the title's place while memories are ticked. */
+.bulk {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+}
+.bulk > select {
+  flex: 0 1 auto;
+  min-width: 72px;
+}
+.bulk > button {
+  flex: none;
+  padding-inline: 8px;
+}
+.bulk > .bulkClear {
+  min-height: 24px;
+  margin-right: 4px;
+  padding: 4px;
+}
+.bulkCount {
+  flex: none;
+  margin: 0;
+  font: 500 14px / 1.3 var(--font-sans);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.feedback {
+  margin: 0;
+}
+
+/* A row's tick box: shown on hover, and on every row once one is ticked. The accent marks the
+   tick itself, never a fill. */
+.tick {
+  display: none;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-small);
+  color: transparent;
+}
+.row:hover .tick,
+.row[data-ticking] .tick {
+  display: grid;
+}
+.row[aria-checked="true"] .tick {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.listHeader h2 {
+  margin: 0;
+  font: 600 19px / 1.2 var(--font-sans);
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+
+.group + .group {
+  margin-top: 14px;
+}
+
+.groupHeading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 6px 0 4px;
+  padding: 0 10px;
+  font: 500 12px / 1.4 var(--font-sans);
+  color: var(--tertiary);
+}
+.groupHeading .count {
+  margin-left: auto;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 10px;
+  row-gap: 3px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  /* Long lists stay light: rows off screen skip layout and painting until they scroll in. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 62px;
+}
+.row:hover {
+  background: var(--raised);
+}
+.row[aria-selected="true"] {
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-ring);
+}
+.list[data-active="true"] .row[aria-selected="true"] {
+  box-shadow: inset 0 0 0 1px var(--text-secondary);
+}
+
+.rowTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  font: 500 15px / 1.3 var(--font-sans);
+  color: var(--text);
+  white-space: nowrap;
+}
+/* The ellipsis belongs on the text, not on the flex row around the pin. */
+.rowTitleText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rowSnippet {
+  grid-column: 1;
+  overflow: hidden;
+  font: 14px / 1.4 var(--font-sans);
+  color: var(--tertiary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tag {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  font: 12px / 1 var(--font-sans);
+  color: var(--tertiary);
+}
+
+/* Pinned: a small filled dot before the title, named for screen readers. */
+.pin {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--text);
+}
+
+.empty {
+  margin: 24px 10px;
+  max-width: 34ch;
+  font: 13px / 1.5 var(--font-sans);
+  color: var(--tertiary);
+}
+
+/* ---- The memory ---- */
+.read {
+  border-left: 1px solid var(--divider);
+  padding: 18px clamp(20px, 4vw, 48px) 32px;
+  background: color-mix(in srgb, var(--raised) 45%, var(--sheet));
+}
+.readActions {
+  display: flex;
+  gap: 6px;
+}
+.read:focus-visible {
+  box-shadow: none;
+}
+
+.readTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.where {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font: 13px / 1 var(--font-sans);
+  color: var(--text-secondary);
+}
+
+.edit {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-button);
+  background: none;
+  color: var(--text);
+  font: 500 13px / 1 var(--font-sans);
+  cursor: pointer;
+}
+.edit:hover {
+  border-color: var(--line-strong);
+  background: var(--raised);
+}
+.edit:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.readTitle {
+  margin: 0 0 14px;
+  max-width: 30ch;
+  font: 600 32px / 1.15 var(--font-memory);
+  letter-spacing: -0.02em;
+  color: var(--text);
+  text-wrap: balance;
+}
+
+.body {
+  max-width: 68ch;
+  font: 17px / 1.65 var(--font-memory);
+  color: var(--body);
+}
+.body p {
+  margin: 0 0 0.9em;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 10px 16px;
+  max-width: 68ch;
+  margin: 28px 0 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--divider);
+  font: 14px / 1.4 var(--font-sans);
+}
+.facts dt {
+  color: var(--tertiary);
+}
+.facts dd {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.linksNote {
+  margin-top: 18px;
+  font: 13px / 1.4 var(--font-sans);
+  color: var(--text-secondary);
+}
+
+/* With the reading panel open, the memory is read there. */
+.browser[data-panel] {
+  grid-template-columns: var(--nav-w, 240px) minmax(0, 1fr);
+}
+.browser[data-panel] > .listSplitter,
+.browser[data-panel] > .read {
+  display: none;
+}
+
+/* A narrow window drops the reader: Enter opens the panel instead. */
+@media (max-width: 860px) {
+  .browser {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+  .navSplitter,
+  .listSplitter,
+  .read {
+    display: none;
+  }
+}

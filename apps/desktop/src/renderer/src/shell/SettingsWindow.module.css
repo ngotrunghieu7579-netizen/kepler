@@ -1,0 +1,46 @@
+/* Between the top bar and the dock; with the reading panel open, it ends where the panel begins. */
+.place {
+  position: absolute;
+  z-index: var(--layer-sheet);
+  top: 64px;
+  right: var(--panel-room, 16px);
+  bottom: 76px;
+  left: 16px;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  pointer-events: none;
+  transition: right var(--glide) var(--ease);
+}
+
+.window {
+  display: flex;
+  flex-direction: column;
+  width: min(860px, 100%);
+  height: min(640px, 100%);
+  overflow: hidden;
+  border-radius: var(--radius-window);
+  background: var(--panel);
+  box-shadow: var(--elevation-window);
+  pointer-events: auto;
+  transform-origin: 50% 100%;
+  /* Its header gets a divider: the window is a frame with a title bar. */
+  --sheet-header-line: var(--divider);
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--dur) var(--ease),
+    transform var(--dur-slow) var(--ease);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(calc(var(--rise) * 3)) scale(var(--window-scale));
+  }
+}
+
+/* It sinks back one step faster than it rose (SettingsWindow's CLOSE_MS). */
+.place:not([data-open]) .window {
+  opacity: 0;
+  transform: translateY(calc(var(--rise) * 3)) scale(var(--window-scale));
+  transition-duration: var(--dur-fast), var(--dur);
+}

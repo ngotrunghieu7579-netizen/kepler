@@ -1,0 +1,44 @@
+# Proprietary fonts: never commit or package
+fonts/
+
+# Brainstorm scratch (contains font copies)
+.superpowers/
+
+# Dependencies and build output
+node_modules/
+dist/
+out/
+release/
+*.tsbuildinfo
+
+# Local data and secrets
+.env
+.env.*
+*.db
+*.db-wal
+*.db-shm
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# OS and editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Dev data folder (scaffold and tests)
+.dev-data/
+
+# Claude Code worktrees
+.claude/worktrees/
+
+# Playwright output (the e2e smoke test)
+test-results/
+playwright-report/
+
+# The back end staged for the installer
+apps/desktop/stage/
+
+# Raw texture downloads and the extracted toktx (only processed files are committed)
+assets-src/

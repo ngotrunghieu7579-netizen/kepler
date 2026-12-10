@@ -1,0 +1,12 @@
+/* The space fills the window under everything else. Under a sheet it takes no input: that is set
+   on the canvas itself (SpaceCanvas.tsx), as fiber's own inline style would win over a rule here. */
+.space {
+  position: absolute;
+  inset: 0;
+}
+
+/* The canvas fills the space; the labels (Labels.module.css) sit over it. */
+.canvas {
+  position: absolute;
+  inset: 0;
+}

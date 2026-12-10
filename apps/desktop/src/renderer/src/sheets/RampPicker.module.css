@@ -1,0 +1,35 @@
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The ring sits outside the planet so the colour inside stays honest. */
+.choice {
+  position: relative;
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.choice:hover {
+  background: var(--raised);
+}
+
+.choice:has(input:checked) {
+  box-shadow: 0 0 0 2px var(--focus);
+}
+
+.choice:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.name {
+  min-width: 5.5em;
+  margin-left: 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}

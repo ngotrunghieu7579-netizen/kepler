@@ -1,0 +1,315 @@
+import { join } from "node:path";
+import Database from "better-sqlite3";
+import { describe, expect, it } from "vitest";
+import { openConnection } from "../src/db/connection.js";
+import { SCHEMA_VERSION } from "../src/db/migrate.js";
+import m0001 from "../src/db/migrations/0001_init.sql";
+import m0002 from "../src/db/migrations/0002_core.sql";
+import m0003 from "../src/db/migrations/0003_vectors.sql";
+import m0004 from "../src/db/migrations/0004_capture.sql";
+import m0005 from "../src/db/migrations/0005_space.sql";
+import m0006 from "../src/db/migrations/0006_layout.sql";
+import { NewerSchemaError, openStore, writeTx } from "../src/db/open.js";
+import { DB_FILE } from "../src/db/paths.js";
+import { freshDataDir } from "./helpers.js";
+
+function tableNames(dataDir: string): string[] {
+  const raw = new Database(join(dataDir, DB_FILE), { readonly: true });
+  const rows = raw
+    .prepare("select name from sqlite_master where type = 'table' order by name")
+    .all() as { name: string }[];
+  raw.close();
+  return rows.map((r) => r.name);
+}
+
+function setUserVersion(dataDir: string, version: number): void {
+  const raw = new Database(join(dataDir, DB_FILE));
+  raw.pragma(`user_version = ${version}`);
+  raw.close();
+}
+
+const insertMemory = `insert into memory (id, title, body, kind, scope, source, created_at, updated_at)
+  values ('m1', 'T', 'B', 'note', 'general', 'user', '2026-12-02T00:00:00.000Z', '2026-12-02T00:00:00.000Z')`;
+
+describe("migrations", () => {
+  it("creates the schema in an empty data folder", () => {
+    const dir = freshDataDir();
+    const store = openStore({ dataDir: dir });
+    expect(store.db.pragma("user_version", { simple: true })).toBe(SCHEMA_VERSION);
+    expect(store.db.pragma("journal_mode", { simple: true })).toBe("wal");
+    expect(store.readOnly).toBe(false);
+    store.close();
+    expect(tableNames(dir)).toEqual(
+      expect.arrayContaining(["change_log", "memory", "memory_version"]),
+    );
+  });
+
+  it("reopens an existing database without losing data", () => {
+    const dir = freshDataDir();
+    const first = openStore({ dataDir: dir });
+    first.db.exec(insertMemory);
+    first.close();
+
+    const second = openStore({ dataDir: dir });
+    expect(second.db.pragma("user_version", { simple: true })).toBe(SCHEMA_VERSION);
+    expect(second.db.prepare("select count(*) as n from memory").get()).toEqual({ n: 1 });
+    second.close();
+  });
+
+  it("opens a database newer than the code read-only and refuses writes", () => {
+    const dir = freshDataDir();
+    openStore({ dataDir: dir }).close();
+    setUserVersion(dir, SCHEMA_VERSION + 1);
+
+    const store = openStore({ dataDir: dir });
+    expect(store.readOnly).toBe(true);
+    expect(store.db.prepare("select count(*) as n from memory").get()).toEqual({ n: 0 });
+    expect(() => writeTx(store, () => store.db.exec(insertMemory))).toThrow(NewerSchemaError);
+    expect(() => writeTx(store, () => store.db.exec(insertMemory))).toThrow(/Kepler was updated/);
+    store.close();
+  });
+
+  it("refuses a write when the schema moved after the store was opened", () => {
+    const dir = freshDataDir();
+    const store = openStore({ dataDir: dir });
+    setUserVersion(dir, SCHEMA_VERSION + 1);
+
+    expect(() => writeTx(store, () => store.db.exec(insertMemory))).toThrow(NewerSchemaError);
+    expect(store.db.prepare("select count(*) as n from memory").get()).toEqual({ n: 0 });
+    store.close();
+  });
+
+  it("records every memory change in change_log", () => {
+    const store = openStore({ dataDir: freshDataDir() });
+    store.db.exec(insertMemory);
+    store.db.exec("update memory set title = 'T2' where id = 'm1'");
+    store.db.exec("delete from memory where id = 'm1'");
+    const rows = store.db.prepare("select tbl, row_id, op from change_log order by id").all();
+    expect(rows).toEqual([
+      { tbl: "memory", row_id: "m1", op: "insert" },
+      { tbl: "memory", row_id: "m1", op: "update" },
+      { tbl: "memory", row_id: "m1", op: "delete" },
+    ]);
+    store.close();
+  });
+  it("creates every milestone-1 table", () => {
+    const dir = freshDataDir();
+    openStore({ dataDir: dir }).close();
+    expect(tableNames(dir)).toEqual(
+      expect.arrayContaining([
+        "project",
+        "project_path",
+        "ignored_path",
+        "session",
+        "link",
+        "document",
+        "doc_version",
+        "doc_chunk",
+        "memory_fts",
+        "doc_chunk_fts",
+        "job",
+        "lease",
+        "meta",
+      ]),
+    );
+    expect(SCHEMA_VERSION).toBe(7);
+  });
+
+  it("migrates a scaffold (version 1) database and keeps its memories searchable", () => {
+    const dir = freshDataDir();
+    const raw = new Database(join(dir, DB_FILE));
+    raw.exec(m0001);
+    raw.pragma("user_version = 1");
+    raw.exec(insertMemory);
+    raw.close();
+
+    const store = openStore({ dataDir: dir });
+    expect(store.db.pragma("user_version", { simple: true })).toBe(SCHEMA_VERSION);
+    expect(
+      store.db.prepare("select rowid from memory_fts where memory_fts match 'T'").all(),
+    ).toHaveLength(1);
+    expect(store.db.prepare("select kind, payload from job").all()).toEqual([
+      { kind: "embed_memory", payload: '{"memoryId":"m1"}' },
+    ]);
+    expect(store.db.prepare("select status, attempts from job").get()).toEqual({
+      status: "queued",
+      attempts: 0,
+    });
+    store.close();
+  });
+
+  it("migrates a version 3 database, keeping its jobs (at priority 10) and sessions", () => {
+    const dir = freshDataDir();
+    const raw = openConnection(join(dir, DB_FILE));
+    raw.exec(m0001);
+    raw.exec(m0002);
+    raw.exec(m0003);
+    raw.pragma("user_version = 3");
+    const t = "'2026-12-02T00:00:00.000Z'";
+    raw.exec(`
+      insert into session (id, client, title, started_at, ended_at, transcript_path, created_at, updated_at)
+        values ('s1', 'claude-code', 'Old session', ${t}, ${t}, 'transcripts/s1.jsonl', ${t}, ${t});
+      insert into job (kind, payload, status, attempts, run_after, created_at, updated_at)
+        values ('embed_memory', '{"memoryId":"m9"}', 'queued', 2, ${t}, ${t}, ${t});
+    `);
+    raw.close();
+
+    const store = openStore({ dataDir: dir });
+    expect(store.db.pragma("user_version", { simple: true })).toBe(SCHEMA_VERSION);
+    expect(store.db.prepare("select kind, attempts, priority from job").all()).toEqual([
+      { kind: "embed_memory", attempts: 2, priority: 10 },
+    ]);
+    expect(
+      store.db
+        .prepare(
+          `select id, title, transcript_path, source_path, transcript_bytes, summarized_bytes,
+             last_activity_at from session`,
+        )
+        .all(),
+    ).toEqual([
+      {
+        id: "s1",
+        title: "Old session",
+        transcript_path: "transcripts/s1.jsonl",
+        source_path: null,
+        transcript_bytes: 0,
+        summarized_bytes: 0,
+        last_activity_at: null,
+      },
+    ]);
+    store.close();
+  });
+
+  it("0005 maps old colors to ramps", () => {
+    const dir = freshDataDir();
+    const raw = openConnection(join(dir, DB_FILE));
+    for (const m of [m0001, m0002, m0003, m0004]) raw.exec(m);
+    raw.pragma("user_version = 4");
+    const t = "'2026-12-02T00:00:00.000Z'";
+    const old = ["sky", "sage", "apricot", "iris", "rose"];
+    for (const color of old) {
+      raw.exec(`insert into project (id, slug, name, color, created_by, created_at, updated_at)
+        values ('${color}', '${color}', '${color}', '${color}', 'user', ${t}, ${t})`);
+    }
+    raw.close();
+
+    const store = openStore({ dataDir: dir });
+    expect(store.db.pragma("user_version", { simple: true })).toBe(SCHEMA_VERSION);
+    expect(
+      store.db.prepare("select id, color, surface, brief_with from project order by rowid").all(),
+    ).toEqual([
+      { id: "sky", color: "slate-blue", surface: null, brief_with: "[]" },
+      { id: "sage", color: "sage", surface: null, brief_with: "[]" },
+      { id: "apricot", color: "dusty-rose", surface: null, brief_with: "[]" },
+      { id: "iris", color: "iris", surface: null, brief_with: "[]" },
+      { id: "rose", color: "mauve", surface: null, brief_with: "[]" },
+    ]);
+    store.close();
+  });
+
+  it("0007 retires the stored layouts of 0006, keeping everything else", () => {
+    const dir = freshDataDir();
+    const raw = openConnection(join(dir, DB_FILE));
+    for (const m of [m0001, m0002, m0003, m0004, m0005, m0006]) raw.exec(m);
+    raw.pragma("user_version = 6");
+    raw.exec(insertMemory);
+    raw.exec(`
+      insert into layout_run (id, created_at, memory_count, by_meaning, sun_inner, sun_outer, extent)
+        values (7, '2026-12-04T00:00:00.000Z', 1, 0, 1.5, 2.1, 9);
+      insert into layout_moon (run_id, memory_id, project_id, x, z, ux, uy)
+        values (7, 'm1', null, 1, 2, null, null);
+      insert into meta (key, value) values ('layout_applied_run', '7');
+      insert into meta (key, value) values ('layout_refresh_requested', '1');
+      insert into meta (key, value) values ('something_else', 'x');
+      insert into job (kind, payload, status, priority, attempts, run_after, created_at, updated_at)
+        values ('layout', '{}', 'queued', 5, 0, '2026-12-04T00:00:00.000Z', '2026-12-04T00:00:00.000Z', '2026-12-04T00:00:00.000Z');
+      insert into job (kind, payload, status, priority, attempts, run_after, created_at, updated_at)
+        values ('embed_memory', '{"id":"m1"}', 'queued', 10, 0, '2026-12-04T00:00:00.000Z', '2026-12-04T00:00:00.000Z', '2026-12-04T00:00:00.000Z');
+    `);
+    raw.close();
+
+    const store = openStore({ dataDir: dir });
+    expect(store.db.pragma("user_version", { simple: true })).toBe(SCHEMA_VERSION);
+    const tables = tableNames(dir);
+    for (const gone of ["layout_run", "layout_planet", "layout_moon"]) {
+      expect(tables).not.toContain(gone);
+    }
+    expect(
+      store.db.prepare("select count(*) as n from sqlite_master where name like 'layout_%'").get(),
+    ).toEqual({ n: 0 });
+    expect(store.db.prepare("select key from meta where key like 'layout_%'").all()).toEqual([]);
+    expect(store.db.prepare("select value from meta where key = 'something_else'").get()).toEqual({
+      value: "x",
+    });
+    expect(store.db.prepare("select kind from job").all()).toEqual([{ kind: "embed_memory" }]);
+    expect(store.db.prepare("select count(*) as n from memory").get()).toEqual({ n: 1 });
+    // A meta write no longer logs a layout change (the rows already there came from 0006's triggers).
+    const logged = () =>
+      store.db.prepare("select count(*) as n from change_log where tbl = 'layout'").get();
+    const before = logged();
+    store.db.exec("update meta set value = 'y' where key = 'something_else'");
+    store.db.exec("insert into meta (key, value) values ('layout_applied_run', '8')");
+    expect(logged()).toEqual(before);
+    store.close();
+  });
+
+  it("0007 moves Basalt and Lichen projects to the new ramps and leaves the others", () => {
+    const dir = freshDataDir();
+    const raw = openConnection(join(dir, DB_FILE));
+    for (const m of [m0001, m0002, m0003, m0004, m0005, m0006]) raw.exec(m);
+    raw.pragma("user_version = 6");
+    const t = "'2026-12-02T00:00:00.000Z'";
+    for (const color of ["basalt", "lichen", "iris"]) {
+      raw.exec(`insert into project (id, slug, name, color, created_by, created_at, updated_at)
+        values ('${color}', '${color}', '${color}', '${color}', 'user', ${t}, ${t})`);
+    }
+    raw.close();
+
+    const store = openStore({ dataDir: dir });
+    expect(store.db.pragma("user_version", { simple: true })).toBe(SCHEMA_VERSION);
+    expect(store.db.prepare("select id, color from project order by rowid").all()).toEqual([
+      { id: "basalt", color: "deep-ocean" },
+      { id: "lichen", color: "moss" },
+      { id: "iris", color: "iris" },
+    ]);
+    store.close();
+  });
+
+  it("keeps memory_fts in step with memory updates and deletes", () => {
+    const store = openStore({ dataDir: freshDataDir() });
+    const hits = (word: string) =>
+      store.db.prepare("select rowid from memory_fts where memory_fts match ?").all(word).length;
+    store.db.exec(insertMemory.replace("'T'", "'alpha'"));
+    expect(hits("alpha")).toBe(1);
+    store.db.exec("update memory set title = 'beta' where id = 'm1'");
+    expect(hits("alpha")).toBe(0);
+    expect(hits("beta")).toBe(1);
+    store.db.exec("delete from memory where id = 'm1'");
+    expect(hits("beta")).toBe(0);
+    store.close();
+  });
+
+  it("logs project, session, document, project_path and link changes", () => {
+    const store = openStore({ dataDir: freshDataDir() });
+    const t = "'2026-12-02T00:00:00.000Z'";
+    store.db.exec(`
+      insert into project (id, slug, name, color, created_by, created_at, updated_at)
+        values ('p1', 'p', 'P', 'slate-blue', 'user', ${t}, ${t});
+      insert into project_path (key, path, project_id, created_at) values ('k', 'C:k', 'p1', ${t});
+      insert into session (id, client, title, started_at, created_at, updated_at)
+        values ('s1', 'claude-code', 'S', ${t}, ${t}, ${t});
+      insert into document (id, project_id, path, title, hash, created_at, updated_at)
+        values ('d1', 'p1', 'a.md', 'A', 'h', ${t}, ${t});
+      insert into link (from_id, to_id, to_type, kind, created_by, created_at)
+        values ('m1', 's1', 'session', 'relates', 'user', ${t});
+    `);
+    expect(store.db.prepare("select tbl, row_id, op from change_log order by id").all()).toEqual([
+      { tbl: "project", row_id: "p1", op: "insert" },
+      { tbl: "project_path", row_id: "p1", op: "insert" },
+      { tbl: "session", row_id: "s1", op: "insert" },
+      { tbl: "document", row_id: "d1", op: "insert" },
+      { tbl: "link", row_id: "m1", op: "insert" },
+    ]);
+    store.close();
+  });
+});

@@ -1,0 +1,186 @@
+/* A rendered document, in the memory type: it is the person's (or Claude's) own writing. The
+   measure is capped so lines stay readable in a wide sheet. Text can be selected and copied. */
+.markdown {
+  max-width: 72ch;
+  color: var(--body);
+  font-family: var(--font-memory);
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.markdown ::selection {
+  background: var(--mark);
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+  margin: 1.7em 0 0.5em;
+  font-weight: var(--weight-memory-title);
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.markdown h1 {
+  font-size: 24px;
+}
+
+.markdown h2 {
+  font-size: 19px;
+}
+
+.markdown h3 {
+  font-size: 16.5px;
+}
+
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+  font-size: 15.5px;
+}
+
+.markdown p,
+.markdown ul,
+.markdown ol,
+.markdown blockquote,
+.markdown pre,
+.markdown table {
+  margin: 0 0 0.9em;
+}
+
+.markdown ul,
+.markdown ol {
+  padding-left: 1.5em;
+}
+
+.markdown li + li {
+  margin-top: 0.25em;
+}
+
+.markdown li > ul,
+.markdown li > ol {
+  margin: 0.25em 0 0;
+}
+
+/* A task list item: the box stands where the bullet would. */
+.markdown li:has(> input[type="checkbox"]) {
+  list-style: none;
+  margin-left: -1.4em;
+}
+
+.markdown input[type="checkbox"] {
+  margin: 0 0.5em 0 0;
+  accent-color: var(--primary);
+}
+
+.markdown blockquote {
+  padding: 2px 0 2px 16px;
+  color: var(--text-secondary);
+}
+
+.markdown code {
+  padding: 1px 5px;
+  border-radius: var(--radius-small);
+  background: var(--raised);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+
+.markdown pre {
+  padding: 12px 14px;
+  border-radius: var(--radius-button);
+  background: var(--raised);
+  overflow-x: auto;
+  line-height: 1.5;
+}
+
+.markdown pre code {
+  padding: 0;
+  background: transparent;
+  font-size: 13px;
+  overflow-wrap: normal;
+}
+
+.markdown hr {
+  margin: 1.6em 0;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.markdown table {
+  display: block;
+  max-width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  overflow-x: auto;
+}
+
+.markdown th,
+.markdown td {
+  padding: 6px 12px 6px 0;
+  border-bottom: 1px solid var(--hairline);
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdown th {
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.markdown strong {
+  font-weight: 620;
+}
+
+/* A link to another document: it opens here. */
+.docLink {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--link);
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline 1px var(--accent-line);
+  text-underline-offset: 3px;
+  user-select: text;
+}
+
+.docLink:hover {
+  color: var(--accent-strong);
+  text-decoration-color: var(--accent-strong);
+}
+
+.docLink:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* A web link: its address shows on hover. The app opens no URLs. */
+.webLink {
+  text-decoration: underline 1px dotted var(--muted);
+  text-underline-offset: 3px;
+}
+
+.image {
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+}

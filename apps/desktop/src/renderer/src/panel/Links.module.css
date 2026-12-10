@@ -1,0 +1,106 @@
+.links {
+  margin-top: 18px;
+  padding-top: 12px;
+  box-shadow: 0 -1px 0 var(--hairline);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.heading {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.empty {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.list {
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+
+/* Kind on the left in sans, the linked memory's title in the memory type. */
+.link {
+  display: grid;
+  grid-template-columns: 84px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px 2px 8px;
+  border-radius: var(--radius-row);
+}
+
+.link:hover,
+.link:focus-within {
+  background: var(--raised);
+}
+
+.kind {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.title {
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-family: var(--font-memory);
+  font-size: 14.5px;
+  text-align: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.title:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--hairline);
+  text-underline-offset: 3px;
+}
+
+.kindPicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+
+.notice {
+  margin: 0 0 14px;
+  padding: 9px 12px;
+  border-radius: var(--radius-button);
+  background: var(--raised);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.inlineLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font-family: var(--font-memory);
+  font-size: 13.5px;
+  text-align: start;
+  text-decoration: underline 1px var(--accent-line);
+  text-underline-offset: 3px;
+}
+
+/* A link is the accent with a faint accent underline at rest; both brighten on hover. */
+.inlineLink:hover {
+  color: var(--accent-strong);
+  text-decoration-color: var(--accent-strong);
+}

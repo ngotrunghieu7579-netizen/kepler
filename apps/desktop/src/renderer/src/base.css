@@ -1,0 +1,99 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+/* Scrollbars in the palette's colors instead of Windows' classic ones with arrow buttons. The
+   thumb is the icon color (3:1 or more on sheets in both modes), on no track. Inherited, so every
+   scrolling sheet, list and menu gets it; the reading panel keeps its own fainter one. */
+html {
+  scrollbar-color: var(--muted) transparent;
+}
+
+body {
+  background: var(--void);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-stretch: var(--mono-stretch);
+  font-size: 13px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* The accent's quiet everyday places: selected text, the caret, and checked native controls. */
+::selection {
+  background: var(--accent-tint);
+  color: var(--text);
+}
+
+input,
+textarea,
+[contenteditable] {
+  caret-color: var(--accent);
+}
+
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"],
+progress {
+  accent-color: var(--accent);
+}
+
+/* Reduced motion (Windows: Settings → Accessibility → Animation effects) means less motion, not
+   none: nothing travels, scales or glides, and the fades stay so a change still reads as one. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion: 0;
+  }
+}
+
+/* While an edge is dragged (ResizeHandle): the cursor holds across the window, text isn't
+   selected, and nothing glides, so every surface follows the pointer exactly. */
+:root[data-resizing] {
+  user-select: none;
+}
+
+:root[data-resizing="ew"] {
+  --resize-cursor: ew-resize;
+}
+
+:root[data-resizing="ns"] {
+  --resize-cursor: ns-resize;
+}
+
+:root[data-resizing] * {
+  /* biome-ignore lint/complexity/noImportantStyles: the drag's cursor must win over every control's own */
+  cursor: var(--resize-cursor) !important;
+}
+
+:root[data-resizing] *,
+:root[data-resizing] *::before,
+:root[data-resizing] *::after {
+  /* biome-ignore lint/complexity/noImportantStyles: a drag must not lag behind a component's transition */
+  transition: none !important;
+}

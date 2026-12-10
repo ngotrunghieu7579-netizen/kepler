@@ -1,0 +1,143 @@
+/* The app's small controls, shared by the reading panel, sheets, dialogs and the toast. Buttons
+   are 6px-radius with a solid 1px line; the one primary button per place is a white fill with dark
+   text. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 5px 11px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.button:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.button:disabled {
+  color: var(--muted);
+  background: transparent;
+  cursor: default;
+}
+
+/* Every button answers a press: it gives a little under the pointer. */
+.button:active:not(:disabled) {
+  transform: scale(var(--press-scale));
+}
+
+/* Pressed or open: a tint and a full ring, so it differs from hover (no hue to lean on). */
+.button[aria-pressed="true"],
+.button[aria-expanded="true"] {
+  background: var(--selected);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--selected-ring);
+}
+
+/* A button with only an icon: square, the same height as the others. */
+.icon {
+  composes: button;
+  width: 30px;
+  padding: 0;
+}
+
+/* Visible as a button among buttons, not a link. */
+.secondary {
+  composes: button;
+  background: transparent;
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+.secondary:hover {
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.primary {
+  composes: button;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 500;
+}
+
+.primary:hover {
+  background: var(--primary-hover);
+  color: var(--on-primary);
+}
+
+.primary:disabled {
+  background: var(--raised);
+  color: var(--muted);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* A text field in the app's voice (sans). Memory text fields set the memory type (larger, brighter). */
+.field {
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: var(--void);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  transition: box-shadow var(--dur-fast) var(--ease);
+}
+
+.field:hover {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.field::placeholder {
+  color: var(--muted);
+}
+
+.field:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+.select {
+  composes: field;
+  width: auto;
+  min-width: 0;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+/* Says why something failed. Text colour: the words carry it. */
+.error {
+  margin: 0;
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+/* Read aloud, not shown. */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

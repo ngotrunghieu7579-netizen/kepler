@@ -1,0 +1,24 @@
+{
+  "name": "kepler",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "packageManager": "pnpm@12.25.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @kepler/backend build && pnpm --filter @kepler/desktop dev",
+    "build": "pnpm --filter @kepler/backend build && pnpm --filter @kepler/desktop build",
+    "test": "pnpm -r --workspace-concurrency=1 test",
+    "lint": "biome check .",
+    "typecheck": "pnpm -r typecheck",
+    "dist": "pnpm --filter @kepler/desktop dist",
+    "textures": "node scripts/textures/fetch.mjs && node scripts/textures/process.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@types/node": "24.19.4",
+    "sharp": "0.35.6",
+    "typescript": "7.0.2"
+  }
+}

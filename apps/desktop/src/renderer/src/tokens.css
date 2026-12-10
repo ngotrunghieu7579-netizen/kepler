@@ -1,0 +1,183 @@
+/*
+ * Every color, shadow, radius, font and easing in the app. Space spec §10.
+ * Contrast dark (Agreed 2026-12-05): a near-black void, solid 1px lines, small corners. One cool
+ * accent (2026-12-07), used sparingly: links, text selection and the caret, checked controls,
+ * search matches, the active search result and the undo action. Primary buttons, the active dock
+ * pill and focus rings stay white. State is still never colour alone: it keeps a second cue
+ * (a ring, weight, wording). The other colours are the project ramps on the planets, the sun (the
+ * one warm thing), Connected's green and a failed job's red, the last two always with words. The
+ * scene reads these same variables at run time. Nothing outside this file may hold a color value
+ * (checked by test/no-hardcoded-colors.test.ts).
+ */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces: the void, then each floating surface a small step up */
+  --void: #08090a; /* the scene background; the window behind the islands */
+  --sheet: #0f1012; /* the dock, sheets, the palette: every floating surface */
+  --panel: #0d0e10; /* the reading panel and the Settings window: a touch deeper */
+  --raised: #17181b; /* hover rows, inputs, quiet buttons */
+  --popover: #111214; /* small menus and the Activity popover */
+
+  /* Text, brightest to quietest */
+  --text: #f4f4f2; /* titles, active items, selection */
+  --body: #e6e7e9; /* long memory and document text */
+  --text-secondary: #bcbdc1;
+  --tertiary: #9d9fa5; /* counts, metadata, small mono text */
+  --muted: #6e7076; /* icons, placeholders, large text only */
+
+  /* Lines: solid, 1px */
+  --hairline: #2a2c31; /* borders, rings, dividers between controls */
+  --divider: #1e2024; /* quieter dividers inside a surface */
+  --line-strong: #3a3c42; /* a border under the pointer */
+
+  /* The accent: one cool hue, the sun's opposite, a little stronger than the planet ramps so it
+     reads as the interface and not as a project. 9:1 on the void. Never a surface or a fill. */
+  --accent: #99adf7;
+  --accent-strong: #bbcbff; /* the accent under the pointer */
+  --accent-tint: rgba(153, 173, 247, 0.2); /* text selection, search matches, the active result */
+  --accent-line: rgba(153, 173, 247, 0.45); /* link underlines, the active result's ring */
+
+  /* Scene extras. A faint edge on the planets, from behind; what the bodies cast on the plane. */
+  --rim: rgba(236, 236, 234, 0.12);
+  --shadow-scene: rgba(0, 0, 0, 0.42);
+  /* The moons of About me (the sun's memories) have no project ramp: a neutral light grey. */
+  --moon-about: #b9bbc0;
+  --no-project: #6b6b70; /* the dot of a memory or session that belongs to no project */
+  /* How the space is lit (numbers, not colours), as in the approved prototype (2026-12-07). The
+     planets light themselves from the sun in their own shader; these are the moons' lights: a
+     strong key from the sun and a soft fill. No rim light. --planet-lift is the ramp's lift. */
+  --planet-lift: 0.06;
+  --sun-key: 3.2;
+  --sun-fill: 0.16;
+  --sun-rim: 0;
+
+  /* States. Brightness, rings and tints carry state; the accent only adds to them. */
+  --focus: #f4f4f2; /* the focus ring: 2px, well over 3:1 on every surface */
+  --link: var(--accent); /* links: the accent, with an underline */
+  --primary: #f4f4f2; /* the one primary button per place, and the active dock pill: a white fill */
+  --primary-hover: #ffffff;
+  --on-primary: #0a0a0b; /* its label */
+  --selected: rgba(255, 255, 255, 0.07); /* a selected row's tint, always with --selected-ring */
+  --selected-ring: rgba(255, 255, 255, 0.3);
+  --mark: var(--accent-tint); /* search matches behind text */
+
+  /* Connected: a soft green, always beside the word */
+  --success: #82cb92;
+
+  /* A failed job: the one red, always beside words that say what failed */
+  --failure: #f26d6d;
+  --failure-text: #f2b8b5;
+  --failure-fill: #1d1010;
+  --failure-line: #5a2a2a;
+
+  /* Scene. The sun is the only light and the only warm thing: a Photosphere, core to limb. */
+  --sun: #fff3d6; /* the core */
+  --sun-bright: #ffdc8e;
+  --sun-mid: #f5ae4c;
+  --sun-limb: #d7792a;
+  --sun-edge: #8e4114;
+  --sun-halo: rgba(240, 160, 62, 0.2); /* a short, tight halo, no bloom */
+  --about-me: var(--sun-mid); /* About me's ring in lists: the sun's colour, as in the space */
+  --ring: rgba(255, 255, 255, 0.07); /* an orbit */
+  --ring-on: rgba(255, 255, 255, 0.2); /* the orbit under the pointer or in focus */
+  --dim: rgba(4, 4, 5, 0.55);
+
+  /* Elevation: a solid 1px line, a faint top light, a deep soft shadow */
+  --elevation-island:
+    0 0 0 1px var(--hairline), inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    0 24px 64px -16px rgba(0, 0, 0, 0.65);
+  --elevation-popover:
+    0 0 0 1px var(--hairline), inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 16px 40px rgba(0, 0, 0, 0.6);
+  --elevation-window:
+    0 0 0 1px var(--hairline), inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 32px 80px rgba(0, 0, 0, 0.65);
+  --ring-hairline: 0 0 0 1px var(--hairline);
+
+  /* Project ramps: the grey planet texture mapped from dark to light. None in the amber band. */
+  --ramp-slate-blue-dark: #2b3542;
+  --ramp-slate-blue-mid: #5e7187;
+  --ramp-slate-blue-light: #b9c4cf;
+  --ramp-sage-dark: #2c3a33;
+  --ramp-sage-mid: #62786b;
+  --ramp-sage-light: #bcc9c0;
+  --ramp-mauve-dark: #3a2f3e;
+  --ramp-mauve-mid: #75657d;
+  --ramp-mauve-light: #c9bfce;
+  --ramp-steel-teal-dark: #233a3e;
+  --ramp-steel-teal-mid: #557a80;
+  --ramp-steel-teal-light: #b5cacd;
+  --ramp-dusty-rose-dark: #3e2c31;
+  --ramp-dusty-rose-mid: #84626b;
+  --ramp-dusty-rose-light: #d3bfc4;
+  --ramp-iris-dark: #2e2f45;
+  --ramp-iris-mid: #686a93;
+  --ramp-iris-light: #c2c3da;
+  --ramp-deep-ocean-dark: #14263a;
+  --ramp-deep-ocean-mid: #3e6a8e;
+  --ramp-deep-ocean-light: #a9c6dd;
+  --ramp-plum-dark: #2e1f33;
+  --ramp-plum-mid: #6e4e78;
+  --ramp-plum-light: #c9b3d0;
+  --ramp-moss-dark: #252e1f;
+  --ramp-moss-mid: #5c7048;
+  --ramp-moss-light: #bcc9ac;
+  --ramp-glacier-dark: #1c3236;
+  --ramp-glacier-mid: #5e9aa3;
+  --ramp-glacier-light: #c3e2e6;
+
+  /* Corners are small and follow size */
+  --radius-window: 14px; /* the Settings window */
+  --radius-island: 12px; /* the dock and what unfolds from it, the palette, the reading panel */
+  --radius-card: 8px; /* cards, popovers */
+  --radius-row: 6px;
+  --radius-button: 6px;
+  --radius-small: 4px; /* key caps, tooltips, small buttons */
+  --radius-pill: 999px;
+
+  /* Motion: one curve, three lengths (space spec §9). 160 for hovers, presses, menus and exits;
+     240 for things that arrive (dialogs, the toast, sheet content); 340 for big surfaces that
+     glide (the stage unfolding, the reading panel, the Settings window). Leaving is always one step
+     faster than arriving. Small things you summon (menus, the palette, dialogs) close at once;
+     big surfaces fold away; the toast, which nobody summoned, fades. */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 160ms;
+  --dur: 240ms;
+  --dur-slow: 340ms;
+
+  /* Movement, kept apart from fades so reduced motion can take it out alone: base.css sets
+     --motion to 0 there, which makes every distance 0, every scale 1 and every size glide a cut,
+     while the fades stay. Never write a distance, a scale or a size glide without these.
+     --glide: sizes and edges (the stage, the panel's width, the room the panel makes). */
+  --motion: 1;
+  --glide: calc(var(--dur-slow) * var(--motion));
+  --rise: calc(8px * var(--motion)); /* dialogs and the toast: up into place */
+  --drop: calc(-4px * var(--motion)); /* menus and the palette: down from what opened them */
+  --pop-scale: calc(1 - 0.02 * var(--motion)); /* menus and the palette start at 98% */
+  --window-scale: calc(1 - 0.03 * var(--motion)); /* dialogs and windows start at 97% */
+  --press-scale: calc(1 - 0.03 * var(--motion)); /* a pressed button */
+
+  /* Stacking, bottom to top: the space, a sheet (and its dim), the reading panel, the dock and
+     status chip, the Activity popover, the undo toast, first-run setup, the palette (and its
+     backdrop), confirm dialogs. */
+  --layer-sheet: 10;
+  --layer-panel: 20;
+  --layer-dock: 30;
+  --layer-popover: 35;
+  --layer-toast: 40;
+  --layer-setup: 45;
+  --layer-palette: 50;
+  --layer-dialog: 60;
+
+  /* Type (Agreed 2026-12-08): Chakra Petch, chamfered and technical, bundled with the app;
+     Martian Mono for counts, numbers, key hints, paths and commands, narrowed a little
+     (--mono-stretch, set on the body: Chakra Petch has one width, so only the mono follows it). The user's memories stand apart from the app by size, weight and
+     brightness: memory text is larger and in --body, memory titles are medium weight; the app's
+     own text is 13px and mostly --text-secondary. */
+  --font-sans: "Chakra Petch", system-ui, sans-serif;
+  --font-memory: var(--font-sans);
+  --weight-memory-title: 500;
+  --font-mono: "Martian Mono Variable", "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --mono-stretch: 87.5%;
+}

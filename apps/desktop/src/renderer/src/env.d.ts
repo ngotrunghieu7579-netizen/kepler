@@ -1,0 +1,30 @@
+/** The space's quality tier (space spec §11). */
+type GraphicsQuality = "auto" | "high" | "balanced" | "low";
+
+interface AppInfo {
+  /** From package.json. */
+  version: string;
+  dataDir: string;
+  logsDir: string;
+}
+
+interface Window {
+  /** Exposed by the preload: the settings the app owns, where things are, and the folder actions. */
+  kepler: {
+    getGraphicsQuality(): Promise<GraphicsQuality>;
+    /** Rejects, with a sentence to show, when config.json can't be written. */
+    setGraphicsQuality(value: GraphicsQuality): Promise<void>;
+    /** Whether first-run setup was finished or skipped. */
+    getFirstRunDone(): Promise<boolean>;
+    /** Records that setup is over. Rejects, with a sentence to show, when config.json can't be written. */
+    setFirstRunDone(): Promise<void>;
+    appInfo(): Promise<AppInfo>;
+    /** Opens the folder picker, titled for linking (the default) or exporting. The chosen folder, or null if cancelled. */
+    pickFolder(purpose?: "link" | "export"): Promise<string | null>;
+    pickClaudeExe(): Promise<string | null>;
+    /** Shows a folder in Explorer. Rejects, with a sentence to show, when it isn't a folder. */
+    openFolder(path: string): Promise<void>;
+    /** Opens a project document in the system's editor for Markdown. Rejects, with a sentence to show, for anything else. */
+    openDocument(path: string): Promise<void>;
+  };
+}
