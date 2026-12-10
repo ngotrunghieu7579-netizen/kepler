@@ -21,11 +21,13 @@ Early beta. Windows 11 only for now. The installer is not signed yet, so Windows
 
 ## Privacy
 
-Everything stays on your computer, in `%USERPROFILE%\Kepler`. Summaries are written by `claude -p` on your own Claude subscription. Kepler has no API key and sends no data anywhere else.
+Everything stays on your computer, in `%USERPROFILE%\Kepler`. Summaries are written by `claude -p` on your own Claude subscription. Kepler has no API key and sends none of your data anywhere else. The installed app also asks this repo's GitHub Releases for a new version (at start and every 4 hours) and downloads it; that request carries nothing from your memory. Settings → What leaves this PC lists all of it.
 
 ## Install
 
 Download `Kepler-Setup-<version>.exe` from [Releases](../../releases), run it, and on first run click **Connect to Claude**. Before anything changes, **Review the changes** shows exactly what Kepler will write into your Claude Code, Claude Desktop and Codex config. You can disconnect from Settings at any time.
+
+**Updates:** Kepler checks for a new version by itself and downloads it in the background. When it is ready, a notice says "Kepler X is ready. Restart to update". Nothing installs until you click **Restart**, and you can dismiss the notice. Settings → About shows the version and has **Check for updates**. A beta build also takes beta releases; a stable build takes stable releases only. After an update, restart Claude Desktop, and run `/mcp` to reconnect Kepler in any Claude Code session that was open. New sessions are fine.
 
 ## Build from source
 
@@ -45,8 +47,10 @@ You need Windows, Node 24 and pnpm 12. Run these from the repo root in PowerShel
 
 1. Set `version` in `apps/desktop/package.json`, commit, and push.
 2. Push a matching tag, for example `git tag v0.1.0` then `git push origin v0.1.0`.
-3. The **Release** workflow lints, typechecks, tests and builds the installer on Windows. It then makes a **draft** release with `Kepler-Setup-<version>.exe` and its `.sha256` checksum attached. It stops if the tag and the version don't match.
-4. Try the installer, then publish the draft on GitHub.
+3. The **Release** workflow lints, typechecks, tests and builds the installer on Windows. It then makes a **draft** release with `Kepler-Setup-<version>.exe`, its `.sha256` checksum, `latest.yml` and the `.blockmap` attached. It stops if the tag and the version don't match, or if `latest.yml` is missing or names another installer. A tag with a suffix (`v0.2.0-beta.1`) becomes a pre-release.
+4. Try the installer, then publish the draft on GitHub. Installed copies of Kepler find the update only once it is published, through `latest.yml`. Don't delete `latest.yml` or the `.blockmap` from a release.
+
+For a pre-release tag, use `-alpha.N` or `-beta.N`. A beta build skips other suffixes (such as `-rc.1`) when it looks for updates. electron-builder never uploads anything itself: `pnpm dist` passes `--publish never`.
 
 To build the installer without releasing anything, use **Run workflow** on the Actions tab. The installer is then a downloadable artifact of that run.
 

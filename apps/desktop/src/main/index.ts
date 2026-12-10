@@ -17,6 +17,7 @@ import {
   writeFirstRunDone,
   writeGraphicsQuality,
 } from "./settings";
+import { startUpdates } from "./updates";
 
 const dev = !app.isPackaged;
 let paths: AppPaths;
@@ -124,6 +125,8 @@ app.whenReady().then(async () => {
   );
 
   const host = superviseHost(paths.hostEntry, paths.dataDir);
+  // In-app updates: only the installed app checks; a development build answers "unavailable".
+  startUpdates(paths.dataDir, host);
   createWindow(host);
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow(host);

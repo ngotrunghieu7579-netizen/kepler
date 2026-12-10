@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { openStore } from "../db/open.js";
 import { runDoctor } from "../doctor.js";
 import { kickWorkerIfRunnable } from "../jobs/kick.js";
+import { liveWorkerPid } from "../jobs/state.js";
 import {
   BACKUP_CHECK_MS,
   BACKUP_DELAY_MS,
@@ -28,8 +29,11 @@ interface ParentPortLike {
   postMessage(message: unknown): void;
 }
 
-/** Messages from Electron's main process. */
-export type FromMain = { type: "connect" };
+/**
+ * Messages from Electron's main process. `shutdown` comes before an update installs: the host ends
+ * the worker it may have started, closes the database and exits.
+ */
+export type FromMain = { type: "connect" } | { type: "shutdown" };
 /** Messages to Electron's main process. */
 export type ToMain =
   | { type: "ready"; doctor: Awaited<ReturnType<typeof runDoctor>> }
@@ -78,6 +82,7 @@ const host = createHost(store, {
     kickWorkerIfRunnable(store, KEPLER_JS, { ...process.env, ELECTRON_RUN_AS_NODE: "1" }),
 });
 const ports = new Set<PortLike>();
+const timers: NodeJS.Timeout[] = [];
 
 function attach(port: PortLike): void {
   ports.add(port);
@@ -96,17 +101,44 @@ parentPort.on("message", (e) => {
   const message = e.data as FromMain;
   // Main sends a fresh port each time the window (re)loads or the host restarts.
   if (message?.type === "connect") for (const port of e.ports) attach(port);
+  else if (message?.type === "shutdown") shutDown();
 });
 
-setInterval(() => {
-  const changes = host.pollChanges();
-  if (changes.length === 0) return;
-  const event: ChangesEvent = { event: "changes", changes };
-  for (const port of ports) port.postMessage(event);
-}, POLL_MS);
+/**
+ * Before an update. The installer stops every process that runs from the install folder, then
+ * replaces the files. End the detached worker this host may have started (it runs Kepler.exe from
+ * there) and close the database now, so nothing of the app's own is left for the installer to kill.
+ * A killed worker is safe: SQLite's journal undoes its open write, and the next drain queues its
+ * 'running' job again. Main kills this process if it takes too long.
+ */
+function shutDown(): void {
+  for (const timer of timers) clearInterval(timer);
+  try {
+    const pid = liveWorkerPid(store.db);
+    if (pid !== null && pid !== process.pid) process.kill(pid);
+  } catch {
+    // Already gone, or not ours to end: the installer stops it anyway.
+  }
+  try {
+    host.close();
+    store.close();
+  } catch (error) {
+    reportError(error as Error);
+  }
+  process.exit(0);
+}
+
+timers.push(
+  setInterval(() => {
+    const changes = host.pollChanges();
+    if (changes.length === 0) return;
+    const event: ChangesEvent = { event: "changes", changes };
+    for (const port of ports) port.postMessage(event);
+  }, POLL_MS),
+);
 
 host.pruneChanges();
-setInterval(() => host.pruneChanges(), PRUNE_MS);
+timers.push(setInterval(() => host.pruneChanges(), PRUNE_MS));
 
 // Reports the native modules loaded inside the utilityProcess. No keyring probe: the app
 // must not write a credential on every start, and the slice doesn't need the keyring.

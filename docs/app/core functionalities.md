@@ -407,8 +407,19 @@ Real Markdown files in the project's folder. Claude reads and writes them with t
 | **Data folder** | Where it is, **Open in Explorer**, **Move…** (moves the data and reconnects Claude). | Proposed, done except **Move…** | 3 (Move… deferred to the M3 follow-ups) |
 | **Backup and export** | Daily backup on or off, how many to keep. **Back up now**. **Restore from backup…** (after a confirm; the current state is backed up first). **Export everything** as Markdown and JSON. | Proposed, done | 3 |
 | ~~**Fonts**~~ | Removed 2026-12-04: the fonts are bundled (Geist since 2026-12-05), nothing to find. | Agreed (removed) | 3 |
-| **What leaves this PC** | A plain list: the Claude Code runs that write summaries (on the subscription, no key), and the one-time embedding model download. Shows the last few outbound calls with time and purpose. | Proposed, done | 3 |
-| **About** | Version, data folder, link to the log folder, and the texture credits (Solar System Scope, CC BY 4.0). | Proposed, done | 3 |
+| **What leaves this PC** | A plain list: the Claude Code runs that write summaries (on the subscription, no key), the one-time embedding model download, and update checks (GitHub Releases). Shows the last few outbound calls with time and purpose. | Proposed, done (update checks added 2026-12-10) | 3 |
+| **About** | Version, the update row (below), data folder, link to the log folder, and the texture credits (Solar System Scope, CC BY 4.0). | Proposed, done | 3 |
+
+### 8.1 In-app updates *(Agreed 2026-12-10, replacing "no auto-update in v1")*
+
+| Feature | Details | Status |
+|---|---|---|
+| Checking | The installed app checks this repo's GitHub Releases 30 s after start and every 4 hours, through `electron-updater`. A development build never checks. A pre-release build (version with a `-` suffix) takes pre-releases; a stable build takes stable releases only. | Agreed, done |
+| Download | In the background, checked against the sha512 in `latest.yml`. Differential when the old block map is there. Logged under What leaves this PC. | Agreed, done |
+| Notice | Bottom left: "Kepler X is ready. Restart to update", with **Restart** and **Dismiss** (dismissed for that version only). No silent install while the installer is unsigned: nothing installs until Restart. | Agreed, done |
+| Settings → About | The version, the state in words (checking, up to date, downloading with a percentage, ready, or what went wrong), **Check for updates**, and **Restart to update** once ready. Says to restart Claude Desktop and reconnect open Claude Code sessions (`/mcp`) afterwards. | Agreed, done |
+| Restart | Stops the back end and the worker, then runs the installer silently and opens Kepler again. The installer ends Claude's `kepler mcp` processes; Claude's configs keep pointing at valid paths (the install folder never changes). Architecture §10. | Agreed, done |
+| Not verified | A real update from one published release to the next: needs two releases. | Open |
 
 ---
 

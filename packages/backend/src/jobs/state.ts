@@ -42,3 +42,17 @@ export function workerAlive(db: Db, now: Date = new Date()): boolean {
       .get(now.toISOString()) !== undefined
   );
 }
+
+/**
+ * The process id of the worker that holds an unexpired lease, or null. The holder is
+ * `<pid>-<uuid>` (worker.ts); an expired lease names a process that may be gone, or whose id has
+ * been reused, so it gives null.
+ */
+export function liveWorkerPid(db: Db, now: Date = new Date()): number | null {
+  const row = db
+    .prepare("select holder from lease where name = 'worker' and expires_at > ?")
+    .get(now.toISOString()) as { holder?: unknown } | undefined;
+  const m = typeof row?.holder === "string" ? /^(\d+)-/.exec(row.holder) : null;
+  const pid = m ? Number(m[1]) : Number.NaN;
+  return Number.isSafeInteger(pid) && pid > 0 ? pid : null;
+}

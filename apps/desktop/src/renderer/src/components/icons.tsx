@@ -217,3 +217,11 @@ export const InfoIcon = () => (
     <path d="M12 16v-4M12 8h.01" />
   </Icon>
 );
+
+/** A new version is ready: restart to update. Lucide's rotate-cw. */
+export const UpdateIcon = () => (
+  <Icon>
+    <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+    <path d="M21 3v5h-5" />
+  </Icon>
+);
