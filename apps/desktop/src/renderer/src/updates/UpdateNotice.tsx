@@ -11,7 +11,8 @@ const LEAVE_MS = 160;
 
 interface Shown {
   version: string;
-  stage: "available" | "ready" | "restarting";
+  /** `found`: a Mac, where Kepler only says so and Download opens the release page. */
+  stage: "available" | "found" | "ready" | "restarting";
   percent: number;
 }
 
@@ -19,12 +20,13 @@ interface Shown {
  * The update pop-up, at the bottom left, clear of the dock in the middle and the reading panel on
  * the right. It comes up as soon as a new version is found ("Kepler X is available. Downloading…"),
  * then says "Kepler X is ready. Restart to update" with Restart. It never installs by itself (the
- * installer is unsigned): only Restart does. Each stage can be dismissed; dismissing the download
+ * installer is unsigned): only Restart does. On a Mac it says "Kepler X is available" with Download,
+ * which opens the release page (an unsigned Mac app can't update itself). Each stage can be dismissed; dismissing the download
  * still lets the ready one come up, and Settings → Updates keeps the restart. The live region is
  * always in the page so screen readers hear it arrive.
  */
 export function UpdateNotice() {
-  const { snapshot, restart, dismiss } = useUpdates();
+  const { snapshot, restart, download, dismiss } = useUpdates();
   const [error, setError] = useState<string | null>(null);
   const state = snapshot?.state;
   const visible = snapshot ? noticeVisible(snapshot) : false;
@@ -37,7 +39,9 @@ export function UpdateNotice() {
         ? "ready"
         : visible && state?.status === "downloading"
           ? "available"
-          : null;
+          : visible && state?.status === "available"
+            ? "found"
+            : null;
   const version = state && "version" in state ? state.version : null;
   const percent = state?.status === "downloading" ? state.percent : 0;
   const current = useMemo<Shown | null>(
@@ -63,6 +67,7 @@ export function UpdateNotice() {
           <p className={styles.text}>
             {shown.stage === "restarting" && <>Restarting to install Kepler {v}…</>}
             {shown.stage === "ready" && <>Kepler {v} is ready. Restart to update</>}
+            {shown.stage === "found" && <>Kepler {v} is available</>}
             {shown.stage === "available" && (
               <>
                 Kepler {v} is available. Downloading…{" "}
@@ -84,6 +89,20 @@ export function UpdateNotice() {
               Restart
             </button>
           )}
+          {shown.stage === "found" && (
+            <button
+              type="button"
+              className={controls.primary}
+              onClick={() => {
+                setError(null);
+                download().catch((e: unknown) =>
+                  setError(e instanceof Error ? e.message : String(e)),
+                );
+              }}
+            >
+              Download
+            </button>
+          )}
           {shown.stage !== "restarting" && (
             <button
               type="button"
@@ -97,7 +116,11 @@ export function UpdateNotice() {
           )}
         </div>
       )}
-      {error && <p className={styles.error}>{`Couldn't restart. ${error}`}</p>}
+      {error && (
+        <p className={styles.error}>
+          {`${shown?.stage === "found" ? "Couldn't open the release page." : "Couldn't restart."} ${error}`}
+        </p>
+      )}
     </div>
   );
 }

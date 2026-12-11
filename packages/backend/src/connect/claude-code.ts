@@ -3,6 +3,7 @@
 // straight into <claude home>\settings.json and its MCP entry into ~/.claude.json (through
 // `claude mcp`); connecting takes those out, so nothing runs twice.
 import { dirname, join, resolve } from "node:path";
+import { hookCommand, KEPLER_HOOK_PATTERN, pathKey } from "../platform.js";
 import {
   type Change,
   fileChange,
@@ -32,18 +33,28 @@ import {
 /** The variable that makes Electron's executable act as plain Node. */
 export const RUN_AS_NODE = "ELECTRON_RUN_AS_NODE";
 
-/** Kepler's own hook commands contain this: `"<node>" "<...>\kepler.js" hook session-start`. */
+/**
+ * Kepler's own hook commands contain this on Windows: `"<node>" "<...>\kepler.js" hook session-start`.
+ * On a Mac the quotes are single; `isKeplerHookCommand` matches both.
+ */
 export const KEPLER_HOOK_MARK = 'kepler.js" hook';
+
+/** Whether a hook command is one of Kepler's (either quoting). */
+export function isKeplerHookCommand(command: string): boolean {
+  return KEPLER_HOOK_PATTERN.test(command);
+}
 
 export interface ClaudeCodePlanInput {
   claudeHome: string;
   nodeExe: string;
   /**
    * `nodeExe` is the installed app's Kepler.exe, which acts as Node only with ELECTRON_RUN_AS_NODE=1.
-   * The hooks set it in front of the command (POSIX shell syntax, as Claude Code runs hooks in Git Bash)
-   * and the MCP entry sets it in its env.
+   * The hooks set it in front of the command (POSIX shell syntax, as Claude Code runs hooks in Git Bash
+   * on Windows and sh on a Mac) and the MCP entry sets it in its env.
    */
   electronAsNode?: boolean;
+  /** Whose hook quoting and path rules to use. Default: this machine's. */
+  platform?: NodeJS.Platform;
   keplerJs: string;
   dataDir: string;
   /** Where Claude Code keeps its user-scope MCP servers. Default: `.claude.json` next to the claude home. */
@@ -54,14 +65,13 @@ export interface ClaudeCodePlanInput {
 
 /** The data folder rides on the command line: a hook has no other way to learn it, and would use the default folder. */
 function keplerHook(
-  { nodeExe, keplerJs, dataDir, electronAsNode }: ClaudeCodePlanInput,
+  { nodeExe, keplerJs, dataDir, electronAsNode, platform = process.platform }: ClaudeCodePlanInput,
   sub: string,
   timeout?: number,
 ): HookCommand {
   const hook: HookCommand = {
     type: "command",
-    // A trailing separator would escape the closing quote on Windows.
-    command: `${electronAsNode ? `${RUN_AS_NODE}=1 ` : ""}"${nodeExe}" "${keplerJs}" hook ${sub} --data-dir "${dataDir.replace(/[\\/]+$/, "")}"`,
+    command: hookCommand(platform, { nodeExe, keplerJs, sub, dataDir, electronAsNode }),
   };
   if (timeout !== undefined) hook.timeout = timeout;
   return hook;
@@ -71,7 +81,7 @@ function isKeplerHook(hook: unknown): boolean {
   return (
     isPlainObject(hook) &&
     typeof hook.command === "string" &&
-    (hook.command.includes(KEPLER_HOOK_MARK) || hook.command.includes(LEGACY_HOOK_MARK))
+    (isKeplerHookCommand(hook.command) || hook.command.includes(LEGACY_HOOK_MARK))
   );
 }
 
@@ -140,10 +150,9 @@ export function pluginContentFor(input: ClaudeCodePlanInput): PluginContent {
   };
 }
 
-function samePath(a: string | null, b: string): boolean {
+function samePath(a: string | null, b: string, platform: NodeJS.Platform): boolean {
   if (a === null) return false;
-  const key = (p: string) => (process.platform === "win32" ? resolve(p).toLowerCase() : resolve(p));
-  return key(a) === key(b);
+  return pathKey(platform, resolve(a)) === pathKey(platform, resolve(b));
 }
 
 const PLUGIN_LABEL = `Claude Code plugin (${PLUGIN_ID})`;
@@ -162,7 +171,11 @@ export function planClaudeCode(input: ClaudeCodePlanInput): Change[] {
     installed?.enabled === true &&
     sameJson(installed.content, after) &&
     sameJson(readPluginContent(join(marketplaceDir, "plugins", "kepler")), after) &&
-    samePath(knownMarketplacePath(input.claudeHome), marketplaceDir);
+    samePath(
+      knownMarketplacePath(input.claudeHome),
+      marketplaceDir,
+      input.platform ?? process.platform,
+    );
   if (!upToDate) {
     changes.push(pluginChange(input, marketplaceDir, installed?.content ?? null, after));
   }

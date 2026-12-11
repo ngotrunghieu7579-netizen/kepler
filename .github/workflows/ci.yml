@@ -1,0 +1,114 @@
+# Lint, typecheck and tests on macOS (Apple silicon), on every push and pull request; then the Mac
+# app is built and checked as release.yml would build it, and kept as a test download (never published).
+# Windows is checked by release.yml before each installer is built.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install pnpm
+        # The same pnpm as the packageManager field in package.json.
+        run: |
+          pm=$(node -p "require('./package.json').packageManager")
+          npm install --global "${pm%%+*}"
+          pnpm --version
+
+      - name: Install
+        # Builds the native modules (better-sqlite3, sqlite-vec, @napi-rs/keyring) for this Mac.
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        # --no-bail: run every package's tests, so one run shows all macOS failures.
+        run: pnpm -r --workspace-concurrency=1 --no-bail test
+
+  macos-build:
+    # The same build as release.yml's build-mac, without its tag check or a release: it shows the
+    # dmg, the zip, the ad-hoc signature and the native modules work before anything is tagged.
+    needs: macos
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install pnpm
+        # The same pnpm as the packageManager field in package.json.
+        run: |
+          pm=$(node -p "require('./package.json').packageManager")
+          npm install --global "${pm%%+*}"
+          pnpm --version
+
+      - name: Install
+        # Fetches this Mac's native packages (darwin-arm64).
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the Mac app
+        # pnpm dist:mac builds from scratch, checks the unpacked app (kepler doctor under
+        # Kepler.app/Contents/MacOS/Kepler, codesign --verify), then makes the dmg and zip.
+        run: pnpm dist:mac
+        env:
+          # electron-builder skips all Mac signing in a pull request's build (it sees GITHUB_BASE_REF),
+          # so a fork cannot use a repo's certificates. An ad-hoc signature uses none, so it signs here
+          # as it does for a tag in release.yml.
+          CSC_FOR_PULL_REQUEST: "true"
+
+      - name: Check the signature
+        run: |
+          app=apps/desktop/release/mac-arm64/Kepler.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | grep -q 'Signature=adhoc' || { echo "::error::$app is not signed ad hoc."; exit 1; }
+
+      - name: Find the Mac files and the update file
+        # latest-mac.yml is what an installed Mac copy reads to learn of a new version; it must name the zip.
+        run: |
+          cd apps/desktop/release
+          dmg=$(ls Kepler-*-mac-arm64.dmg 2>/dev/null | head -1)
+          zip=$(ls Kepler-*-mac-arm64.zip 2>/dev/null | head -1)
+          [[ -n "$dmg" ]] || { echo "::error::No Kepler-*-mac-arm64.dmg in apps/desktop/release."; exit 1; }
+          [[ -n "$zip" ]] || { echo "::error::No Kepler-*-mac-arm64.zip in apps/desktop/release."; exit 1; }
+          [[ -f latest-mac.yml ]] || { echo "::error::No latest-mac.yml beside the Mac files."; exit 1; }
+          grep -q "$zip" latest-mac.yml || { echo "::error::latest-mac.yml does not name $zip."; exit 1; }
+          [[ -f "$zip.blockmap" ]] || { echo "::error::No $zip.blockmap beside the zip."; exit 1; }
+          for f in "$dmg" "$zip"; do shasum -a 256 "$f" > "$f.sha256"; done
+          cat latest-mac.yml
+          ls -l
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        # A test download from the run's page, kept a week; never attached to a release.
+        with:
+          name: Kepler-mac-arm64-test-build
+          path: |
+            apps/desktop/release/Kepler-*-mac-arm64.dmg
+            apps/desktop/release/Kepler-*-mac-arm64.*.sha256
+          if-no-files-found: error
+          retention-days: 7

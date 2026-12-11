@@ -76,8 +76,14 @@ export const CONNECT_ACTIONS: Record<ConnectErrorCode, ConnectAction> = {
  * git_bash_missing     Git Bash is missing: Claude Code runs Kepler's hooks in PowerShell, where they
  *                      fail. Action: open the Git for Windows download page.
  * settings_unreadable  Claude Code's settings.json isn't valid JSON: it was left alone. Action: open the file.
+ * app_not_installed    (Mac) Kepler runs from the disk image or a temporary folder, so the path the
+ *                      configs get is gone after a restart. Action: none (move it to Applications).
  */
-export const CONNECT_WARNINGS = ["git_bash_missing", "settings_unreadable"] as const;
+export const CONNECT_WARNINGS = [
+  "git_bash_missing",
+  "settings_unreadable",
+  "app_not_installed",
+] as const;
 
 /** A note beside a client's result that does not stop it (see CONNECT_WARNINGS). */
 export type ConnectWarningCode = (typeof CONNECT_WARNINGS)[number];

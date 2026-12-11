@@ -176,15 +176,19 @@ export async function setClaudePath(
   store: Pick<Store, "dataDir">,
   raw: ClaudePathInput,
   version: VersionProbe = versionOf,
+  platform: NodeJS.Platform = process.platform,
 ): Promise<void> {
   const { path } = claudePathInput.parse(raw);
+  // On a Mac the program is plain `claude`, with no extension.
+  const program = platform === "win32" ? "claude.exe" : "claude";
   if (path !== null) {
     const isFile = existsSync(path) && statSync(path).isFile();
     if (!isAbsolute(path) || !isFile) throw new KeplerError("invalid", `${path} is not a file.`);
-    if (extname(path).toLowerCase() !== ".exe" || !/^claude/i.test(basename(path)))
-      throw new KeplerError("invalid", "Choose claude.exe, the Claude Code program.");
+    const ext = extname(path).toLowerCase();
+    if ((platform === "win32" ? ext !== ".exe" : ext !== "") || !/^claude/i.test(basename(path)))
+      throw new KeplerError("invalid", `Choose ${program}, the Claude Code program.`);
     if (!/claude code/i.test((await version(path)) ?? ""))
-      throw new KeplerError("invalid", `${path} doesn't answer as Claude Code. Choose claude.exe.`);
+      throw new KeplerError("invalid", `${path} doesn't answer as Claude Code. Choose ${program}.`);
   }
   writeClaudePath(store.dataDir, path);
 }

@@ -82,7 +82,6 @@ function sandbox() {
   const log = join(root, "claude-calls.log");
   process.env.FAKE_CLAUDE_LOG = log;
   const env = {
-    USERPROFILE: root,
     LOCALAPPDATA: join(root, "AppData", "Local"),
     APPDATA: join(root, "AppData", "Roaming"),
     KEPLER_CLAUDE_HOME: claudeHome,

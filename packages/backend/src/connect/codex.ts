@@ -33,8 +33,8 @@ export interface CodexPlanInput {
 const LABEL = "Codex config";
 const PLUGIN_HEADER = '[plugins."kepler@kepler"]';
 
-export function codexConfigPath(env: Env = process.env): string {
-  return join(codexHome(env), "config.toml");
+export function codexConfigPath(env: Env = process.env, home?: string): string {
+  return join(codexHome(env, home), "config.toml");
 }
 
 /** A TOML basic string. JSON's escapes are valid TOML. */

@@ -12,6 +12,10 @@ import type {
   ConnectWarning,
   RestartResult,
 } from "@kepler/backend/protocol";
+import { platformWords } from "./platform";
+
+/** "this PC" or "this Mac", claude.exe or claude: read once, when the window loads. */
+const W = platformWords();
 
 export type ConnectClient = "claude-code" | "claude-desktop" | "codex";
 
@@ -35,7 +39,7 @@ export const CONNECT_LABELS = {
 
 /** One sentence per error code. The button (FAILURE_ACTIONS) says what to do. */
 export const FAILURE_TEXT: Record<ConnectErrorCode, string> = {
-  claude_not_found: "Kepler can't find Claude Code on this PC.",
+  claude_not_found: `Kepler can't find Claude Code on ${W.machine}.`,
   claude_too_old: "This version of Claude Code is too old for Kepler's plugin.",
   claude_failed: "Claude Code couldn't finish the change.",
   claude_timeout: "Claude Code took too long to answer.",
@@ -45,7 +49,7 @@ export const FAILURE_TEXT: Record<ConnectErrorCode, string> = {
   config_changed:
     "One of Claude's settings files changed while Kepler was working, so Kepler changed nothing.",
   plan_expired: "Kepler restarted before it could make the change.",
-  desktop_not_found: "Claude Desktop isn't on this PC.",
+  desktop_not_found: `Claude Desktop isn't on ${W.machine}.`,
   desktop_first_start: "Open Claude Desktop once so it can set itself up, then check again.",
   program_missing: "Part of Kepler that Claude needs is missing.",
   verify_failed: "Kepler was added, but it didn't answer properly when checked.",
@@ -81,7 +85,7 @@ export const FAILURE_ACTIONS: Record<ConnectErrorCode, ConnectFailureAction> = {
 export const ACTION_LABELS: Record<Exclude<ConnectFailureAction, "none">, string> = {
   try_again: "Try again",
   open_file: "Open the file",
-  locate_claude: "Locate claude.exe…",
+  locate_claude: `Locate ${W.claudeProgram}…`,
   update_claude_code: "Update Claude Code",
   // No back-end call opens Claude Desktop yet: the sentence says to open it, the button checks again.
   open_desktop: "Check again",
@@ -149,11 +153,15 @@ export const WARNING_TEXT: Record<"run" | "plan", Record<ConnectWarning, string>
     git_bash_missing: "Connected, but briefings and session capture need Git for Windows.",
     settings_unreadable:
       "Connected, but Claude Code's own settings file can't be read, so Kepler left it alone.",
+    app_not_installed:
+      "Connected, but Kepler is running from the disk image. Move Kepler to Applications, open it from there and connect again, or Claude loses it after a restart.",
   },
   plan: {
     git_bash_missing: "Claude Code needs Git for Windows for briefings and session capture.",
     settings_unreadable:
       "Claude Code's own settings file can't be read, so Kepler will leave it alone.",
+    app_not_installed:
+      "Kepler is running from the disk image. Move it to Applications and open it from there first, or Claude loses it after a restart.",
   },
 };
 
@@ -161,10 +169,9 @@ export function warningText(code: ConnectWarning, where: "run" | "plan"): string
   return WARNING_TEXT[where][code] ?? FAILURE_TEXT.unknown;
 }
 
-/** The button beside each warning. Open the file needs the file: see warningButton. */
-export const WARNING_ACTIONS: Record<
-  ConnectWarning,
-  ConnectButton | { kind: "open_file"; label: string }
+/** The button beside each warning, if it has one. Open the file needs the file: see warningButton. */
+export const WARNING_ACTIONS: Partial<
+  Record<ConnectWarning, ConnectButton | { kind: "open_file"; label: string }>
 > = {
   git_bash_missing: { kind: "link", label: "Get Git for Windows", href: GIT_FOR_WINDOWS_URL },
   settings_unreadable: { kind: "open_file", label: ACTION_LABELS.open_file },
@@ -198,7 +205,7 @@ export const STEP_TEXT: Record<"waiting" | "plan" | ConnectStep, (name: string) 
 export const RESULT_TEXT = {
   connected: (name: string) => `${name} is connected and answering.`,
   unchanged: (name: string) => `${name} was already connected and is answering.`,
-  skipped: (name: string) => `${name} isn't on this PC.`,
+  skipped: (name: string) => `${name} isn't on ${W.machine}.`,
 } as const;
 
 /** What is left for the person after a client connected. */
@@ -265,24 +272,22 @@ export const DISCONNECT_TEXT = {
 
 /** Settings → Claude's own lines: the lead, the rows, the backups and "See what changes". */
 export const SECTION_TEXT = {
-  lead: "Give Claude your memory in one click. Kepler connects every Claude app on this PC, backs up anything it changes, and you can disconnect any time.",
-  allConnected:
-    "Every Claude app on this PC shares your memory. A new Claude Code session starts with a briefing and is summarized when it ends; Claude Desktop chats can read and save your memory.",
+  lead: `Give Claude your memory in one click. Kepler connects every Claude app on ${W.machine}, backs up anything it changes, and you can disconnect any time.`,
+  allConnected: `Every Claude app on ${W.machine} shares your memory. A new Claude Code session starts with a briefing and is summarized when it ends; Claude Desktop chats can read and save your memory.`,
   // Claude Code connected but its briefings wait for Git for Windows (its row says so).
-  allConnectedShort: "Every Claude app on this PC shares your memory.",
+  allConnectedShort: `Every Claude app on ${W.machine} shares your memory.`,
   allConnectedDesktop: "Claude Desktop shares your memory: its chats can read and save it.",
   states: {
     connected: "Connected",
     not_connected: "Not connected",
     out_of_date: "Needs reconnecting",
-    missing: "Not found on this PC",
+    missing: `Not found on ${W.machine}`,
   },
   backedUp: "Kepler backed up the old files in",
   // Claude Code isn't found: one message, whether or not Claude Desktop is (CF-39).
-  codeMissing:
-    "Kepler can't find Claude Code on this PC. If it's installed, show Kepler where claude.exe is: it's usually in your user folder under .local\\bin.",
+  codeMissing: `Kepler can't find Claude Code on ${W.machine}. If it's installed, show Kepler where ${W.claudeProgram} is: it's usually in your user folder under ${W.claudeFolder}.`,
   // One sentence and no action in it: its buttons are Locate claude.exe… and Check again.
-  noneFound: "Kepler can't find Claude Code or Claude Desktop on this PC.",
+  noneFound: `Kepler can't find Claude Code or Claude Desktop on ${W.machine}.`,
   seeChanges: "See what changes",
   planLead: "Connecting makes these changes. Every file is backed up first.",
   planReading: (name: string) => `Reading ${name}'s settings…`,

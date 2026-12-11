@@ -2,6 +2,22 @@
 // all, the state Settings and the notice show, and their words. Main (main/updates.ts) drives it with
 // electron-updater's events; the renderer only reads it.
 
+/**
+ * How updates arrive. Windows (`install`): downloaded in the background, installed by Restart.
+ * macOS (`notify`): Squirrel.Mac only installs a signed app, so Kepler only says a new version is
+ * out and Download opens its release page; the person installs it from the disk image.
+ */
+export type UpdateMode = "install" | "notify";
+
+export function updateModeFor(platform: string): UpdateMode {
+  return platform === "darwin" ? "notify" : "install";
+}
+
+/** The release page Download opens in `notify` mode (the repo electron-builder.yml publishes to). */
+export function releasePageUrl(version: string): string {
+  return `https://github.com/ngotrunghieu7579-netizen/kepler/releases/tag/v${version}`;
+}
+
 /** What the updater is doing, as Settings → About and the notice show it. */
 export type UpdateState =
   /** A development build (or KEPLER_UPDATES=off): it never checks. */
@@ -11,6 +27,8 @@ export type UpdateState =
   | { status: "checking"; manual: boolean }
   | { status: "up-to-date"; checkedAt: string }
   | { status: "downloading"; version: string; percent: number; manual: boolean }
+  /** `notify` mode: a newer version is out; Download opens its release page. Nothing is downloaded. */
+  | { status: "available"; version: string }
   | { status: "ready"; version: string }
   /** The user clicked Restart: the back end is stopping and the installer is about to run. */
   | { status: "restarting"; version: string }
@@ -19,6 +37,7 @@ export type UpdateState =
 export interface UpdateSnapshot {
   /** This build's version. */
   current: string;
+  mode: UpdateMode;
   state: UpdateState;
   /**
    * The notice the user dismissed, as `available:<version>` or `ready:<version>`: dismissing the
@@ -57,9 +76,14 @@ export function shouldCheck(packaged: boolean, env: Record<string, string | unde
   return packaged && env.KEPLER_UPDATES !== "off";
 }
 
-export function initialSnapshot(current: string, checks: boolean): UpdateSnapshot {
+export function initialSnapshot(
+  current: string,
+  checks: boolean,
+  mode: UpdateMode = "install",
+): UpdateSnapshot {
   return {
     current,
+    mode,
     state: checks ? { status: "idle" } : { status: "unavailable" },
     dismissed: null,
     lastUpToDate: null,
@@ -86,6 +110,7 @@ export function reduceUpdate(s: UpdateSnapshot, event: UpdateEvent): UpdateSnaps
       return to({ status: "checking", manual: event.manual });
     case "available":
       if (state.status === "ready" || state.status === "restarting") return s;
+      if (s.mode === "notify") return to({ status: "available", version: event.version });
       return to({
         status: "downloading",
         version: event.version,
@@ -122,7 +147,8 @@ export function reduceUpdate(s: UpdateSnapshot, event: UpdateEvent): UpdateSnaps
 
 /** Which notice a state shows, or null: one while a new version downloads, another once it is ready. */
 function noticeKey(state: UpdateState): string | null {
-  if (state.status === "downloading") return `available:${state.version}`;
+  if (state.status === "downloading" || state.status === "available")
+    return `available:${state.version}`;
   if (state.status === "ready") return `ready:${state.version}`;
   return null;
 }
@@ -177,6 +203,8 @@ export function describeUpdate(s: UpdateSnapshot): string {
       return "Kepler is up to date.";
     case "downloading":
       return `Downloading Kepler ${state.version}: ${state.percent}%`;
+    case "available":
+      return `Kepler ${state.version} is available. Download it, then open the disk image and drag Kepler into Applications.`;
     case "ready":
       return noticeText(state.version);
     case "restarting":

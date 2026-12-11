@@ -13,6 +13,7 @@
     "lint": "biome check .",
     "typecheck": "pnpm -r typecheck",
     "dist": "pnpm --filter @kepler/desktop dist",
+    "dist:mac": "pnpm --filter @kepler/desktop dist:mac",
     "textures": "node scripts/textures/fetch.mjs && node scripts/textures/process.mjs"
   },
   "devDependencies": {

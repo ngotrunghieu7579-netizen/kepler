@@ -216,24 +216,46 @@ describe("Copy diagnostics (G-13)", () => {
 });
 
 describe("the installed app's data folder (G-35)", () => {
+  // Each OS with its own paths: the code follows the host's path rules.
+  const win = process.platform === "win32";
+  const home = win ? "C:\\Users\\me" : "/Users/me";
+  const sandbox = win ? "D:\\sandbox\\data" : "/Volumes/sandbox/data";
+
   it("uses %USERPROFILE%\\Kepler, an absolute KEPLER_DATA_DIR, and refuses a relative one", () => {
-    expect(packagedDataDir({}, "C:\\Users\\me")).toBe(join("C:\\Users\\me", "Kepler"));
-    expect(packagedDataDir({ KEPLER_DATA_DIR: "D:\\sandbox\\data" }, "C:\\Users\\me")).toBe(
-      "D:\\sandbox\\data",
-    );
-    expect(() => packagedDataDir({ KEPLER_DATA_DIR: "data" }, "C:\\Users\\me")).toThrow(
+    expect(packagedDataDir({}, home)).toBe(join(home, "Kepler"));
+    expect(packagedDataDir({ KEPLER_DATA_DIR: sandbox }, home)).toBe(sandbox);
+    expect(() => packagedDataDir({ KEPLER_DATA_DIR: "data" }, home)).toThrow(
       /must be an absolute path/,
     );
   });
 });
 
 describe("menu and permissions (G-16, G-34)", () => {
-  it("removes the menu only when installed", () => {
+  it("removes the menu only when installed, on Windows", () => {
     const setApplicationMenu = vi.fn();
-    applyAppMenu({ setApplicationMenu }, false);
+    const buildFromTemplate = vi.fn();
+    applyAppMenu({ setApplicationMenu, buildFromTemplate }, false, "win32");
     expect(setApplicationMenu).not.toHaveBeenCalled();
-    applyAppMenu({ setApplicationMenu }, true);
+    applyAppMenu({ setApplicationMenu, buildFromTemplate }, true, "win32");
     expect(setApplicationMenu).toHaveBeenCalledWith(null);
+    expect(buildFromTemplate).not.toHaveBeenCalled();
+  });
+
+  it("gives the installed Mac app the standard menus, so Cmd+C, V and Q work", () => {
+    const built = { menu: true };
+    const setApplicationMenu = vi.fn();
+    const buildFromTemplate = vi.fn(() => built);
+    applyAppMenu(
+      { setApplicationMenu, buildFromTemplate } as unknown as Parameters<typeof applyAppMenu>[0],
+      true,
+      "darwin",
+    );
+    expect(buildFromTemplate).toHaveBeenCalledWith([
+      { role: "appMenu" },
+      { role: "editMenu" },
+      { role: "windowMenu" },
+    ]);
+    expect(setApplicationMenu).toHaveBeenCalledWith(built);
   });
 
   it("denies every permission but writing to the clipboard", () => {

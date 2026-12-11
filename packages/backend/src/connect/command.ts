@@ -1,7 +1,6 @@
 // `kepler connect claude-code|claude-desktop|codex` and `kepler disconnect …`.
 // Shows the exact change, asks y/N, backs up, then writes. Nothing is written on "n".
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -14,6 +13,7 @@ import { readConfig } from "../config.js";
 import { setMetaIfMissing } from "../db/meta.js";
 import { openStore, writeTx } from "../db/open.js";
 import { migrateLegacyDataDir } from "../db/previous-name.js";
+import { appExecutableBeside, homeDir, posixQuote } from "../platform.js";
 import { applyChanges, type Change, manualMcpCommand, manualPluginCommands } from "./apply.js";
 import { installedPluginFiles, pluginFiles, pluginMarketplaceDir } from "./claude-plugin.js";
 import { codexConfigPath } from "./codex.js";
@@ -37,6 +37,10 @@ export interface ConnectDeps {
   /** Whether a person can answer. Default: stdin is a terminal. */
   interactive?: boolean;
   nodeExe?: string;
+  /** The user's home folder, where the real data folder is. Default: os.homedir(). */
+  home?: string;
+  /** Default: this machine's. */
+  platform?: NodeJS.Platform;
   now?: () => Date;
   /** The development checkout to copy. Default: the one this script runs from; null when there is none. */
   repoRoot?: string | null;
@@ -48,7 +52,8 @@ export interface ConnectDeps {
   installedKeplerJs?: string | null;
   /**
    * The installed app this kepler.js belongs to, when it was started with plain Node instead of the
-   * app's runtime. Default: a Kepler.exe two folders up (`<install>/resources/kepler/kepler.js`), else null.
+   * app's runtime. Default: the app's executable for this kepler.js's place in the app
+   * (`appExecutableBeside`: Kepler.exe on Windows, Contents/MacOS/Kepler on a Mac), else null.
    */
   installedAppExe?: string | null;
   /** Makes the frozen copy. Tests replace it so they skip the 500 MB copy. */
@@ -90,10 +95,17 @@ function parseArgs(argv: string[]): Args | string {
   return args as Args;
 }
 
-/** The installed app's Kepler.exe, when `keplerJs` is its `<install>/resources/kepler/kepler.js`. */
-function installedAppBeside(keplerJs: string): string | null {
-  const exe = join(dirname(keplerJs), "..", "..", "Kepler.exe");
+/** The installed app's executable, when `keplerJs` is its `<resources>/kepler/kepler.js`. */
+function installedAppBeside(platform: NodeJS.Platform, keplerJs: string): string | null {
+  const exe = appExecutableBeside(platform, keplerJs);
   return existsSync(exe) ? resolve(exe) : null;
+}
+
+/** The command that runs `kepler.js` with the app's executable acting as Node, for a person to type. */
+function runAsNodeAdvice(platform: NodeJS.Platform, appExe: string, args: string): string {
+  return platform === "win32"
+    ? `In PowerShell:\n  $env:ELECTRON_RUN_AS_NODE = "1"; & "${appExe}" ${args}`
+    : `In Terminal:\n  ELECTRON_RUN_AS_NODE=1 ${posixQuote(appExe)} ${args}`;
 }
 
 /** Records when automatic summarizing starts, the first time Claude Code is connected. Never throws. */
@@ -120,6 +132,8 @@ export async function runConnectCommand(
   const out = deps.out ?? ((t: string) => void process.stdout.write(t));
   const err = deps.err ?? ((t: string) => void process.stderr.write(t));
   const nodeExe = deps.nodeExe ?? process.execPath;
+  const home = deps.home ?? homeDir();
+  const platform = deps.platform ?? process.platform;
   const now = deps.now ?? (() => new Date());
   const deploy = deps.deploy ?? deployFrozen;
 
@@ -129,7 +143,7 @@ export async function runConnectCommand(
     return 1;
   }
   // Never the development fallback (<repo>\.dev-data): connect runs from the checkout but wires the real folder.
-  const dataDir = parsed.dataDir ?? join(env.USERPROFILE || homedir(), "Kepler");
+  const dataDir = parsed.dataDir ?? join(home, "Kepler");
   if (!isAbsolute(dataDir)) {
     err(`--data-dir must be an absolute path (got "${dataDir}").\n`);
     return 1;
@@ -137,7 +151,7 @@ export async function runConnectCommand(
   // Data from before the rename is moved first: this is the folder the clients get wired to, and Connect
   // would otherwise create it empty (a frozen copy, a plugin folder) and hide the old data behind it.
   try {
-    await migrateLegacyDataDir({ dataDir, home: env.USERPROFILE || homedir() });
+    await migrateLegacyDataDir({ dataDir, home });
   } catch (error) {
     err(`${(error as Error).message}
 `);
@@ -148,9 +162,9 @@ export async function runConnectCommand(
 
   // Where each client's config is.
   let desktopConfig = parsed.config;
-  const home = claudeHome(env);
+  const claudeDir = claudeHome(env, home);
   if (parsed.target === "claude-desktop") {
-    const chosen = chooseDesktopConfig(env, desktopConfig, "refuse");
+    const chosen = chooseDesktopConfig(env, desktopConfig, "refuse", home, platform);
     if ("error" in chosen) {
       err(`${chosen.error}\n`);
       return 1;
@@ -179,15 +193,18 @@ export async function runConnectCommand(
         keplerJs = installedKeplerJs;
       } else if (!repoRoot) {
         const appExe =
-          deps.installedAppExe !== undefined ? deps.installedAppExe : installedAppBeside(here);
+          deps.installedAppExe !== undefined
+            ? deps.installedAppExe
+            : installedAppBeside(platform, here);
         if (appExe) {
+          const script = platform === "win32" ? `"${here}"` : posixQuote(here);
           err(
-            `This is the installed Kepler's kepler.js, started with Node. Start it with Kepler.exe acting as Node instead. In PowerShell:\n  $env:ELECTRON_RUN_AS_NODE = "1"; & "${appExe}" "${here}" connect ${parsed.target}\n`,
+            `This is the installed Kepler's kepler.js, started with Node. Start it with the Kepler app acting as Node instead. ${runAsNodeAdvice(platform, appExe, `${script} connect ${parsed.target}`)}\n`,
           );
           return 1;
         }
         err(
-          "kepler connect makes the copy from the development checkout. Run it from there (node packages\\backend\\dist\\kepler.js connect …).\n",
+          "kepler connect makes the copy from the development checkout. Run it from there (node packages/backend/dist/kepler.js connect …).\n",
         );
         return 1;
       } else {
@@ -212,6 +229,8 @@ export async function runConnectCommand(
       dataDir,
       desktopConfig,
       env,
+      home,
+      platform,
     });
   } catch (error) {
     err(`${(error as Error).message}\n`);
@@ -242,7 +261,8 @@ export async function runConnectCommand(
   }
   out("\n");
   for (const change of changes) out(`${renderChange(change)}\n\n`);
-  for (const warning of connectWarnings(parsed.target, mode, env)) out(`Warning: ${warning}\n\n`);
+  for (const warning of connectWarnings(parsed.target, mode, env, platform, nodeExe))
+    out(`Warning: ${warning}\n\n`);
   const needsClaude = changes.some((c) => c.kind === "mcp" || c.kind === "plugin");
   if (needsClaude && !claude) {
     out(
@@ -303,13 +323,13 @@ export async function runConnectCommand(
   }
   if (mode === "connect" && frozen) {
     const referenced = [
-      join(home, "settings.json"),
-      claudeJsonFile(env),
+      join(claudeDir, "settings.json"),
+      claudeJsonFile(env, home),
       // The plugin names kepler.js too: Kepler's own files and Claude Code's installed copy of them.
       ...pluginFiles(pluginMarketplaceDir(dataDir)),
-      ...installedPluginFiles(home),
-      codexConfigPath(env),
-      ...desktopConfigCandidates(env)
+      ...installedPluginFiles(claudeDir),
+      codexConfigPath(env, home),
+      ...desktopConfigCandidates(env, home, platform)
         .filter((c) => c.exists)
         .map((c) => c.path),
     ];

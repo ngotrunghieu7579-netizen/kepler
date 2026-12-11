@@ -84,7 +84,6 @@ function rig() {
   writeFileSync(gitBash, "");
 
   const env = {
-    USERPROFILE: root,
     KEPLER_CLAUDE_HOME: claudeHome,
     KEPLER_CLAUDE_BIN: FAKE_CLAUDE,
     FAKE_CLAUDE_LOG: log,
@@ -107,6 +106,9 @@ function rig() {
       err: (t) => void errors.push(t),
       interactive: false,
       nodeExe: "C:\\Program Files\\nodejs\\node.exe",
+      home: root,
+      // Windows' hook quoting and Git Bash warning, whatever OS runs the test.
+      platform: "win32",
       now: () => NOW,
       repoRoot: root,
       deploy,
@@ -225,6 +227,7 @@ describe("planClaudeCode", () => {
     nodeExe: "C:\\node\\node.exe",
     keplerJs,
     dataDir: "C:\\Users\\me\\Kepler",
+    platform: "win32" as const,
   });
 
   it("plans only the plugin, with Kepler's server and both hooks, and leaves settings.json alone", () => {
@@ -766,7 +769,12 @@ describe("connect from the app: plan, then apply", () => {
     expect(code_.changes.map((c) => c.path)).toEqual([join(r.dataDir, "claude-plugin")]);
     const plugin = code_.changes[0];
     expect(plugin?.label).toBe("Claude Code plugin (kepler@kepler)");
-    expect(plugin?.diff).toContain('kepler.js\\" hook session-start');
+    // The app plans with this machine's quoting: "…" on Windows, '…' elsewhere.
+    expect(plugin?.diff).toContain(
+      process.platform === "win32"
+        ? 'kepler.js\\" hook session-start'
+        : "kepler.js' hook session-start",
+    );
     expect(plugin?.diff).toContain("KEPLER_CLIENT");
     expect(plugin?.diff.split("\n").some((l) => l.startsWith("-"))).toBe(false);
     expect(desktop.changes.map((c) => c.path)).toEqual([r.desktop]);
@@ -1087,6 +1095,7 @@ describe("connect from the app: plan, then apply", () => {
       nodeExe: "n",
       keplerJs: KEPLER_JS,
       dataDir: "C:\\Users\\me\\Kepler\\",
+      platform: "win32",
     });
     if (plugin?.kind !== "plugin") throw new Error("no plugin change");
     const start = pluginHookCommands(plugin.after)[0] as string;
@@ -1099,7 +1108,8 @@ describe("connect from the app: plan, then apply", () => {
     await applyConnection(token);
     const ours = pluginHookCommands(installed(r.claudeHome)?.content);
     expect(ours).toHaveLength(2);
-    for (const c of ours) expect(c).toContain(` --data-dir "${r.dataDir}"`);
+    const q = process.platform === "win32" ? `"${r.dataDir}"` : `'${r.dataDir}'`;
+    for (const c of ours) expect(c).toContain(` --data-dir ${q}`);
   });
 
   it("the hook uses the folder it was given, whatever KEPLER_DATA_DIR says", async () => {
@@ -1230,52 +1240,60 @@ describe("pruneOldCopies", () => {
     expect(existsSync(join(app, stamps[2] as string, "dist", "kepler.js"))).toBe(true);
   });
 
-  it("leaves a copy with an open file inside completely intact", () => {
-    const app = join(root, "app");
-    make(app);
-    const held = join(app, stamps[3] as string, "dist", "kepler.js");
-    const fd = openSync(held, "r");
-    try {
+  // Windows refuses to delete a file another process holds open; macOS does not, and a running
+  // program keeps its deleted files, so these two hold only on Windows.
+  it.runIf(process.platform === "win32")(
+    "leaves a copy with an open file inside completely intact",
+    () => {
+      const app = join(root, "app");
+      make(app);
+      const held = join(app, stamps[3] as string, "dist", "kepler.js");
+      const fd = openSync(held, "r");
+      try {
+        const removed = pruneOldCopies(app, join(app, stamps[0] as string), [], { now: NOW });
+        expect(removed).toEqual([join(app, stamps[2] as string)]);
+        expect(readFileSync(held, "utf8")).toBe("x");
+        expect(existsSync(`${join(app, stamps[3] as string)}.deleting`)).toBe(false);
+      } finally {
+        closeSync(fd);
+      }
+      // Once nothing holds it, the next run deletes it.
+      expect(pruneOldCopies(app, join(app, stamps[0] as string), [], { now: NOW })).toEqual([
+        join(app, stamps[3] as string),
+      ]);
+    },
+  );
+
+  it.runIf(process.platform === "win32")(
+    "leaves a copy whole when a process has loaded a .node from it (process.dlopen)",
+    () => {
+      const prebuild = fileURLToPath(
+        new URL(
+          `../node_modules/better-sqlite3/prebuilds/${process.platform}-${process.arch}.node`,
+          import.meta.url,
+        ),
+      );
+      if (!existsSync(prebuild)) return; // no prebuild for this platform
+      const app = join(root, "app");
+      make(app);
+      const copy = join(app, stamps[3] as string);
+      const nativeDir = join(copy, "node_modules", "better-sqlite3", "prebuilds");
+      mkdirSync(nativeDir, { recursive: true });
+      const node = join(nativeDir, "loaded.node");
+      copyFileSync(prebuild, node);
+      // Loaded the way `kepler mcp` loads better-sqlite3: mapped into this process.
+      try {
+        process.dlopen({ exports: {} } as NodeJS.Module, node);
+      } catch {
+        // better-sqlite3 may refuse to initialise outside its own loader. The image is mapped either way.
+      }
       const removed = pruneOldCopies(app, join(app, stamps[0] as string), [], { now: NOW });
       expect(removed).toEqual([join(app, stamps[2] as string)]);
-      expect(readFileSync(held, "utf8")).toBe("x");
-      expect(existsSync(`${join(app, stamps[3] as string)}.deleting`)).toBe(false);
-    } finally {
-      closeSync(fd);
-    }
-    // Once nothing holds it, the next run deletes it.
-    expect(pruneOldCopies(app, join(app, stamps[0] as string), [], { now: NOW })).toEqual([
-      join(app, stamps[3] as string),
-    ]);
-  });
-
-  it("leaves a copy whole when a process has loaded a .node from it (process.dlopen)", () => {
-    const prebuild = fileURLToPath(
-      new URL(
-        `../node_modules/better-sqlite3/prebuilds/${process.platform}-${process.arch}.node`,
-        import.meta.url,
-      ),
-    );
-    if (!existsSync(prebuild)) return; // no prebuild for this platform
-    const app = join(root, "app");
-    make(app);
-    const copy = join(app, stamps[3] as string);
-    const nativeDir = join(copy, "node_modules", "better-sqlite3", "prebuilds");
-    mkdirSync(nativeDir, { recursive: true });
-    const node = join(nativeDir, "loaded.node");
-    copyFileSync(prebuild, node);
-    // Loaded the way `kepler mcp` loads better-sqlite3: mapped into this process.
-    try {
-      process.dlopen({ exports: {} } as NodeJS.Module, node);
-    } catch {
-      // better-sqlite3 may refuse to initialise outside its own loader. The image is mapped either way.
-    }
-    const removed = pruneOldCopies(app, join(app, stamps[0] as string), [], { now: NOW });
-    expect(removed).toEqual([join(app, stamps[2] as string)]);
-    expect(existsSync(node)).toBe(true);
-    expect(existsSync(join(copy, "dist", "kepler.js"))).toBe(true);
-    expect(existsSync(`${copy}.deleting`)).toBe(false);
-  });
+      expect(existsSync(node)).toBe(true);
+      expect(existsSync(join(copy, "dist", "kepler.js"))).toBe(true);
+      expect(existsSync(`${copy}.deleting`)).toBe(false);
+    },
+  );
 
   it("deletes a copy whose .node files nobody has open", () => {
     const app = join(root, "app");
@@ -1354,6 +1372,7 @@ describe("the installed app (Kepler.exe acting as Node)", () => {
       electronAsNode: true,
       keplerJs: KEPLER_JS,
       dataDir: "C:\\Users\\me\\Kepler",
+      platform: "win32",
     });
     const plugin = changes.find((c) => c.kind === "plugin");
     if (plugin?.kind !== "plugin") throw new Error("no plugin change");

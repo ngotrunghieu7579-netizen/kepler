@@ -11,7 +11,7 @@ import styles from "./settings.module.css";
  * something to say.
  */
 export function UpdatesSection() {
-  const { snapshot, check, restart } = useUpdates();
+  const { snapshot, check, restart, download } = useUpdates();
   const [error, setError] = useState<unknown>(null);
   const status = snapshot?.state.status;
   const busy = status === "checking" || status === "downloading" || status === "restarting";
@@ -20,7 +20,18 @@ export function UpdatesSection() {
     <Section id="updates">
       {snapshot && status !== "unavailable" && (
         <div className={styles.actions}>
-          {status === "ready" ? (
+          {status === "available" ? (
+            <button
+              type="button"
+              className={controls.primary}
+              onClick={() => {
+                setError(null);
+                download().catch(setError);
+              }}
+            >
+              Download
+            </button>
+          ) : status === "ready" ? (
             <button
               type="button"
               className={controls.primary}

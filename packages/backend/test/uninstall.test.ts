@@ -37,7 +37,6 @@ function sandbox() {
     `${JSON.stringify({ mcpServers: { other: { command: "x" } } }, null, 2)}\n`,
   );
   const env: Record<string, string> = {
-    USERPROFILE: root,
     KEPLER_CLAUDE_HOME: claudeHome,
     KEPLER_DESKTOP_CONFIG: desktop,
     KEPLER_CODEX_HOME: join(root, ".codex"),
@@ -52,13 +51,16 @@ function sandbox() {
       err: () => {},
       interactive: false,
       nodeExe: INSTALLED_EXE,
+      home: root,
+      platform: "win32",
       repoRoot: null,
       installedKeplerJs: INSTALLED_KEPLER_JS,
     });
   /** What the uninstaller runs, with Node standing in for Kepler.exe acting as Node. */
   const uninstallDisconnect = (client: string) =>
     spawnSync(process.execPath, [KEPLER_JS, "disconnect", client, "--yes"], {
-      env: { ...process.env, ...env },
+      // The child's os.homedir() reads USERPROFILE on Windows and HOME elsewhere.
+      env: { ...process.env, ...env, USERPROFILE: root, HOME: root },
       encoding: "utf8",
       timeout: 60_000,
     });

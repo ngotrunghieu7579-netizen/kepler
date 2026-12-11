@@ -196,7 +196,7 @@ export function clientNotes(
         text: warningText("git_bash_missing", "run"),
         tone: "failed",
         buttons: [
-          link.kind === "link"
+          link?.kind === "link"
             ? link
             : { kind: "link", label: "Get Git for Windows", href: GIT_FOR_WINDOWS_URL },
           { kind: "do", label: STATUS_TEXT.checkAgain, run: checkAgain },

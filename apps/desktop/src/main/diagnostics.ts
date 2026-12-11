@@ -40,7 +40,7 @@ const UNQUOTED = new RegExp(String.raw`${START}[^\r\n]*`, "g");
 export function redactPaths(line: string, roots: KnownRoots = {}): string {
   const known: [string, string][] = [];
   if (roots.dataDir) known.push([roots.dataDir, "<data>"]);
-  for (const home of [roots.home, homedir(), process.env.USERPROFILE]) {
+  for (const home of [roots.home, homedir()]) {
     if (home) known.push([home, "<home>"]);
   }
   // Longest first: the data folder usually sits inside the home folder.

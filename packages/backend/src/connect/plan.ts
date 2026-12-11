@@ -33,6 +33,10 @@ export interface PlanChangesInput {
   /** Where Claude Desktop's config is. Needed for claude-desktop; see `chooseDesktopConfig`. */
   desktopConfig?: string;
   env?: Env;
+  /** The user's home folder. Default: os.homedir(). */
+  home?: string;
+  /** Whose hook quoting and paths to use. Default: this machine's. */
+  platform?: NodeJS.Platform;
 }
 
 /**
@@ -44,9 +48,11 @@ export function chooseDesktopConfig(
   env: Env,
   explicit: string | undefined,
   several: "refuse" | "newest",
+  home?: string,
+  platform?: NodeJS.Platform,
 ): { path: string } | { error: string } {
   if (explicit) return { path: explicit };
-  const candidates = desktopConfigCandidates(env);
+  const candidates = desktopConfigCandidates(env, home, platform);
   const live = candidates.filter((c) => c.exists);
   if (live.length === 0) {
     return {
@@ -68,21 +74,42 @@ export function chooseDesktopConfig(
 }
 
 /**
- * Things to know before connecting that do not stop it. On Windows, Claude Code runs hook commands
- * in Git Bash, and Kepler's hooks are written for it (`ELECTRON_RUN_AS_NODE=1 "…Kepler.exe" …`, or
- * `"node" "…kepler.js" …`); without Git Bash Claude Code falls back to PowerShell and they fail.
+ * Things to know before connecting that do not stop it.
+ *   Windows: Claude Code runs hook commands in Git Bash, and Kepler's hooks are written for it
+ *     (`ELECTRON_RUN_AS_NODE=1 "…Kepler.exe" …`, or `"node" "…kepler.js" …`); without Git Bash
+ *     Claude Code falls back to PowerShell and they fail.
+ *   macOS: the configs name the app's own path. An app opened straight from the disk image
+ *     (/Volumes/…) or from a folder macOS moved it out of for safety (…/AppTranslocation/…, an
+ *     unsigned app run from Downloads) has a path that is gone after a restart.
  */
 export function connectWarnings(
   client: ConnectClient,
   action: ConnectAction,
   env: Env = process.env,
   platform: NodeJS.Platform = process.platform,
+  appExe?: string,
 ): string[] {
-  if (client !== "claude-code" || action !== "connect" || platform !== "win32") return [];
+  if (action !== "connect") return [];
+  if (platform === "darwin") {
+    if (!appExe || !isTemporaryMacApp(appExe)) return [];
+    return [
+      "Kepler is running from the disk image or a temporary folder, so Claude would lose it after a restart. Drag Kepler into Applications, open it from there, and connect again.",
+    ];
+  }
+  if (client !== "claude-code" || platform !== "win32") return [];
   if (findGitBash(env, { settingsEnv: readSettingsEnv(env) })) return [];
   return [
     "Git Bash was not found. Claude Code runs Kepler's hooks in Git Bash, so without it Claude Code sessions start without a briefing. Install Git for Windows, or set CLAUDE_CODE_GIT_BASH_PATH to its bash.exe.",
   ];
+}
+
+/**
+ * The Mac app's executable sits where it won't stay: on the disk image (/Volumes/…) or in the
+ * folder macOS runs a downloaded, unsigned app from until it is moved (…/AppTranslocation/…).
+ */
+export function isTemporaryMacApp(appExe: string): boolean {
+  if (!/\/Contents\/MacOS\/[^/]+$/.test(appExe)) return false;
+  return appExe.startsWith("/Volumes/") || appExe.includes("/AppTranslocation/");
 }
 
 /** `env` in Claude Code's settings.json (where CLAUDE_CODE_GIT_BASH_PATH may be set), or empty. */
@@ -99,11 +126,11 @@ export function readSettingsEnv(env: Env): Env {
 
 /** The changes to make, empty when the client is already as asked. Throws a message when a config cannot be read. */
 export function planChanges(input: PlanChangesInput): Change[] {
-  const { client, action, keplerJs, nodeExe, electronAsNode, dataDir } = input;
+  const { client, action, keplerJs, nodeExe, electronAsNode, dataDir, platform } = input;
   if (client === "claude-code") {
     const env = input.env ?? process.env;
-    const home = claudeHome(env);
-    const claudeJsonPath = claudeJsonFile(env);
+    const home = claudeHome(env, input.home);
+    const claudeJsonPath = claudeJsonFile(env, input.home);
     // Claude's folders redirected: `claude plugin` must be pointed at the same place.
     const sandboxed = Boolean(env.KEPLER_CLAUDE_HOME?.trim());
     return action === "connect"
@@ -115,11 +142,12 @@ export function planChanges(input: PlanChangesInput): Change[] {
           keplerJs,
           dataDir,
           sandboxed,
+          platform,
         })
       : planClaudeCodeDisconnect({ claudeHome: home, claudeJsonPath, dataDir, sandboxed });
   }
   if (client === "codex") {
-    const configPath = codexConfigPath(input.env ?? process.env);
+    const configPath = codexConfigPath(input.env ?? process.env, input.home);
     return action === "connect"
       ? planCodex({ configPath, nodeExe, electronAsNode, keplerJs, dataDir })
       : planCodexDisconnect({ configPath });

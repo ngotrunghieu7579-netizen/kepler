@@ -262,6 +262,8 @@ describe("<PlanetList> at scale (SP-9)", () => {
     expect(within(list).getAllByRole("button", { name: /^Bulk/ })).toHaveLength(ROWS_SHOWN + 50);
   });
 
+  // Some 300 rows rendered and queried by role three times: about 6 s on a fast PC, more on a CI
+  // Mac, so it gets its own time limit, as documents-page's large cases do.
   it("Show all doesn't carry over to the next planet (C-M2)", async () => {
     const many = (prefix: string) =>
       Array.from({ length: ROWS_SHOWN + 50 }, (_, i) =>
@@ -285,7 +287,7 @@ describe("<PlanetList> at scale (SP-9)", () => {
       expect(screen.getAllByRole("button", { name: /^Other/ })).toHaveLength(ROWS_SHOWN),
     );
     expect(screen.getByRole("button", { name: `Show all ${ROWS_SHOWN + 50}` })).toBeTruthy();
-  });
+  }, 30_000);
 
   it("re-renders only the rows whose hover changed", async () => {
     renderOn({ kind: "planet", projectId: "p1" });

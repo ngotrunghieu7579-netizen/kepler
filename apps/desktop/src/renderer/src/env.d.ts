@@ -11,6 +11,8 @@ interface AppInfo {
 interface Window {
   /** Exposed by the preload: the settings the app owns, where things are, and the folder actions. */
   kepler: {
+    /** The OS: "win32" or "darwin". Missing in tests and the browser preview (counted as Windows). */
+    platform?: string;
     getGraphicsQuality(): Promise<GraphicsQuality>;
     /** Rejects, with a sentence to show, when config.json can't be written. */
     setGraphicsQuality(value: GraphicsQuality): Promise<void>;
@@ -41,6 +43,8 @@ interface Window {
       check(): Promise<import("../../shared/updates").UpdateSnapshot>;
       dismiss(): Promise<void>;
       restart(): Promise<void>;
+      /** macOS: opens the new version's release page in the browser. */
+      download?(): Promise<void>;
       onChange(
         callback: (snapshot: import("../../shared/updates").UpdateSnapshot) => void,
       ): () => void;

@@ -1,7 +1,8 @@
 // Is Claude Desktop running, and restart it (CF-19). Claude Desktop is found by its executable's
-// path, never by the name `claude.exe` alone: Claude Code's own program has that name too, and
-// ending it would end the user's sessions. The process list, the kill and the start are injected,
-// so tests use fakes; the real ones are wired only by the app's host (host/index.ts).
+// path, never by the name alone: on Windows Claude Code's own program is `claude.exe` too, and
+// ending it would end the user's sessions. On a Mac Desktop is `Claude.app/Contents/MacOS/Claude`
+// (Claude Code is a lower-case `claude` elsewhere). The process list, the kill and the start are
+// injected, so tests use fakes; the real ones are wired only by the app's host (host/index.ts).
 import { execFile, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join, sep } from "node:path";
@@ -17,6 +18,8 @@ export interface ProcessInfo {
 export interface DesktopProcessDeps {
   /** True when this process may not see or end Claude Desktop (a development build, a sandbox). */
   refused?: boolean;
+  /** Whose executables to look for. Default: this machine's. */
+  platform?: NodeJS.Platform;
   /** Every process named claude.exe, with its path. */
   list: () => Promise<ProcessInfo[]>;
   /** Ends one process. */
@@ -49,7 +52,12 @@ export type RestartResult =
  * (`%LOCALAPPDATA%\AnthropicClaude\…`). Never Claude Code's (`.local\bin`, WinGet, npm, or the copy
  * Desktop keeps under `claude-code\`).
  */
-export function isClaudeDesktopExe(path: string | null, env: Env = process.env): boolean {
+export function isClaudeDesktopExe(
+  path: string | null,
+  env: Env = process.env,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  if (platform === "darwin") return path !== null && MAC_DESKTOP_EXE.test(path);
   if (!path || basename(path).toLowerCase() !== "claude.exe") return false;
   const lower = path.toLowerCase();
   if (lower.includes(`${sep}claude-code${sep}`) || lower.includes("/claude-code/")) return false;
@@ -58,12 +66,15 @@ export function isClaudeDesktopExe(path: string | null, env: Env = process.env):
   return classic !== null && lower.startsWith(`${classic}${sep}`);
 }
 
+/** Claude Desktop's executable inside its app bundle on a Mac (Claude Code's is lower-case `claude`). */
+const MAC_DESKTOP_EXE = /\/Claude\.app\/Contents\/MacOS\/Claude$/;
+
 export async function claudeDesktopProcesses(
   deps: DesktopProcessDeps,
   env: Env = process.env,
 ): Promise<ProcessInfo[]> {
   try {
-    return (await deps.list()).filter((p) => isClaudeDesktopExe(p.path, env));
+    return (await deps.list()).filter((p) => isClaudeDesktopExe(p.path, env, deps.platform));
   } catch {
     return [];
   }
@@ -160,15 +171,72 @@ function launcherOf(exe: string): string {
   return launcher && existsSync(launcher) ? launcher : exe;
 }
 
+/** Runs a program and gives its output; "" when it fails. Never throws. */
+export type RunProgram = (command: string, args: string[]) => Promise<string>;
+
+const runProgram: RunProgram = (command, args) =>
+  new Promise<string>((done) => {
+    try {
+      execFile(command, args, { encoding: "utf8", timeout: 5_000 }, (error, stdout) =>
+        done(error ? "" : stdout),
+      );
+    } catch {
+      done("");
+    }
+  });
+
+/**
+ * Claude Desktop's process functions on a Mac: `pgrep -x Claude` lists it (the name is exact and
+ * case-sensitive, so Claude Code's `claude` is not matched), `ps` gives each one's path, `osascript`
+ * asks it to quit (the way the Dock's Quit does; macOS asks the person once to let Kepler control
+ * Claude), and `open -a Claude` starts it again. `run` is injected so tests never start anything.
+ */
+export function macDesktopProcessDeps(
+  allowed: boolean,
+  run: RunProgram = runProgram,
+): DesktopProcessDeps {
+  return {
+    refused: !allowed,
+    platform: "darwin",
+    list: async () => {
+      if (!allowed) return [];
+      const pids = (await run("pgrep", ["-x", "Claude"]))
+        .split(/\s+/)
+        .map((s) => Number.parseInt(s, 10))
+        .filter((n) => Number.isInteger(n) && n > 0);
+      const out: ProcessInfo[] = [];
+      for (const pid of pids) {
+        const path = (await run("ps", ["-o", "comm=", "-p", String(pid)])).trim();
+        out.push({ pid, path: path || null });
+      }
+      return out;
+    },
+    // One request quits the whole app, however many of its processes are listed.
+    kill: async () => {
+      if (!allowed) return;
+      await run("osascript", ["-e", 'quit app "Claude"']);
+    },
+    launcher: async () => (allowed ? async () => void (await run("open", ["-a", "Claude"])) : null),
+  };
+}
+
 /**
  * The real process functions, for the installed app only. Refused (an empty list, so nothing is
  * ever ended) in a development build or a sandbox: without KEPLER_APP_EXE, or with Claude's folders
  * redirected (KEPLER_CLAUDE_HOME, KEPLER_DESKTOP_CONFIG), so a test window can never see or end the
  * real Claude Desktop.
  */
-export function realDesktopProcessDeps(env: Env = process.env): DesktopProcessDeps {
+export function realDesktopProcessDeps(
+  env: Env = process.env,
+  platform: NodeJS.Platform = process.platform,
+): DesktopProcessDeps {
+  const unsandboxed =
+    Boolean(env.KEPLER_APP_EXE?.trim()) &&
+    !env.KEPLER_CLAUDE_HOME?.trim() &&
+    !env.KEPLER_DESKTOP_CONFIG?.trim();
+  if (platform === "darwin") return macDesktopProcessDeps(unsandboxed);
   const allowed =
-    process.platform === "win32" &&
+    platform === "win32" &&
     Boolean(env.KEPLER_APP_EXE?.trim()) &&
     !env.KEPLER_CLAUDE_HOME?.trim() &&
     !env.KEPLER_DESKTOP_CONFIG?.trim();

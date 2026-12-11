@@ -17,21 +17,29 @@ Plan something in a Claude Desktop chat on Monday. On Tuesday, Claude Code opene
 
 ## Status
 
-Early beta. Windows 11 only for now. The installer is not signed yet, so Windows SmartScreen will warn when you run it.
+Early beta.
+
+| Platform | Status |
+|---|---|
+| Windows 11 (x64) | Supported. The installer is not signed yet, so Windows SmartScreen will warn when you run it. |
+| macOS (Apple silicon) | **Experimental.** Signed ad hoc, not notarized, so macOS refuses the first open (see below). Updates only notify. Not yet tested on a real Mac. |
+| macOS (Intel), Linux | Not supported yet. |
 
 ## Privacy
 
-Everything stays on your computer, in `%USERPROFILE%\Kepler`. Summaries are written by `claude -p` on your own Claude subscription. Kepler has no API key and sends none of your data anywhere else. The installed app also asks this repo's GitHub Releases for a new version (at start and every 4 hours) and downloads it; that request carries nothing from your memory. Settings → What leaves this PC lists all of it.
+Everything stays on your computer, in `~/Kepler` (`%USERPROFILE%\Kepler` on Windows). Summaries are written by `claude -p` on your own Claude subscription. Kepler has no API key and sends none of your data anywhere else. The installed app also asks this repo's GitHub Releases for a new version (at start and every 4 hours) and downloads it; that request carries nothing from your memory. Settings → What leaves this PC lists all of it.
 
 ## Install
 
 Download `Kepler-Setup-<version>.exe` from [Releases](../../releases), run it, and on first run click **Connect to Claude**. Before anything changes, **Review the changes** shows exactly what Kepler will write into your Claude Code, Claude Desktop and Codex config. You can disconnect from Settings at any time.
 
-**Updates:** Kepler checks for a new version by itself and downloads it in the background. A pop-up appears as soon as a new version is found, and says "Kepler X is ready. Restart to update" once it has downloaded. Nothing installs until you click **Restart**, and you can dismiss the pop-up. Settings → Updates has **Check for updates**. A beta build also takes beta releases; a stable build takes stable releases only. After an update, restart Claude Desktop, and run `/mcp` to reconnect Kepler in any Claude Code session that was open. New sessions are fine.
+**Mac (experimental):** download `Kepler-<version>-mac-arm64.dmg`, open it and drag Kepler into **Applications**, then open it from there: Claude's config files name that path, so don't run Kepler from the disk image. The first time, macOS says it can't check the app: right-click Kepler in Applications and choose **Open**, or try to open it once and then choose **Open Anyway** in System Settings → Privacy & Security. Restart Claude Desktop from Kepler asks once for permission to control Claude. Kepler on a Mac tells you when a new version is out and **Download** opens its release page; install it the same way.
+
+**Updates (Windows):** Kepler checks for a new version by itself and downloads it in the background. A pop-up appears as soon as a new version is found, and says "Kepler X is ready. Restart to update" once it has downloaded. Nothing installs until you click **Restart**, and you can dismiss the pop-up. Settings → Updates has **Check for updates**. A beta build also takes beta releases; a stable build takes stable releases only. After an update, restart Claude Desktop, and run `/mcp` to reconnect Kepler in any Claude Code session that was open. New sessions are fine.
 
 ## Build from source
 
-You need Windows, Node 24 and pnpm 12. Run these from the repo root in PowerShell.
+You need Windows or a Mac with Apple silicon, Node 24 and pnpm 12. Run these from the repo root, in PowerShell on Windows or Terminal on a Mac: the commands are the same. Each platform builds its own app; nothing is cross-built.
 
 | Command | What it does |
 |---|---|
@@ -41,13 +49,14 @@ You need Windows, Node 24 and pnpm 12. Run these from the repo root in PowerShel
 | `pnpm lint` / `pnpm typecheck` | Biome and TypeScript checks. |
 | `pnpm build` | Builds the back end and the app. |
 | `pnpm --filter @kepler/desktop test:e2e` | Playwright tests of the built app (run `pnpm build` first). |
-| `pnpm dist` | Builds the Windows installer into `apps/desktop/release/`. |
+| `pnpm dist` | On Windows: builds the Windows installer into `apps/desktop/release/`. |
+| `pnpm dist:mac` | On a Mac: builds `Kepler-<version>-mac-arm64.dmg` and `.zip` into `apps/desktop/release/`, signed ad hoc. |
 
 ### Making a release
 
 1. Set `version` in `apps/desktop/package.json`, rename the **Unreleased** section of [CHANGELOG.md](CHANGELOG.md) to that version and date, commit, and push.
 2. Push a matching tag, for example `git tag v0.1.0` then `git push origin v0.1.0`.
-3. The **Release** workflow lints, typechecks, tests and builds the installer on Windows. It then makes a **draft** release with `Kepler-Setup-<version>.exe`, its `.sha256` checksum, `latest.yml` and the `.blockmap` attached. It stops if the tag and the version don't match, or if `latest.yml` is missing or names another installer. A tag with a suffix (`v0.2.0-beta.1`) becomes a pre-release.
+3. The **Release** workflow lints, typechecks, tests and builds the installer on Windows and the Mac app on macOS, each on its own runner. It then makes one **draft** release with `Kepler-Setup-<version>.exe`, `Kepler-<version>-mac-arm64.dmg` and `.zip`, their `.sha256` checksums, `latest.yml`, `latest-mac.yml` and the `.blockmap` files attached. It stops if the tag and the version don't match, or if any of those files is missing. A tag with a suffix (`v0.2.0-beta.1`) becomes a pre-release.
 4. Try the installer, then publish the draft on GitHub. Installed copies of Kepler find the update only once it is published, through `latest.yml`. Don't delete `latest.yml` or the `.blockmap` from a release.
 
 For a pre-release tag, use `-alpha.N` or `-beta.N`. A beta build skips other suffixes (such as `-rc.1`) when it looks for updates. electron-builder never uploads anything itself: `pnpm dist` passes `--publish never`.

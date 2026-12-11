@@ -24,6 +24,7 @@ import {
   useUpdateMemory,
   useUpdateProject,
 } from "../data/mutations";
+import { platformWords } from "../data/platform";
 import {
   useMemories,
   useProject,
@@ -754,7 +755,7 @@ function LinkedFolders({
               </span>
               <span className={styles.actions}>
                 <button type="button" className={styles.small} onClick={() => void open(path)}>
-                  Open in Explorer
+                  Open in {platformWords().fileManager}
                 </button>
                 <button type="button" className={styles.small} onClick={() => remove(path)}>
                   Unlink

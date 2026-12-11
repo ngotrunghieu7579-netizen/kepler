@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -196,7 +196,8 @@ describe("runClaude command line and files", () => {
     expect(valueAfter(argv, "--system-prompt")).toBe(SUMMARIZER_SYSTEM);
     const first = logLines(s)[0];
     expect(first?.stdin).toBe("the prompt\nsecond line");
-    expect(String(first?.cwd)).toBe(join(s.dataDir, "summarizer"));
+    // realpath: on a Mac the temporary folder /var/… is /private/var/… to the child.
+    expect(realpathSync(String(first?.cwd))).toBe(realpathSync(join(s.dataDir, "summarizer")));
   });
 
   it("uses the configured model", async () => {
