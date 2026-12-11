@@ -572,14 +572,19 @@ describe("the session page", () => {
     expect(shown()).toMatchObject({ selectedMemoryId: "m1", editing: "existing" });
   });
 
-  it("Edit summary still opens the editor after a new memory's discard question (UI-44)", async () => {
+  // A new memory now has its own page in place of this sheet (77b0d10), so the question comes from
+  // an unsaved edit of another memory in the reading panel.
+  it("Edit summary still opens the editor after an unsaved edit's discard question (UI-44)", async () => {
     const s = session("a", { summarized: true, summaryMemoryId: "m1", summaryState: "summarized" });
     serve([s], {
       a: { session: s, summary: memory("m1", { kind: "session_summary", body: "Done." }) },
     });
     const user = userEvent.setup();
-    saveDraft("new", { title: "Half a thought", body: "text", kind: "note" });
-    renderSheet({ sheetTarget: "a", editing: "new", draftDirty: true }, true);
+    saveDraft("m9", { title: "Half a thought", body: "text", kind: "note" });
+    renderSheet(
+      { sheetTarget: "a", selectedMemoryId: "m9", editing: "existing", draftDirty: true },
+      true,
+    );
     await user.click(await screen.findByRole("button", { name: "Edit summary" }));
     await user.click(
       within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Discard" }),
