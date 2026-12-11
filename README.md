@@ -45,7 +45,7 @@ You need Windows, Node 24 and pnpm 12. Run these from the repo root in PowerShel
 
 ### Making a release
 
-1. Set `version` in `apps/desktop/package.json`, commit, and push.
+1. Set `version` in `apps/desktop/package.json`, rename the **Unreleased** section of [CHANGELOG.md](CHANGELOG.md) to that version and date, commit, and push.
 2. Push a matching tag, for example `git tag v0.1.0` then `git push origin v0.1.0`.
 3. The **Release** workflow lints, typechecks, tests and builds the installer on Windows. It then makes a **draft** release with `Kepler-Setup-<version>.exe`, its `.sha256` checksum, `latest.yml` and the `.blockmap` attached. It stops if the tag and the version don't match, or if `latest.yml` is missing or names another installer. A tag with a suffix (`v0.2.0-beta.1`) becomes a pre-release.
 4. Try the installer, then publish the draft on GitHub. Installed copies of Kepler find the update only once it is published, through `latest.yml`. Don't delete `latest.yml` or the `.blockmap` from a release.
