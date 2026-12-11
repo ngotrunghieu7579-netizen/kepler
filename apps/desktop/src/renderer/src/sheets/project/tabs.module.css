@@ -312,7 +312,7 @@
      is scaled down by the browser, so nothing distorts. */
   border-radius: 14px 14px 4px 4px;
   transform-origin: bottom;
-  transition: transform calc(140ms * var(--motion)) var(--ease);
+  transition: transform calc(var(--dur-fast) * var(--motion)) var(--ease);
 }
 
 .plot[data-range="30"] .stack {
@@ -813,7 +813,7 @@
   font-family: var(--font-sans);
   font-size: 13px;
   white-space: nowrap;
-  transition: transform calc(140ms * var(--motion)) var(--ease);
+  transition: transform calc(var(--dur-fast) * var(--motion)) var(--ease);
 }
 
 .spanClear {
@@ -1177,7 +1177,7 @@
 
 /* Every pressable thing answers the press (its base rule carries the transform transition). */
 .bar:not([aria-disabled]):active .stack {
-  transform: scale(0.97);
+  transform: scale(var(--press-scale));
 }
 
 .segment:active,

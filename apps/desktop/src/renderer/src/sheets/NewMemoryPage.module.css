@@ -44,7 +44,6 @@
   font-size: 26px;
   font-weight: 600;
   line-height: 1.25;
-  outline: none;
 }
 
 .title::placeholder,
@@ -54,6 +53,8 @@
 
 .title:focus-visible {
   border-bottom-color: var(--text-secondary);
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
 }
 
 .bodyHead {
@@ -87,7 +88,7 @@
   transition:
     background-color var(--dur-fast) var(--ease),
     color var(--dur-fast) var(--ease),
-    transform calc(140ms * var(--motion)) var(--ease);
+    transform calc(var(--dur-fast) * var(--motion)) var(--ease);
 }
 
 .mode[aria-pressed="true"] {
@@ -120,11 +121,11 @@
   font-size: 15px;
   line-height: 1.6;
   resize: none;
-  outline: none;
 }
 
 .body:focus-visible {
-  box-shadow: inset 0 0 0 1px var(--text-secondary);
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .preview {
@@ -187,7 +188,7 @@
   text-align: left;
   transition:
     background-color var(--dur-fast) var(--ease),
-    transform calc(140ms * var(--motion)) var(--ease);
+    transform calc(var(--dur-fast) * var(--motion)) var(--ease);
 }
 
 .kindName,
@@ -233,7 +234,7 @@
   color: var(--text-secondary);
   font-family: var(--font-sans);
   font-size: 13px;
-  transition: transform calc(140ms * var(--motion)) var(--ease);
+  transition: transform calc(var(--dur-fast) * var(--motion)) var(--ease);
 }
 
 .project[aria-pressed="true"] {
@@ -263,7 +264,7 @@
 }
 
 .tick:checked {
-  background: var(--accent);
+  background: var(--primary);
   box-shadow: none;
 }
 
@@ -345,7 +346,7 @@
   color: var(--text-secondary);
   font-family: var(--font-sans);
   font-size: 13px;
-  transition: transform calc(140ms * var(--motion)) var(--ease);
+  transition: transform calc(var(--dur-fast) * var(--motion)) var(--ease);
 }
 
 .addLink svg {
@@ -438,7 +439,7 @@
 .kind:active,
 .project:active,
 .addLink:active {
-  transform: scale(0.97);
+  transform: scale(var(--press-scale));
 }
 
 @container (max-width: 720px) {
@@ -451,5 +452,31 @@
   .writing,
   .side {
     overflow: visible;
+  }
+}
+
+/* Windows' contrast themes remove box-shadow, so the edges and the selected states drawn with one
+   are drawn again as outlines, in system colours. Focus rings stay the app's own outline. */
+@media (forced-colors: active) {
+  .modes,
+  .preview,
+  .link {
+    outline: 1px solid ButtonText;
+  }
+
+  .body:not(:focus-visible),
+  .kind:not(:focus-visible),
+  .project:not(:focus-visible),
+  .addLink:not(:focus-visible),
+  .tick:not(:focus-visible) {
+    outline: 1px solid ButtonText;
+  }
+
+  .mode[aria-pressed="true"]:not(:focus-visible),
+  .kind[aria-pressed="true"]:not(:focus-visible),
+  .project[aria-pressed="true"]:not(:focus-visible),
+  .tick:checked:not(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }
