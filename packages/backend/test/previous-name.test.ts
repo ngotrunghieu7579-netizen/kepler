@@ -20,7 +20,13 @@ import { planDesktop, planDesktopDisconnect } from "../src/connect/claude-deskto
 import { planCodex, planCodexDisconnect } from "../src/connect/codex.js";
 import { openConnection } from "../src/db/connection.js";
 import { openStore } from "../src/db/open.js";
-import { legacyPending, MIGRATION_MARKER, migrateLegacyDataDir } from "../src/db/previous-name.js";
+import {
+  foreignEntries,
+  legacyPending,
+  MIGRATION_MARKER,
+  migrateLegacyDataDir,
+  NotKeplersFolderError,
+} from "../src/db/previous-name.js";
 import { saveMemory } from "../src/ops/memory.js";
 
 const roots: string[] = [];
@@ -142,6 +148,54 @@ describe("migrating the data folder from Loom to Kepler", () => {
     const aside = readdirSync(home).find((n) => n.startsWith("Kepler.pre-migration-"));
     expect(aside).toBeDefined();
     expect(existsSync(join(home, aside as string, "logs", "a.log"))).toBe(true);
+  });
+
+  it("moves aside a folder holding only what Kepler itself writes there", async () => {
+    const home = tempHome();
+    await makeLoomFolder(home);
+    const kepler = join(home, "Kepler");
+    for (const dir of ["logs", "models", "electron"])
+      mkdirSync(join(kepler, dir), { recursive: true });
+    writeFileSync(join(kepler, "config.json"), "{}\n");
+    writeFileSync(join(kepler, "kepler.db-wal"), "");
+
+    await migrateLegacyDataDir({ dataDir: kepler, home });
+
+    expect(countMemories(join(kepler, "kepler.db"))).toBe(3);
+    expect(readdirSync(home).some((n) => n.startsWith("Kepler.pre-migration-"))).toBe(true);
+  });
+
+  it("never moves a folder that isn't Kepler's, such as a project checkout called kepler", async () => {
+    const home = tempHome();
+    const loom = await makeLoomFolder(home);
+    const kepler = join(home, "Kepler");
+    mkdirSync(join(kepler, ".git"), { recursive: true });
+    mkdirSync(join(kepler, "apps"));
+    writeFileSync(join(kepler, "package.json"), "{}\n");
+    mkdirSync(join(kepler, "logs")); // Kepler's own, beside the project's
+
+    const failure = migrateLegacyDataDir({ dataDir: kepler, home });
+    await expect(failure).rejects.toBeInstanceOf(NotKeplersFolderError);
+    await expect(failure).rejects.toThrow(
+      /already holds files that aren't Kepler's \(\.git, apps, package\.json\)/,
+    );
+    await expect(failure).rejects.toThrow(/Your Loom data is untouched/);
+
+    // Nothing moved, nothing created, nothing left half-way.
+    expect(readdirSync(kepler).sort()).toEqual([".git", "apps", "logs", "package.json"]);
+    expect(readdirSync(home).filter((n) => n.startsWith("Kepler."))).toEqual([]);
+    expect(countMemories(join(loom, "loom.db"))).toBe(3);
+  });
+
+  it("names only what isn't Kepler's, whatever its case", () => {
+    const home = tempHome();
+    const dir = join(home, "Kepler");
+    mkdirSync(join(dir, "Logs"), { recursive: true });
+    writeFileSync(join(dir, "Config.json"), "{}");
+    writeFileSync(join(dir, "kepler.db-shm"), "");
+    writeFileSync(join(dir, "README.md"), "# kepler");
+    expect(foreignEntries(dir)).toEqual(["README.md"]);
+    expect(foreignEntries(join(home, "missing"))).toEqual([]);
   });
 
   it("refuses to open an empty store beside data that has not been moved", async () => {
