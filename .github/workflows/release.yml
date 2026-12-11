@@ -5,6 +5,8 @@
 #   .zip with their .sha256 files, the blockmaps and latest-mac.yml attached. Publish the draft by
 #   hand once you have tried both: installed copies see the update only once it is published.
 #   The Mac app is signed ad hoc and not notarized (experimental).
+#   The Windows installer is signed through SignPath when the repository variable SIGNPATH_SIGNING is
+#   "true" (docs/signing.md), and a person must approve each request; otherwise it stays unsigned.
 #   Use -alpha.N or -beta.N for a pre-release tag: a beta build of the app skips other suffixes.
 #   The tag must match "version" in apps/desktop/package.json; the workflow never changes it.
 # - "Run workflow" on the Actions tab builds the same installer as a downloadable artifact only.
@@ -25,7 +27,8 @@ concurrency:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 45
+    # Long enough for a person to approve the SignPath request (the wait above is 90 minutes).
+    timeout-minutes: 120
     defaults:
       run:
         shell: pwsh
@@ -89,6 +92,52 @@ jobs:
           "path=$($exe.FullName)" >> $env:GITHUB_OUTPUT
           "name=$($exe.Name)" >> $env:GITHUB_OUTPUT
           "yml=$yml" >> $env:GITHUB_OUTPUT
+          "version=$((Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version)" >> $env:GITHUB_OUTPUT
+
+      # Code signing through SignPath (docs/signing.md). Only a tag build is signed, and only once the
+      # repository variable SIGNPATH_SIGNING is "true" (set it after SignPath has accepted the project);
+      # until then this workflow makes the same unsigned installer as before. SignPath checks that this
+      # is a GitHub-hosted build of this repo and takes the unsigned installer from the artifact below;
+      # then a person approves the request on signpath.io, and this job waits for that.
+      - name: Upload the unsigned installer for SignPath
+        if: startsWith(github.ref, 'refs/tags/') && vars.SIGNPATH_SIGNING == 'true'
+        id: unsigned
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          # Not named Kepler-*: the release job only collects artifacts matching that.
+          name: unsigned-installer
+          path: ${{ steps.installer.outputs.path }}
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Sign the installer with SignPath
+        if: startsWith(github.ref, 'refs/tags/') && vars.SIGNPATH_SIGNING == 'true'
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          # artifact-configuration-slug is left out: SignPath then uses the project's default
+          # configuration, which is .signpath/artifact-configuration.xml pasted into the project.
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 5400
+          output-artifact-directory: signed
+          parameters: |
+            version: ${{ toJSON(steps.installer.outputs.version) }}
+
+      - name: Use the signed installer and refresh the update files
+        if: startsWith(github.ref, 'refs/tags/') && vars.SIGNPATH_SIGNING == 'true'
+        # Signing changes the installer's bytes, so latest.yml (hash and size), the .blockmap and the
+        # .sha256 are made again from the signed file; without that no installed copy could update to it.
+        run: |
+          node apps/desktop/scripts/refresh-update-files.mjs "signed/${{ steps.installer.outputs.name }}" apps/desktop/release
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $sig = Get-AuthenticodeSignature "${{ steps.installer.outputs.path }}"
+          "Signature: $($sig.Status), signer: $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid') { Write-Error "The installer's signature is $($sig.Status), not Valid."; exit 1 }
+          Get-Content "${{ steps.installer.outputs.yml }}"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -199,6 +248,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          SIGNED: ${{ vars.SIGNPATH_SIGNING }}
         # A tag with a suffix (v0.1.0-beta.1) is a pre-release: GitHub labels it, the website shows a
         # Beta tag on its button, and only pre-release builds of the app take it as an update.
         # dist/ holds the Windows installer, .sha256, .blockmap and latest.yml, and the Mac dmg and
@@ -218,8 +268,17 @@ jobs:
                    dist/Kepler-*-mac-arm64.zip.sha256 dist/Kepler-*-mac-arm64.zip.blockmap; do
             [[ -f "$f" ]] || { echo "::error::Missing $f in the downloaded artifacts."; exit 1; }
           done
-          cat > notes.md <<'NOTES'
+          # Signed only when the build job signed it (the same variable gates that step).
+          if [[ "$SIGNED" == "true" ]]; then
+            cat > notes.md <<'NOTES'
+          **Windows 11:** Kepler-Setup-*.exe. It is code signed: free code signing provided by SignPath.io, certificate by SignPath Foundation (see the Code signing policy in the README). Windows SmartScreen may still warn about a new app for a while: choose More info, then Run anyway. Kepler already installed finds this version by itself once it is published (latest.yml and the .blockmap are for that).
+          NOTES
+          else
+            cat > notes.md <<'NOTES'
           **Windows 11:** Kepler-Setup-*.exe. It is not signed yet, so Windows SmartScreen will warn: choose More info, then Run anyway. Kepler already installed finds this version by itself once it is published (latest.yml and the .blockmap are for that).
+          NOTES
+          fi
+          cat >> notes.md <<'NOTES'
 
           **Mac (Apple silicon), experimental:** Kepler-*-mac-arm64.dmg. It is signed ad hoc but not notarized, so macOS refuses it the first time. Open the disk image and drag Kepler into Applications, then right-click Kepler and choose Open (or try to open it once, then System Settings > Privacy & Security > Open Anyway). Kepler on a Mac tells you when a new version is out; download it from its release page. The .zip and latest-mac.yml are for that check. Intel Macs are not supported.
 
