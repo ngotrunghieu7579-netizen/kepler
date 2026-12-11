@@ -178,12 +178,15 @@ describe("Copy diagnostics (G-13)", () => {
 });
 
 describe("the installed app's data folder (G-35)", () => {
+  // Each OS with its own paths: the code follows the host's path rules.
+  const win = process.platform === "win32";
+  const home = win ? "C:\\Users\\me" : "/Users/me";
+  const sandbox = win ? "D:\\sandbox\\data" : "/Volumes/sandbox/data";
+
   it("uses %USERPROFILE%\\Kepler, an absolute KEPLER_DATA_DIR, and refuses a relative one", () => {
-    expect(packagedDataDir({}, "C:\\Users\\me")).toBe(join("C:\\Users\\me", "Kepler"));
-    expect(packagedDataDir({ KEPLER_DATA_DIR: "D:\\sandbox\\data" }, "C:\\Users\\me")).toBe(
-      "D:\\sandbox\\data",
-    );
-    expect(() => packagedDataDir({ KEPLER_DATA_DIR: "data" }, "C:\\Users\\me")).toThrow(
+    expect(packagedDataDir({}, home)).toBe(join(home, "Kepler"));
+    expect(packagedDataDir({ KEPLER_DATA_DIR: sandbox }, home)).toBe(sandbox);
+    expect(() => packagedDataDir({ KEPLER_DATA_DIR: "data" }, home)).toThrow(
       /must be an absolute path/,
     );
   });
