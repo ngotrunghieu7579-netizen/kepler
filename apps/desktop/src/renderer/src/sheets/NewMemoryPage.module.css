@@ -1,0 +1,455 @@
+/* A new memory's page (2026-12-11): the writing on the left, the choices about it on the right,
+   Save at the foot. Picked choices use the accent tint and a full ring (never colour alone), as the
+   project page's kind strip and chips do. Opens without an entrance: it is a frequent, often
+   keyboard-started action, so it is there at once. Only presses answer, with a small scale. */
+
+.page {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+  column-gap: 40px;
+  padding: 8px max(24px, calc((100% - 1180px) / 2)) 0;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- The writing ---- */
+
+.writing {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 16px 0 24px;
+  overflow-y: auto;
+}
+
+.title {
+  width: 100%;
+  padding: 4px 0 12px;
+  border: 0;
+  border-bottom: 1px solid var(--divider);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.25;
+  outline: none;
+}
+
+.title::placeholder,
+.body::placeholder {
+  color: var(--tertiary);
+}
+
+.title:focus-visible {
+  border-bottom-color: var(--text-secondary);
+}
+
+.bodyHead {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.modes {
+  display: inline-flex;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  box-shadow: var(--ring-hairline);
+}
+
+.mode {
+  height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    transform calc(140ms * var(--motion)) var(--ease);
+}
+
+.mode[aria-pressed="true"] {
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--selected-ring);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.hint {
+  color: var(--tertiary);
+  font-size: 12.5px;
+}
+
+.body,
+.preview {
+  flex: 1;
+  min-height: 320px;
+  padding: 16px 18px;
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  box-shadow: var(--ring-hairline);
+}
+
+.body {
+  width: 100%;
+  border: 0;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.6;
+  resize: none;
+  outline: none;
+}
+
+.body:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--text-secondary);
+}
+
+.preview {
+  overflow-y: auto;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.previewEmpty {
+  margin: 0;
+  color: var(--tertiary);
+}
+
+/* ---- The choices ---- */
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-height: 0;
+  padding: 16px 2px 24px;
+  overflow-y: auto;
+}
+
+.group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.groupTitle {
+  margin: 0 0 10px;
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.kinds {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kind {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: var(--panel);
+  box-shadow: var(--ring-hairline);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  text-align: left;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    transform calc(140ms * var(--motion)) var(--ease);
+}
+
+.kindName,
+.pinName {
+  display: block;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.kindHelp {
+  display: block;
+  color: var(--tertiary);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.kind[aria-pressed="true"] {
+  background: var(--accent-tint);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.kind[aria-pressed="true"] .kindHelp {
+  color: var(--text-secondary);
+}
+
+.projects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.project {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px 0 9px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  box-shadow: var(--ring-hairline);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  transition: transform calc(140ms * var(--motion)) var(--ease);
+}
+
+.project[aria-pressed="true"] {
+  background: var(--accent-tint);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--text);
+}
+
+.pin {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+/* The same tick as the project page's checkboxes: filled with the accent when checked. */
+.tick {
+  flex: none;
+  appearance: none;
+  position: relative;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1.5px var(--muted);
+  cursor: pointer;
+}
+
+.tick:checked {
+  background: var(--accent);
+  box-shadow: none;
+}
+
+.tick:checked::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 6px;
+  width: 5px;
+  height: 9px;
+  border: solid var(--void);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.links {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.link {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 38px;
+  padding: 4px 4px 4px 12px;
+  border-radius: var(--radius-button);
+  background: var(--panel);
+  box-shadow: var(--ring-hairline);
+}
+
+.linkKind {
+  flex: none;
+  color: var(--tertiary);
+  font-size: 12px;
+}
+
+.linkTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unlink {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.unlink svg {
+  width: 14px;
+  height: 14px;
+}
+
+.addLink {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  height: 34px;
+  padding: 0 12px 0 10px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--divider);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  transition: transform calc(140ms * var(--motion)) var(--ease);
+}
+
+.addLink svg {
+  width: 14px;
+  height: 14px;
+}
+
+.linkKindPicker {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+
+/* ---- Save ---- */
+
+.foot {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 64px;
+  padding: 12px 0 16px;
+  border-top: 1px solid var(--divider);
+}
+
+.footNote {
+  margin: 0;
+  color: var(--tertiary);
+  font-size: 13px;
+}
+
+.footActions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.keys {
+  margin-left: 10px;
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-stretch: 87.5%;
+  opacity: 0.6;
+}
+
+.notice {
+  display: flex;
+  flex: 1;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.notice p {
+  margin: 0;
+  color: var(--text);
+  font-size: 13.5px;
+}
+
+/* ---- Focus, hover and press, last so they win ---- */
+
+.mode:focus-visible,
+.kind:focus-visible,
+.project:focus-visible,
+.unlink:focus-visible,
+.addLink:focus-visible,
+.tick:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mode:not([aria-pressed="true"]):hover,
+  .project:not([aria-pressed="true"]):hover,
+  .addLink:hover,
+  .unlink:hover {
+    color: var(--text);
+  }
+
+  .kind:not([aria-pressed="true"]):hover {
+    background: var(--raised);
+  }
+}
+
+.mode:active,
+.kind:active,
+.project:active,
+.addLink:active {
+  transform: scale(0.97);
+}
+
+@container (max-width: 720px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    overflow-y: auto;
+  }
+
+  .writing,
+  .side {
+    overflow: visible;
+  }
+}

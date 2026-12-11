@@ -609,7 +609,9 @@ describe("a project's page", () => {
     expect(screen.getByText("Sessions", { selector: "dt" }).nextElementSibling?.textContent).toBe(
       "2",
     );
-    expect(screen.getByRole("img", { name: /2 memories added in the last 90 days/ })).toBeTruthy();
+    expect(
+      screen.getByRole("group", { name: /2 memories added in the last 90 days/ }),
+    ).toBeTruthy();
     await user.click(screen.getByRole("button", { name: /^Decisions, 1/ }));
     expect(screen.getByRole("tab", { name: "Memories" }).getAttribute("aria-selected")).toBe(
       "true",
@@ -617,6 +619,39 @@ describe("a project's page", () => {
     expect(screen.getByRole("button", { name: /Decisions/, pressed: true })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Memory c/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Memory e/ })).toBeNull();
+  });
+
+  it("a bar of the chart opens the memories added that day, and the chip clears it", async () => {
+    const user = userEvent.setup();
+    renderSheet();
+    await openThesis(user);
+    await user.click(await screen.findByRole("button", { name: "7 days" }));
+    const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" }).format(
+      new Date(NOW - 2 * 86_400_000),
+    );
+    await user.click(screen.getByRole("button", { name: `${day}: 1 memory. Show them` }));
+    expect(screen.getByRole("tab", { name: "Memories" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    // Memory c was added two days ago; memory e four days ago is left out.
+    expect(screen.getByRole("button", { name: /Memory c/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Memory e/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: `Added ${day}. Clear` }));
+    expect(screen.getByRole("button", { name: /Memory e/ })).toBeTruthy();
+  });
+
+  it("an empty bar opens nothing", async () => {
+    const user = userEvent.setup();
+    renderSheet();
+    await openThesis(user);
+    await user.click(await screen.findByRole("button", { name: "7 days" }));
+    const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" }).format(
+      new Date(NOW - 5 * 86_400_000),
+    );
+    await user.click(screen.getByRole("button", { name: `${day}: 0 memories` }));
+    expect(screen.getByRole("tab", { name: "Overview" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
   });
 
   it("Memories searches and opens a memory in the reading panel", async () => {

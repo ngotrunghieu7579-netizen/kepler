@@ -628,15 +628,16 @@ async function capturePanel(win: BrowserWindow, dir: string): Promise<void> {
   await clickButton("New memory", "nav");
   await sleep(400);
   win.webContents.insertText(title);
-  await js(`document.querySelector("aside textarea").focus()`);
+  // A new memory is its own page (2026-12-11): a sheet, not the panel.
+  await js(`document.querySelector("main textarea").focus()`);
   win.webContents.insertText(
     "One cà phê sữa đá before work ☕, strong, with condensed milk. 👨‍👩‍👧 Weekends: at the café by the lake.",
   );
   await sleep(200);
-  await shoot("panel-new-light");
-  await clickButton("Save");
+  await shoot("new-memory-page");
+  await clickButton("Save", "main");
   await sleep(600);
-  if (await clickButton("Save as new")) await sleep(600);
+  if (await clickButton("Save as new", "main")) await sleep(600);
   await shoot("panel-light");
   nativeTheme.themeSource = "dark";
   await sleep(400);

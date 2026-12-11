@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { MemoryBrowser } from "../sheets/MemoryBrowser";
+import { NewMemoryPage } from "../sheets/NewMemoryPage";
 import { ProjectsSheet } from "../sheets/ProjectsSheet";
 import { SessionsSheet } from "../sheets/SessionsSheet";
 import { SheetSizeContext } from "../sheets/SheetFrame";
@@ -8,24 +9,36 @@ import { Dock, type DockCounts } from "./Dock";
 import styles from "./Stage.module.css";
 import { useLinger } from "./useLinger";
 
-/** The sheets that unfold from the dock. Settings opens as its own window instead. */
-type DockedSheet = "list" | "sessions" | "projects";
+/**
+ * The sheets that unfold from the dock. Settings opens as its own window instead. A new memory is
+ * its own wide page here too (2026-12-11, out of the reading panel), over whatever sheet was open.
+ */
+type DockedSheet = "list" | "sessions" | "projects" | "new-memory";
 
 /** How long the stage takes to fold (--dur-slow): what closed stays on screen that long. */
 const FOLD_MS = 340;
 
 /** Grids open wide; the Projects index opens compact and widens for a project's page. */
-const OPENS_WIDE: Record<DockedSheet, boolean> = { list: true, sessions: true, projects: false };
+const OPENS_WIDE: Record<DockedSheet, boolean> = {
+  list: true,
+  sessions: true,
+  projects: false,
+  "new-memory": true,
+};
 
 /**
  * The dock and the sheet it unfolds, one surface: closed, it is the rail alone; open, the rail
  * sits at the foot of the sheet and the surface grows up and out of it. Switching sheets reshapes
  * the same surface. The closing sheet stays (inert) while it folds away.
  */
-export function Stage({ counts }: { counts: DockCounts }) {
+export function Stage({ counts, newKey = 0 }: { counts: DockCounts; newKey?: number }) {
   const [state] = useAppState();
   const docked: DockedSheet | null =
-    state.sheet === null || state.sheet === "settings" ? null : state.sheet;
+    state.editing === "new"
+      ? "new-memory"
+      : state.sheet === null || state.sheet === "settings"
+        ? null
+        : state.sheet;
   const shown = useLinger(docked, FOLD_MS);
   const [reported, setReported] = useState<{ sheet: DockedSheet; wide: boolean } | null>(null);
 
@@ -56,7 +69,7 @@ export function Stage({ counts }: { counts: DockCounts }) {
         <div ref={body} className={styles.body} inert={!open}>
           {shown && (
             <SheetSizeContext.Provider value={report}>
-              <DockedContent key={shown} sheet={shown} />
+              <DockedContent key={shown === "new-memory" ? `new-${newKey}` : shown} sheet={shown} />
             </SheetSizeContext.Provider>
           )}
         </div>
@@ -76,5 +89,7 @@ function DockedContent({ sheet }: { sheet: DockedSheet }) {
       return <SessionsSheet />;
     case "projects":
       return <ProjectsSheet />;
+    case "new-memory":
+      return <NewMemoryPage />;
   }
 }

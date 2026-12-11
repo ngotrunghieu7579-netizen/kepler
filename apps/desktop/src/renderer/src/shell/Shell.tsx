@@ -54,8 +54,9 @@ export function Shell({ space }: { space?: ReactNode }) {
         <SettingsWindow />
         {/* The planet view's list and the reading panel share a place: one shows at a time. */}
         <PlanetList />
-        <ReadingPanel newKey={discards} />
+        <ReadingPanel />
         <Stage
+          newKey={discards}
           counts={{ list: counts.memories, sessions: counts.sessions, projects: counts.projects }}
         />
         {/* After the stage, on the same layer: the Activity popover drops over an open sheet. */}

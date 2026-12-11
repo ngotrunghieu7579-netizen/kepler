@@ -54,12 +54,14 @@ test("project page: overview, memories, sessions and settings tabs", async () =>
     "aria-selected",
     "true",
   );
-  await expect(page.getByRole("img", { name: /memories added in the last 90 days/ })).toBeVisible();
+  await expect(
+    page.getByRole("group", { name: /memories added in the last 90 days/ }),
+  ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Agents in this project" })).toBeVisible();
   await expect(page.getByRole("table").getByText("Claude Code")).toBeVisible();
   await shot("1-overview");
   await page.getByRole("button", { name: "7 days" }).click();
-  await expect(page.getByRole("img", { name: /in the last 7 days, by day/ })).toBeVisible();
+  await expect(page.getByRole("group", { name: /in the last 7 days, by day/ })).toBeVisible();
   await shot("2-overview-7-days");
 
   // Memories: search narrows the list; a row opens the reading panel.
