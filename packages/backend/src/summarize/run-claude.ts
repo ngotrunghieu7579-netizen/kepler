@@ -31,7 +31,7 @@ export function childEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
 export type RunOutcome =
   | { kind: "ok" }
-  | { kind: "not_installed" | "not_logged_in" | "limited"; retryAt: Date }
+  | { kind: "not_installed" | "not_logged_in" | "limited" | "offline"; retryAt: Date }
   | { kind: "error"; message: string };
 
 type Env = Record<string, string | undefined>;
@@ -39,6 +39,14 @@ type Env = Record<string, string | undefined>;
 const HOUR_MS = 3_600_000;
 const NOT_READY_WAIT_MS = 6 * HOUR_MS;
 const LIMITED_FALLBACK_MS = HOUR_MS;
+/**
+ * Offline, or Claude's servers unreachable: a wait, not a failed try (core functionalities §9,
+ * "Summaries wait and retry"). A narrow list of connection errors; the real CLI's offline output
+ * was not seen, so anything else still counts as an attempt.
+ */
+const OFFLINE =
+  /\b(ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH)\b|fetch failed|connection error|unable to connect|network error/i;
+const OFFLINE_WAIT_MS = 5 * 60_000;
 /** Output beyond this is dropped: the result JSON is small. */
 const MAX_OUTPUT_CHARS = 5_000_000;
 /** After the kill, wait this long for the process to close before giving up on it. */
@@ -118,6 +126,8 @@ export function classifyOutput(r: {
   if (!parsed) {
     const detail = r.stderr.trim() || r.stdout.trim().slice(0, 500) || "no output";
     if (/not logged in|\/login/i.test(detail)) return notReady("not_logged_in", NOT_READY_WAIT_MS);
+    if (OFFLINE.test(detail))
+      return { kind: "offline", retryAt: new Date(r.now.getTime() + OFFLINE_WAIT_MS) };
     return { kind: "error", message: `claude exited with ${r.exitCode} and no JSON: ${detail}` };
   }
   const isError = parsed.is_error === true;
@@ -137,6 +147,9 @@ export function classifyOutput(r: {
       const reset = resetTime(parsed, r.now);
       return reset ? { kind: "limited", retryAt: reset } : notReady("limited", LIMITED_FALLBACK_MS);
     }
+  }
+  if (OFFLINE.test(`${text}\n${r.stderr}`)) {
+    return { kind: "offline", retryAt: new Date(r.now.getTime() + OFFLINE_WAIT_MS) };
   }
   return {
     kind: "error",
@@ -223,13 +236,14 @@ export async function runClaude(options: RunClaudeOptions): Promise<RunOutcome> 
     }
 
     // `cmd /c` cuts an argument at its first newline and mangles < > & |, which would silently
-    // truncate the system prompt. Fail closed rather than run with half the rules.
+    // truncate the system prompt. Fail closed rather than run with half the rules. (resolveClaudeBin
+    // reads an npm shim to the program it wraps, so only an injected resolver gets here.)
     if ([bin.command, ...bin.prefixArgs].some((a) => /\.(cmd|bat)$/i.test(a))) {
       return finish(
         {
           kind: "error",
           message:
-            "claude is installed as a .cmd shim; set summarizer.claudePath in config.json to claude.exe",
+            "Claude Code can't be started from its .cmd file. Choose claude.exe in Settings.",
         },
         "cmd shim refused",
       );
@@ -296,7 +310,7 @@ export async function runClaude(options: RunClaudeOptions): Promise<RunOutcome> 
       );
       const child = spawn(bin.command, [...bin.prefixArgs, ...buildArgs(config, files)], {
         cwd: dir,
-        env: childEnv(env),
+        env: { ...childEnv(env), ...bin.env },
         shell: false,
         windowsHide: true,
         stdio: ["pipe", "pipe", "pipe"],

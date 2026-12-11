@@ -1,3 +1,4 @@
+import { embedderAvailable } from "../../embed/model.js";
 import { getBriefing, getBriefingInput } from "../../ops/briefing.js";
 import { keplerStats, keplerStatsInput } from "../../ops/counts.js";
 import {
@@ -20,13 +21,20 @@ import {
 } from "../../ops/memory.js";
 import { searchMemory, searchMemoryInput } from "../../ops/search.js";
 import { defineTool, type ToolDef } from "../tools.js";
+import { archivedMemoriesNote, archivedProjectNote, notes } from "./notes.js";
+
+// Without the local search model, search and the duplicate check fall back quietly (B-19): say so.
+const MEANING_OFF =
+  "Search by meaning is off: the search model isn't downloaded, so memory_search matches words only. The user can download it in Kepler's Settings.";
+const TITLE_ONLY =
+  "The near-duplicate check compared titles only, because the search model isn't downloaded: search for the topic first if a similar memory may exist.";
 
 export const memoryTools: ToolDef[] = [
   defineTool({
     name: "memory_briefing",
     title: "Get the memory briefing",
     description:
-      "Get what Kepler already knows: the user's general memory and, for a project, that project's memory, documents and recent sessions. Pass the project, or the absolute folder you work in as path and Kepler finds its project. Call it at the start of a chat or task, before asking the user things they may have said before.",
+      "Get what Kepler already knows: the user's general memory and, for a project, that project's memory, documents and recent sessions. Pass the project, or the absolute folder you work in as path and Kepler finds its project. Call it at the start of every chat or task, before asking the user things they may have said before.",
     input: getBriefingInput,
     op: getBriefing,
     writes: false,
@@ -44,7 +52,7 @@ export const memoryTools: ToolDef[] = [
     name: "memory_list",
     title: "List memories",
     description:
-      "List memories page by page, newest change first or by title, without a search query: use it when the user asks to see all their memories, everything in a project or in general memory, what changed since a date, or what is pinned or archived. Filter by project, general, kinds, pinned, source, archived and dates. Rows carry a snippet; pass include_body for full text, or ids to read several memories at once. Follow next_offset for the next page.",
+      "List memories page by page, newest change first or by title, without a search query: use it when the user asks to see all their memories, everything in a project or in general memory, what changed since a date, or what is pinned or archived. Filter by project, general, kinds, pinned, source, archived and dates. Rows carry a snippet; pass include_body for full text, or ids to read several memories at once. Returns total, nextOffset and a page of memories: pass nextOffset as offset for the next page.",
     input: browseMemoriesInput,
     op: browseMemories,
     writes: false,
@@ -57,6 +65,7 @@ export const memoryTools: ToolDef[] = [
     input: keplerStatsInput,
     op: keplerStats,
     writes: false,
+    note: (store) => (embedderAvailable(store.dataDir) ? undefined : MEANING_OFF),
   }),
   defineTool({
     name: "memory_get",
@@ -75,6 +84,13 @@ export const memoryTools: ToolDef[] = [
     input: saveMemoryInput,
     op: saveMemory,
     writes: true,
+    note: (store, _input, result) =>
+      result.status === "saved"
+        ? notes(
+            embedderAvailable(store.dataDir) ? undefined : TITLE_ONLY,
+            archivedProjectNote(store, result.memory.projectId),
+          )
+        : undefined,
   }),
   defineTool({
     name: "memory_update",
@@ -84,6 +100,8 @@ export const memoryTools: ToolDef[] = [
     input: updateMemoryInput,
     op: updateMemory,
     writes: true,
+    note: (store, _input, result) =>
+      notes(archivedMemoriesNote(store, [result.id]), archivedProjectNote(store, result.projectId)),
   }),
   defineTool({
     name: "memory_update_many",
@@ -93,6 +111,14 @@ export const memoryTools: ToolDef[] = [
     input: updateMemoriesInput,
     op: updateMemories,
     writes: true,
+    // Archiving them is what was asked: no note then.
+    note: (store, input, result) =>
+      input.archived === true
+        ? undefined
+        : archivedMemoriesNote(
+            store,
+            result.memories.map((m) => m.id),
+          ),
   }),
   defineTool({
     name: "memory_forget",
@@ -129,5 +155,7 @@ export const memoryTools: ToolDef[] = [
     input: restoreVersionInput,
     op: restoreMemoryVersion,
     writes: true,
+    note: (store, _input, result) =>
+      notes(archivedMemoriesNote(store, [result.id]), archivedProjectNote(store, result.projectId)),
   }),
 ];

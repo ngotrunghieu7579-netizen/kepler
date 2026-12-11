@@ -267,6 +267,35 @@ describe("summarize_session handler", () => {
     s.store.close();
   });
 
+  for (const mode of ["offline", "offline_stderr"]) {
+    it(`${mode}: waits a few minutes without using an attempt, five times over (G-5)`, async () => {
+      const s = setup(mode);
+      const id = seed(s);
+      writeTx(s.store, () => {
+        s.store.db.prepare("delete from job").run();
+        enqueue(s.store.db, "summarize_session", { sessionId: id });
+      });
+      for (let i = 0; i < 6; i++) {
+        // A fresh worker each time, with the job made due again, as when the PC stays offline.
+        writeTx(s.store, () => {
+          s.store.db.prepare("update job set run_after = ?").run(new Date(0).toISOString());
+          s.store.db.prepare("delete from meta where key = 'claude_not_ready_until'").run();
+        });
+        await drain({ store: s.store, handlers: { summarize_session: handler(s) } });
+      }
+      const job = s.store.db.prepare("select status, attempts, run_after from job").get() as {
+        status: string;
+        attempts: number;
+        run_after: string;
+      };
+      expect(job).toMatchObject({ status: "queued", attempts: 0 });
+      const wait = Date.parse(job.run_after) - Date.now();
+      expect(wait).toBeGreaterThan(60_000);
+      expect(wait).toBeLessThanOrEqual(5 * 60_000);
+      s.store.close();
+    });
+  }
+
   it("limited: waits until the reset, keeps attempts at 0, and embed jobs still run in the same drain", async () => {
     const resetAt = Math.floor(Date.now() / 1000) + 3 * 3600;
     const s = setup("limited", { FAKE_CLAUDE_RESETS_AT: String(resetAt) });

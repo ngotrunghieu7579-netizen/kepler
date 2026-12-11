@@ -8,13 +8,23 @@ import {
   overviewBoost,
 } from "../src/renderer/src/space/body-scale";
 import { CAMERA, limitsFor } from "../src/renderer/src/space/camera";
+import { VIEW } from "../src/renderer/src/space/spring-camera";
 
 const planet = (orbitRadius: number, radius: number): ScenePlanet =>
   ({ projectId: `p${orbitRadius}`, orbitRadius, radius }) as ScenePlanet;
 
-/** On-screen diameter in CSS pixels of a body of `radius` at camera `distance`. */
+/** On-screen diameter in CSS pixels of a body of `radius` at camera `distance`, with the real camera's field of view. */
 const px = (radius: number, distance: number, height: number) =>
-  (2 * radius * height) / (2 * distance * Math.tan((CAMERA.fov * Math.PI) / 360));
+  (2 * radius * height) / (2 * distance * Math.tan((VIEW.fov * Math.PI) / 360));
+
+describe("the overview boost's field of view (SP-24)", () => {
+  it("is the field of view the space's camera draws with, not the old one", () => {
+    expect(VIEW.fov).not.toBe(CAMERA.fov);
+    const distance = 200;
+    const boost = overviewBoost({ distance, viewportHeight: 900, smallestRadius: 0.2, cap: 50 });
+    expect(px(0.2 * boost, distance, 900)).toBeCloseTo(MIN_PLANET_PX, 6);
+  });
+});
 
 describe("the overview boost", () => {
   const roomy = [planet(8, 0.2), planet(14, 0.6), planet(20, 0.33)];

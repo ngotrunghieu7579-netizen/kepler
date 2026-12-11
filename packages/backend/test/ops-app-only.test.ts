@@ -20,11 +20,14 @@ import { linkMemories } from "../src/ops/links.js";
 import { forgetMemory, getMemoryDetail, memoryHistory, saveMemory } from "../src/ops/memory.js";
 import { saveSessionSummary, writeSessionSummary } from "../src/ops/sessions.js";
 import {
+  CMD_REASON,
   jobStatus,
+  plainReason,
   retryFailedJobs,
   retrySummary,
   setSummariesPaused,
   summarizeAgain,
+  UNKNOWN_REASON,
 } from "../src/ops-app-only/jobs.js";
 import { deleteMemoryForever } from "../src/ops-app-only/memory.js";
 import { freshDataDir, freshStore, saved } from "./helpers.js";
@@ -374,6 +377,79 @@ describe("jobStatus", () => {
     expect(jobStatus(s, { env: ISOLATED })).toMatchObject({ running: 1, waiting: 0 });
     s.close();
   });
+
+  it("says why jobs failed: distinct first lines, newest first, with counts (G-17)", () => {
+    const s = freshStore();
+    clearJobs(s);
+    for (const id of ["a", "b", "c"]) enqueue(s.db, "embed_memory", { id });
+    const fail = (id: string, error: string, at: string) =>
+      writeTx(s, () =>
+        s.db
+          .prepare(
+            "update job set status = 'failed', last_error = ?, updated_at = ? where json_extract(payload, '$.id') = ?",
+          )
+          .run(error, at, id),
+      );
+    fail("a", "Claude Code is a .cmd install.\nat run (x.js:1)", "2026-12-08T10:00:00.000Z");
+    fail("b", "Claude Code is a .cmd install.\nat run (x.js:2)", "2026-12-08T10:05:00.000Z");
+    fail("c", `${"x".repeat(300)}`, "2026-12-08T11:00:00.000Z");
+    const status = jobStatus(s, { env: ISOLATED });
+    expect(status.failed).toBe(3);
+    expect(status.failedReasons).toEqual([
+      { reason: UNKNOWN_REASON, count: 1 },
+      { reason: CMD_REASON, count: 2 },
+    ]);
+    s.close();
+  });
+
+  it("says each known failure in one plain sentence, and never the raw error (G-17, review)", () => {
+    const raw = [
+      "claude is installed as a .cmd shim; set summarizer.claudePath in config.json to claude.exe",
+      "claude timed out after 600000 ms and was stopped",
+      "claude exited with 1 and no JSON: Error: something at x.js:1",
+      "claude printed JSON that is not a result object",
+      "summarizer saved nothing",
+      "could not start claude: spawn EACCES",
+      "Transcript not found for session 1234.",
+      String.raw`Transcript is empty: C:\Users\me\.claude\projects\x\1234.jsonl`,
+      "Transcript has no readable lines: 1234.jsonl",
+      String.raw`Could not read the transcript C:\x.jsonl: EBUSY`,
+      "summarize_session job has no sessionId.",
+      "getaddrinfo ENOTFOUND api.anthropic.com",
+      "SQLITE_FULL: database or disk is full",
+      String.raw`Load model from C:\Kepler\models\x\onnx\model_quantized.onnx failed: file doesn't exist`,
+      "TypeError: Cannot read properties of undefined (reading 'x')",
+    ];
+    const reasons = raw.map((r) => plainReason(r));
+    for (const [i, reason] of reasons.entries()) {
+      // One line, starting with a capital and ending with a full stop.
+      expect(reason, raw[i]).toMatch(/^[A-Z][^\n]*\.$/);
+      expect(reason, raw[i]).not.toMatch(
+        /claudePath|ENOTFOUND|SQLITE|EACCES|EBUSY|\.jsonl|\\|sessionId|JSON|TypeError|\d{4,}/,
+      );
+    }
+    // Different kinds read differently; unknown ones share the fallback.
+    // (Both "no JSON" forms mean the same to a person: Claude wrote no summary.)
+    expect(reasons[2]).toBe(reasons[3]);
+    expect(new Set([0, 1, 2, 4, 5, 6, 11, 12, 13, 14].map((i) => reasons[i])).size).toBe(10);
+    expect(reasons.at(-1)).toBe(UNKNOWN_REASON);
+    expect(plainReason(null)).toBe(UNKNOWN_REASON);
+  });
+
+  it("doesn't blame the search model for Claude's own model errors (fix round 2)", () => {
+    const searchModel = plainReason(
+      String.raw`Load model from C:\Kepler\models\x\onnx\model_quantized.onnx failed`,
+    );
+    expect(searchModel).toMatch(/search model/);
+    for (const claude of [
+      "There's an issue with the selected model (claude-haiku-4-5). It may not exist or you may not have access to it. Run /model to pick a different model.",
+      "API Error: 404 model: claude-haiku-9 not found",
+      "The model is overloaded. Try again later.",
+    ]) {
+      expect(plainReason(claude), claude).not.toBe(searchModel);
+      expect(plainReason(claude), claude).not.toMatch(/search model/);
+    }
+  });
 });
 
 describe("jobStatus: Claude connections", () => {
@@ -449,7 +525,7 @@ describe("jobStatus: Claude connections", () => {
       }),
     );
     writeFileSync(
-      join(c.root, ".claude.json"),
+      join(c.home, ".claude.json"),
       JSON.stringify({ mcpServers: { kepler: mcpEntry(keplerJs) } }),
     );
   }
@@ -595,7 +671,7 @@ describe("jobStatus: Claude connections", () => {
       }
       // Only the MCP entry still at a frozen copy: Claude Code needs reconnecting.
       writeFileSync(
-        join(c.root, ".claude.json"),
+        join(c.home, ".claude.json"),
         JSON.stringify({
           mcpServers: { kepler: { command: "x", args: [copy(s, "20261201-100000"), "mcp"] } },
         }),

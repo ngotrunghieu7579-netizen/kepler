@@ -47,3 +47,29 @@ export function releaseLease(store: Store, name: string, holder: string): void {
     store.db.prepare("delete from lease where name = ? and holder = ?").run(name, holder);
   });
 }
+
+/** Who holds the lease and until when, if anyone does. */
+export function readLease(
+  store: Store,
+  name: string,
+): { holder: string; expiresAt: string } | undefined {
+  const row = store.db.prepare("select holder, expires_at from lease where name = ?").get(name) as
+    | { holder: string; expires_at: string }
+    | undefined;
+  return row ? { holder: row.holder, expiresAt: row.expires_at } : undefined;
+}
+
+/**
+ * Is the process that took the lease still running? A holder starts with its pid (`<pid>-<id>`).
+ * False when that process is gone; undefined when the holder names no pid.
+ */
+export function holderAlive(holder: string): boolean | undefined {
+  const match = /^(\d+)-/.exec(holder);
+  if (!match) return undefined;
+  try {
+    process.kill(Number(match[1]), 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM"; // EPERM: it exists, it just isn't ours
+  }
+}

@@ -4,7 +4,6 @@
   min-height: 0;
   position: relative;
   display: grid;
-  grid-template-columns: var(--nav-w, 240px) var(--list-w, 380px) minmax(0, 1fr);
   border-top: 1px solid var(--divider);
 }
 
@@ -13,9 +12,8 @@
 .read {
   min-height: 0;
   overflow-y: auto;
-  outline: none;
   scrollbar-width: thin;
-  scrollbar-color: var(--hairline) transparent;
+  scrollbar-color: var(--muted) transparent;
 }
 
 /* Three tonal steps, all from tokens: places sit deepest, the memories on the sheet itself, and the
@@ -38,7 +36,8 @@
   color: var(--muted);
 }
 .search:focus-within {
-  border-color: var(--text-secondary);
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
 }
 .search svg {
   flex: none;
@@ -52,10 +51,10 @@
   background: none;
   color: var(--text);
   font: 13px / 1 var(--font-sans);
-  outline: none;
+  outline: none; /* the ring is on the whole field: .search:focus-within */
 }
 .search input::placeholder {
-  color: var(--muted);
+  color: var(--tertiary);
 }
 .search input::-webkit-search-cancel-button {
   display: none;
@@ -71,6 +70,12 @@
   border-radius: var(--radius-small);
   font: 11px / 1 var(--font-mono);
   color: var(--tertiary);
+}
+
+/* The focusable listbox inside a pane holds only the options. It carries the keys and the focus;
+   the ring is drawn round its whole pane, so an empty list shows it too. */
+.box {
+  outline: none;
 }
 
 .navGroup + .navGroup {
@@ -140,6 +145,13 @@
   background: var(--sheet);
 }
 
+/* The ring of a pane whose listbox has the focus (see .box), here so it follows both panes' own rules. */
+.nav:has(.box:focus-visible),
+.list:has(.box:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
 /* The edges to drag (the shared ResizeHandle) sit on the lines between the panes. */
 /* (The role keeps these over the shared handle's own left, which follows --pane-width.) */
 .browser > .navSplitter[role="separator"] {
@@ -187,10 +199,19 @@
 .toggle {
   box-shadow: var(--ring-hairline);
 }
+/* A button that names a memory: a long title wraps inside its dialog (UI-22). */
+.toggle.namesMemory {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
 
 /* The bulk bar takes the title's place while memories are ticked. */
+/* The bar wraps onto a second line in a narrow column rather than run past it (UI-21). */
 .bulk {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   min-height: 32px;
@@ -222,6 +243,7 @@
 /* A row's tick box: shown on hover, and on every row once one is ticked. The accent marks the
    tick itself, never a fill. */
 .tick {
+  position: relative;
   display: none;
   flex: none;
   place-items: center;
@@ -230,6 +252,12 @@
   border: 1px solid var(--hairline);
   border-radius: var(--radius-small);
   color: transparent;
+}
+/* The hit area is 24px square (WCAG 2.5.8); the box drawn stays 14px. */
+.tick::after {
+  position: absolute;
+  inset: -5px;
+  content: "";
 }
 .row:hover .tick,
 .row[data-ticking] .tick {
@@ -331,6 +359,13 @@
   background: var(--text);
 }
 
+/* The search shows its best 50 only: said under the tools, quietly. */
+.capped {
+  margin: 0;
+  font: 12px / 1.4 var(--font-sans);
+  color: var(--tertiary);
+}
+
 .empty {
   margin: 24px 10px;
   max-width: 34ch;
@@ -349,7 +384,8 @@
   gap: 6px;
 }
 .read:focus-visible {
-  box-shadow: none;
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 
 .readTop {
@@ -394,6 +430,8 @@
   letter-spacing: -0.02em;
   color: var(--text);
   text-wrap: balance;
+  /* A title with no spaces (a URL) breaks anywhere rather than run out of the reader (UI-31). */
+  overflow-wrap: anywhere;
 }
 
 .body {
@@ -429,23 +467,42 @@
   color: var(--text-secondary);
 }
 
-/* With the reading panel open, the memory is read there. */
-.browser[data-panel] {
-  grid-template-columns: var(--nav-w, 240px) minmax(0, 1fr);
-}
-.browser[data-panel] > .listSplitter,
-.browser[data-panel] > .read {
+/* The columns come from the sheet's own width (listLayout in MemoryBrowser.tsx), never from the
+   window's: with the reading panel open, or too little room, the memory is read in the panel. */
+.browser[data-columns="two"] > .listSplitter,
+.browser[data-columns="two"] > .read,
+.browser[data-columns="one"] > [role="separator"],
+.browser[data-columns="one"] > .read {
   display: none;
 }
 
-/* A narrow window drops the reader: Enter opens the panel instead. */
-@media (max-width: 860px) {
-  .browser {
-    grid-template-columns: 180px minmax(0, 1fr);
+/* With less room still, the places and the search sit above the memories, in a short scroller of
+   their own, so the memories keep their whole column. */
+.browser[data-columns="one"] {
+  /* The places take what they need up to 38% of the sheet; `auto` with a max-height let them
+     take it all and leave the memories 24px. */
+  grid-template-rows: fit-content(38%) minmax(0, 1fr);
+}
+.browser[data-columns="one"] > .nav {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--divider);
+}
+.browser[data-columns="one"] > .list {
+  border-left: 0;
+}
+
+/* Windows' contrast themes remove box-shadow, so the edges and the selected states drawn with one
+   are drawn again as outlines, in system colours. Focus rings stay the app's own outline. */
+@media (forced-colors: active) {
+  .navItem[aria-selected="true"]:not(:focus-visible),
+  .nav[data-active="true"] .navItem[aria-selected="true"]:not(:focus-visible),
+  .row[aria-selected="true"]:not(:focus-visible),
+  .list[data-active="true"] .row[aria-selected="true"]:not(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
-  .navSplitter,
-  .listSplitter,
-  .read {
-    display: none;
+
+  .toggle:not(:focus-visible) {
+    outline: 1px solid ButtonText;
   }
 }

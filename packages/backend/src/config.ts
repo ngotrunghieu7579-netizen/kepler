@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { KeplerError } from "./errors.js";
 import { appendLog } from "./logs.js";
+import { plainError } from "./plain-errors.js";
 
 export interface SummarizerConfig {
   /** The `--model` for headless `claude -p`. */
@@ -54,6 +55,16 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** What config.log already says in this process: readConfig runs often, a broken file is said once (G-30). */
+const loggedConfigProblems = new Set<string>();
+
+function logOnce(dataDir: string, line: string): void {
+  const key = `${dataDir}\n${line}`;
+  if (loggedConfigProblems.has(key)) return;
+  loggedConfigProblems.add(key);
+  appendLog(dataDir, "config.log", line);
+}
+
 /**
  * Reads <dataDir>/config.json. A missing file, a broken one, or a wrong value gives the
  * default for it, and a broken file is logged. Hand-written, no zod: hooks load this.
@@ -73,15 +84,11 @@ export function readConfig(dataDir: string): KeplerConfig {
   try {
     parsed = JSON.parse(raw);
   } catch (e) {
-    appendLog(
-      dataDir,
-      "config.log",
-      `${CONFIG_FILE} is not valid JSON, using defaults: ${String(e)}`,
-    );
+    logOnce(dataDir, `${CONFIG_FILE} is not valid JSON, using defaults: ${String(e)}`);
     return defaults;
   }
   if (!isObject(parsed)) {
-    appendLog(dataDir, "config.log", `${CONFIG_FILE} is not a JSON object, using defaults`);
+    logOnce(dataDir, `${CONFIG_FILE} is not a JSON object, using defaults`);
     return defaults;
   }
   const s = isObject(parsed.summarizer) ? parsed.summarizer : {};
@@ -117,10 +124,21 @@ function readForWrite(file: string): Record<string, unknown> {
     raw = readFileSync(file, "utf8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
-    throw new KeplerError(
-      "invalid",
-      `Kepler can't read ${file}, so it left it alone: ${(error as Error).message}`,
+    // A code and a sentence, never the system's text or the full path (M-a); the raw error goes
+    // to the log through the cause.
+    const plain = plainError(error);
+    const reason =
+      plain.code === "denied"
+        ? "Windows won't let Kepler read it"
+        : plain.code === "in_use"
+          ? "another program has it open"
+          : "it can't be read";
+    const failure = new KeplerError(
+      plain.code,
+      `Kepler can't change its settings file, config.json, because ${reason}, so it left it alone. Try again; the details are in Kepler's log.`,
     );
+    failure.cause = error;
+    throw failure;
   }
   let parsed: unknown;
   try {
@@ -131,7 +149,8 @@ function readForWrite(file: string): Record<string, unknown> {
   if (!isObject(parsed)) {
     throw new KeplerError(
       "invalid",
-      `${file} isn't a valid settings file, so Kepler left it alone. Fix it or delete it, then try again.`,
+      // The name only, never the full path under the person's user folder.
+      `Kepler's settings file, config.json, isn't valid, so Kepler left it alone. Fix it or delete it, then try again.`,
     );
   }
   return parsed;

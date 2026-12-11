@@ -1,7 +1,6 @@
-/* The Projects sheet: an even three-column grid, every tile the same width with the same gaps
-   (Agreed 2026-12-08, replacing tiles sized by content). Bigger projects still show more inside
-   (a bigger planet, a longer description). Names are sans, because they are the app's labels;
-   descriptions are in the memory type, because they are the person's words. */
+/* The Projects sheet: one full-width row per project (2026-12-11, replacing the three-column
+   tiles, whose text had about 110 px to wrap in). The name and a one-line description get the
+   row's width; counts and last activity sit in aligned columns on the right, in the mono face. */
 .toolbar {
   display: flex;
   flex: none;
@@ -32,58 +31,46 @@
   color: var(--text-secondary);
 }
 
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-auto-rows: 1fr;
-  grid-auto-flow: dense;
-  gap: 12px;
+.rows {
+  display: flex;
+  flex-direction: column;
   margin: 0;
   padding: 0;
   list-style: none;
+  border-top: 1px solid var(--hairline);
 }
 
-.tile {
+.row {
   position: relative;
-  display: flex;
-  grid-column: span 1;
-  gap: 14px;
-  align-items: flex-start;
-  min-width: 0;
-  padding: 16px;
-  border-radius: var(--radius-card);
-  box-shadow: var(--ring-hairline);
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  min-height: 64px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--hairline);
   transition: background-color var(--dur-fast) var(--ease);
 }
 
-.tile:hover,
-.tile:has(.open:focus-visible) {
+.row:hover,
+.row:has(.open:focus-visible) {
   background: var(--raised);
 }
 
-.tile:has(.open:focus-visible) {
+.row:has(.open:focus-visible) {
   outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 
-.tile[data-size="2"] {
-  grid-column: span 1;
-}
-
-.tile[data-size="3"] {
-  grid-column: span 1;
-  gap: 18px;
-  padding: 20px;
-}
-
-/* The sun is always the first and widest-feeling tile. */
-.tile[data-sun] {
-  grid-column: span 1;
+.planet {
+  display: grid;
+  place-items: center;
 }
 
 .words {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 3px;
   min-width: 0;
 }
 
@@ -96,50 +83,47 @@
   color: var(--text);
   font-family: var(--font-sans);
   font-size: 15px;
-  font-weight: 500;
+  font-weight: 600;
   text-align: left;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .open:focus-visible {
   outline: none;
 }
 
-.tile[data-size="3"] .open {
-  font-size: 18px;
-}
-
-/* The name is the one button; this makes the whole tile its target. */
+/* The name is the one button; this makes the whole row its target. */
 .open::after {
   position: absolute;
   inset: 0;
-  border-radius: var(--radius-card);
   content: "";
 }
 
 .description {
-  display: -webkit-box;
   margin: 0;
   overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  color: var(--text);
-  font-family: var(--font-memory);
+  color: var(--text-secondary);
   font-size: 14px;
-  line-height: 1.5;
-}
-
-.tile[data-size="3"] .description {
-  -webkit-line-clamp: 4;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 14px;
+  display: grid;
+  grid-template-columns: 9.5ch 9.5ch 13ch;
+  gap: 12px;
   margin: 0;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.count {
+  text-align: right;
 }
 
 .counts strong {
@@ -149,103 +133,55 @@
 }
 
 .since {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 12.5px;
+  text-align: right;
 }
 
-/* With the reading panel open the sheet is narrow: two columns, every tile at least one wide. */
+/* With the reading panel open the sheet is narrow: the counts drop under the name. */
 @container (max-width: 560px) {
-  .tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .row {
+    grid-template-columns: 32px minmax(0, 1fr);
+    row-gap: 4px;
   }
 
-  .tile,
-  .tile[data-size="2"] {
-    grid-column: span 1;
+  .counts {
+    grid-column: 2;
+    display: flex;
+    gap: 14px;
   }
 
-  .tile[data-size="3"],
-  .tile[data-sun] {
-    grid-column: span 1;
+  .count,
+  .since {
+    text-align: left;
   }
 }
 
-/* ---- New project ----
-   A quiet tile in the grid. Pressed, it grows in place into a full-row card: the planet it
-   will become on the left (it follows the ramp you pick), the name and description written
-   straight onto the card the way a tile shows them, the ramp and actions along the foot. */
-.newTile {
-  grid-column: span 1;
-  min-height: 96px;
-}
-
-.newOpen {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  width: 100%;
-  height: 100%;
-  padding: 16px;
-  border: 1px dashed var(--hairline);
-  border-radius: var(--radius-card);
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: var(--font-sans);
-  font-size: 15px;
-  font-weight: 500;
-  text-align: left;
-  transition:
-    background-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
-}
-
-.newOpen:hover {
-  background: var(--raised);
-  color: var(--text);
-}
-
-.newOpen:focus-visible {
-  outline: 2px solid var(--focus);
-}
-
-.newMark {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  box-shadow: var(--ring-hairline);
-}
-
-/* Open, it takes the first four squares: two tiles wide, two rows tall. */
-.newCard {
-  grid-row: span 2;
-  grid-column: span 2;
-  transform-origin: top left;
-  animation: grow var(--dur-slow, 260ms) var(--ease);
-}
-
-@keyframes grow {
+@keyframes appear {
   from {
     opacity: 0;
-    clip-path: inset(0 66% 40% 0 round var(--radius-card));
-  }
-  to {
-    opacity: 1;
-    clip-path: inset(0 0 0 0 round var(--radius-card));
+    transform: translateY(-4px);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .newCard {
+  .form {
     animation: none;
   }
 }
 
+/* ---- New project ----
+   A toolbar button. Pressed, a card opens above the rows: the planet it will become on the
+   left (it follows the ramp you pick), the name and description, the ramp and actions below. */
+.newButton {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin-left: auto;
+}
+
 .form {
   box-sizing: border-box;
-  height: 100%;
+  flex: none;
+  animation: appear var(--dur-fast) var(--ease);
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -300,7 +236,7 @@
 
 .nameField::placeholder,
 .descriptionField::placeholder {
-  color: var(--muted);
+  color: var(--tertiary);
 }
 
 .nameField:hover,
@@ -338,16 +274,6 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-@container (max-width: 560px) {
-  .newTile {
-    grid-column: span 1;
-  }
-
-  .newCard {
-    grid-column: span 2;
-  }
 }
 
 /* ---- Archived ---- */
@@ -399,4 +325,18 @@
   height: 56px;
   border-radius: 50%;
   box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+/* Windows' contrast themes remove box-shadow, so the edges and the selected states drawn with one
+   are drawn again as outlines, in system colours. Focus rings stay the app's own outline. */
+@media (forced-colors: active) {
+  .toggle:not(:focus-visible),
+  .form:not(:focus-visible) {
+    outline: 1px solid ButtonText;
+  }
+
+  .formPlanetEmpty:not(:focus-visible) {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
 }

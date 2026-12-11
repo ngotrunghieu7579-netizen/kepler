@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type PointerEvent, type RefObject, useRef } from "react";
+import { type KeyboardEvent, type PointerEvent, type RefObject, useEffect, useRef } from "react";
 import styles from "./ResizeHandle.module.css";
 import { clampSize } from "./sizes";
 
@@ -55,11 +55,30 @@ export function ResizeHandle({
     maxH: number;
   } | null>(null);
   const cursor = x ? "ew" : "ns";
+  /** Ends a drag however it ends: pointer up or cancel, Esc, the window losing focus, unmounting. */
+  const stopDrag = useRef(() => {});
+
+  // A handle that goes away mid-drag (the panel closed under it) must not leave the window
+  // resizing: no cursor stuck, no text selection off, no transitions off.
+  useEffect(() => () => stopDrag.current(), []);
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") stopDrag.current();
+    };
+    const stop = () => {
+      drag.current = null;
+      delete document.documentElement.dataset.resizing;
+      window.removeEventListener("blur", stop);
+      window.removeEventListener("keydown", onKey, true);
+      stopDrag.current = () => {};
+    };
+    stopDrag.current = stop;
+    window.addEventListener("blur", stop);
+    window.addEventListener("keydown", onKey, true);
     drag.current = {
       px: e.clientX,
       py: e.clientY,
@@ -85,12 +104,10 @@ export function ResizeHandle({
   };
 
   const end = (e: PointerEvent<HTMLDivElement>) => {
-    if (!drag.current) return;
-    drag.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-    delete document.documentElement.dataset.resizing;
+    stopDrag.current();
   };
 
   const axis = x ?? y;
@@ -108,11 +125,14 @@ export function ResizeHandle({
     else if (e.key === "End") next = axis.max();
     else if (e.key === "Enter") {
       e.preventDefault();
+      e.stopPropagation();
       onReset();
       return;
     }
     if (next === null) return;
+    // The edge's keys are its own: Home here is the smallest size, not the space's Home.
     e.preventDefault();
+    e.stopPropagation();
     axis.onChange(clampSize(next, axis.min, axis.max()));
   };
 

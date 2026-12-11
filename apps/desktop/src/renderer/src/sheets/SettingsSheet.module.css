@@ -12,22 +12,31 @@
   position: relative;
   display: grid;
   flex: 1;
-  grid-template-columns: var(--pane-width, 224px) minmax(0, 1fr);
+  grid-template-columns: var(--pane-width, 256px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   min-width: 0;
 }
 
+/* The index (redesigned 2026-12-11, after Linear and Height): its own slightly darker surface,
+   quiet group names, roomy rows. The page you are on is a neutral tint and ring, never the accent
+   (selected rows stay neutral); hover is for mouse pointers only, and a press answers with a
+   small scale. */
 .index {
   min-height: 0;
-  padding: 4px 10px 24px;
+  padding: 10px 12px 24px;
   overflow-y: auto;
   border-right: 1px solid var(--divider);
+  background: var(--panel);
+}
+
+.index > div + div {
+  margin-top: 10px;
 }
 
 /* A heading over each group of sections: quiet, sentence case, no count. */
 .groupHeading {
   margin: 0;
-  padding: 14px 10px 6px;
+  padding: 12px 10px 6px;
   color: var(--tertiary);
   font-size: 12px;
   font-weight: 500;
@@ -36,7 +45,7 @@
 .index ul {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -45,42 +54,34 @@
 .entry {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   width: 100%;
-  min-height: 32px;
-  padding: 4px 10px;
+  min-height: 34px;
+  padding: 5px 10px;
   border: 0;
   border-radius: var(--radius-button);
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-sans);
-  font-size: 13px;
-  line-height: 1.35;
+  font-size: 13.5px;
+  line-height: 1.3;
   text-align: left;
   transition:
     background-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    color var(--dur-fast) var(--ease),
+    transform calc(var(--dur-fast) * var(--motion)) var(--ease);
 }
 
 .entry > svg {
   flex: none;
-  color: var(--tertiary);
+  color: var(--muted);
   transition: color var(--dur-fast) var(--ease);
 }
 
-.entry:hover {
-  background: var(--raised);
-  color: var(--text);
-}
-
-.entry:hover > svg {
-  color: var(--text-secondary);
-}
-
-/* The section you are in: a tint and a full ring, never colour alone. */
+/* The section you are in: a neutral tint and a full ring, never colour alone. */
 .entry[aria-current="page"] {
-  background: var(--accent-tint, var(--selected));
-  box-shadow: inset 0 0 0 1px var(--accent-line, var(--selected-ring));
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-ring);
   color: var(--text);
   font-weight: 500;
 }
@@ -92,6 +93,21 @@
 .entry:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
+}
+
+.entry:active {
+  transform: scale(var(--pop-scale));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .entry:not([aria-current="page"]):hover {
+    background: var(--raised);
+    color: var(--text);
+  }
+
+  .entry:not([aria-current="page"]):hover > svg {
+    color: var(--text-secondary);
+  }
 }
 
 .body {
@@ -115,5 +131,20 @@
   .index,
   .splitter {
     display: none;
+  }
+}
+
+/* Windows' contrast themes remove box-shadow, so the edges and the selected states drawn with one
+   are drawn again as outlines, in system colours. Focus rings stay the app's own outline. */
+@media (forced-colors: active) {
+  .entry[aria-current="page"]:not(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .entry[aria-current="page"]:focus-visible {
+    /* selected and focused: a double line, so the choice shows through the focus */
+    outline: 4px double Highlight;
+    outline-offset: -4px;
   }
 }

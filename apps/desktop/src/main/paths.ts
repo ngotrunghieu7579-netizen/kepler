@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { app } from "electron";
-import { devDataDir } from "./data-dir";
+import { devDataDir, packagedDataDir } from "./data-dir";
 
 export interface AppPaths {
   dataDir: string;
@@ -23,7 +23,7 @@ export function resolvePaths(): AppPaths {
       hostEntry: join(repo, "packages", "backend", "dist", "host.js"),
     };
   }
-  const dataDir = process.env.KEPLER_DATA_DIR || join(homedir(), "Kepler");
+  const dataDir = packagedDataDir(process.env, homedir());
   return {
     dataDir,
     hostEntry: join(process.resourcesPath, "kepler", "host.js"),

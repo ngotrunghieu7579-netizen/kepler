@@ -30,6 +30,8 @@ process.env.KEPLER_DATA_DIR = mkdtempSync(join(root, "data-"));
 // real Claude files or run the real `claude`. A test that needs other values overrides these.
 // KEPLER_CLAUDE_BIN is authoritative: a path that does not exist makes resolveClaudeBin return null.
 process.env.KEPLER_CLAUDE_HOME = mkdtempSync(join(root, "claude-home-"));
+// Claude Code's own override would point a default-env lookup at a real folder.
+delete process.env.CLAUDE_CONFIG_DIR;
 process.env.KEPLER_CLAUDE_BIN = join(root, "no-such-claude", "claude.exe");
 process.env.KEPLER_DESKTOP_CONFIG = join(root, "desktop", "claude_desktop_config.json");
 // The same for Codex: its config.toml and its session files (the sweep reads them).

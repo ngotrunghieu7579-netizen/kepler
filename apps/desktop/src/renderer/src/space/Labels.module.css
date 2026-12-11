@@ -35,7 +35,7 @@
 
 /* Planet names and the sun's: the app's type, quiet. */
 .planet {
-  padding: 2px 6px;
+  padding: 3px 6px; /* 24px high with its line: WCAG 2.5.8 */
   border: 0;
   border-radius: var(--radius-small);
   background: transparent;
@@ -49,10 +49,20 @@
   color: var(--text);
 }
 
+/* A long name is cut with an ellipsis (the full name is the button's title and its card's), so
+   every name fits the smallest window. label-layout.ts sizes boxes with the same width. */
+.name {
+  display: inline-block;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
 /* About me's name: the brightest, as the sun is. */
 .sun {
   color: var(--text);
-  font-weight: 540;
+  font-weight: 500;
 }
 
 /* Beside the name: its memory count, and a pill with what is new today. */

@@ -14,6 +14,10 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { connectLiveUpdates, createQueryClient } from "./data/queries";
 import { rpc } from "./host";
+import { AppErrorBoundary, CrashScreen } from "./recovery/CrashScreen";
+
+/** Matches main/window-guards.ts. */
+const RENDERER_GONE_HASH = "renderer-gone";
 
 const queryClient = createQueryClient();
 
@@ -28,13 +32,31 @@ window.addEventListener("message", (event) => {
 // Any change from any process refreshes what's on screen; a restarted back end refetches all of it.
 connectLiveUpdates(rpc, queryClient);
 
+// In a plain browser tab started by scripts/dev-bridge.mjs, the back end comes over HTTP instead
+// (dev only: the packaged app never sets VITE_KEPLER_BRIDGE). It must be in place before render.
+const bridge = import.meta.env.VITE_KEPLER_BRIDGE;
+const ready = bridge
+  ? import("./dev-bridge").then(({ connectBridge }) => connectBridge(bridge, rpc))
+  : Promise.resolve();
+
 const root = document.getElementById("root");
 if (root) {
+  void ready.then(() => render(root));
+}
+
+function render(root: HTMLElement) {
   createRoot(root).render(
     <StrictMode>
-      <QueryClientProvider client={queryClient}>
-        <App />
-      </QueryClientProvider>
+      {/* Main loads the page with #renderer-gone after the page's process ended (window-guards.ts). */}
+      {window.location.hash === `#${RENDERER_GONE_HASH}` ? (
+        <CrashScreen title="Kepler's window stopped, so it was opened again." />
+      ) : (
+        <AppErrorBoundary>
+          <QueryClientProvider client={queryClient}>
+            <App />
+          </QueryClientProvider>
+        </AppErrorBoundary>
+      )}
     </StrictMode>,
   );
 }

@@ -195,30 +195,19 @@ function planLegacyRemoval(
   input: Pick<ClaudeCodePlanInput, "claudeHome" | "claudeJsonPath" | "sandboxed">,
 ): Change[] {
   const path = join(input.claudeHome, "settings.json");
-  const original = readJsonObject(path);
-  const settings: JsonObject = structuredClone(original.value);
-  if (isPlainObject(settings.hooks)) {
-    const hooks = settings.hooks;
-    let removed = false;
-    for (const event of ["SessionStart", "SessionEnd"]) {
-      if (!Array.isArray(hooks[event])) continue;
-      const kept = dropKeplerHooks(hooks[event]);
-      if (sameJson(kept, hooks[event])) continue;
-      removed = true;
-      if (kept.length > 0) hooks[event] = kept;
-      else delete hooks[event];
-    }
-    if (removed && Object.keys(hooks).length === 0) delete settings.hooks;
+  // A settings.json Claude Code can't parse either holds no hooks of Kepler's that run: leave it
+  // alone rather than block the plugin (`claude plugin` reports it if it minds).
+  let original: ReturnType<typeof readJsonObject> | null;
+  try {
+    original = readJsonObject(path);
+  } catch {
+    original = null;
   }
-
   const changes: Change[] = [];
-  const file = fileChange(
-    path,
-    "Claude Code settings (Kepler's hooks from before the plugin)",
-    original,
-    settings,
-  );
-  if (file && original.exists) changes.push(file);
+  if (original) {
+    const file = legacyHookRemoval(path, original);
+    if (file) changes.push(file);
+  }
 
   const before = readKeplerMcpEntry(claudeJsonPathOf(input));
   if (before) {
@@ -260,6 +249,34 @@ function planLegacyRemoval(
     });
   }
   return changes;
+}
+
+/** settings.json without Kepler's hooks from before the plugin, or null when it has none. */
+function legacyHookRemoval(
+  path: string,
+  original: ReturnType<typeof readJsonObject>,
+): Change | null {
+  const settings: JsonObject = structuredClone(original.value);
+  if (isPlainObject(settings.hooks)) {
+    const hooks = settings.hooks;
+    let removed = false;
+    for (const event of ["SessionStart", "SessionEnd"]) {
+      if (!Array.isArray(hooks[event])) continue;
+      const kept = dropKeplerHooks(hooks[event]);
+      if (sameJson(kept, hooks[event])) continue;
+      removed = true;
+      if (kept.length > 0) hooks[event] = kept;
+      else delete hooks[event];
+    }
+    if (removed && Object.keys(hooks).length === 0) delete settings.hooks;
+  }
+  const file = fileChange(
+    path,
+    "Claude Code settings (Kepler's hooks from before the plugin)",
+    original,
+    settings,
+  );
+  return file && original.exists ? file : null;
 }
 
 /**

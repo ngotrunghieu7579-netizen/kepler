@@ -1,5 +1,7 @@
 // Linked and ignored folders. Claude links a folder on disk to a project so a session started there
 // is filed under it (the hook uses matchProjectForCwd).
+import { statSync } from "node:fs";
+import path from "node:path";
 import { z } from "zod";
 import { folderContains, matchProjectForCwd, normalizeFolder } from "../db/folders.js";
 import { writeVersion } from "../db/memory-rows.js";
@@ -10,11 +12,21 @@ import { resolveProject } from "./projects.js";
 
 export const linkInput = z.object({
   project: z.string().trim().min(1).describe("Project name or id"),
-  path: z.string().trim().min(1),
+  path: z
+    .string()
+    .trim()
+    .min(1)
+    .describe("An absolute folder path on this PC, such as C:\\Users\\me\\repo"),
 });
 export type LinkPathInput = z.input<typeof linkInput>;
 
-export const ignoreInput = z.object({ path: z.string().trim().min(1) });
+export const ignoreInput = z.object({
+  path: z
+    .string()
+    .trim()
+    .min(1)
+    .describe("An absolute folder path on this PC, such as C:\\Users\\me\\scratch"),
+});
 /** project_list_ignored_paths takes nothing. */
 export const listIgnoredInput = z.object({});
 export type IgnorePathInput = z.input<typeof ignoreInput>;
@@ -70,37 +82,69 @@ export interface LinkPathResult {
   path: string;
   movedFrom: string | null;
   filedSessions: number;
+  /** Set when the folder doesn't exist yet. */
+  note?: string;
+}
+
+/**
+ * What linking `folder` would claim, checked on disk: a drive root claims every folder on the
+ * drive and a file is never a working folder, so both are refused. A folder that doesn't exist
+ * yet is allowed, with a note (B-13).
+ */
+function checkLinkTarget(folder: { path: string }): string | undefined {
+  const root = path.win32.parse(folder.path).root;
+  if (folder.path === root || folder.path === root.replace(/[\\/]+$/, "")) {
+    throw new KeplerError(
+      "invalid",
+      `${folder.path} is a whole drive, so linking it would file every session on it under this project. Link the project's own folder instead.`,
+    );
+  }
+  let stat: ReturnType<typeof statSync> | undefined;
+  try {
+    stat = statSync(folder.path, { throwIfNoEntry: false });
+  } catch {
+    stat = undefined; // unreadable (a file as a parent, no access): treated as not there yet
+  }
+  if (stat && !stat.isDirectory()) {
+    throw new KeplerError(
+      "invalid",
+      `${folder.path} is a file, not a folder. Link the folder the project's work happens in.`,
+    );
+  }
+  return stat
+    ? undefined
+    : `${folder.path} doesn't exist yet. It is linked anyway: sessions started there once it exists go to this project.`;
 }
 
 export function linkPath(store: Store, caller: Caller, raw: LinkPathInput): LinkPathResult {
   const input = linkInput.parse(raw);
   const folder = normalizeFolder(input.path);
+  const note = checkLinkTarget(folder);
   return writeTx(store, () => {
     const project = resolveProject(store, input.project);
     const now = new Date().toISOString();
     const existing = store.db
       .prepare(
-        `select p.id, p.name from project_path pp join project p on p.id = pp.project_id where pp.key = ?`,
+        `select p.id, p.name, pp.path from project_path pp join project p on p.id = pp.project_id where pp.key = ?`,
       )
-      .get(folder.key) as { id: string; name: string } | undefined;
+      .get(folder.key) as { id: string; name: string; path: string } | undefined;
+    // The folder keeps the spelling it was first linked with (B-29).
+    const display = existing?.path ?? folder.path;
 
     store.db.prepare("delete from ignored_path where key = ?").run(folder.key);
-    if (existing?.id === project.id) {
-      store.db
-        .prepare("update project_path set path = ? where key = ?")
-        .run(folder.path, folder.key);
-    } else {
+    if (existing?.id !== project.id) {
       store.db.prepare("delete from project_path where key = ?").run(folder.key);
       store.db
         .prepare("insert into project_path (key, path, project_id, created_at) values (?, ?, ?, ?)")
-        .run(folder.key, folder.path, project.id, now);
+        .run(folder.key, display, project.id, now);
     }
     const filedSessions = fileSessions(store, caller, project, folder.key, now);
     return {
       project: project.name,
-      path: folder.path,
+      path: display,
       movedFrom: existing && existing.id !== project.id ? existing.name : null,
       filedSessions,
+      ...(note ? { note } : {}),
     };
   });
 }
@@ -136,11 +180,17 @@ export function ignorePath(store: Store, _caller: Caller, raw: IgnorePathInput):
     }
     store.db
       .prepare(
+        // The folder keeps the spelling it was first ignored with (B-29).
         `insert into ignored_path (key, path, created_at) values (?, ?, ?)
-         on conflict (key) do update set path = excluded.path`,
+         on conflict (key) do nothing`,
       )
       .run(folder.key, folder.path, new Date().toISOString());
-    return { path: folder.path };
+    const stored = store.db
+      .prepare("select path from ignored_path where key = ?")
+      .get(folder.key) as {
+      path: string;
+    };
+    return { path: stored.path };
   });
 }
 

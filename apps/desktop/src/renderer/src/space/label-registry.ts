@@ -4,10 +4,22 @@
 // set changes only when the camera settles or the scene does.
 import { useSyncExternalStore } from "react";
 
+export interface CardInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
 export interface LabelRegistry {
   nodes: Map<string, HTMLElement>;
   /** The hover card, and the anchor (label id) it sits above, or null when nothing is hovered. */
   card: { node: HTMLElement | null; anchor: string | null };
+  /**
+   * What the window's chrome covers at each edge, in pixels: the hover card stays clear of it
+   * (the top bar, and the planet view's list or the reading panel on the right).
+   */
+  cardInsets: CardInsets;
   /** Writes every node's position now. The projector sets it; Labels calls it after it renders new nodes. */
   refresh: (() => void) | null;
 }
@@ -15,6 +27,7 @@ export interface LabelRegistry {
 export const createLabelRegistry = (): LabelRegistry => ({
   nodes: new Map(),
   card: { node: null, anchor: null },
+  cardInsets: { top: 64, right: 0, bottom: 0, left: 0 },
   refresh: null,
 });
 

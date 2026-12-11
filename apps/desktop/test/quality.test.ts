@@ -2,9 +2,12 @@
 // space draws anyway, and that a manual setting is never overridden.
 import { describe, expect, it } from "vitest";
 import {
+  autoMeasures,
   createFrameMeter,
   effectiveTier,
+  isSoftwareRenderer,
   pickTier,
+  refreshInterval,
   TIERS,
   WINDOW,
 } from "../src/renderer/src/space/quality";
@@ -54,6 +57,66 @@ describe("pickTier", () => {
   });
 });
 
+describe("pickTier against the display's own beat (SP-14)", () => {
+  /** Frames on a display's beat with ±1 ms of jitter, and every `late`-th one a beat late. */
+  const beat = (hz: number, late = 0) =>
+    Array.from({ length: WINDOW }, (_, i) => {
+      const interval = 1000 / hz;
+      const jitter = ((i * 7) % 5) / 2 - 1;
+      return (late && i % late === 0 ? 2 * interval : interval) + jitter;
+    });
+
+  it("a 50 or 48 Hz display drawing on its beat is not slow", () => {
+    expect(pickTier(beat(50), "high")).toBe("high");
+    expect(pickTier(beat(48), "high")).toBe("high");
+    expect(pickTier(beat(48, 5), "high")).toBe("high");
+  });
+
+  it("the display's interval is the fastest frames', never slower than 48 Hz", () => {
+    expect(refreshInterval(beat(50))).toBeCloseTo(19, 0);
+    expect(refreshInterval(frames(100))).toBeCloseTo(1000 / 48, 5);
+    expect(refreshInterval(frames(2))).toBeCloseTo(1000 / 240, 5);
+  });
+
+  it("still steps down on a fast display drawing slowly, and on a slow machine", () => {
+    expect(pickTier(frames(25), "high")).toBe("balanced");
+    expect(
+      pickTier(
+        beat(144, 1).map((ms) => ms + 18),
+        "high",
+      ),
+    ).toBe("balanced");
+    expect(pickTier(frames(120), "high")).toBe("balanced");
+  });
+});
+
+describe("Auto when the setting can't be read (SP-15)", () => {
+  it("measures under Auto and under an unread setting, never under a manual one", () => {
+    expect(autoMeasures("auto")).toBe(true);
+    expect(autoMeasures(null)).toBe(true);
+    for (const manual of ["high", "balanced", "low"] as const) {
+      expect(autoMeasures(manual)).toBe(false);
+    }
+  });
+});
+
+describe("a software renderer (SP-16)", () => {
+  it("is known by its name", () => {
+    expect(
+      isSoftwareRenderer("ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device), SwiftShader)"),
+    ).toBe(true);
+    expect(isSoftwareRenderer("ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11)")).toBe(
+      true,
+    );
+    expect(isSoftwareRenderer("llvmpipe (LLVM 15.0.7, 256 bits)")).toBe(true);
+    expect(isSoftwareRenderer("ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Direct3D11 vs_5_0)")).toBe(
+      false,
+    );
+    expect(isSoftwareRenderer("ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11)")).toBe(false);
+    expect(isSoftwareRenderer("")).toBe(false);
+  });
+});
+
 describe("effectiveTier", () => {
   it("a manual setting is never overridden", () => {
     for (const manual of ["high", "balanced", "low"] as const) {
@@ -84,6 +147,41 @@ describe("createFrameMeter", () => {
     expect(meter.push(4000)).toBeNull(); // the first frame after the space sat idle
     expect(meter.push(0)).toBeNull();
     expect(meter.push(16)).toEqual(frames(16));
+  });
+
+  describe("a machine under 4 fps (SP-14)", () => {
+    it("counts a long frame the frame before asked for, and steps down", () => {
+      const meter = createFrameMeter();
+      // The orbits move: every frame asks for the next. The first one after a pause is dropped.
+      expect(meter.push(4000, true)).toBeNull();
+      let window: number[] | null = null;
+      for (let i = 0; i < WINDOW; i++) window = meter.push(300, true);
+      expect(window).toEqual(frames(300));
+      expect(pickTier(window ?? [], "high")).toBe("balanced");
+    });
+
+    it("still drops the first long frame after a pause, even when it asks for the next", () => {
+      const meter = createFrameMeter();
+      for (let i = 0; i < WINDOW - 1; i++) meter.push(16, false);
+      expect(meter.push(4000, true)).toBeNull();
+      expect(meter.push(16, true)).toEqual(frames(16));
+    });
+
+    it("one long frame in a fast continuous run does not step down", () => {
+      const meter = createFrameMeter();
+      let window: number[] | null = null;
+      for (let i = 0; i < WINDOW; i++) window = meter.push(i === 30 ? 5000 : 16, true);
+      expect(window).toHaveLength(WINDOW);
+      expect(pickTier(window ?? [], "high")).toBe("high");
+    });
+
+    it("reset forgets that the last frame asked for the next", () => {
+      const meter = createFrameMeter();
+      meter.push(16, true);
+      meter.reset();
+      for (let i = 0; i < WINDOW - 1; i++) meter.push(16, false);
+      expect(meter.push(400, true)).toBeNull();
+    });
   });
 
   it("reset throws the partial window away", () => {

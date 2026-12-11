@@ -160,6 +160,26 @@ describe("listMemoryRows", () => {
       expect(rows[0]?.projectId).toBe(atlas.id);
     }
   });
+
+  it("project null lists only memories with no project (About me, SP-9)", async () => {
+    const store = freshStore();
+    const atlas = createProject(store, "user", { name: "Atlas" });
+    seedMemories(store, 2);
+    writeTx(store, () =>
+      saveMemoryRow(store.db, "user", {
+        title: "In Atlas",
+        body: "B",
+        kind: "note",
+        pinned: false,
+        projectId: atlas.id,
+      }),
+    );
+    const rows = await call<MemoryListRow[]>(store, "listMemoryRows", { project: null });
+    expect(rows.map((r) => r.title)).toEqual(["Memory 1", "Memory 0"]);
+    expect(rows.every((r) => r.projectId === null)).toBe(true);
+    // Leaving it out still lists every project's memories.
+    expect(await call<MemoryListRow[]>(store, "listMemoryRows")).toHaveLength(3);
+  });
 });
 
 describe("countAll", () => {

@@ -18,6 +18,21 @@ const args = process.argv.slice(2);
 if (process.env.FAKE_CLAUDE_LOG)
   appendFileSync(process.env.FAKE_CLAUDE_LOG, `${JSON.stringify(args)}\n`);
 
+// A slow claude: the caller's loop must keep turning meanwhile.
+if (process.env.FAKE_CLAUDE_SLOW_MS)
+  Atomics.wait(
+    new Int32Array(new SharedArrayBuffer(4)),
+    0,
+    0,
+    Number(process.env.FAKE_CLAUDE_SLOW_MS),
+  );
+
+// A Claude Code from before plugins.
+if (process.env.FAKE_CLAUDE_OLD && args[0] === "plugin") {
+  process.stderr.write("error: unknown command 'plugin'\n");
+  process.exit(1);
+}
+
 if (process.env.FAKE_CLAUDE_FAIL_PLUGIN && args[0] === "plugin") {
   process.stderr.write("plugins are broken today\n");
   process.exit(1);
@@ -28,7 +43,9 @@ if (process.env.FAKE_CLAUDE_FAIL && args[0] === "mcp") {
   process.exit(1);
 }
 
-const file = join(dirname(process.env.KEPLER_CLAUDE_HOME), ".claude.json");
+// Like the real one: .claude.json lives inside CLAUDE_CONFIG_DIR when that is set (Kepler sets it to
+// KEPLER_CLAUDE_HOME in a sandbox).
+const file = join(process.env.CLAUDE_CONFIG_DIR || process.env.KEPLER_CLAUDE_HOME, ".claude.json");
 const read = () => (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {});
 
 if (args[0] === "mcp" && args[1] === "add-json") {

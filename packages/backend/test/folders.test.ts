@@ -57,16 +57,19 @@ describe("linking", () => {
     const s = freshStore();
     createProject(s, "user", { name: "A" });
     createProject(s, "user", { name: "B" });
+    // C:\w doesn't exist on this PC: it is linked, with a note saying so (B-13).
     expect(linkPath(s, "user", { project: "A", path: "C:/w/" })).toEqual({
       project: "A",
       path: w("C:/w"),
       movedFrom: null,
       filedSessions: 0,
+      note: expect.stringContaining("doesn't exist yet"),
     });
     const moved = linkPath(s, "user", { project: "B", path: "c:/w" });
     expect(moved.movedFrom).toBe("A");
     expect(getProject(s, "user", { project: "A" }).paths).toEqual([]);
-    expect(getProject(s, "user", { project: "B" }).paths).toEqual([w("c:/w")]);
+    // The folder keeps the spelling it was first linked with (B-29).
+    expect(getProject(s, "user", { project: "B" }).paths).toEqual([w("C:/w")]);
 
     expect(() => unlinkPath(s, "user", { project: "A", path: "C:/w" })).toThrow(/not linked/);
     expect(() => unlinkPath(s, "user", { project: "B", path: "C:/nope" })).toThrow(KeplerError);

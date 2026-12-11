@@ -20,6 +20,7 @@ import { type Store, writeTx } from "../db/open.js";
 import { chunkMarkdown, docTitle } from "../docs/chunks.js";
 import { hashText, pathExists, readFileIfExists } from "../docs/files.js";
 import { docRelPath, projectDir } from "../docs/paths.js";
+import { KeplerError } from "../errors.js";
 import { enqueue } from "../jobs/queue.js";
 import {
   type DocContent,
@@ -273,8 +274,12 @@ export function emptyDocRecycle(store: Store, raw: DocProjectInput): { removed: 
     else rmSync(recycle, { recursive: true, force: true });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-      throw new Error(
-        `The documents are gone from Kepler, but some files in ${recycle} could not be removed: ${(error as Error).message}`,
+      throw Object.assign(
+        new KeplerError(
+          "in_use",
+          "The documents are gone from Kepler, but some files in the recycle folder couldn't be removed. Try Empty again later.",
+        ),
+        { cause: error },
       );
     }
   }

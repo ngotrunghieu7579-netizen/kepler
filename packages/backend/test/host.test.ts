@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openStore, type Store, writeTx } from "../src/db/open.js";
 import {
+  downloadErrorSentence,
   embedderLoaded,
   modelFilesDir,
   setEmbedderForTests,
@@ -71,7 +72,9 @@ describe("host RPC", () => {
     expect(await host.handle({ id: 3, method: "dropTables" as never, params: {} })).toMatchObject({
       id: 3,
       ok: false,
-      error: expect.stringContaining("Unknown method"),
+      // A window bug, logged as it is; the window gets the generic sentence (A-I3).
+      code: "failed",
+      error: "Something went wrong. The details are in Kepler's log.",
     });
     expect(
       await host.handle({ id: 4, method: "saveMemory", params: { title: "" } as never }),
@@ -271,9 +274,12 @@ describe("host API: every screen's calls", () => {
     backupNow: () => ({}),
     listBackups: () => ({}),
     restoreBackup: (f) => ({ path: listBackups(f.store.dataDir)[0]?.path }),
+    restoreRunning: () => ({}),
     exportEverything: () => ({ dir: join(freshDataDir(), "export") }),
     modelStatus: () => ({}),
     downloadModel: () => ({}),
+    modelDownloadProgress: () => ({}),
+    cancelModelDownload: () => ({}),
     getBackupSettings: () => ({}),
     setBackupSettings: () => ({ keep: 3 }),
     claudeStatus: () => ({}),
@@ -287,6 +293,13 @@ describe("host API: every screen's calls", () => {
     outboundLog: () => ({ limit: 5 }),
     spaceScene: () => ({}),
     memoryNeighbours: (f) => ({ id: f.a.id }),
+    // No client asked for: the run finishes at once and touches no config.
+    connectAll: () => ({ clients: [] }),
+    connectRun: () => ({}),
+    connectionStatus: () => ({}),
+    repairConnections: () => ({}),
+    claudeDesktopRunning: () => ({}),
+    restartClaudeDesktop: () => ({}),
   };
 
   it("downloadModel downloads once, even when asked twice at once, then starts the worker", async () => {
@@ -333,6 +346,73 @@ describe("host API: every screen's calls", () => {
     store.close();
   });
 
+  it("the download reports bytes, can be cancelled, and starts clean the next time (G-20, CF-22)", async () => {
+    const store = openStore({ dataDir: freshDataDir() });
+    let started!: () => void;
+    const begun = new Promise<void>((r) => {
+      started = r;
+    });
+    const host = createHost(store, {
+      downloadModel: (dataDir, options) =>
+        new Promise<void>((_, reject) => {
+          const dir = modelFilesDir(dataDir);
+          mkdirSync(dir, { recursive: true });
+          writeFileSync(join(dir, "config.json"), "{}");
+          options?.onProgress?.({ loaded: 40 * 1024 * 1024, total: 120 * 1024 * 1024 });
+          options?.signal?.addEventListener("abort", () => {
+            const e = new Error("This operation was aborted");
+            e.name = "AbortError";
+            reject(e);
+          });
+          started();
+        }),
+    });
+    expect(await host.handle({ id: 1, method: "modelDownloadProgress", params: {} })).toMatchObject(
+      { ok: true, result: { running: false } },
+    );
+    const download = host.handle({ id: 2, method: "downloadModel", params: {} });
+    await begun;
+    expect(await host.handle({ id: 3, method: "modelDownloadProgress", params: {} })).toMatchObject(
+      { ok: true, result: { running: true, loaded: 40 * 1024 * 1024, total: 120 * 1024 * 1024 } },
+    );
+    await host.handle({ id: 4, method: "cancelModelDownload", params: {} });
+    expect(await download).toMatchObject({ ok: false, error: "The download was cancelled." });
+    expect(verifyModel(store.dataDir)).toBe("missing"); // the next try starts clean
+    expect(await host.handle({ id: 5, method: "modelDownloadProgress", params: {} })).toMatchObject(
+      { ok: true, result: { running: false } },
+    );
+    host.close();
+    store.close();
+  });
+
+  it("a finished download loads the model at once, so the first search by meaning isn't slow (G-7)", async () => {
+    const store = openStore({ dataDir: freshDataDir() });
+    const warmUp = vi.fn(async () => {});
+    const host = createHost(store, {
+      downloadModel: fakeDownload,
+      warmUp,
+      warmUpDelayMs: 60_000,
+    });
+    const res = await host.handle({ id: 1, method: "downloadModel", params: {} });
+    expect(res).toMatchObject({ ok: true, result: "ok" });
+    expect(warmUp).toHaveBeenCalledWith(store.dataDir);
+    host.close();
+    store.close();
+  });
+
+  it("a failed download says what went wrong in one sentence (G-20)", () => {
+    const offline = Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } });
+    expect(downloadErrorSentence(offline)).toBe(
+      "Kepler couldn't reach Hugging Face. Check your connection, then try again.",
+    );
+    expect(downloadErrorSentence(Object.assign(new Error("write"), { code: "ENOSPC" }))).toMatch(
+      /disk is full/,
+    );
+    expect(downloadErrorSentence(new Error("Unauthorized access to file (403)"))).toMatch(
+      /blocked on the way/,
+    );
+  });
+
   it("every HostApi method is answered", async () => {
     expect(Object.keys(calls).sort()).toEqual([...HOST_METHODS].sort());
     const f = await fixture();
@@ -367,8 +447,6 @@ describe("host API: every screen's calls", () => {
   });
 
   describe("from a development build", () => {
-    const REFUSAL =
-      "Connecting from a development build is not allowed unless KEPLER_CLAUDE_HOME, KEPLER_DESKTOP_CONFIG, KEPLER_CODEX_HOME and KEPLER_CLAUDE_BIN all point at a sandbox. Run `kepler connect` from a terminal.";
     /** A made-up checkout in a temp folder, with its data folder where a dev build puts it. */
     function devHost(
       env: (claudeDir: string) => Record<string, string | undefined>,
@@ -405,7 +483,7 @@ describe("host API: every screen's calls", () => {
       expect(await plan(host)).toMatchObject({
         ok: false,
         code: "invalid",
-        error: REFUSAL,
+        details: { code: "dev_build", action: "none" },
       });
     });
 
@@ -433,7 +511,11 @@ describe("host API: every screen's calls", () => {
           KEPLER_CLAUDE_HOME: join(claude, ".claude"),
           KEPLER_CLAUDE_BIN: bin,
         }));
-        expect(await plan(host)).toMatchObject({ ok: false, code: "invalid", error: REFUSAL });
+        expect(await plan(host)).toMatchObject({
+          ok: false,
+          code: "invalid",
+          details: { code: "dev_build", action: "none" },
+        });
       }
     });
   });
@@ -476,7 +558,7 @@ describe("host API: every screen's calls", () => {
         method: "planConnection",
         params: { client: "claude-code", action: "connect" },
       }),
-    ).toMatchObject({ ok: false, code: "invalid", error: expect.stringContaining("Node.js") });
+    ).toMatchObject({ ok: false, code: "invalid", details: { code: "no_runtime" } });
   });
 
   it("updateMemory with a stale expected_updated_at fails with changed_elsewhere and returns the current memory", async () => {

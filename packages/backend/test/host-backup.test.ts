@@ -46,7 +46,13 @@ describe("host: backups", () => {
     expect(await call("setBackupSettings", { keep: 2, daily: false })).toMatchObject({
       result: { daily: false, keep: 2 },
     });
-    expect(await call("setBackupSettings", { keep: 0 })).toMatchObject({ ok: false });
+    const bad = await call("setBackupSettings", { keep: 0 });
+    // One sentence, not the raw issue list (G-28).
+    expect(bad).toMatchObject({
+      ok: false,
+      code: "invalid",
+      error: expect.stringMatching(/^That request wasn't valid \(keep: .*\)\.$/),
+    });
   });
 
   it("restores a backup: other calls wait, then the renderer is told everything changed", async () => {
@@ -57,9 +63,14 @@ describe("host: backups", () => {
     host.pollChanges();
 
     // The save is sent while the restore runs: it must wait, and land on the restored database.
+    expect(await call("restoreRunning", {})).toMatchObject({ ok: true, result: false });
     const restore = call("restoreBackup", { path });
     const save = call("saveMemory", { title: "During", body: "y" });
-    const [restored, saved] = await Promise.all([restore, save]);
+    // Asked while it runs, the host says so at once, without waiting for it (G-26).
+    const running = call("restoreRunning", {});
+    const [restored, saved, wasRunning] = await Promise.all([restore, save, running]);
+    expect(wasRunning).toMatchObject({ ok: true, result: true });
+    expect(await call("restoreRunning", {})).toMatchObject({ ok: true, result: false });
 
     expect(restored).toMatchObject({ ok: true, result: { safetyBackup: expect.any(String) } });
     expect(saved).toMatchObject({ ok: true });

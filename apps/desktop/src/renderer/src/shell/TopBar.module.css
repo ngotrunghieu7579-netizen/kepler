@@ -1,4 +1,5 @@
-/* 64px across the top. The search stays centred in the window whatever sits beside it. */
+/* 64px across the top. The search is centred in the window unless the name and the chip need
+   more room: then it gives up width first. */
 .bar {
   position: absolute;
   z-index: var(--layer-dock);
@@ -6,7 +7,7 @@
   right: 0;
   left: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(0, 1fr);
   align-items: center;
   gap: 16px;
   height: 64px;
@@ -49,6 +50,7 @@
   align-items: center;
   justify-content: space-between;
   width: min(440px, 42vw);
+  max-width: 100%;
   height: 40px;
   padding: 0 8px 0 14px;
   border: 0;
@@ -94,5 +96,19 @@
 @media (max-width: 720px) {
   .name {
     display: none;
+  }
+}
+
+/* Windows' contrast themes remove box-shadow: the search field's edge and the key cap are drawn
+   again as outlines. Focus keeps the app's own ring. */
+@media (forced-colors: active) {
+  .search:not(:focus-visible) {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+
+  .key {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
   }
 }

@@ -1,28 +1,35 @@
+import type { ConnectionStatus } from "@kepler/backend/protocol";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import controls from "../components/controls.module.css";
+import { useKeepFocus } from "../components/keep-focus";
 import { Logo } from "../components/Logo";
+import { presence, useConnect } from "../data/connect";
+import { CLIENT_NAMES, type ConnectClient } from "../data/connect-copy";
 import { useHostMutation } from "../data/mutations";
 import {
   useClaudeStatus,
   useImportStatus,
-  useJobStatus,
   useModelStatus,
   useRefreshSettings,
   useSummaryModel,
 } from "../data/queries";
 import { rpc } from "../host";
-import { ClaudeSection } from "../sheets/settings/ClaudeSection";
+import { SETTINGS } from "../palette/commands";
+import { errorSentence } from "../rpc";
+import { ClaudeSection, useLocate } from "../sheets/settings/ClaudeSection";
+import { clientStatus } from "../sheets/settings/connect-notes";
 import { DesktopInstructionsSection } from "../sheets/settings/DesktopInstructionsSection";
 import { SearchModelSection } from "../sheets/settings/SearchModelSection";
 import { ErrorText, plural } from "../sheets/settings/Section";
-import { useAppState } from "../state/app-state";
+import { useAppInfo } from "../sheets/settings/useAppInfo";
+import { type FirstRunState, useAppState } from "../state/app-state";
 import styles from "./FirstRun.module.css";
-import { type SetupStep, STEP_TITLES, stepsFor } from "./steps";
+import { STEP_TITLES, stepsFor } from "./steps";
 
 /**
- * Asks once, when the app opens, whether setup was done, and starts it if not. The Import history
- * step is decided here and then kept for the whole run: Summarize sets `auto_summarize_since`
+ * Asks once, when the app opens, whether setup was done, and starts it if not. Whether the import
+ * ran is decided here and then kept for the whole run: Summarize sets `auto_summarize_since`
  * itself, and a hook may set it too, so the step must not appear or vanish halfway.
  * If it can't be asked (no preload, the back end down), setup is not shown.
  */
@@ -47,68 +54,128 @@ export function FirstRunGate() {
   return null;
 }
 
-/** First-run setup: one centred sheet over the dimmed window, one step at a time, each skippable. */
+/** First-run setup: one centred dialog over the inert window, one step at a time, each skippable. */
 export function FirstRun() {
   const [state] = useAppState();
   if (!state.firstRun) return null;
-  return <Setup step={state.firstRun.step} importStep={state.firstRun.importStep} />;
+  return <Setup run={state.firstRun} />;
 }
 
-function Setup({ step, importStep }: { step: SetupStep; importStep: boolean }) {
+/** The words a person reads for "where in Settings": "Settings, under Connections". */
+const inSettings = (section: string) =>
+  `Settings, under ${SETTINGS.find((s) => s.section === section)?.title ?? section}`;
+
+/** "Claude Code", "Claude Code and Codex", "Claude Code, Claude Desktop and Codex". */
+function names(clients: readonly ConnectClient[]): string {
+  const all = clients.map((c) => CLIENT_NAMES[c]);
+  if (all.length <= 1) return all.join("");
+  return `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`;
+}
+
+const CLIENTS: readonly ConnectClient[] = ["claude-code", "claude-desktop", "codex"];
+
+function Setup({ run }: { run: FirstRunState }) {
   const [, dispatch] = useAppState();
+  const { status, statusError } = useConnect();
   const titleId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const [saving, setSaving] = useState(false);
-  const [failure, setFailure] = useState<Error | null>(null);
-  const steps = stepsFor(importStep);
+  const [failed, setFailed] = useState(false);
+  const steps = stepsFor(run);
+  const { step } = run;
+
+  // Whether Claude Code is on this PC decides the Import step; the reducer takes it only before
+  // that step, so nothing comes or goes under the person.
+  const codePresent = status?.claudeCode.present;
+  useEffect(() => {
+    if (codePresent !== undefined) dispatch({ type: "firstRunClaudeCode", present: codePresent });
+  }, [codePresent, dispatch]);
 
   // Each step announces itself: focus goes to its heading.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `step` is what moves focus
   useEffect(() => heading.current?.focus(), [step]);
 
   const next = () => dispatch({ type: "firstRunNext" });
+  const back = steps.indexOf(step) > 0 ? () => dispatch({ type: "firstRunBack" }) : undefined;
   const close = () => dispatch({ type: "endFirstRun" });
-  /** Skip setup and Done: recorded, so it isn't shown again. If it can't be recorded, say why and let it close for now. */
+  /** Skip setup and Done: recorded, so it isn't shown again. If it can't be, say so (CF-23). */
   const finish = async () => {
     setSaving(true);
     try {
       await window.kepler.setFirstRunDone();
       close();
-    } catch (error) {
-      setFailure(error instanceof Error ? error : new Error(String(error)));
+    } catch {
+      setFailed(true);
       setSaving(false);
     }
   };
 
-  const frame = { next, finish, saving, failed: failure !== null };
+  // Until the status says whether Claude Code is here, the count may still change: keep its place.
+  const countKnown = run.claudeCode !== null || statusError;
+  const frame: FrameProps = { next, back, finish, saving, failed };
   return (
     <div className={styles.backdrop}>
       <div className={styles.card} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className={styles.head}>
-          <p className={styles.progress}>{`Step ${steps.indexOf(step) + 1} of ${steps.length}`}</p>
-          <h2 id={titleId} ref={heading} className={styles.title} tabIndex={-1}>
+          <p className={styles.progress} data-pending={countKnown ? undefined : ""}>
+            {`Step ${steps.indexOf(step) + 1} of ${steps.length}`}
+          </p>
+          {/* The one h1 while setup shows: everything under the dialog is inert. */}
+          <h1 id={titleId} ref={heading} className={styles.title} tabIndex={-1}>
             {STEP_TITLES[step]}
-          </h2>
+          </h1>
         </div>
-        {step === "welcome" && <Welcome {...frame} />}
-        {step === "summaries" && <Summaries {...frame} />}
-        {step === "search" && <Search {...frame} />}
         {step === "claude" && <Connect {...frame} />}
+        {step === "search" && <Search {...frame} />}
         {step === "import" && <Import {...frame} />}
-        {step === "done" && <Done {...frame} />}
-        {failure && (
-          <div className={styles.failure}>
-            <ErrorText error={failure} />
-            <p className={styles.note}>
-              Setup will show again next time. Close it for now, or fix the file and try again.
-            </p>
-            <div className={styles.actions}>
-              <button type="button" className={controls.primary} onClick={close}>
-                Close
-              </button>
-            </div>
-          </div>
-        )}
+        {step === "done" && <Done {...frame} run={run} status={status} />}
+        {failed && <SaveFailure saving={saving} tryAgain={() => void finish()} close={close} />}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Recording setup as done failed (config.json can't be written): one plain sentence that names the
+ * file, never the system's text, and Try again or Close. Focus moves to Try again, since the button
+ * that was pressed is gone.
+ */
+function SaveFailure({
+  saving,
+  tryAgain,
+  close,
+}: {
+  saving: boolean;
+  tryAgain: () => void;
+  close: () => void;
+}) {
+  const info = useAppInfo();
+  const again = useRef<HTMLButtonElement>(null);
+  useEffect(() => again.current?.focus(), []);
+  const dir = info.data?.dataDir;
+  return (
+    <div className={styles.failure}>
+      <p className={`${styles.status} ${controls.error}`} role="alert">
+        Kepler couldn't save that setup is over in its settings file, config.json, so setup will
+        show again next time.
+      </p>
+      {dir && <p className={styles.path}>{`${dir}\\config.json`}</p>}
+      <div className={styles.actions}>
+        <button type="button" className={controls.button} onClick={close}>
+          Close
+        </button>
+        <button
+          ref={again}
+          type="button"
+          className={controls.primary}
+          data-primary
+          aria-disabled={saving || undefined}
+          onClick={() => {
+            if (!saving) tryAgain();
+          }}
+        >
+          Try again
+        </button>
       </div>
     </div>
   );
@@ -116,18 +183,23 @@ function Setup({ step, importStep }: { step: SetupStep; importStep: boolean }) {
 
 interface FrameProps {
   next(): void;
+  /** Back to the step before; undefined on the first step. */
+  back?: () => void;
   finish(): void;
   saving: boolean;
   /** Recording setup as done failed: the failure box under the step replaces its buttons. */
   failed: boolean;
 }
 
-/** What the step says. It scrolls when it is long (a diff); the buttons under it stay put. */
+/** What the step says. It scrolls when it is long; the buttons under it stay put. */
 function Body({ children }: { children: ReactNode }) {
   return <div className={styles.body}>{children}</div>;
 }
 
-/** The buttons under a step: Skip setup on the left (every step but the last), the step's own on the right. */
+/**
+ * The buttons under a step: Skip setup on the left (every step but the last), then Back (every step
+ * but the first) and the step's own on the right.
+ */
 function Footer({
   frame,
   last = false,
@@ -146,36 +218,152 @@ function Footer({
         <button
           type="button"
           className={controls.button}
-          disabled={frame.saving}
-          onClick={frame.finish}
+          aria-disabled={frame.saving || undefined}
+          onClick={() => {
+            if (!frame.saving) frame.finish();
+          }}
         >
           Skip setup
         </button>
       )}
-      <div className={styles.actions}>{children}</div>
+      <div className={styles.actions}>
+        {frame.back && (
+          <button type="button" className={controls.button} onClick={frame.back}>
+            Back
+          </button>
+        )}
+        {children}
+      </div>
     </div>
   );
 }
 
-function Welcome(frame: FrameProps) {
+/** Every Claude app on this PC is connected, and there is at least one. */
+function allConnected(status: ConnectionStatus | null): boolean {
+  if (!status) return false;
+  const apps = (["claude-code", "claude-desktop"] as const).filter((c) => presence(status, c));
+  return apps.length > 0 && apps.every((c) => clientStatus(status, c).state === "connected");
+}
+
+/**
+ * Step 1: the welcome line, then the same Connect section as Settings, then whether Claude Code
+ * can write session summaries (the old Summaries step, folded in). Claude Desktop's preferences
+ * paragraph follows once it is connected.
+ */
+function Connect(frame: FrameProps) {
+  const { status } = useConnect();
+  const connected = allConnected(status);
   return (
     <>
       <Body>
-        <Logo size={56} />
-        <p className={styles.lead}>
-          Kepler gives Claude Code and Claude Desktop one shared memory: what you tell them, your
-          projects and your sessions. Everything stays on this PC.
-        </p>
-        <p className={styles.lead}>
-          A few steps connect Claude. You can skip any of them and do it later in Settings.
-        </p>
+        <div className={styles.welcome}>
+          <Logo size={40} />
+          <p className={styles.lead}>
+            Kepler gives your Claude apps one shared memory. Everything stays on this PC.
+          </p>
+        </div>
+        <ClaudeSection bare />
+        {presence(status, "claude-code") === true && <SummariesLine />}
+        {status?.claudeDesktop.state === "connected" && (
+          <div className={styles.more}>
+            <DesktopInstructionsSection bare />
+          </div>
+        )}
       </Body>
       <Footer frame={frame}>
-        <button type="button" className={controls.primary} onClick={frame.next}>
-          Get started
+        <button
+          type="button"
+          className={connected ? controls.primary : controls.button}
+          onClick={frame.next}
+        >
+          {connected ? "Next" : "Skip"}
         </button>
       </Footer>
     </>
+  );
+}
+
+const SUMMARIES = {
+  checking: "Checking whether Claude Code can write your session summaries…",
+  notFound:
+    "Kepler can't find Claude Code's program, so it can't write your session summaries yet.",
+  ready: "Claude Code is ready to write your session summaries.",
+  signedOut:
+    "Claude Code isn't signed in, so it can't write your session summaries yet. Sign in to Claude Code, then check again.",
+  unknown:
+    "Kepler couldn't tell whether Claude Code can write your session summaries. They start once it can.",
+} as const;
+
+/**
+ * Whether Claude Code can write session summaries: ready, not signed in or can't tell (Check
+ * again), or its program not found (Locate claude.exe…, CF-14). Shown only while Claude Code is on
+ * this PC (its folder counts): when it isn't, the section above says so and offers Locate. When a
+ * run already failed with "can't find Claude Code", that row offers Locate, so the line steps aside.
+ */
+function SummariesLine() {
+  const claude = useClaudeStatus();
+  const { run } = useConnect();
+  const { locate, error: locateError } = useLocate();
+  const checking = claude.isFetching;
+  const data = claude.data;
+  // Check again goes once the answer is ready, Locate once Claude Code is found: when the button
+  // that had focus goes away, focus stays on the line (its text, tabIndex -1), never <body>.
+  const holder = useRef<HTMLParagraphElement>(null);
+  const focused = useRef<EventTarget | null>(null);
+  useEffect(() => {
+    const was = focused.current;
+    if (!(was instanceof Element) || was.isConnected) return;
+    focused.current = null;
+    const active = document.activeElement;
+    if (active === null || active === document.body) holder.current?.focus();
+  });
+  const runSaysNotFound = run?.clients.some(
+    (c) => c.client === "claude-code" && c.failure?.code === "claude_not_found",
+  );
+  if (data && !data.found && runSaysNotFound) return null;
+  const text = claude.isError
+    ? SUMMARIES.unknown
+    : !data
+      ? SUMMARIES.checking
+      : !data.found
+        ? SUMMARIES.notFound
+        : data.signedIn === true
+          ? SUMMARIES.ready
+          : data.signedIn === false
+            ? SUMMARIES.signedOut
+            : SUMMARIES.unknown;
+  const offerCheck = text === SUMMARIES.signedOut || text === SUMMARIES.unknown;
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: focus is only watched here, so it can be kept when the focused button goes away
+    <div
+      className={styles.summaries}
+      data-testid="summaries-line"
+      onFocus={(e) => {
+        focused.current = e.target;
+      }}
+    >
+      <p ref={holder} className={styles.status} role="status" tabIndex={-1}>
+        {text}
+      </p>
+      {text === SUMMARIES.notFound && (
+        <button type="button" className={controls.secondary} onClick={locate}>
+          Locate claude.exe…
+        </button>
+      )}
+      <ErrorText error={locateError} />
+      {offerCheck && (
+        <button
+          type="button"
+          className={controls.secondary}
+          aria-disabled={checking || undefined}
+          onClick={() => {
+            if (!checking) void claude.refetch();
+          }}
+        >
+          Check again
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -201,126 +389,15 @@ function Search(frame: FrameProps) {
   );
 }
 
-/** What the check found, in words, and whether summaries can run. */
-function claudeLine(
-  status: { found: boolean; signedIn: boolean | null; cmdShim: boolean } | undefined,
-  failed: boolean,
-): { text: string; ready: boolean } {
-  if (failed) {
-    return {
-      text: "Kepler couldn't check Claude Code. Choose Retry, or go on and do it later in Settings.",
-      ready: false,
-    };
+/** "Found 214 sessions. Summarize the 38 from the last 30 days, …?", in the singular where it is one. */
+function importQuestion(found: number, recent: number): string {
+  const head = `Found ${plural(found, "session", "sessions")}.`;
+  if (recent === 1) {
+    return found === 1
+      ? `${head} Summarize it in the background?`
+      : `${head} Summarize the one from the last 30 days in the background?`;
   }
-  if (!status) return { text: "Checking Claude Code…", ready: false };
-  if (!status.found) {
-    return {
-      text: "Kepler can't find Claude Code. Install it and sign in, then choose Retry.",
-      ready: false,
-    };
-  }
-  if (status.cmdShim) {
-    return {
-      text: "Kepler found Claude Code as a .cmd file, but summaries need claude.exe. Set summarizer.claudePath in config.json to your claude.exe, then choose Retry.",
-      ready: false,
-    };
-  }
-  if (status.signedIn === false) {
-    return {
-      text: "You're not signed in to Claude Code. Sign in to Claude Code (run claude in a terminal), then choose Retry.",
-      ready: false,
-    };
-  }
-  if (status.signedIn === null) {
-    return {
-      text: "Kepler couldn't check whether you're signed in to Claude Code. Choose Retry, or go on: summaries wait until Claude Code is ready.",
-      ready: false,
-    };
-  }
-  return { text: "Claude Code is ready to write summaries.", ready: true };
-}
-
-function Summaries(frame: FrameProps) {
-  const claude = useClaudeStatus();
-  const model = useSummaryModel();
-  const { text, ready } = claudeLine(claude.data, claude.isError);
-  const checking = claude.isFetching;
-  return (
-    <>
-      <Body>
-        <p className={styles.lead}>
-          When a Claude Code session ends, Claude Code writes its summary on your Claude
-          subscription, one session at a time in the background. There is no key to enter.
-        </p>
-        <p className={styles.status} role="status" data-ready={ready ? "" : undefined}>
-          {checking && !claude.data ? "Checking Claude Code…" : text}
-        </p>
-        {ready && model.data && (
-          <p
-            className={styles.note}
-          >{`Summaries are written with ${model.data.model}. You can change that in Settings.`}</p>
-        )}
-      </Body>
-      <Footer frame={frame}>
-        {ready ? (
-          <button type="button" className={controls.primary} onClick={frame.next}>
-            Next
-          </button>
-        ) : (
-          <>
-            <button
-              type="button"
-              className={controls.secondary}
-              disabled={checking}
-              onClick={() => void claude.refetch()}
-            >
-              {checking ? "Checking…" : "Retry"}
-            </button>
-            <button type="button" className={controls.button} onClick={frame.next}>
-              Skip
-            </button>
-          </>
-        )}
-      </Footer>
-    </>
-  );
-}
-
-/**
- * Connect to Claude, the same component Settings shows, with the step's own buttons under it.
- * Next once every Claude app on this PC is connected; Claude Desktop's preferences paragraph
- * follows once Claude Desktop is.
- */
-function Connect(frame: FrameProps) {
-  const status = useJobStatus();
-  const claude = useClaudeStatus();
-  const codeOk = status.data?.claudeCode === "connected" || claude.data?.found === false;
-  const desktopOk =
-    status.data?.claudeDesktop === "connected" || claude.data?.desktopFound === false;
-  const someConnected =
-    status.data?.claudeCode === "connected" || status.data?.claudeDesktop === "connected";
-  const connected = codeOk && desktopOk && someConnected;
-  return (
-    <>
-      <Body>
-        <ClaudeSection bare />
-        {status.data?.claudeDesktop === "connected" && (
-          <div className={styles.more}>
-            <DesktopInstructionsSection bare />
-          </div>
-        )}
-      </Body>
-      <Footer frame={frame}>
-        <button
-          type="button"
-          className={connected ? controls.primary : controls.button}
-          onClick={frame.next}
-        >
-          {connected ? "Next" : "Skip"}
-        </button>
-      </Footer>
-    </>
-  );
+  return `${head} Summarize the ${recent.toLocaleString()} from the last 30 days, one at a time in the background?`;
 }
 
 function Import(frame: FrameProps) {
@@ -350,33 +427,62 @@ function Import(frame: FrameProps) {
   }, [queryClient]);
 
   const s = status.data;
-  const counting = scan.state === "scanning" || status.isFetching || !s;
+  // The copy is done but the counts can't be read: say so, with Try again, never "Counting" for
+  // good (B-M5). The step's own button still goes on.
+  const unreadable = scan.state === "done" && !s && status.isError;
+  // Counting until the copy is done and the counts have answered once; a later refetch keeps the
+  // counts on screen (CF-33).
+  const counting = !unreadable && (scan.state === "scanning" || !s);
+  // Try again gives way to the counts: focus goes to them, never <body>.
+  const keep = useKeepFocus<HTMLParagraphElement>();
   const found = s?.sessionsImported ?? 0;
   const recent = s?.backlog ?? 0;
+  const queuing = backlog.isPending;
+  /** The counts are in and there is something to summarize: Not now or Summarize. */
+  const asking = !counting && recent > 0;
 
   return (
     <>
       <Body>
-        {counting ? (
-          <p className={styles.status} role="status">
-            Counting your Claude Code sessions…
-          </p>
-        ) : recent > 0 ? (
-          <>
-            <p className={styles.lead}>
-              {`Found ${found.toLocaleString()} sessions. Summarize the ${recent.toLocaleString()} from the last 30 days, one at a time in the background?`}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: focus is only watched here, so it can be kept when Try again goes away */}
+        <div className={styles.watch} onFocus={keep.onFocus}>
+          {counting ? (
+            <p className={styles.status} role="status">
+              Counting your Claude Code sessions…
             </p>
-            <p className={styles.note}>
-              {`Claude Code writes them on your Claude subscription${model.data ? ` with ${model.data.model}` : ""}. Kepler keeps a copy of every session either way, and older ones are summarized when you open them.`}
+          ) : unreadable ? (
+            <>
+              <p className={`${styles.lead} ${styles.holder}`} role="alert" tabIndex={-1}>
+                {`Kepler couldn't count your Claude Code sessions. ${errorSentence(status.error)}`}
+              </p>
+              <button
+                type="button"
+                className={controls.secondary}
+                aria-disabled={status.isFetching || undefined}
+                onClick={() => {
+                  if (!status.isFetching) void status.refetch();
+                }}
+              >
+                Try again
+              </button>
+            </>
+          ) : recent > 0 ? (
+            <>
+              <p ref={keep.holder} className={`${styles.lead} ${styles.holder}`} tabIndex={-1}>
+                {importQuestion(found, recent)}
+              </p>
+              <p className={styles.note}>
+                {`Claude Code writes them on your Claude subscription${model.data ? ` with ${model.data.model}` : ""}. Kepler keeps a copy of every session either way, and older ones are summarized when you open them.`}
+              </p>
+            </>
+          ) : (
+            <p ref={keep.holder} className={`${styles.lead} ${styles.holder}`} tabIndex={-1}>
+              {found === 0
+                ? "Found no Claude Code sessions yet. Kepler keeps a copy of new ones as they appear."
+                : `Found ${plural(found, "session", "sessions")}. None from the last 30 days need a summary. Kepler keeps a copy of every session, and older ones are summarized when you open them.`}
             </p>
-          </>
-        ) : (
-          <p className={styles.lead}>
-            {found === 0
-              ? "Found no Claude Code sessions yet. Kepler keeps a copy of new ones as they appear."
-              : `Found ${plural(found, "session", "sessions")}. None from the last 30 days need a summary. Kepler keeps a copy of every session, and older ones are summarized when you open them.`}
-          </p>
-        )}
+          )}
+        </div>
         {scan.state === "done" && (
           <ErrorText
             error={scan.error}
@@ -389,40 +495,37 @@ function Import(frame: FrameProps) {
         />
       </Body>
       <Footer frame={frame}>
-        {!counting && recent > 0 ? (
-          <>
-            <button
-              type="button"
-              className={controls.secondary}
-              disabled={backlog.isPending}
-              onClick={frame.next}
-            >
-              Not now
-            </button>
-            <button
-              type="button"
-              className={controls.primary}
-              disabled={backlog.isPending}
-              onClick={() =>
-                backlog.mutate(
-                  {},
-                  {
-                    onSuccess: frame.next,
-                    onSettled: () => refresh("importStatus", "jobStatus"),
-                  },
-                )
-              }
-            >
-              {backlog.isPending ? "Queuing…" : "Summarize"}
-            </button>
-          </>
-        ) : (
+        {/* One button goes on in every state (Skip while counting, then Not now or Next): the
+            same element throughout, so a focused Skip keeps focus when the counts arrive. */}
+        <button
+          type="button"
+          className={counting ? controls.button : asking ? controls.secondary : controls.primary}
+          data-primary={(!counting && !asking) || undefined}
+          aria-disabled={queuing || undefined}
+          onClick={() => {
+            if (!queuing) frame.next();
+          }}
+        >
+          {counting ? "Skip" : asking ? "Not now" : "Next"}
+        </button>
+        {asking && (
           <button
             type="button"
-            className={counting ? controls.button : controls.primary}
-            onClick={frame.next}
+            className={controls.primary}
+            data-primary
+            aria-disabled={queuing || undefined}
+            onClick={() => {
+              if (queuing) return;
+              backlog.mutate(
+                {},
+                {
+                  onSuccess: frame.next,
+                  onSettled: () => refresh("importStatus", "jobStatus"),
+                },
+              );
+            }}
           >
-            {counting ? "Skip" : "Next"}
+            {queuing ? "Queuing…" : "Summarize"}
           </button>
         )}
       </Footer>
@@ -430,21 +533,87 @@ function Import(frame: FrameProps) {
   );
 }
 
-function Done(frame: FrameProps) {
+/** What is connected, from the connect status, in one sentence. */
+function connectedLine(status: ConnectionStatus | null): string {
+  if (!status) {
+    return `Kepler couldn't check which Claude apps are connected. ${inSettings("claude")}, shows it.`;
+  }
+  const here = CLIENTS.filter((c) => presence(status, c));
+  const connected = here.filter((c) => clientStatus(status, c).state === "connected");
+  if (here.length === 0) return "Kepler didn't find Claude Code or Claude Desktop on this PC.";
+  if (connected.length === 0) return "No Claude app is connected yet.";
+  return `${names(connected)} ${connected.length === 1 ? "shares" : "share"} your memory.`;
+}
+
+/**
+ * The last step, built from the real status (CF-12): what is connected, and each thing that was
+ * skipped with where it is in Settings. Done records setup as over.
+ */
+function Done(frame: FrameProps & { run: FirstRunState; status: ConnectionStatus | null }) {
+  const { status, run } = frame;
+  const model = useModelStatus();
+  const imported = useImportStatus();
+  const claude = useClaudeStatus();
+  const listId = useId();
+
+  const left: string[] = [];
+  if (status) {
+    const here = CLIENTS.filter((c) => presence(status, c));
+    const notConnected = here.filter((c) => clientStatus(status, c).state !== "connected");
+    if (here.length === 0) {
+      left.push(`Connect them in ${inSettings("claude")}, once they're installed.`);
+    } else if (notConnected.length > 0) {
+      left.push(`Connect ${names(notConnected)} in ${inSettings("claude")}.`);
+    }
+    if (
+      status.claudeCode.present &&
+      status.claudeCode.state === "connected" &&
+      claude.data?.signedIn === false
+    ) {
+      left.push("Sign in to Claude Code so it can write your session summaries.");
+    }
+  }
+  if (model.data !== undefined && model.data !== "ok") {
+    left.push(
+      `Download the search model in ${inSettings("search-model")}, so search finds memories by meaning.`,
+    );
+  }
+  const s = imported.data;
+  if (stepsFor(run).includes("import") && s && s.autoSummarizeSince === null && s.backlog > 0) {
+    left.push(`Summarize your recent Claude Code sessions in ${inSettings("import")}.`);
+  }
+
   return (
     <>
       <Body>
+        <p className={styles.status}>{connectedLine(status)}</p>
+        {left.length > 0 && (
+          <>
+            <p id={listId} className={styles.note}>
+              Left to do
+            </p>
+            <ul className={styles.left} aria-labelledby={listId}>
+              {left.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </>
+        )}
         <p className={styles.lead}>
-          Claude Code and Claude Desktop now share one memory. Every choice here is in Settings, and
-          any step you skipped can be done there. The List shows what Kepler holds.
+          {left.length > 0
+            ? "Press Ctrl K any time to search everything Kepler holds."
+            : "You can change any of this in Settings. Press Ctrl K any time to search everything Kepler holds."}
         </p>
       </Body>
       <Footer frame={frame} last>
         <button
           type="button"
           className={controls.primary}
-          disabled={frame.saving}
-          onClick={frame.finish}
+          data-primary
+          aria-disabled={frame.saving || undefined}
+          onClick={() => {
+            if (!frame.saving) frame.finish();
+          }}
         >
           Done
         </button>

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const call = vi.hoisted(() => vi.fn());
 vi.mock("../src/renderer/src/host", () => ({ rpc: { call, onChanges: () => () => {} } }));
 
+import { resetConnectStore } from "../src/renderer/src/data/connect";
 import { Palette } from "../src/renderer/src/palette/Palette";
 import { Shell } from "../src/renderer/src/shell/Shell";
 import { AppStateProvider } from "../src/renderer/src/state/AppStateProvider";
@@ -38,6 +39,15 @@ const idle = {
   claudeDesktop: "connected",
 };
 
+/** Every Claude app on this PC connected: the connect store has nothing to say or do. */
+const connected = { present: true, state: "connected", verified: true, matches: true };
+const connections = {
+  claudeCode: { ...connected, claudePath: "C:/claude.exe", viaShim: false, gitBash: true },
+  claudeDesktop: { ...connected, needsFirstStart: false, running: false },
+  codex: { ...connected, present: false, state: "not_connected" },
+  run: null,
+};
+
 let hits: unknown[] = [];
 beforeEach(() => {
   call.mockReset();
@@ -54,6 +64,10 @@ beforeEach(() => {
         return {};
       case "jobStatus":
         return idle;
+      case "connectionStatus":
+        return connections;
+      case "connectRun":
+        return null;
       default:
         throw new Error(`unexpected call ${method}`);
     }
@@ -70,7 +84,10 @@ beforeEach(() => {
     openDocument: async () => {},
   };
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetConnectStore();
+});
 
 function open(ui = <Palette />) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -95,6 +112,19 @@ describe("palette", () => {
     expect(screen.getByText("Commands")).toBeTruthy();
   });
 
+  it("the box says whether a list is open, and names it only when there is one (UI-48)", async () => {
+    const user = userEvent.setup();
+    open();
+    await waitFor(() => expect(document.activeElement).toBe(box()));
+    expect(box().getAttribute("aria-expanded")).toBe("true");
+    const list = screen.getByRole("listbox");
+    expect(box().getAttribute("aria-controls")).toBe(list.id);
+    await user.type(box(), "zzzz nothing matches this");
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    expect(box().getAttribute("aria-expanded")).toBe("false");
+    expect(box().hasAttribute("aria-controls")).toBe(false);
+  });
+
   it("Vietnamese memory hits render their titles intact", async () => {
     hits = [hit("m1", "Cà phê sữa đá")];
     const user = userEvent.setup();
@@ -111,7 +141,15 @@ describe("palette", () => {
     const user = userEvent.setup();
     // Esc is the window's shortcut, so the palette is shown inside the Shell.
     call.mockImplementation(async (method: string) =>
-      method === "search" ? hits : method === "jobStatus" ? idle : method === "countAll" ? {} : [],
+      method === "search"
+        ? hits
+        : method === "jobStatus"
+          ? idle
+          : method === "countAll"
+            ? {}
+            : method === "connectionStatus"
+              ? connections
+              : [],
     );
     open(<Shell />);
     await user.type(box(), "archived");
@@ -155,6 +193,26 @@ describe("palette", () => {
     expect(shown()).toMatchObject({ selectedMemoryId: "m1", paletteOpen: false });
   });
 
+  it("Enter while the next answer loads opens a hit of what is typed, never the last query's (UI-12)", async () => {
+    const byQuery: Record<string, unknown[]> = {
+      alpha: [hit("a1", "Alpha notes")],
+      beta: [hit("b1", "Beta notes")],
+    };
+    const base = call.getMockImplementation();
+    call.mockImplementation(async (method: string, params: { query?: string }) =>
+      method === "search" ? (byQuery[params.query ?? ""] ?? []) : base?.(method, params),
+    );
+    const user = userEvent.setup();
+    open();
+    await user.type(box(), "alpha");
+    await screen.findByRole("option", { name: /Alpha notes/ });
+    await user.clear(box());
+    await user.type(box(), "beta{Enter}");
+    // The old hits are dimmed, not current, until the new answer comes.
+    expect(shown().selectedMemoryId).toBeNull();
+    await waitFor(() => expect(shown().selectedMemoryId).toBe("b1"));
+  });
+
   it("Enter on a session opens the Sessions sheet at that session", async () => {
     const user = userEvent.setup();
     open();
@@ -168,11 +226,14 @@ describe("palette", () => {
     open();
     await user.type(box(), "quan");
     await user.keyboard("{Enter}");
-    expect(shown()).toMatchObject({
-      sheet: null,
-      paletteOpen: false,
-      focus: { kind: "planet", projectId: "p1" },
-    });
+    // Enter waits for the search's answer to what is typed (UI-12), then runs.
+    await waitFor(() =>
+      expect(shown()).toMatchObject({
+        sheet: null,
+        paletteOpen: false,
+        focus: { kind: "planet", projectId: "p1" },
+      }),
+    );
   });
 
   it("Enter on a project opens its page when the space can't be drawn", async () => {
@@ -188,7 +249,7 @@ describe("palette", () => {
     );
     await user.type(box(), "quan");
     await user.keyboard("{Enter}");
-    expect(shown()).toMatchObject({ sheet: "projects", sheetTarget: "p1" });
+    await waitFor(() => expect(shown()).toMatchObject({ sheet: "projects", sheetTarget: "p1" }));
   });
 
   it("Enter on a setting opens Settings at that section", async () => {
@@ -196,7 +257,9 @@ describe("palette", () => {
     open();
     await user.type(box(), "what leaves");
     await user.keyboard("{Enter}");
-    expect(shown()).toMatchObject({ sheet: "settings", sheetTarget: "outbound" });
+    await waitFor(() =>
+      expect(shown()).toMatchObject({ sheet: "settings", sheetTarget: "outbound" }),
+    );
   });
 
   it("the connect and archived commands open their sheets", async () => {
@@ -204,13 +267,15 @@ describe("palette", () => {
     const { unmount } = open();
     await user.type(box(), "connect to claude");
     await user.keyboard("{Enter}");
-    expect(shown()).toMatchObject({ sheet: "settings", sheetTarget: "claude" });
+    await waitFor(() =>
+      expect(shown()).toMatchObject({ sheet: "settings", sheetTarget: "claude" }),
+    );
     unmount();
 
     open();
     await user.type(box(), "archived");
     await user.keyboard("{Enter}");
-    expect(shown()).toMatchObject({ sheet: "list", sheetTarget: "archived" });
+    await waitFor(() => expect(shown()).toMatchObject({ sheet: "list", sheetTarget: "archived" }));
   });
 
   it("lights the matching memories in the space, and keeps them lit after Enter", async () => {
@@ -236,7 +301,7 @@ describe("palette", () => {
   it("says how many results there are, and when there are none", async () => {
     const user = userEvent.setup();
     open();
-    // "Connect to Claude", and the Settings page the index calls "Connection".
+    // "Connect to Claude", and the Settings page "Connections".
     await user.type(box(), "connect");
     await waitFor(() => expect(live()).toBe("2 results"));
     await user.type(box(), " nonsense");
@@ -273,16 +338,16 @@ describe("palette", () => {
     const user = userEvent.setup();
     open();
     await waitFor(() => expect(document.activeElement).toBe(box()));
-    const tab = (name: string) => screen.getByRole("tab", { name });
-    expect(tab("All").getAttribute("aria-selected")).toBe("true");
+    const tab = (name: string) => screen.getByRole("button", { name });
+    expect(tab("All").getAttribute("aria-pressed")).toBe("true");
     await user.keyboard("{Tab}{Tab}");
-    expect(tab("Projects").getAttribute("aria-selected")).toBe("true");
+    expect(tab("Projects").getAttribute("aria-pressed")).toBe("true");
     expect(document.activeElement).toBe(box());
     // Narrowed to projects, they are listed before anything is typed.
     expect(await screen.findByRole("option", { name: /Quán cà phê/ })).toBeTruthy();
     expect(screen.queryByRole("option", { name: /New memory/ })).toBeNull();
     await user.keyboard("{Shift>}{Tab}{/Shift}");
-    expect(tab("Memories").getAttribute("aria-selected")).toBe("true");
+    expect(tab("Memories").getAttribute("aria-pressed")).toBe("true");
     await user.click(tab("All"));
     expect(screen.getByRole("option", { name: /New memory/ })).toBeTruthy();
   });

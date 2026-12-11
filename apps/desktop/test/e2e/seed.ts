@@ -290,8 +290,11 @@ export async function seed(
       saved++;
     }
     for (const s of SESSIONS) await call(desktop, "session_save_summary", s);
-    const listed = (await call(code, "session_list", {})) as unknown[];
-    return { memories: saved, sessions: Array.isArray(listed) ? listed.length : -1 };
+    const listed = (await call(code, "session_list", {})) as { sessions?: unknown[] };
+    return {
+      memories: saved,
+      sessions: Array.isArray(listed.sessions) ? listed.sessions.length : -1,
+    };
   } finally {
     await code.close();
     await desktop.close();

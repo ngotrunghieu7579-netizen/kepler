@@ -2,7 +2,7 @@ import { useId } from "react";
 import controls from "../../components/controls.module.css";
 import { useHostMutation } from "../../data/mutations";
 import { useJobStatus, useRefreshSettings, useSummaryModel } from "../../data/queries";
-import { ErrorText, plural, Section } from "./Section";
+import { ErrorText, plural, ReadError, Section } from "./Section";
 import styles from "./settings.module.css";
 
 /**
@@ -61,11 +61,15 @@ export function SummariesSection() {
         </div>
       </div>
       <ErrorText error={setModel.error} />
+      <ReadError what="the summary settings" queries={[model, status]} />
 
       {waiting > 0 && (
         <>
           <p className={`${styles.notice} ${styles.block}`}>
-            {`${plural(waiting, "session is", "sessions are")} waiting for Claude. Claude Code may be signed out or not found, or your usage limit was reached. Sign in to Claude (run claude in a terminal), then choose Retry. Summaries don't start again by themselves after you sign in.`}
+            {/* As the back end does (B-M2): a summary that finds Claude not ready waits (a few
+                minutes offline, until the limit resets, up to six hours signed out), then Kepler
+                tries again by itself; Retry ends the wait now. */}
+            {`${plural(waiting, "session is", "sessions are")} waiting for Claude. Claude Code may be signed out or not found, or your usage limit was reached. Kepler tries again by itself later, within a few hours. To start them now, sign in to Claude Code, then choose Retry.`}
           </p>
           <div className={styles.actions}>
             <button

@@ -15,9 +15,11 @@ import {
 import controls from "../components/controls.module.css";
 import { ChevronIcon, SearchIcon } from "../components/icons";
 import { PaneSplitter } from "../components/ResizeHandle";
-import { useStoredSize } from "../components/sizes";
+import { useElementWidth, useStoredSize } from "../components/sizes";
+import { useBulk } from "../data/bulk";
 import { useArchiveSession, useRestoreSession } from "../data/mutations";
 import { useProjects, useSession, useSessions } from "../data/queries";
+import { rpc } from "../host";
 import { quoted, WHO } from "../panel/labels";
 import { useAppState } from "../state/app-state";
 import { SessionPage } from "./SessionPage";
@@ -205,7 +207,7 @@ function Browser({
 
   // ---- Windowing, the cursor and the list's width ----
   const list = useRef<HTMLDivElement>(null);
-  const panes = useRef<HTMLDivElement>(null);
+  const [panesEl, panes] = useState<HTMLDivElement | null>(null);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the list appears
   useEffect(() => {
@@ -238,9 +240,14 @@ function Browser({
       scrolled.current = 0;
     },
   });
-  const [stored, setListW, resetListW] = useStoredSize("sessions.list");
-  const listW = stored ?? LIST.start;
-  const room = () => (panes.current?.clientWidth ?? 1200) - PREVIEW_MIN;
+  // The list never takes the preview's last PREVIEW_MIN: fitted again whenever the panes resize.
+  const panesWidth = useElementWidth(panesEl) ?? 1200;
+  const listMax = Math.max(LIST.min, Math.min(LIST.max, panesWidth - PREVIEW_MIN));
+  const [stored, setListW, resetListW] = useStoredSize("sessions.list", {
+    min: LIST.min,
+    max: listMax,
+  });
+  const listW = stored ?? Math.min(LIST.start, listMax);
 
   // ---- What there is to say instead of rows ----
   const filtering = client !== "" || project !== "" || query.trim() !== "";
@@ -313,6 +320,13 @@ function Browser({
             aria-label="Find a session"
             value={query}
             onChange={(e) => set.query(e.target.value)}
+            onKeyDown={(e) => {
+              // Esc clears the field first, as in the List; with it empty, Esc is the window's again.
+              if (e.key === "Escape" && query !== "") {
+                e.stopPropagation();
+                set.query("");
+              }
+            }}
           />
         </label>
         <p className={styles.count} role="status">
@@ -351,11 +365,18 @@ function Browser({
             aria-activedescendant={activeId}
             tabIndex={0}
             onKeyDown={cursor.onKeyDown}
+            // Chromium makes a scrolling box a Tab stop of its own; the scroller is taken out of
+            // the Tab order, and a click that lands on it hands the focus (and the arrows) here.
+            onFocus={(e) => {
+              if (e.target.hasAttribute("data-scroller"))
+                list.current?.focus({ preventScroll: true });
+            }}
           >
             <div
               ref={setScroller}
               className={styles.scroller}
               data-scroller=""
+              tabIndex={-1}
               onScroll={() => {
                 scrolled.current = scroller?.scrollTop ?? 0;
                 virtual.onScroll();
@@ -435,7 +456,7 @@ function Browser({
             pane={list}
             width={listW}
             min={LIST.min}
-            max={Math.max(LIST.min, Math.min(LIST.max, room()))}
+            max={listMax}
             onChange={setListW}
             onReset={resetListW}
             label="Resize the session list"
@@ -540,14 +561,22 @@ function Preview({
 }
 
 function FoldPreview({ title, sessions }: { title: string; sessions: SessionRowView[] }) {
-  const archive = useArchiveSession();
+  // One bulk, one Undo for the whole group (UI-19).
+  const { run, progress } = useBulk();
   const [error, setError] = useState<string | null>(null);
   const archiveAll = async () => {
     setError(null);
-    try {
-      for (const s of sessions) await archive.mutateAsync({ id: s.id });
-    } catch (err) {
-      setError(`Couldn't archive them. ${err instanceof Error ? err.message : String(err)}`);
+    const result = await run(sessions, (s) => rpc.call("archiveSession", { id: s.id }), {
+      label: (done) =>
+        done.length === 1
+          ? `Archived ${quoted(done[0]?.title ?? "")}`
+          : `Archived ${done.length} sessions`,
+      undoOne: (s) => rpc.call("restoreSession", { id: s.id }),
+    });
+    if (result.failed > 0) {
+      setError(
+        `Couldn't archive ${result.failed} of ${sessions.length}. ${result.error ?? ""}`.trim(),
+      );
     }
   };
   return (
@@ -567,10 +596,12 @@ function FoldPreview({ title, sessions }: { title: string; sessions: SessionRowV
         <button
           type="button"
           className={controls.button}
-          disabled={archive.isPending}
+          disabled={progress !== null}
           onClick={() => void archiveAll()}
         >
-          Archive all {sessions.length}
+          {progress
+            ? `Archiving ${progress.done} of ${progress.total}…`
+            : `Archive all ${sessions.length}`}
         </button>
       </div>
     </aside>
@@ -616,7 +647,8 @@ function SessionPreview({
     <aside className={styles.preview} aria-label={s.title}>
       <p className={styles.where}>
         <Dot project={project} />
-        {project?.name ?? "About me"}
+        {/* A session of a project whose name hasn't loaded yet is not "About me". */}
+        {s.projectId ? (project?.name ?? "") : "About me"}
       </p>
       <h2 className={styles.heading}>{s.title}</h2>
       <dl className={styles.facts}>

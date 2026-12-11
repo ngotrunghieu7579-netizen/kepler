@@ -79,6 +79,21 @@ describe("migrations", () => {
     store.close();
   });
 
+  it("says the data is being updated, not that Kepler was updated, when the schema is older (G-9)", () => {
+    const dir = freshDataDir();
+    const store = openStore({ dataDir: dir });
+    setUserVersion(dir, SCHEMA_VERSION - 1);
+
+    expect(() => writeTx(store, () => store.db.exec(insertMemory))).toThrow(NewerSchemaError);
+    expect(() => writeTx(store, () => store.db.exec(insertMemory))).toThrow(
+      /being updated or restored/,
+    );
+    expect(() => writeTx(store, () => store.db.exec(insertMemory))).not.toThrow(
+      /Kepler was updated/,
+    );
+    store.close();
+  });
+
   it("records every memory change in change_log", () => {
     const store = openStore({ dataDir: freshDataDir() });
     store.db.exec(insertMemory);
@@ -311,5 +326,17 @@ describe("migrations", () => {
       { tbl: "link", row_id: "m1", op: "insert" },
     ]);
     store.close();
+  });
+});
+
+describe("the schema messages say it plainly (review, fix round 1)", () => {
+  it("names no schema numbers and no process", () => {
+    for (const message of [
+      new NewerSchemaError(SCHEMA_VERSION + 1).message,
+      new NewerSchemaError(SCHEMA_VERSION - 1, false).message,
+    ]) {
+      expect(message).not.toMatch(/schema|process|\d/);
+      expect(message).toMatch(/^[A-Z][^\n]*\.$/);
+    }
   });
 });

@@ -1,5 +1,6 @@
 // What the palette can do besides finding things: commands, and the Settings sections it can open.
 import type { Dispatch } from "react";
+import { connectAndShow } from "../data/connect";
 import type { RpcClient } from "../rpc";
 import type { Action } from "../state/app-state";
 import type { SettingEntry } from "./group";
@@ -11,8 +12,9 @@ export interface Command {
 }
 
 /**
- * Connect always shows its diff first, so these open the Settings section that runs it; the
- * palette never writes a client's config itself.
+ * Connect to Claude is the same one tap as Settings' button and the chip's (CF-16): it starts the
+ * connect store's run and opens Settings → Claude, where the progress and the result show. With
+ * every Claude app on this PC connected it only opens that section.
  */
 export const COMMANDS: Command[] = [
   { id: "new-memory", title: "New memory", run: (dispatch) => dispatch({ type: "newMemory" }) },
@@ -29,7 +31,8 @@ export const COMMANDS: Command[] = [
   {
     id: "connect-claude",
     title: "Connect to Claude",
-    run: (dispatch) => dispatch({ type: "openSheet", sheet: "settings", target: "claude" }),
+    run: (dispatch) =>
+      connectAndShow(() => dispatch({ type: "openSheet", sheet: "settings", target: "claude" })),
   },
 ];
 
@@ -42,15 +45,12 @@ export const SETTINGS: SettingEntry[] = [
   { section: "summaries", title: "Summaries", group: "General" },
   { section: "background-work", title: "Background work", group: "General" },
   { section: "search-model", title: "Search model", group: "General" },
-  { section: "claude", title: "Claude", group: "Claude", short: "Connection" },
-  {
-    section: "desktop-instructions",
-    title: "Claude Desktop instructions",
-    group: "Claude",
-    short: "Desktop instructions",
-  },
-  { section: "ignored-folders", title: "Ignored folders", group: "Claude" },
-  { section: "import", title: "Import", group: "Claude", short: "Import history" },
+  // Agents, not Claude: Codex connects here too (decisions, 2026-12-11). Each entry has one name,
+  // the same in the index, on its page and in the palette.
+  { section: "claude", title: "Connections", group: "Agents" },
+  { section: "desktop-instructions", title: "Claude Desktop instructions", group: "Agents" },
+  { section: "ignored-folders", title: "Ignored folders", group: "Agents" },
+  { section: "import", title: "Import history", group: "Agents" },
   { section: "data-folder", title: "Data folder", group: "Your data" },
   { section: "backup", title: "Backup", group: "Your data" },
   { section: "outbound", title: "What leaves this PC", group: "Your data" },

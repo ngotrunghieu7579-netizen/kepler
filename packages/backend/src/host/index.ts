@@ -1,10 +1,14 @@
 // Entry for the app's back-end host, run by Electron as a utilityProcess.
 // Electron's types are described structurally here: @kepler/backend never imports Electron.
 
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { realDesktopProcessDeps } from "../connect/desktop-process.js";
 import { openStore } from "../db/open.js";
+import { DB_FILE, resolveDataDir } from "../db/paths.js";
 import { runDoctor } from "../doctor.js";
 import { kickWorkerIfRunnable } from "../jobs/kick.js";
+import { removeLeftovers } from "../ops-app-only/leftovers.js";
 import {
   BACKUP_CHECK_MS,
   BACKUP_DELAY_MS,
@@ -14,7 +18,8 @@ import {
   WARM_UP_DELAY_MS,
 } from "./host.js";
 import { connectTargetFor } from "./node-exe.js";
-import type { ChangesEvent, HostRequest } from "./protocol.js";
+import type { ChangesEvent, ConnectRunEvent, HostRequest } from "./protocol.js";
+import { classifyOpenError, type HostProblem, hostProblem, recoveryHandler } from "./recovery.js";
 
 interface PortLike {
   on(event: "message", listener: (e: { data: unknown }) => void): void;
@@ -33,7 +38,8 @@ export type FromMain = { type: "connect" };
 /** Messages to Electron's main process. */
 export type ToMain =
   | { type: "ready"; doctor: Awaited<ReturnType<typeof runDoctor>> }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string }
+  | { type: "fatal"; problem: HostProblem };
 
 const POLL_MS = 300;
 const PRUNE_MS = 60 * 60 * 1000;
@@ -54,64 +60,99 @@ function reportError(error: Error): void {
   port0.postMessage({ type: "error", message: error.message } satisfies ToMain);
 }
 
-let store: ReturnType<typeof openStore>;
+// A database that can't be opened, or that a newer Kepler made, is not a crash: the host stays up in
+// recovery mode, main shows the recovery screen, and nothing restarts in a loop.
+let problem: HostProblem | null = null;
+let opened: ReturnType<typeof openStore> | null = null;
 try {
-  store = openStore();
+  opened = openStore();
+  if (opened.readOnly) {
+    problem = hostProblem("newer", join(opened.dataDir, DB_FILE));
+    opened.close();
+    opened = null;
+  }
 } catch (error) {
-  // Main restarts the host; the renderer's calls time out and say the back end can't be reached.
-  reportError(error as Error);
-  process.exit(1);
+  problem = classifyOpenError(error, resolveDataDir());
+}
+if (problem || !opened) {
+  recover(problem ?? hostProblem("unreadable", join(resolveDataDir(), DB_FILE)));
+} else {
+  serve(opened);
 }
 
-// kepler.js is built next to host.js. Electron's executable runs it as plain Node with ELECTRON_RUN_AS_NODE.
-const KEPLER_JS = fileURLToPath(new URL("./kepler.js", import.meta.url));
-// Connecting points Claude at this build's kepler.js: the installed one in resources/kepler (no frozen
-// copy: the path is stable), or the checkout's dist in development.
-const host = createHost(store, {
-  connect: connectTargetFor(KEPLER_JS) ?? undefined,
-  onError: reportError,
-  warmUpDelayMs: WARM_UP_DELAY_MS,
-  backups: { delayMs: BACKUP_DELAY_MS, checkMs: BACKUP_CHECK_MS },
-  kickCheckMs: KICK_CHECK_MS,
-  docs: { scanDelayMs: DOC_SCAN_DELAY_MS },
-  kickWorker: () =>
-    kickWorkerIfRunnable(store, KEPLER_JS, { ...process.env, ELECTRON_RUN_AS_NODE: "1" }),
-});
-const ports = new Set<PortLike>();
-
-function attach(port: PortLike): void {
-  ports.add(port);
-  port.on("message", (e) => {
-    // handle() never rejects: errors become error responses.
-    void host
-      .handle(e.data as HostRequest)
-      .then((response) => port.postMessage(response))
-      .catch(reportError);
+function recover(found: HostProblem): void {
+  const answer = recoveryHandler(resolveDataDir(), found, reportError);
+  port0.postMessage({ type: "fatal", problem: found } satisfies ToMain);
+  port0.on("message", (e) => {
+    if ((e.data as FromMain)?.type !== "connect") return;
+    for (const port of e.ports) {
+      port.on("message", (m) => {
+        void answer(m.data as HostRequest).then((response) => port.postMessage(response));
+      });
+      port.start();
+    }
   });
-  port.on("close", () => ports.delete(port));
-  port.start();
 }
 
-parentPort.on("message", (e) => {
-  const message = e.data as FromMain;
-  // Main sends a fresh port each time the window (re)loads or the host restarts.
-  if (message?.type === "connect") for (const port of e.ports) attach(port);
-});
+function serve(store: ReturnType<typeof openStore>): void {
+  // kepler.js is built next to host.js. Electron's executable runs it as plain Node with ELECTRON_RUN_AS_NODE.
+  const KEPLER_JS = fileURLToPath(new URL("./kepler.js", import.meta.url));
+  // Connecting points Claude at this build's kepler.js: the installed one in resources/kepler (no frozen
+  // copy: the path is stable), or the checkout's dist in development.
+  const ports = new Set<PortLike>();
+  const host = createHost(store, {
+    connect: connectTargetFor(KEPLER_JS) ?? undefined,
+    // Refuses (sees no process) outside the installed app and in any sandbox.
+    desktopProcess: realDesktopProcessDeps(process.env),
+    onConnectRun: (run) => {
+      const event: ConnectRunEvent = { event: "connectRun", run };
+      for (const port of ports) port.postMessage(event);
+    },
+    onError: reportError,
+    warmUpDelayMs: WARM_UP_DELAY_MS,
+    backups: { delayMs: BACKUP_DELAY_MS, checkMs: BACKUP_CHECK_MS },
+    kickCheckMs: KICK_CHECK_MS,
+    docs: { scanDelayMs: DOC_SCAN_DELAY_MS },
+    kickWorker: () =>
+      kickWorkerIfRunnable(store, KEPLER_JS, { ...process.env, ELECTRON_RUN_AS_NODE: "1" }),
+  });
 
-setInterval(() => {
-  const changes = host.pollChanges();
-  if (changes.length === 0) return;
-  const event: ChangesEvent = { event: "changes", changes };
-  for (const port of ports) port.postMessage(event);
-}, POLL_MS);
+  function attach(port: PortLike): void {
+    ports.add(port);
+    port.on("message", (e) => {
+      // handle() never rejects: errors become error responses.
+      void host
+        .handle(e.data as HostRequest)
+        .then((response) => port.postMessage(response))
+        .catch(reportError);
+    });
+    port.on("close", () => ports.delete(port));
+    port.start();
+  }
 
-host.pruneChanges();
-setInterval(() => host.pruneChanges(), PRUNE_MS);
+  port0.on("message", (e) => {
+    const message = e.data as FromMain;
+    // Main sends a fresh port each time the window (re)loads or the host restarts.
+    if (message?.type === "connect") for (const port of e.ports) attach(port);
+  });
 
-// Reports the native modules loaded inside the utilityProcess. No keyring probe: the app
-// must not write a credential on every start, and the slice doesn't need the keyring.
-runDoctor({ dataDir: store.dataDir, keyring: false, embedding: false })
-  .then((doctor) => parentPort?.postMessage({ type: "ready", doctor } satisfies ToMain))
-  .catch((error: unknown) =>
-    reportError(error instanceof Error ? error : new Error(String(error))),
-  );
+  setInterval(() => {
+    const changes = host.pollChanges();
+    if (changes.length === 0) return;
+    const event: ChangesEvent = { event: "changes", changes };
+    for (const port of ports) port.postMessage(event);
+  }, POLL_MS);
+
+  host.pruneChanges();
+  setInterval(() => host.pruneChanges(), PRUNE_MS);
+  // A host or worker killed mid-backup or mid-summary leaves files behind (G-29).
+  removeLeftovers(store.dataDir);
+
+  // Reports the native modules loaded inside the utilityProcess. No keyring probe: the app
+  // must not write a credential on every start, and the slice doesn't need the keyring.
+  runDoctor({ dataDir: store.dataDir, keyring: false, embedding: false })
+    .then((doctor) => port0.postMessage({ type: "ready", doctor } satisfies ToMain))
+    .catch((error: unknown) =>
+      reportError(error instanceof Error ? error : new Error(String(error))),
+    );
+}

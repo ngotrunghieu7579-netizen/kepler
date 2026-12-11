@@ -54,6 +54,44 @@ describe("rpc client", () => {
   });
 });
 
+describe("rpc client and the one-tap connect (area 1, CF-16)", () => {
+  it("passes connectRun events to their own listeners, and changes to theirs", async () => {
+    const { port, hostPort } = fakeHost((req) => ({ id: req.id, ok: true, result: null }));
+    const rpc = createRpcClient();
+    rpc.attach(port);
+    const changes = vi.fn();
+    rpc.onChanges(changes);
+    const run = {
+      id: 1,
+      kind: "connect",
+      state: "running",
+      startedAt: "2026-12-09T10:00:00.000Z",
+      finishedAt: null,
+      clients: [],
+    };
+    const got = new Promise((resolve) => rpc.onConnectRun(resolve));
+    hostPort.postMessage({ event: "connectRun", run });
+    await expect(got).resolves.toEqual(run);
+    expect(changes).not.toHaveBeenCalled();
+    port.close();
+  });
+
+  it("stops calling a connectRun listener after it unsubscribes", async () => {
+    const { port, hostPort } = fakeHost((req) => ({ id: req.id, ok: true, result: null }));
+    const rpc = createRpcClient();
+    rpc.attach(port);
+    const listener = vi.fn();
+    const stop = rpc.onConnectRun(listener);
+    stop();
+    const later = new Promise((resolve) => rpc.onChanges(resolve));
+    hostPort.postMessage({ event: "connectRun", run: { id: 2 } });
+    hostPort.postMessage({ event: "changes", changes: [] });
+    await later;
+    expect(listener).not.toHaveBeenCalled();
+    port.close();
+  });
+});
+
 describe("rpc client when the host is gone (final review, Important 1)", () => {
   it("rejects a call the host never answers, so the screen can say so", async () => {
     const channel = new MessageChannel(); // nobody listens on port2

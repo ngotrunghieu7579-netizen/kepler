@@ -7,7 +7,10 @@ import type { Project } from "../types.js";
 const MAX_LENGTH = 150;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are refused on purpose
 const BAD_CHARS = /[<>:"|?*\u0000-\u001f]/;
-const RESERVED = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
+/** Windows device names, the superscript-digit ports and the console's two included. */
+export const RESERVED = /^(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]|CONIN\$|CONOUT\$)$/i;
+/** Bidirectional controls: they make a name read differently from what it is ("x‮gnp.md"). */
+const BIDI = /[؜‎‏‪-‮⁦-⁩]/;
 
 function invalid(input: string, why: string): KeplerError {
   return new KeplerError("invalid", `Bad document path "${input}": ${why}.`);
@@ -23,15 +26,17 @@ export function docRelPath(input: string, options: { folder?: boolean } = {}): s
   if (path.length > MAX_LENGTH) throw invalid(input, `it is longer than ${MAX_LENGTH} characters`);
   if (BAD_CHARS.test(path))
     throw invalid(input, 'it uses one of the characters < > : " | ? * or a control character');
+  if (BIDI.test(path)) throw invalid(input, "it uses a character that reverses the text direction");
   const segments = path.split("/");
   for (const s of segments) {
     if (s === "") throw invalid(input, "it must be relative, with no empty parts");
     if (s === "." || s === "..") throw invalid(input, 'it must not contain "." or ".."');
     if (/[. ]$/.test(s)) throw invalid(input, `"${s}" must not end in a dot or a space`);
+    if (/^\s/.test(s)) throw invalid(input, `"${s}" must not start with a space`);
     if (RESERVED.test((s.split(".")[0] ?? "").trim()))
       throw invalid(input, `"${s}" is a reserved name`);
+    if (s.toLowerCase() === ".recycle") throw invalid(input, '".recycle" is reserved');
   }
-  if (segments[0]?.toLowerCase() === ".recycle") throw invalid(input, '".recycle" is reserved');
   const isMd = /\.md$/i.test(path);
   if (options.folder) {
     if (isMd) throw invalid(input, "a folder must not end in .md");

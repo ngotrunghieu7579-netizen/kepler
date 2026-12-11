@@ -79,10 +79,16 @@ export function listLinks(db: Db, memoryId: string): LinkView[] {
   return views;
 }
 
-const linkKindSchema = z.enum(["related", "supersedes", "derived_from"]);
+const linkKindSchema = z
+  .enum(["related", "supersedes", "derived_from"])
+  .describe("related, supersedes (from replaces to) or derived_from (from was made from to)");
 const id = z.string().trim().min(1);
 
-export const linkInput = z.object({ from: id, to: id, kind: linkKindSchema });
+export const linkInput = z.object({
+  from: id.describe("The id of the memory the link starts from"),
+  to: id.describe("The id of the memory, session or document it points to"),
+  kind: linkKindSchema,
+});
 export type LinkMemoriesInput = z.input<typeof linkInput>;
 
 export function linkMemories(store: Store, caller: Caller, raw: LinkMemoriesInput): LinkView {
@@ -94,21 +100,37 @@ export function linkMemories(store: Store, caller: Caller, raw: LinkMemoriesInpu
   });
 }
 
-export const unlinkInput = z.object({ from: id, to: id });
+export const unlinkInput = z.object({
+  from: id.describe("The id of the memory the link starts from"),
+  to: id.describe("The id it points to"),
+  kind: linkKindSchema
+    .optional()
+    .describe(
+      "Remove only the link of this kind; leave out to remove every link from one to the other",
+    ),
+});
 export type UnlinkMemoriesInput = z.input<typeof unlinkInput>;
 
-/** Removes every kind of link from `from` to `to`. */
+/** Removes the link of `kind` from `from` to `to`, or every kind of link between them (B-26). */
 export function unlinkMemories(
   store: Store,
   _caller: Caller,
   raw: UnlinkMemoriesInput,
 ): { removed: number } {
-  const { from, to } = unlinkInput.parse(raw);
+  const { from, to, kind } = unlinkInput.parse(raw);
   return writeTx(store, () => {
-    const removed = Number(
-      store.db.prepare("delete from link where from_id = ? and to_id = ?").run(from, to).changes,
-    );
-    if (removed === 0) throw new KeplerError("not_found", `No link from ${from} to ${to}.`);
+    const done = kind
+      ? store.db
+          .prepare("delete from link where from_id = ? and to_id = ? and kind = ?")
+          .run(from, to, kind)
+      : store.db.prepare("delete from link where from_id = ? and to_id = ?").run(from, to);
+    const removed = Number(done.changes);
+    if (removed === 0) {
+      throw new KeplerError(
+        "not_found",
+        kind ? `No ${kind} link from ${from} to ${to}.` : `No link from ${from} to ${to}.`,
+      );
+    }
     return { removed };
   });
 }
@@ -133,9 +155,15 @@ function repointLink(db: Db, from: string, to: string, original: LinkOrigin): vo
 }
 
 export const mergeInput = z.object({
-  keep: id,
-  other: id,
-  body: z.string().trim().min(1).max(20_000).optional(),
+  keep: id.describe("The id of the memory to keep"),
+  other: id.describe("The id of the memory merged into it, which is then archived"),
+  body: z
+    .string()
+    .trim()
+    .min(1)
+    .max(20_000)
+    .optional()
+    .describe("A rewritten body for the kept memory; leave out to keep its own"),
   reason: z
     .string()
     .trim()
@@ -156,7 +184,16 @@ export function mergeMemories(store: Store, caller: Caller, raw: MergeMemoriesIn
     const db = store.db;
     const keepMemory = getMemory(db, keep);
     if (!keepMemory) throw new KeplerError("not_found", `No memory with id ${keep}.`);
-    if (!getMemory(db, other)) throw new KeplerError("not_found", `No memory with id ${other}.`);
+    const otherMemory = getMemory(db, other);
+    if (!otherMemory) throw new KeplerError("not_found", `No memory with id ${other}.`);
+    for (const m of [keepMemory, otherMemory]) {
+      if (m.kind === "session_summary") {
+        throw new KeplerError(
+          "invalid",
+          `${m.id} is a session summary, so it can't be merged. Correct it with session_update on its session, or archive the session with session_archive.`,
+        );
+      }
+    }
     if (keepMemory.archived)
       throw new KeplerError("invalid", "Cannot merge into an archived memory.");
 

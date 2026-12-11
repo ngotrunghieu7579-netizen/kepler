@@ -535,3 +535,151 @@ describe("lease and kick follow-ups", () => {
     store.close();
   });
 });
+
+describe("a lease that ran out while its worker slept (G-19)", () => {
+  /** A worker A that has claimed the one summary and is still running it when the PC sleeps. */
+  async function sleepingWorker(
+    store: ReturnType<typeof freshStore>,
+    firstRun: () => Promise<void>,
+  ) {
+    let t = new Date("2026-03-01T00:00:00Z");
+    enqueue(store.db, "summarize_session", { sessionId: "s" }, { runAfter: t.toISOString() });
+    let calls = 0;
+    const handler: JobHandler = async () => {
+      calls++;
+      if (calls === 1) await firstRun();
+      return "done";
+    };
+    const holderA = `${process.pid}-a`; // a live process
+    const a = drain({
+      store,
+      holder: holderA,
+      handlers: { summarize_session: handler },
+      now: () => t,
+      heartbeatMs: 3_600_000, // the heartbeat doesn't beat during the sleep
+    });
+    while (calls === 0) await new Promise((r) => setImmediate(r));
+    t = new Date(t.getTime() + 10 * 60_000); // ten minutes asleep: A's lease ran out
+    return {
+      a,
+      holderA,
+      handler,
+      calls: () => calls,
+      now: () => t,
+    };
+  }
+
+  it("a second worker leaves a live worker's job alone when its heartbeat comes back", async () => {
+    const store = freshStore();
+    clearJobs(store);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const w = await sleepingWorker(store, () => gate);
+    // On wake the host starts worker B; A's heartbeat beats again while B looks.
+    const b = await drain({
+      store,
+      holder: `${process.pid}-b`,
+      handlers: { summarize_session: w.handler },
+      now: w.now,
+      sleep: async () => {
+        renewLease(store, "worker", w.holderA, 60_000, w.now());
+      },
+    });
+    expect(b.claimed).toBe(0);
+    expect(w.calls()).toBe(1);
+    expect(jobs(store)[0]?.status).toBe("running");
+    release();
+    expect((await w.a).done).toBe(1);
+    expect(w.calls()).toBe(1);
+    expect(jobs(store)[0]?.status).toBe("done");
+    store.close();
+  });
+
+  it("a worker that never comes back is taken over, and its late outcome is dropped", async () => {
+    const store = freshStore();
+    clearJobs(store);
+    let fail!: (e: Error) => void;
+    const gate = new Promise<void>((_, reject) => {
+      fail = reject;
+    });
+    const w = await sleepingWorker(store, () => gate);
+    let waited = 0;
+    const b = await drain({
+      store,
+      holder: `${process.pid}-b`,
+      handlers: { summarize_session: w.handler },
+      now: w.now,
+      sleep: async (ms: number) => {
+        waited += ms;
+      },
+    });
+    expect(b.done).toBe(1);
+    expect(w.calls()).toBe(2);
+    // A finally ends, with an error: it no longer holds the lease, so it writes nothing.
+    fail(new Error("late"));
+    await w.a;
+    expect(jobs(store)[0]).toMatchObject({ status: "done", attempts: 0, last_error: null });
+    // B gave A longer than one heartbeat (20 s) to come back before taking over.
+    expect(waited).toBeGreaterThan(20_000);
+    store.close();
+  });
+
+  it("the lease of a worker whose process is gone is taken over at once", async () => {
+    const { spawnSync } = await import("node:child_process");
+    const gone = spawnSync(process.execPath, ["-e", ""]).pid;
+    const store = freshStore();
+    clearJobs(store);
+    const t = new Date("2026-03-01T00:10:00Z");
+    enqueue(store.db, "embed_memory", { id: "m1" }, { runAfter: "2026-03-01T00:00:00.000Z" });
+    acquireLease(store, "worker", `${gone}-dead`, 60_000, new Date("2026-03-01T00:00:00Z"));
+    const sleep = vi.fn(async () => {});
+    const result = await drain({
+      store,
+      handlers: { embed_memory: async () => "done" },
+      now: () => t,
+      sleep,
+    });
+    expect(result.done).toBe(1);
+    expect(sleep).not.toHaveBeenCalled();
+    store.close();
+  });
+});
+
+describe("kick while the store is read-only (G-40)", () => {
+  it("starts no worker for data a newer Kepler made: it would only exit at once", async () => {
+    const { startDetachedWorker } = await import("../src/hook/session-end.js");
+    const { kickWorkerIfRunnable } = await import("../src/jobs/kick.js");
+    const spawn = vi.mocked(startDetachedWorker);
+    spawn.mockClear();
+    const store = freshStore();
+    clearJobs(store);
+    enqueue(store.db, "capture_session", { sessionId: "s" });
+    expect(kickWorkerIfRunnable({ ...store, readOnly: true }, "kepler.js", {})).toBe(false);
+    expect(spawn).not.toHaveBeenCalled();
+    store.close();
+  });
+});
+
+describe("a failed try's full error (G-17, review)", () => {
+  it("goes to worker.log, since Settings shows only a plain sentence", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const store = freshStore();
+    clearJobs(store);
+    enqueue(store.db, "embed_memory", { id: "m1" });
+    await drain({
+      store,
+      handlers: {
+        embed_memory: async () => {
+          throw new Error("claude exited with 1 and no JSON: boom");
+        },
+      },
+    });
+    expect(readFileSync(join(store.dataDir, "logs", "worker.log"), "utf8")).toMatch(
+      /embed_memory job \d+ failed \(try 1 of 5\): claude exited with 1 and no JSON: boom/,
+    );
+    store.close();
+  });
+});

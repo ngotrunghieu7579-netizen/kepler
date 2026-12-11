@@ -4,7 +4,12 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { claudeHome, desktopConfigCandidates, resolveClaudeBin } from "../claude-paths.js";
+import {
+  claudeHome,
+  claudeJsonFile,
+  desktopConfigCandidates,
+  resolveClaudeBin,
+} from "../claude-paths.js";
 import { readConfig } from "../config.js";
 import { setMetaIfMissing } from "../db/meta.js";
 import { openStore, writeTx } from "../db/open.js";
@@ -283,7 +288,7 @@ export async function runConnectCommand(
   }
 
   try {
-    const result = applyChanges(changes, { claude, now: now() });
+    const result = await applyChanges(changes, { claude, now: now() });
     for (const change of changes) {
       if (change.kind === "file" || result.written.includes(change.path))
         out(`Done: ${change.label}\n`);
@@ -299,7 +304,7 @@ export async function runConnectCommand(
   if (mode === "connect" && frozen) {
     const referenced = [
       join(home, "settings.json"),
-      join(dirname(home), ".claude.json"),
+      claudeJsonFile(env),
       // The plugin names kepler.js too: Kepler's own files and Claude Code's installed copy of them.
       ...pluginFiles(pluginMarketplaceDir(dataDir)),
       ...installedPluginFiles(home),

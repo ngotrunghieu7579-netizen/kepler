@@ -4,11 +4,14 @@ import { ORBIT_RATE, orbitClock, orbitRate } from "../src/renderer/src/space/orb
 import {
   type CameraState,
   cameraPosition,
+  cutsToGoal,
   deg,
   dragTurn,
+  farPlane,
   freshHands,
   goalFor,
   homeDistance,
+  homeTurn,
   nearestTurn,
   planetDistance,
   stepCamera,
@@ -155,5 +158,50 @@ describe("the orbits", () => {
   it("stand still until the clock moves", () => {
     orbitClock.setPlanets([{ projectId: "a", orbitRadius: 3 }]);
     expect(orbitClock.at("a", 3, 0)).toEqual({ x: 3, z: 0 });
+  });
+});
+
+describe("farPlane (SP-12)", () => {
+  it("reaches past the whole system from the farthest the camera can stand", () => {
+    for (const extent of [3, 30, 90, 140]) {
+      for (const [w, h] of [
+        [820, 560],
+        [1920, 1080],
+      ] as const) {
+        const farthest = homeDistance(extent, w, h) * VIEW.zoom.max;
+        expect(farPlane(extent, w, h)).toBeGreaterThan(farthest + extent);
+      }
+    }
+    expect(farPlane(Number.NaN, 820, 560)).toBe(400);
+  });
+});
+
+describe("Home's turn (SP-25)", () => {
+  const TURN = 2 * Math.PI;
+
+  it("is the whole turn nearest to where the system has turned", () => {
+    expect(homeTurn(0)).toBe(0);
+    expect(homeTurn(1)).toBe(0);
+    expect(homeTurn(-2)).toBeCloseTo(0, 10);
+    expect(homeTurn(TURN - 0.5)).toBeCloseTo(TURN, 10);
+    expect(homeTurn(3 * TURN + 0.2)).toBeCloseTo(3 * TURN, 10);
+  });
+
+  it("brings the camera back to the home angle the short way round", () => {
+    const hands = { ...freshHands(), homeAz: 2.5 };
+    hands.homeAz = homeTurn(hands.homeAz);
+    const goal = goalFor({ kind: "system", extent: 20 }, hands, 1600, 1000);
+    // The home angle, seen from where the camera is: less than half a turn back.
+    const back = nearestTurn(goal.az, 2.5);
+    expect(Math.abs(back - 2.5)).toBeLessThanOrEqual(Math.PI);
+    expect(Math.cos(goal.az)).toBeCloseTo(1, 10);
+  });
+});
+
+describe("a glide under a sheet (SP-28)", () => {
+  it("cuts to the goal while dimmed or with reduced motion, and glides otherwise", () => {
+    expect(cutsToGoal(true, false)).toBe(true);
+    expect(cutsToGoal(false, true)).toBe(true);
+    expect(cutsToGoal(false, false)).toBe(false);
   });
 });

@@ -28,7 +28,7 @@ export interface SettingEntry {
   section: string;
   title: string;
   /** The heading the Settings index files it under. */
-  group: "General" | "Claude" | "Your data" | "Kepler";
+  group: "General" | "Agents" | "Your data" | "Kepler";
   /** A shorter name for the index, where the group heading already says part of it. */
   short?: string;
 }
@@ -205,7 +205,7 @@ export function groupResults({
     }));
 
   const settingItems: PaletteItem[] = settings
-    // The index names some pages more shortly ("Connection", "Import history"): both names find them.
+    // A page may also have a shorter index name (`short`): both names find it.
     .filter(
       (setting) =>
         matches(setting.title, words, scoped) ||

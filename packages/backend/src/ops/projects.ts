@@ -2,10 +2,11 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { listDocRows } from "../db/doc-rows.js";
-import { foldName } from "../db/fold.js";
+import { foldProjectName, oneLine } from "../db/fold.js";
 import { rowToMemory } from "../db/memory-rows.js";
 import { type Store, writeTx } from "../db/open.js";
 import { findProject, getProjectRow, projectNameSuggestions } from "../db/project-rows.js";
+import { RESERVED } from "../docs/paths.js";
 import { KeplerError } from "../errors.js";
 import { type Caller, type DocEntry, type Memory, PROJECT_RAMPS, type Project } from "../types.js";
 
@@ -32,8 +33,13 @@ const briefWithSchema = z
   );
 
 export const createProjectInput = z.object({
-  name: z.string().trim().min(1).max(100),
-  description: z.string().trim().max(2_000).optional(),
+  name: z.string().trim().min(1).max(100).describe("The project's name, on one line"),
+  description: z
+    .string()
+    .trim()
+    .max(2_000)
+    .optional()
+    .describe("What the project is, shown at the top of its briefing"),
   color: colorSchema.optional(),
   surface: surfaceSchema.optional(),
   brief_with: briefWithSchema.optional(),
@@ -51,8 +57,13 @@ export const refInput = z.object({
 export type ProjectRefInput = z.input<typeof refInput>;
 
 export const updateProjectInput = refInput.extend({
-  name: z.string().trim().min(1).max(100).optional(),
-  description: z.string().trim().max(2_000).optional(),
+  name: z.string().trim().min(1).max(100).optional().describe("A new name, on one line"),
+  description: z
+    .string()
+    .trim()
+    .max(2_000)
+    .optional()
+    .describe("A new description, replacing the old one"),
   color: colorSchema.optional(),
   surface: surfaceSchema.nullable().optional().describe("Pass null to go back to the app's pick"),
   brief_with: briefWithSchema.optional().describe("Replaces the list; pass [] to clear it"),
@@ -77,6 +88,8 @@ function slugify(name: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
+  // A folder named like a Windows device (con, aux, com1) trips up Explorer and backups (B-35).
+  if (RESERVED.test(slug)) return `${slug}-project`;
   return slug || "project";
 }
 
@@ -91,20 +104,31 @@ function resolveBriefWith(store: Store, refs: string[], selfId?: string): string
   return ids;
 }
 
+/** A name must not be another project's name, nor its slug: either would make a ref ambiguous. */
 function assertNameFree(store: Store, name: string, exceptId?: string): void {
-  const wanted = foldName(name);
-  const rows = store.db.prepare("select id, name from project").all() as {
-    id: string;
-    name: string;
-  }[];
-  if (rows.some((r) => r.id !== exceptId && foldName(r.name) === wanted)) {
+  const wanted = foldProjectName(name);
+  const rows = (
+    store.db.prepare("select id, name, slug from project").all() as {
+      id: string;
+      name: string;
+      slug: string;
+    }[]
+  ).filter((r) => r.id !== exceptId);
+  if (rows.some((r) => foldProjectName(r.name) === wanted)) {
     throw new KeplerError("conflict", `A project named "${name}" already exists.`);
+  }
+  const bySlug = rows.find((r) => foldProjectName(r.slug) === wanted);
+  if (bySlug) {
+    throw new KeplerError(
+      "conflict",
+      `The name "${name}" already leads to the project "${bySlug.name}". Pick another name.`,
+    );
   }
 }
 
 export function createProject(store: Store, caller: Caller, raw: CreateProjectInput): Project {
   const input = createProjectInput.parse(raw);
-  input.name = input.name.normalize("NFC");
+  input.name = oneLine(input.name).normalize("NFC");
   const id = randomUUID();
   const now = new Date().toISOString();
 
@@ -205,7 +229,7 @@ export function getProject(store: Store, _caller: Caller, raw: ProjectRefInput):
 
 export function updateProject(store: Store, _caller: Caller, raw: UpdateProjectInput): Project {
   const input = updateProjectInput.parse(raw);
-  if (input.name !== undefined) input.name = input.name.normalize("NFC");
+  if (input.name !== undefined) input.name = oneLine(input.name).normalize("NFC");
   return writeTx(store, () => {
     const project = resolveProject(store, input.project);
     if (input.name !== undefined) assertNameFree(store, input.name, project.id);

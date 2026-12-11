@@ -9,6 +9,7 @@ import { formatDay } from "../../panel/labels";
 import { DocEditor } from "./DocEditor";
 import { DocHistory } from "./DocHistory";
 import styles from "./DocPane.module.css";
+import { getDocDraft } from "./doc-drafts";
 import { DOC_BY } from "./labels";
 import { Markdown } from "./Markdown";
 import { baseName, parentOf, resolveDocLink, withoutMd } from "./tree-model";
@@ -48,16 +49,19 @@ export function DocPane({
   onDeleted,
 }: Props) {
   const { path } = entry;
-  const [mode, setMode] = useState<Mode>(startEditing ? "edit" : "read");
+  // Unsaved text kept for this document opens straight in the editor (doc-drafts).
+  const editing = startEditing || getDocDraft(project, path) !== undefined;
+  const [mode, setMode] = useState<Mode>(editing ? "edit" : "read");
   const [note, setNote] = useState<string | null>(null);
   const doc = useDoc(project, entry.missing ? null : path);
   const remove = useDeleteDoc();
   const moveId = useId();
 
-  // Another document: back to reading, unless it was just made.
+  // Another document: back to reading, unless it was just made, moved while being edited, or
+  // has unsaved text kept.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the path is the trigger
   useEffect(() => {
-    setMode(startEditing ? "edit" : "read");
+    setMode(editing ? "edit" : "read");
     setNote(null);
   }, [path, startEditing]);
 

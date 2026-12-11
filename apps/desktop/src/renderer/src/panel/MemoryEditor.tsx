@@ -70,9 +70,26 @@ export function MemoryEditor(props: Props) {
   }, [isNew]);
 
   const blank = draft.title.trim() === "" && draft.body.trim() === "";
+  // Typed text that isn't saved asks before it is thrown away: a new memory with any text, an
+  // edit whose title or text differs from the memory (UI-26, UI-46).
+  const changed = memory
+    ? draft.title.trim() !== memory.title || draft.body.trim() !== memory.body
+    : !blank;
   useEffect(() => {
-    if (isNew) dispatch({ type: "setDraftDirty", dirty: !blank });
-  }, [isNew, blank, dispatch]);
+    dispatch({ type: "setDraftDirty", dirty: changed });
+  }, [changed, dispatch]);
+
+  // Leaving an edit that changed nothing leaves no draft behind: a stale one would later open the
+  // editor on an old version and call it a conflict. A changed one stays until it is discarded.
+  const changedNow = useRef(changed);
+  changedNow.current = changed;
+  const memoryId = memory?.id;
+  useEffect(
+    () => () => {
+      if (memoryId && !changedNow.current) clearDraft(memoryId);
+    },
+    [memoryId],
+  );
 
   const change = (patch: Partial<Draft>) => {
     const next = { ...draft, ...patch };
@@ -178,7 +195,8 @@ export function MemoryEditor(props: Props) {
   };
 
   const cancel = () => {
-    if (memory) done();
+    if (memory)
+      dispatch({ type: "cancelEdit" }); // asks first if the text changed
     else dispatch({ type: "selectMemory", id: null }); // asks first if there is text
   };
 

@@ -135,6 +135,31 @@ describe("importBacklog", () => {
   });
 });
 
+describe("importBacklog twice (final fix wave, item 10)", () => {
+  // First run's Back then Next while Summarize is still going, or Summarize tapped twice: two
+  // calls overlap. Each picks the sessions with no summary job queued or running, and queues them
+  // in the same turn, so the second finds them queued and adds nothing.
+  it("two overlapping calls queue each session once", async () => {
+    const app = setup();
+    const [a, b] = await Promise.all([
+      importBacklog(app.store, { projectsDir: app.projectsDir }),
+      importBacklog(app.store, { projectsDir: app.projectsDir }),
+    ]);
+    expect(a + b).toBe(1);
+    expect(summaryJobs(app.store)).toHaveLength(1);
+  });
+
+  it("a session whose summary is running is not queued again", async () => {
+    const app = setup();
+    await importBacklog(app.store, { projectsDir: app.projectsDir });
+    app.store.db
+      .prepare("update job set status = 'running' where kind = 'summarize_session'")
+      .run();
+    expect(await importBacklog(app.store, { projectsDir: app.projectsDir })).toBe(0);
+    expect(summaryJobs(app.store)).toHaveLength(1);
+  });
+});
+
 describe("import calls through the host", () => {
   async function call<M extends HostMethod>(
     host: ReturnType<typeof createHost>,

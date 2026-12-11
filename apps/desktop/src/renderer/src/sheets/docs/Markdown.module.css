@@ -34,21 +34,23 @@
   text-wrap: balance;
 }
 
-.markdown h1 {
+/* The size follows the level written in the document (data-level), not the element: the
+   elements are one level lower, so the sheet keeps the only h1 (Markdown.tsx). */
+.markdown [data-level="1"] {
   font-size: 24px;
 }
 
-.markdown h2 {
+.markdown [data-level="2"] {
   font-size: 19px;
 }
 
-.markdown h3 {
+.markdown [data-level="3"] {
   font-size: 16.5px;
 }
 
-.markdown h4,
-.markdown h5,
-.markdown h6 {
+.markdown [data-level="4"],
+.markdown [data-level="5"],
+.markdown [data-level="6"] {
   font-size: 15.5px;
 }
 
@@ -145,7 +147,7 @@
 }
 
 .markdown strong {
-  font-weight: 620;
+  font-weight: 600;
 }
 
 /* A link to another document: it opens here. */

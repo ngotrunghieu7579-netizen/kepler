@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBriefing } from "../src/briefing/briefing.js";
+import { buildBriefing, DESKTOP_BRIEFING_LINE } from "../src/briefing/briefing.js";
 import {
   DESKTOP_GUIDANCE,
   DESKTOP_PREFERENCES_TEXT,
@@ -91,7 +91,11 @@ describe("briefing", () => {
     expect(general).toContain("Other chat");
 
     // The operation resolves the project by name.
-    expect(getBriefing(s, "claude-desktop", { project: "atlas" })).toBe(text);
+    // Claude Desktop gets one more line: it sees no MCP instructions and no hook (CF-32).
+    expect(getBriefing(s, "claude-desktop", { project: "atlas" })).toBe(
+      `${text}\n\n${DESKTOP_BRIEFING_LINE}`,
+    );
+    expect(getBriefing(s, "claude-code", { project: "atlas" })).toBe(text);
     expect(() => getBriefing(s, "claude-desktop", { project: "Nope" })).toThrow(/No project/);
   });
 

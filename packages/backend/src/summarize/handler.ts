@@ -146,7 +146,8 @@ export function summarizeHandler(options: SummarizeHandlerOptions): JobHandler {
     if (
       outcome.kind === "not_installed" ||
       outcome.kind === "not_logged_in" ||
-      outcome.kind === "limited"
+      outcome.kind === "limited" ||
+      outcome.kind === "offline"
     ) {
       blockedUntil = outcome.retryAt;
       // Kept in the database: the app shows "waiting for Claude", and the kick stops starting workers.

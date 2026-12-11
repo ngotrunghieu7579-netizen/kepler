@@ -5,6 +5,7 @@ import { isAbsolute, join } from "node:path";
 import { z } from "zod";
 import type { Store } from "../db/open.js";
 import { KeplerError } from "../errors.js";
+import { plainError } from "../plain-errors.js";
 
 export const exportInput = z.object({ dir: z.string().trim().min(1) });
 export type ExportInput = z.input<typeof exportInput>;
@@ -76,6 +77,22 @@ export function exportEverything(store: Store, raw: ExportInput): { files: numbe
   const { dir } = exportInput.parse(raw);
   if (!isAbsolute(dir))
     throw new KeplerError("invalid", "Choose a full folder path to export into.");
+  // As the folder picker refuses: an export of everything never goes to a network share (G-27).
+  if (/^[\\/]{2}/.test(dir)) {
+    throw new KeplerError("invalid", "Choose a folder on this PC, not a network folder.");
+  }
+  try {
+    return writeExport(store, dir);
+  } catch (error) {
+    // A folder Windows won't let Kepler write, a full disk: one sentence naming the chosen folder
+    // (A-I3). The raw error rides along as `cause`, for the host's log.
+    const plain = plainError(error, dir);
+    if (plain !== error) plain.cause = error;
+    throw plain;
+  }
+}
+
+function writeExport(store: Store, dir: string): { files: number } {
   mkdirSync(dir, { recursive: true });
   const { db } = store;
 

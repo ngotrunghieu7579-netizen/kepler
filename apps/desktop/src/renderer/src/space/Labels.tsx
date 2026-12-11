@@ -5,7 +5,7 @@
 // sits is its transform, written there too. Pointing at a name (or tabbing to it) shows its card.
 import type { SpaceScene } from "@kepler/backend/protocol";
 import { useLayoutEffect, useMemo } from "react";
-import { bodyHoverStore, HOVER_SOURCE, type HoveredBody } from "./hover-store";
+import { bodyHoverStore, HOVER_SOURCE, type HoveredBody, hoverStore } from "./hover-store";
 import styles from "./Labels.module.css";
 import { planetLabelId, sunLabelId } from "./label-layout";
 import type { LabelRegistry } from "./label-registry";
@@ -17,9 +17,15 @@ export function Labels({
   registry,
   inert,
   inView = null,
+  tabbable = true,
   onFocusProject,
   onFocusSun,
 }: {
+  /**
+   * Whether the names are in the Tab order. Not while the legend lists the same bodies: the
+   * keyboard reaches each of them once, through the legend (SP-17).
+   */
+  tabbable?: boolean;
   /** The body in view ("sun" or a project id): the other names fade back. Null: the whole system. */
   inView?: string | null;
   scene: SpaceScene;
@@ -44,6 +50,7 @@ export function Labels({
     );
   };
   const faded = (id: string) => (inView !== null && inView !== id ? "" : undefined);
+  const tabIndex = tabbable ? undefined : -1;
 
   const register = (id: string) => (el: HTMLElement | null) => {
     if (el) registry.nodes.set(id, el);
@@ -56,9 +63,16 @@ export function Labels({
   });
 
   const hover = (body: HoveredBody) => ({
-    onPointerEnter: () => bodyHoverStore.set(body),
+    // A moon hovered on the way here would win over the body: the name's own card shows (SP-19).
+    onPointerEnter: () => {
+      hoverStore.set(null);
+      bodyHoverStore.set(body);
+    },
     onPointerLeave: () => bodyHoverStore.set(null),
-    onFocus: () => bodyHoverStore.set(body),
+    onFocus: () => {
+      hoverStore.set(null);
+      bodyHoverStore.set(body);
+    },
     onBlur: () => bodyHoverStore.set(null),
   });
 
@@ -69,6 +83,7 @@ export function Labels({
         type="button"
         className={`${styles.label} ${styles.planet} ${styles.sun}`}
         aria-label="About me"
+        tabIndex={tabIndex}
         data-hidden={visible.has(sunLabelId) ? undefined : ""}
         data-faded={faded("sun")}
         onClick={() => {
@@ -90,6 +105,8 @@ export function Labels({
             type="button"
             className={`${styles.label} ${styles.planet}`}
             aria-label={p.name}
+            title={p.name}
+            tabIndex={tabIndex}
             data-hidden={visible.has(id) ? undefined : ""}
             data-faded={faded(p.projectId)}
             onClick={() => {
@@ -98,7 +115,7 @@ export function Labels({
             }}
             {...hover({ kind: "planet", projectId: p.projectId })}
           >
-            {p.name}
+            <span className={styles.name}>{p.name}</span>
             {tail(p.projectId)}
           </button>
         );

@@ -1,16 +1,21 @@
-import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   claudeHome,
+  claudeJsonFile,
   claudeProjectsDir,
   desktopConfigCandidates,
+  findClaude,
   findClaudePath,
   knownClaudeLocations,
+  locateClaude,
   resolveClaudeBin,
 } from "../src/claude-paths.js";
 import { readConfig, writeBackupConfig, writeSummarizerModel } from "../src/config.js";
+import { appendLog } from "../src/logs.js";
 import { freshDataDir } from "./helpers.js";
 
 const FAKE_HOME = join(tmpdir(), "fake", "claude");
@@ -67,6 +72,16 @@ describe("readConfig", () => {
     expect(readFileSync(join(dir, "logs", "config.log"), "utf8")).toMatch(/config\.json/);
   });
 
+  it("logs a broken config once, however often it is read (G-30)", () => {
+    const dir = freshDataDir();
+    writeFileSync(join(dir, "config.json"), "{ not json");
+    for (let i = 0; i < 5; i++) readConfig(dir);
+    const lines = readFileSync(join(dir, "logs", "config.log"), "utf8")
+      .trim()
+      .split("\n");
+    expect(lines).toHaveLength(1);
+  });
+
   it("gives the defaults for JSON that is not an object", () => {
     const dir = freshDataDir();
     writeFileSync(join(dir, "config.json"), "[1,2]");
@@ -81,6 +96,22 @@ describe("claude home", () => {
       join(FAKE_USER, ".claude"),
     );
     expect(claudeProjectsDir({ KEPLER_CLAUDE_HOME: FAKE_HOME })).toBe(join(FAKE_HOME, "projects"));
+  });
+
+  it("honours CLAUDE_CONFIG_DIR, with .claude.json inside it, below KEPLER_CLAUDE_HOME (CF-4, CF-44)", () => {
+    const user = { USERPROFILE: FAKE_USER };
+    const moved = join(FAKE_USER, "claude-config");
+    expect(claudeHome({ ...user, CLAUDE_CONFIG_DIR: moved })).toBe(moved);
+    expect(claudeProjectsDir({ ...user, CLAUDE_CONFIG_DIR: moved })).toBe(join(moved, "projects"));
+    expect(claudeJsonFile({ ...user, CLAUDE_CONFIG_DIR: moved })).toBe(join(moved, ".claude.json"));
+    expect(claudeJsonFile(user)).toBe(join(FAKE_USER, ".claude.json"));
+    // A sandbox: `claude` gets KEPLER_CLAUDE_HOME as CLAUDE_CONFIG_DIR, so .claude.json is inside it too.
+    expect(claudeHome({ ...user, CLAUDE_CONFIG_DIR: moved, KEPLER_CLAUDE_HOME: FAKE_HOME })).toBe(
+      FAKE_HOME,
+    );
+    expect(claudeJsonFile({ ...user, KEPLER_CLAUDE_HOME: FAKE_HOME })).toBe(
+      join(FAKE_HOME, ".claude.json"),
+    );
   });
 });
 
@@ -100,14 +131,11 @@ describe("resolveClaudeBin", () => {
     });
   });
 
-  it("runs a .cmd through cmd.exe /d /s /c", () => {
-    expect(resolveClaudeBin({ KEPLER_CLAUDE_BIN: cmd, ComSpec: FAKE_CMD }, cfg(), noWhere)).toEqual(
-      {
-        command: FAKE_CMD,
-        prefixArgs: ["/d", "/s", "/c", cmd],
-      },
-    );
-    expect(resolveClaudeBin({ KEPLER_CLAUDE_BIN: cmd }, cfg(), noWhere)?.command).toBe("cmd.exe");
+  it("never runs a .cmd through cmd.exe: one it can't read to a program counts as not found", () => {
+    expect(
+      resolveClaudeBin({ KEPLER_CLAUDE_BIN: cmd, ComSpec: FAKE_CMD }, cfg(), noWhere),
+    ).toBeNull();
+    expect(resolveClaudeBin({}, cfg(), () => [cmd])).toBeNull();
   });
 
   it("runs an .mjs through the current node", () => {
@@ -123,14 +151,116 @@ describe("resolveClaudeBin", () => {
     expect(resolveClaudeBin({}, cfg(), () => [cmd, exe])?.command).toBe(exe);
   });
 
-  it("prefers the first .exe, then .cmd, among several `where` lines", () => {
+  it("prefers the first .exe among several `where` lines, then a script", () => {
     expect(resolveClaudeBin({}, cfg(), () => [cmd, mjs, exe])?.command).toBe(exe);
-    expect(resolveClaudeBin({}, cfg(), () => [mjs, cmd])?.prefixArgs).toEqual([
-      "/d",
-      "/s",
-      "/c",
-      cmd,
-    ]);
+    expect(resolveClaudeBin({}, cfg(), () => [mjs, cmd])?.prefixArgs).toEqual([mjs]);
+  });
+
+  it("merges `where` with the usual install places: a native claude.exe beats npm's .cmd on PATH", () => {
+    const native = join(freshDataDir(), "claude.exe");
+    writeFileSync(native, "");
+    expect(
+      findClaude(
+        {},
+        cfg(),
+        () => [cmd],
+        () => [native],
+      )?.path,
+    ).toBe(native);
+  });
+
+  describe("an npm .cmd shim, in a folder with a space (CF-1)", () => {
+    /** npm's own shim text for a package whose bin is `target` (relative to the shim's folder). */
+    const npmShim = (target: string) =>
+      [
+        "@ECHO off",
+        "GOTO start",
+        ":find_dp0",
+        "SET dp0=%~dp0",
+        "EXIT /b",
+        ":start",
+        "SETLOCAL",
+        "CALL :find_dp0",
+        "",
+        'IF EXIST "%dp0%\\node.exe" (',
+        '  SET "_prog=%dp0%\\node.exe"',
+        ") ELSE (",
+        '  SET "_prog=node"',
+        "  SET PATHEXT=%PATHEXT:;.JS;=;%",
+        ")",
+        "",
+        `endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\${target}" %*`,
+        "",
+      ].join("\r\n");
+    const npmDir = () => {
+      const dir = join(freshDataDir(), "John Smith", "AppData", "Roaming", "npm");
+      mkdirSync(join(dir, "node_modules", "@anthropic-ai", "claude-code", "bin"), {
+        recursive: true,
+      });
+      return dir;
+    };
+
+    it("runs the claude.exe it wraps, directly", () => {
+      const dir = npmDir();
+      const target = join(dir, "node_modules", "@anthropic-ai", "claude-code", "bin", "claude.exe");
+      writeFileSync(target, "");
+      const shim = join(dir, "claude.cmd");
+      writeFileSync(shim, npmShim("node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe"));
+      expect(
+        findClaude(
+          {},
+          cfg(),
+          () => [shim],
+          () => [],
+        ),
+      ).toEqual({
+        path: shim,
+        shim,
+        source: "found",
+        bin: { command: target, prefixArgs: [] },
+      });
+    });
+
+    it("runs the cli.js it wraps with the node beside it, else the one on PATH, else this runtime", () => {
+      const dir = npmDir();
+      const cli = join(dir, "node_modules", "@anthropic-ai", "claude-code", "cli.js");
+      writeFileSync(cli, "");
+      const shim = join(dir, "claude.cmd");
+      writeFileSync(shim, npmShim("node_modules\\@anthropic-ai\\claude-code\\cli.js"));
+      // No node anywhere: this process's own runtime.
+      expect(resolveClaudeBin({ KEPLER_CLAUDE_BIN: shim, PATH: "" }, cfg(), noWhere)).toEqual({
+        command: process.execPath,
+        prefixArgs: [cli],
+      });
+      const pathDir = join(freshDataDir(), "node dir");
+      mkdirSync(pathDir);
+      writeFileSync(join(pathDir, "node.exe"), "");
+      expect(resolveClaudeBin({ KEPLER_CLAUDE_BIN: shim, PATH: pathDir }, cfg(), noWhere)).toEqual({
+        command: join(pathDir, "node.exe"),
+        prefixArgs: [cli],
+      });
+      writeFileSync(join(dir, "node.exe"), "");
+      expect(resolveClaudeBin({ KEPLER_CLAUDE_BIN: shim, PATH: pathDir }, cfg(), noWhere)).toEqual({
+        command: join(dir, "node.exe"),
+        prefixArgs: [cli],
+      });
+    });
+
+    it("really runs: `claude plugin …` arguments with spaces reach the program whole", async () => {
+      const dir = npmDir();
+      const cli = join(dir, "node_modules", "@anthropic-ai", "claude-code", "cli.js");
+      writeFileSync(cli, "process.stdout.write(JSON.stringify(process.argv.slice(2)));");
+      const shim = join(dir, "claude.cmd");
+      writeFileSync(shim, npmShim("node_modules\\@anthropic-ai\\claude-code\\cli.js"));
+      const loc = await locateClaude({ KEPLER_CLAUDE_BIN: shim, PATH: "" }, cfg());
+      if (!loc) throw new Error("not found");
+      const args = ["plugin", "marketplace", "add", join(dir, "a folder", "claude-plugin")];
+      const out = execFileSync(loc.bin.command, [...loc.bin.prefixArgs, ...args], {
+        encoding: "utf8",
+        env: { ...process.env, ...loc.bin.env },
+      });
+      expect(JSON.parse(out)).toEqual(args);
+    });
   });
 
   it("skips a missing config path and falls back to where", () => {
@@ -284,6 +414,8 @@ describe("config writers (R25: a config.json that is not a JSON object is never 
       const dir = freshDataDir();
       writeFileSync(file(dir), text);
       expect(() => writeBackupConfig(dir, { keep: 3 })).toThrow(/config\.json/);
+      // Only the file's name, never the full path under the person's user folder.
+      expect(() => writeBackupConfig(dir, { keep: 3 })).not.toThrow(dir);
       expect(readFileSync(file(dir), "utf8")).toBe(text);
     }
   });
@@ -320,5 +452,24 @@ describe("config writers (R25: a config.json that is not a JSON object is never 
     writeFileSync(file(dir), "{ not json");
     expect(() => writeSummarizerModel(dir, "sonnet")).toThrow(/config\.json/);
     expect(readFileSync(file(dir), "utf8")).toBe("{ not json");
+  });
+});
+
+describe("log files (G-30)", () => {
+  it("a log past 1 MB moves aside as app.log does, so the last three files are kept", () => {
+    const dir = freshDataDir();
+    const logs = join(dir, "logs");
+    const file = join(logs, "network.log");
+    mkdirSync(logs, { recursive: true });
+    writeFileSync(file, "x".repeat(1_100_000));
+    writeFileSync(join(logs, "network.1.log"), "older");
+    writeFileSync(join(logs, "network.2.log"), "the oldest");
+    appendLog(dir, "network.log", "new line");
+    expect(readFileSync(file, "utf8")).toMatch(/^\d{4}-\S+ new line\n$/);
+    expect(statSync(join(logs, "network.1.log")).size).toBe(1_100_000);
+    expect(readFileSync(join(logs, "network.2.log"), "utf8")).toBe("older");
+    expect(readdirSync(logs).sort()).toEqual(["network.1.log", "network.2.log", "network.log"]);
+    appendLog(dir, "network.log", "another");
+    expect(readFileSync(file, "utf8").trim().split("\n")).toHaveLength(2);
   });
 });

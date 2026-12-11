@@ -11,10 +11,19 @@ import {
 } from "react";
 import { useArchiveMemory, useUpdateMemory } from "../data/mutations";
 import { useSpaceScene } from "../data/queries";
+import { useUndo } from "../data/undo";
 import { useAppState } from "../state/app-state";
 import styles from "./MoonMenu.module.css";
 
 const EDGE = 8;
+
+/** What the toast says when a menu action fails: what, on which memory, and why. */
+export function failureText(verb: string, title: string, error: unknown): string {
+  const reason = (error instanceof Error ? error.message : String(error ?? "")).trim();
+  const said = `Couldn't ${verb} “${title}”.`;
+  if (!reason) return said;
+  return `${said} ${reason}${/[.!?]$/.test(reason) ? "" : "."}`;
+}
 
 export function MoonMenu() {
   const [state, dispatch] = useAppState();
@@ -32,6 +41,7 @@ function Menu({ id, x, y, close }: { id: string; x: number; y: number; close(): 
   const moon = scene.data?.moons.find((m) => m.id === id);
   const update = useUpdateMemory();
   const archive = useArchiveMemory();
+  const { notify } = useUndo();
   const ref = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState({ x, y });
 
@@ -46,15 +56,40 @@ function Menu({ id, x, y, close }: { id: string; x: number; y: number; close(): 
     });
   }, [x, y]);
 
+  // Once the menu is there (the scene may still be on its way).
+  const present = moon !== undefined;
   useEffect(() => {
+    if (!present) return;
+    // Where focus was before: it goes back there when the menu closes (SP-27).
+    const before = document.activeElement;
+    const menuEl = ref.current;
     ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     // A press anywhere else closes it; the click on the space then does its own thing.
     const onDown = (event: PointerEvent) => {
       if (!ref.current?.contains(event.target as Node)) close();
     };
+    // So does anything that moves the space under it: a zoom, a new window size, another
+    // window in front (SP-26). It would point at nothing.
+    const onWheel = (event: WheelEvent) => {
+      if (!ref.current?.contains(event.target as Node)) close();
+    };
     document.addEventListener("pointerdown", onDown, true);
-    return () => document.removeEventListener("pointerdown", onDown, true);
-  }, [close]);
+    document.addEventListener("wheel", onWheel, true);
+    window.addEventListener("resize", close);
+    window.addEventListener("blur", close);
+    return () => {
+      document.removeEventListener("pointerdown", onDown, true);
+      document.removeEventListener("wheel", onWheel, true);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("blur", close);
+      // Not when a press put focus somewhere else on its way out.
+      const now = document.activeElement;
+      const lost =
+        now === null || now === document.body || !now.isConnected || menuEl?.contains(now);
+      if (lost && before instanceof HTMLElement && before !== document.body && before.isConnected)
+        before.focus();
+    };
+  }, [close, present]);
 
   // The memory went (archived elsewhere, deleted): nothing to act on.
   useEffect(() => {
@@ -63,15 +98,21 @@ function Menu({ id, x, y, close }: { id: string; x: number; y: number; close(): 
 
   if (!moon) return null;
 
+  // A failure says so in the toast, with the reason (SP-18).
+  const failed = (verb: string) => (error: unknown) => notify(failureText(verb, moon.title, error));
+
   const items = [
     { label: "Open", run: () => dispatch({ type: "selectMemory", id }) },
     { label: "Edit", run: () => dispatch({ type: "selectMemory", id, intent: "edit" }) },
     {
       label: moon.pinned ? "Unpin" : "Pin",
-      run: () => void update.mutateAsync({ id, pinned: !moon.pinned }).catch(() => {}),
+      run: () =>
+        void update
+          .mutateAsync({ id, pinned: !moon.pinned })
+          .catch(failed(moon.pinned ? "unpin" : "pin")),
     },
     { label: "Link to…", run: () => dispatch({ type: "selectMemory", id, intent: "link" }) },
-    { label: "Archive", run: () => void archive.mutateAsync({ id }).catch(() => {}) },
+    { label: "Archive", run: () => void archive.mutateAsync({ id }).catch(failed("archive")) },
   ];
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {

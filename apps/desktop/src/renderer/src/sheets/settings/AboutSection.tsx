@@ -1,7 +1,9 @@
 import { useState } from "react";
 import textureManifest from "../../../public/textures/manifest.json";
 import controls from "../../components/controls.module.css";
-import { ErrorText, Section } from "./Section";
+import { rpc } from "../../host";
+import { diagnosticsExtra } from "../../recovery/host-state";
+import { ErrorText, Result, Section } from "./Section";
 import styles from "./settings.module.css";
 import { openFolderOrSay, useAppInfo } from "./useAppInfo";
 
@@ -45,6 +47,7 @@ function ExternalLink({ href, children }: { href: string; children: string }) {
 export function AboutSection() {
   const info = useAppInfo();
   const [error, setError] = useState<unknown>(null);
+  const [copied, setCopied] = useState(false);
   const logs = info.data?.logsDir;
 
   return (
@@ -73,8 +76,30 @@ export function AboutSection() {
         >
           Open log folder
         </button>
+        <button
+          type="button"
+          className={controls.secondary}
+          onClick={async () => {
+            setError(null);
+            setCopied(false);
+            try {
+              await window.kepler.copyDiagnostics?.(await diagnosticsExtra(rpc));
+              setCopied(true);
+            } catch (e) {
+              setError(e);
+            }
+          }}
+        >
+          Copy diagnostics
+        </button>
       </div>
       <ErrorText error={error} />
+      {copied && (
+        <Result>
+          Diagnostics copied: the version, Windows, connections, job counts and recent log lines. No
+          memory text.
+        </Result>
+      )}
 
       <h3 className={styles.subheading}>Credits</h3>
       {textureManifest.credits.map(({ source, licence }) => {

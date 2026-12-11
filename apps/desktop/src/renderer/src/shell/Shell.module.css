@@ -27,17 +27,29 @@
   pointer-events: auto;
 }
 
-/* The undo toast floats just above the dock, centred on it. */
+/* The undo toast floats just above the dock, centred in the room the reading panel leaves
+   (--panel-room, set while it is open), so it never covers the panel's controls (UI-23). */
 .toastSlot {
   position: absolute;
   z-index: var(--layer-toast);
   bottom: 88px;
-  left: 50%;
-  max-width: calc(100% - 32px);
-  transform: translateX(-50%);
+  left: 16px;
+  right: var(--panel-room, 16px);
+  display: flex;
+  justify-content: center;
   pointer-events: none;
 }
 
 .toastSlot > * {
   pointer-events: auto;
+}
+
+/* Said to screen readers only. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

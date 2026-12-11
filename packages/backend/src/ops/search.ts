@@ -4,9 +4,12 @@ import type { Store } from "../db/open.js";
 import { embed, embedderAvailable, embedderLoaded } from "../embed/model.js";
 import {
   type ChunkCandidate,
+  cjkTerms,
   ftsChunks,
   ftsMemories,
   ftsQuery,
+  likeChunks,
+  likeMemories,
   type MemoryCandidate,
   type SearchFilter,
 } from "../search/fts.js";
@@ -16,11 +19,22 @@ import { type Caller, MEMORY_KINDS, type SearchHit } from "../types.js";
 import { resolveProject } from "./projects.js";
 
 export const searchMemoryInput = z.object({
-  query: z.string().trim().min(1).max(500),
+  query: z.string().trim().min(1).max(500).describe("Words or a question, in any language"),
   project: z.string().trim().min(1).optional().describe("Project name or id to search within"),
-  kinds: z.array(z.enum(MEMORY_KINDS)).optional().describe("Only memories of these kinds"),
+  kinds: z
+    .array(z.enum(MEMORY_KINDS))
+    .optional()
+    .describe(
+      "Only memories of these kinds (session_summary for session summaries). Documents are left out when kinds is given",
+    ),
   include_archived: z.boolean().default(false).describe("Also search archived items"),
-  limit: z.number().int().min(1).max(50).default(10),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(50)
+    .default(10)
+    .describe("How many hits to return, at most 50"),
 });
 export type SearchMemoryInput = z.input<typeof searchMemoryInput>;
 
@@ -62,6 +76,26 @@ export async function searchMemory(
   if (q) {
     found = run(q.and);
     if (found.memories.length === 0 && found.chunks.length === 0) found = run(q.or);
+  }
+  // CJK words sit inside one long token, so the tokenizer misses most of them: look inside the
+  // text too while fewer than `limit` were found. Those rank after the keyword hits (B-18).
+  const terms = cjkTerms(input.query);
+  const short = input.limit - found.memories.length - found.chunks.length;
+  if (terms && short > 0) {
+    const memories = likeMemories(
+      store.db,
+      terms,
+      filter,
+      short,
+      new Set(found.memories.map((m) => m.id)),
+    );
+    const chunks = input.kinds
+      ? []
+      : likeChunks(store.db, terms, filter, short, new Set(found.chunks.map((c) => c.docId)));
+    found = {
+      memories: [...found.memories, ...memories],
+      chunks: [...found.chunks, ...chunks],
+    };
   }
   const near = queryVec
     ? {

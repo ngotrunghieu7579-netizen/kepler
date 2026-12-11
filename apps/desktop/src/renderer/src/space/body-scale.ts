@@ -8,7 +8,7 @@
 // the bodies read it in their own frame step, and React hears only of 10% steps (the shadows are
 // baked for one size, so they are drawn again only then).
 import type { SpaceScene } from "@kepler/backend/protocol";
-import { CAMERA } from "./camera";
+import { VIEW } from "./spring-camera";
 
 /** The smallest planet's on-screen diameter the boost aims for, in CSS pixels. */
 export const MIN_PLANET_PX = 10;
@@ -48,7 +48,8 @@ export function overviewBoost({
   cap: number;
 }): number {
   if (!(distance > 0 && viewportHeight > 0 && smallestRadius > 0)) return 1;
-  const pxPerUnit = viewportHeight / (2 * distance * Math.tan((CAMERA.fov * Math.PI) / 360));
+  // The space's camera's own field of view (SP-24: it was the old camera's 40°).
+  const pxPerUnit = viewportHeight / (2 * distance * Math.tan((VIEW.fov * Math.PI) / 360));
   const want = MIN_PLANET_PX / (2 * smallestRadius * pxPerUnit);
   return Math.min(Math.max(1, cap), Math.max(1, want));
 }

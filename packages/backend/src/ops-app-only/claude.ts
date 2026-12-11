@@ -7,13 +7,7 @@ import { execFile, spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { basename, extname, isAbsolute } from "node:path";
 import { z } from "zod";
-import {
-  type ClaudeBin,
-  codexHome,
-  desktopConfigCandidates,
-  findClaudePath,
-  resolveClaudeBin,
-} from "../claude-paths.js";
+import { type ClaudeBin, codexHome, desktopPresence, locateClaude } from "../claude-paths.js";
 import { readConfig, writeClaudePath } from "../config.js";
 import type { Store } from "../db/open.js";
 import { KeplerError } from "../errors.js";
@@ -28,12 +22,20 @@ export interface ClaudeStatus {
   chosen: boolean;
   /** The login: true or false as `claude auth status` says, null when it wasn't found or couldn't be read. */
   signedIn: boolean | null;
-  /** Claude Desktop is on this PC: one of its config files exists (it writes one the first time it starts). */
+  /** Claude Desktop is on this PC: one of its config files exists, or its install does (`desktopPresence`). */
   desktopFound: boolean;
+  /** Claude Desktop is installed (MSIX) but has never started: Connect asks to open it once first. */
+  desktopNeedsFirstStart: boolean;
   /** Codex is on this PC: its folder (~/.codex, or KEPLER_CODEX_HOME) exists. */
   codexFound: boolean;
-  /** Found as a .cmd or .bat file, which the summarizer refuses: it needs `claude.exe`. It isn't run, so `signedIn` is null. */
+  /**
+   * Always false now: an npm `.cmd` shim is read to the program it wraps and run directly
+   * (`viaShim`); one that can't be read counts as not found. Kept for the current window.
+   * @deprecated
+   */
   cmdShim: boolean;
+  /** `path` is an npm `.cmd` shim, run through the program it wraps. */
+  viaShim: boolean;
 }
 
 /** What one run of `claude auth status` gave. Null when it didn't run to the end in time. */
@@ -48,11 +50,13 @@ export interface ClaudeStatusOptions {
   env?: Record<string, string | undefined>;
   /** Replaces the run, for tests. */
   run?: ClaudeProbe;
-  /** Default 8 s, under the window's 10 s limit for a call. */
+  /** Replaces the search for `claude` (which runs `where claude`), for tests. */
+  locate?: typeof locateClaude;
+  /** Default 5 s: with `where claude` (3 s at most) it fits the window's 10 s limit for a call. */
   timeoutMs?: number;
 }
 
-const DEFAULT_TIMEOUT_MS = 8_000;
+const DEFAULT_TIMEOUT_MS = 5_000;
 const MAX_OUTPUT_CHARS = 100_000;
 
 const isShim = (bin: ClaudeBin) =>
@@ -69,7 +73,7 @@ const probe: ClaudeProbe = (bin, env, timeoutMs) =>
       resolve(value);
     };
     const child = spawn(bin.command, [...bin.prefixArgs, "auth", "status"], {
-      env,
+      env: { ...env, ...bin.env },
       shell: false,
       windowsHide: true,
       stdio: ["ignore", "pipe", "ignore"],
@@ -104,37 +108,46 @@ export async function claudeStatus(
 ): Promise<ClaudeStatus> {
   const env = options.env ?? process.env;
   const config = readConfig(store.dataDir).summarizer;
-  const path = findClaudePath(env, config);
-  const bin = resolveClaudeBin(env, config);
-  const desktopFound = desktopConfigCandidates(env).some((c) => c.exists);
+  // One `where claude`, off the host's loop (CF-20, CF-37).
+  const location = await (options.locate ?? locateClaude)(env, config);
+  const desktop = desktopPresence(env);
+  const desktopFound = desktop.found;
   const codexFound = existsSync(codexHome(env));
-  if (!bin || !path)
+  const base = { desktopFound, desktopNeedsFirstStart: desktop.needsFirstStart, codexFound };
+  if (!location)
     return {
       found: false,
       path: null,
       chosen: false,
-      desktopFound,
-      codexFound,
+      ...base,
       signedIn: null,
       cmdShim: false,
+      viaShim: false,
     };
-  const chosen = !env.KEPLER_CLAUDE_BIN?.trim() && path === config.claudePath;
-  // The summarizer refuses a .cmd shim before spawning it (`cmd /c` mangles arguments), so this
-  // doesn't run one either: it says what it found and that it can't tell.
-  if (isShim(bin))
-    return { found: true, path, chosen, desktopFound, codexFound, signedIn: null, cmdShim: true };
+  const chosen = location.source === "chosen";
   let signedIn: boolean | null = null;
-  try {
-    const result = await (options.run ?? probe)(
-      bin,
-      childEnv(env),
-      options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-    );
-    if (result) signedIn = loggedIn(result.stdout);
-  } catch {
-    // Not knowing is an answer: the window says it couldn't check.
+  // A shim's program is run directly (never through cmd.exe), so it can be asked like any other.
+  if (!isShim(location.bin)) {
+    try {
+      const result = await (options.run ?? probe)(
+        location.bin,
+        { ...childEnv(env), ...location.bin.env },
+        options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      );
+      if (result) signedIn = loggedIn(result.stdout);
+    } catch {
+      // Not knowing is an answer: the window says it couldn't check.
+    }
   }
-  return { found: true, path, chosen, desktopFound, codexFound, signedIn, cmdShim: false };
+  return {
+    found: true,
+    path: location.path,
+    chosen,
+    ...base,
+    signedIn,
+    cmdShim: false,
+    viaShim: location.shim !== null,
+  };
 }
 
 export const claudePathInput = z.object({ path: z.string().trim().min(1).nullable() });
@@ -145,10 +158,11 @@ export type VersionProbe = (path: string) => Promise<string | null>;
 
 const versionOf: VersionProbe = (path) =>
   new Promise((resolve) => {
+    // 6 s: the call that asks has the window's 10 s in all (CF-37).
     execFile(
       path,
       ["--version"],
-      { timeout: 10_000, windowsHide: true, encoding: "utf8" },
+      { timeout: 6_000, windowsHide: true, encoding: "utf8" },
       (error, stdout) => resolve(error ? null : stdout),
     );
   });

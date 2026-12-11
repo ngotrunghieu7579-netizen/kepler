@@ -1,0 +1,1166 @@
+/* The project page's tabs (decisions, 2026-12-11).
+   Every colour is a token. Agent colours (--agent-*) appear only here: the chart, the agents table and the marks.
+   Motion answers a click only: the period pill slides, a session opens, kind bars grow once on load. */
+
+.help {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* Filter groups are fieldsets (with a hidden legend); they keep their own layout, not the browser's frame. */
+.strip,
+.chips,
+.segmented {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- Agent marks ---- */
+.mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+}
+
+.markTile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-card);
+  background: var(--raised);
+  box-shadow: var(--ring-hairline);
+}
+
+/* ---- Overview ---- */
+.overview {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  margin: 0;
+  border-radius: var(--radius-card);
+  box-shadow: var(--ring-hairline);
+  overflow: hidden;
+}
+
+.total {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  box-shadow: -1px 0 0 0 var(--hairline);
+}
+
+.totalLabel {
+  color: var(--tertiary);
+  font-size: 13px;
+}
+
+.totalValue,
+.totalNote {
+  margin: 0;
+}
+
+.totalValue {
+  font-family: var(--font-mono);
+  font-stretch: 87.5%;
+  font-size: 24px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.totalNote {
+  color: var(--tertiary);
+  font-size: 12.5px;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.blockTitle {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.pair > :first-child {
+  flex: 999 1 420px;
+}
+
+.pair > :last-child {
+  flex: 1 1 260px;
+}
+
+/* The chart */
+.chartBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px 24px 20px;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--ring-hairline);
+}
+
+.chartHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.chartWords {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.big {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: baseline;
+  margin: 0;
+}
+
+.bigNumber {
+  font-family: var(--font-mono);
+  font-stretch: 87.5%;
+  font-size: 30px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.bigLabel {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.split {
+  min-height: 19px;
+  margin: 0;
+  color: var(--tertiary);
+  font-size: 13px;
+}
+
+/* The period switch: three equal options with room between them, the white pill sliding under
+   the chosen one (one option plus the 4px gap per step). */
+.segmented {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 88px);
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--void);
+  box-shadow: var(--ring-hairline);
+}
+
+.pill {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 88px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  transition: transform calc(var(--dur) * var(--motion)) var(--ease);
+}
+
+.segment {
+  position: relative;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  transition:
+    color var(--dur-fast) var(--ease),
+    transform calc(var(--dur-fast) * var(--motion)) var(--ease);
+}
+
+.segment[aria-pressed="true"] {
+  color: var(--on-primary);
+}
+
+.segment:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.plotRow {
+  display: flex;
+  gap: 10px;
+}
+
+.yAxis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 2ch;
+  height: 240px;
+  color: var(--tertiary);
+  font-family: var(--font-mono);
+  font-stretch: 87.5%;
+  font-size: 11px;
+  text-align: right;
+  transform: translateY(6px);
+}
+
+.plot {
+  position: relative;
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  align-items: flex-end;
+  min-width: 0;
+  height: 240px;
+  border-top: 1px solid var(--divider);
+  border-bottom: 1px solid var(--hairline);
+  background: linear-gradient(
+    to top,
+    transparent calc(50% - 0.5px),
+    var(--divider) calc(50% - 0.5px),
+    var(--divider) calc(50% + 0.5px),
+    transparent calc(50% + 0.5px)
+  );
+}
+
+.plot[data-range="90"] {
+  gap: 10px;
+}
+
+.plot[data-range="30"] {
+  gap: 3px;
+}
+
+.plot[data-range="7"] {
+  gap: 16px;
+}
+
+.bar {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+  height: 100%;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  overflow: hidden;
+  /* Clearly round tops, a gentler foot on the baseline. Too big a corner for a thin or short bar
+     is scaled down by the browser, so nothing distorts. */
+  border-radius: 14px 14px 4px 4px;
+}
+
+.plot[data-range="30"] .stack {
+  border-radius: 8px 8px 3px 3px;
+}
+
+.bar[data-on] .stack {
+  box-shadow: 0 0 0 1.5px var(--text);
+}
+
+.seg {
+  display: block;
+  transition: height calc(var(--dur) * var(--motion)) var(--ease);
+}
+
+/* An empty day or week: a small rounded tick on the baseline. */
+.zero {
+  display: block;
+  height: 3px;
+  margin: 0 18%;
+  border-radius: var(--radius-pill);
+  background: var(--line-strong);
+}
+
+.average {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--tertiary);
+  pointer-events: none;
+}
+
+.ticks {
+  display: flex;
+  gap: 6px;
+  margin-top: -6px;
+  padding-left: calc(2ch + 10px);
+  color: var(--tertiary);
+  font-family: var(--font-mono);
+  font-stretch: 87.5%;
+  font-size: 11px;
+}
+
+.ticks[data-range="90"] {
+  gap: 10px;
+}
+
+.ticks[data-range="30"] {
+  gap: 3px;
+}
+
+.ticks[data-range="7"] {
+  gap: 16px;
+}
+
+.ticks > span {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.chartFoot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  justify-content: space-between;
+  padding-left: calc(2ch + 10px);
+  color: var(--tertiary);
+  font-size: 13px;
+}
+
+.footNote,
+.legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: center;
+}
+
+.avgKey,
+.legendItem {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--text-secondary);
+}
+
+.avgKey i {
+  width: 14px;
+  border-top: 1px solid var(--tertiary);
+}
+
+.legendItem i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+/* Agents table */
+.agents {
+  width: 100%;
+  border-collapse: collapse;
+  border-radius: var(--radius-card);
+  box-shadow: var(--ring-hairline);
+  font-size: 14px;
+}
+
+.agents th,
+.agents td {
+  padding: 10px 14px;
+  text-align: left;
+  font-weight: 400;
+}
+
+.agents thead th {
+  color: var(--tertiary);
+  font-size: 13px;
+}
+
+.agents tbody tr {
+  border-top: 1px solid var(--divider);
+}
+
+.agents tbody th {
+  font-weight: 500;
+}
+
+.agentName {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.agents .num {
+  font-family: var(--font-mono);
+  font-stretch: 87.5%;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.agents thead .num {
+  font-family: var(--font-sans);
+  font-stretch: normal;
+}
+
+.when {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.share {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* Share bars: fully round ends on the track and the fill. A fill is never shorter than it is
+   tall, so even a small share is a round dot, not a sliver. */
+.track {
+  display: block;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--divider);
+  overflow: hidden;
+}
+
+.share .track {
+  width: 64px;
+}
+
+.fill {
+  display: block;
+  min-width: 6px;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--ramp-sage-mid);
+}
+
+.fill[data-top] {
+  background: var(--text-secondary);
+}
+
+/* Kind bars grow in once, one after another, when the Overview opens. A clip-path reveal, not
+   scaleX: scaling would squash the round ends while it runs. */
+.grow {
+  animation: grow calc(var(--dur-slow) * var(--motion)) var(--ease) both;
+}
+
+@keyframes grow {
+  from {
+    clip-path: inset(0 100% 0 0 round 999px);
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 999px);
+  }
+}
+
+.kinds {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: var(--radius-card);
+  box-shadow: var(--ring-hairline);
+}
+
+.kind {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-sans);
+  text-align: left;
+  transition: transform calc(var(--dur-fast) * var(--motion)) var(--ease);
+}
+
+.kind:focus-visible {
+  outline: 2px solid var(--focus);
+}
+
+.kindLine {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 14px;
+}
+
+.kindName {
+  flex: 1;
+}
+
+.count,
+.pct {
+  font-family: var(--font-mono);
+  font-stretch: 87.5%;
+  font-variant-numeric: tabular-nums;
+}
+
+.count {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+
+.pct {
+  min-width: 4ch;
+  color: var(--tertiary);
+  font-size: 11.5px;
+  text-align: right;
+}
+
+.chev {
+  display: inline-grid;
+  color: var(--tertiary);
+  opacity: 0;
+  transform: translateX(calc(-4px * var(--motion)));
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+/* Recent activity */
+.recent {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--hairline);
+}
+
+.recentRow {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--divider);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  text-align: left;
+}
+
+.docRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--divider);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  text-align: left;
+}
+
+.recentKind,
+.recentWho {
+  color: var(--tertiary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.recentTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- Memories ---- */
+.memories {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* The kinds: equal tiles, each its own surface, the share of memories as a bar along its foot. */
+.strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  padding: 0;
+}
+
+.stripButton {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: 0;
+  height: 68px;
+  padding: 0 14px 12px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  box-shadow: var(--ring-hairline);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  text-align: left;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    transform calc(var(--dur-fast) * var(--motion)) var(--ease);
+}
+
+.stripButton[aria-pressed="true"] {
+  background: var(--accent-tint);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.stripButton:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.stripLabel {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stripCount {
+  color: var(--tertiary);
+  font-family: var(--font-mono);
+  font-stretch: 87.5%;
+  font-size: 12px;
+}
+
+.stripButton[aria-pressed="true"] .stripCount {
+  color: var(--text-secondary);
+}
+
+.stripShare {
+  position: absolute;
+  right: 14px;
+  bottom: 9px;
+  left: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--divider);
+}
+
+.stripShare > span {
+  display: block;
+  height: 100%;
+  border-radius: 1px;
+  background: var(--muted);
+}
+
+.stripButton[aria-pressed="true"] .stripShare > span {
+  background: var(--accent);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.search {
+  position: relative;
+  display: flex;
+  flex: 1 1 240px;
+  align-items: center;
+}
+
+.searchIcon {
+  position: absolute;
+  left: 11px;
+  display: grid;
+  color: var(--tertiary);
+  pointer-events: none;
+}
+
+.searchField {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px 0 34px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: var(--raised);
+  box-shadow: var(--ring-hairline);
+  color: var(--text);
+  font: 14px var(--font-sans);
+}
+
+.searchField::placeholder {
+  color: var(--tertiary);
+}
+
+.searchField:focus-visible {
+  outline: 2px solid var(--focus);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  box-shadow: var(--ring-hairline);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  transition: transform calc(var(--dur-fast) * var(--motion)) var(--ease);
+}
+
+.chip[aria-pressed="true"] {
+  background: var(--accent-tint);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--hairline);
+}
+
+.memRow {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  width: 100%;
+  padding: 11px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--divider);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-sans);
+  text-align: left;
+}
+
+.memRow > :first-child {
+  margin-top: 2px;
+}
+
+.memRow[aria-current="true"] {
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-ring);
+}
+
+.memWords {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.memTitle {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.pin {
+  display: inline-grid;
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.memSnippet {
+  overflow: hidden;
+  color: var(--tertiary);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-end;
+  color: var(--tertiary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.tag {
+  padding: 1px 7px;
+  border-radius: var(--radius-small);
+  box-shadow: var(--ring-hairline);
+  color: var(--text-secondary);
+}
+
+.emptyList {
+  margin: 0;
+  padding: 32px 10px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+/* ---- Sessions ---- */
+.sessions {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.sessionsHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dayLabel {
+  margin: 0 0 4px;
+  color: var(--tertiary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stop {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 14px;
+}
+
+.rail {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+.rail::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--divider);
+  content: "";
+}
+
+.rail > * {
+  position: relative;
+  margin-top: 12px;
+}
+
+.card {
+  min-width: 0;
+  margin-bottom: 6px;
+  border-radius: var(--radius-card);
+  box-shadow: var(--ring-hairline);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.card[data-open] {
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.cardHead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-sans);
+  text-align: left;
+}
+
+.cardWords {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cardTitle {
+  overflow: hidden;
+  font-size: 14.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardMeta {
+  color: var(--tertiary);
+  font-size: 13px;
+}
+
+.state {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  color: var(--text-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* Summarized is a filled dot; anything else a hollow ring: state never by colour alone. */
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--text-secondary);
+}
+
+.dot[data-done] {
+  background: var(--text-secondary);
+}
+
+/* The chevron points right; closed it points down, open up. */
+.turn {
+  display: inline-grid;
+  color: var(--tertiary);
+  transform: rotate(90deg);
+  transition: transform calc(var(--dur) * var(--motion)) var(--ease);
+}
+
+.card[data-open] .turn {
+  transform: rotate(-90deg);
+}
+
+/* Opens to its content's height with no measuring: the row goes from 0fr to 1fr. */
+.reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows calc(var(--dur) * var(--motion)) var(--ease);
+}
+
+.reveal[data-open] {
+  grid-template-rows: 1fr;
+}
+
+.revealInner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 2px 14px 14px;
+}
+
+.gist {
+  max-width: 70ch;
+  margin: 0;
+  color: var(--body);
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+
+.savedBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.saved {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.savedRow {
+  width: 100%;
+  margin: 0 -8px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  text-align: left;
+}
+
+.quiet {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: transparent;
+  box-shadow: var(--ring-hairline);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  transition: transform calc(var(--dur-fast) * var(--motion)) var(--ease);
+}
+
+.quiet:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Hover, focus and press come last, so they win over every base rule above. */
+.recentRow:focus-visible,
+.docRow:focus-visible,
+.memRow:focus-visible,
+.savedRow:focus-visible,
+.cardHead:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kind:hover,
+  .recentRow:hover,
+  .docRow:hover,
+  .memRow:hover,
+  .savedRow:hover {
+    background: var(--raised);
+  }
+
+  .kind:hover .chev {
+    opacity: 1;
+    transform: translateX(0);
+  }
+
+  .stripButton:not([aria-pressed="true"]):hover {
+    background: var(--raised);
+    color: var(--text);
+  }
+
+  .bar:hover .seg {
+    filter: brightness(1.08);
+  }
+}
+
+/* Every pressable thing answers the press (its base rule carries the transform transition). */
+.segment:active,
+.chip:active,
+.stripButton:active,
+.kind:active,
+.quiet:active {
+  transform: scale(var(--press-scale));
+}
+
+/* Windows' contrast themes remove box-shadow, so the edges and the selected states drawn with one
+   are drawn again as outlines, in system colours. Focus rings stay the app's own outline. */
+@media (forced-colors: active) {
+  .markTile,
+  .totals,
+  .chartBlock,
+  .segmented,
+  .agents,
+  .kinds,
+  .tag,
+  .card {
+    outline: 1px solid ButtonText;
+  }
+
+  .stripButton:not(:focus-visible),
+  .searchField:not(:focus-visible),
+  .chip:not(:focus-visible),
+  .quiet:not(:focus-visible) {
+    outline: 1px solid ButtonText;
+  }
+
+  .stripButton[aria-pressed="true"]:not(:focus-visible),
+  .chip[aria-pressed="true"]:not(:focus-visible),
+  .segment[aria-pressed="true"]:not(:focus-visible),
+  .memRow[aria-current="true"]:not(:focus-visible),
+  .card[data-open] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .dot {
+    box-sizing: border-box;
+    border: 1.5px solid CanvasText;
+  }
+
+  .dot[data-done] {
+    background: CanvasText;
+  }
+}

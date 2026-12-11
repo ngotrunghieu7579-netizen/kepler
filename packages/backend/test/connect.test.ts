@@ -62,7 +62,8 @@ function rig() {
   const appRoot = join(dataDir, "app");
   const settings = join(claudeHome, "settings.json");
   const desktop = join(root, "desktop", "claude_desktop_config.json");
-  const claudeJson = join(root, ".claude.json");
+  // Inside the redirected claude home, where `claude` with CLAUDE_CONFIG_DIR keeps it.
+  const claudeJson = join(claudeHome, ".claude.json");
   const log = join(root, "claude-calls.log");
   mkdirSync(claudeHome, { recursive: true });
   mkdirSync(join(root, "desktop"), { recursive: true });
@@ -220,6 +221,7 @@ describe("planClaudeCode", () => {
   const keplerJs = "C:\\Kepler\\app\\20261203-101500-abc1234\\dist\\kepler.js";
   const input = () => ({
     claudeHome: join(root, ".claude"),
+    claudeJsonPath: join(root, ".claude", ".claude.json"),
     nodeExe: "C:\\node\\node.exe",
     keplerJs,
     dataDir: "C:\\Users\\me\\Kepler",
@@ -280,10 +282,11 @@ describe("planClaudeCode", () => {
     expect(mcp.after).toBeNull();
   });
 
-  it("refuses a settings.json that is not valid JSON, and writes nothing", () => {
+  it("a settings.json that is not valid JSON doesn't block the plugin: it is left alone (CF-9)", () => {
     const r = rig();
     writeFileSync(r.settings, "{ not json");
-    expect(() => planClaudeCode(input())).toThrow(/not valid JSON/);
+    expect(planClaudeCode(input()).map((c) => c.kind)).toEqual(["plugin"]);
+    expect(readFileSync(r.settings, "utf8")).toBe("{ not json");
   });
 
   it("does not create settings.json just to say there is nothing to remove", () => {
@@ -651,7 +654,7 @@ describe("kepler connect claude-desktop", () => {
 });
 
 describe("applyChange", () => {
-  it("fails with the manual command when claude is missing", () => {
+  it("fails with the manual command when claude is missing", async () => {
     const change: McpChange = {
       kind: "mcp",
       path: join(root, ".claude.json"),
@@ -659,7 +662,7 @@ describe("applyChange", () => {
       before: null,
       after: { command: "n", args: ["l", "mcp"], env: {} },
     };
-    expect(() => applyChange(change, { claude: null, now: NOW })).toThrow(
+    await expect(applyChange(change, { claude: null, now: NOW })).rejects.toThrow(
       /claude mcp add-json --scope user kepler/,
     );
   });
@@ -677,12 +680,12 @@ describe("applyChange", () => {
     return file;
   };
 
-  it("refuses to overwrite a file that changed after it was planned, and writes nothing", () => {
+  it("refuses to overwrite a file that changed after it was planned, and writes nothing", async () => {
     const r = rig();
     const change = plan(r);
     const theirs = `${JSON.stringify({ ...ORIGINAL_SETTINGS, model: "sonnet" }, null, 2)}\n`;
     writeFileSync(r.settings, theirs);
-    expect(() => applyChange(change, { claude: null, now: NOW })).toThrow(
+    await expect(applyChange(change, { claude: null, now: NOW })).rejects.toThrow(
       /changed while connect was waiting; run it again/,
     );
     expect(readFileSync(r.settings, "utf8")).toBe(theirs);
@@ -690,27 +693,29 @@ describe("applyChange", () => {
     expect(readdirSync(r.claudeHome).some((f) => f.includes("kepler-tmp"))).toBe(false);
   });
 
-  it("refuses when a file it planned to change has gone", () => {
+  it("refuses when a file it planned to change has gone", async () => {
     const r = rig();
     const change = plan(r);
     rmSync(r.settings);
-    expect(() => applyChange(change, { claude: null, now: NOW })).toThrow(/changed while connect/);
+    await expect(applyChange(change, { claude: null, now: NOW })).rejects.toThrow(
+      /changed while connect/,
+    );
     expect(existsSync(r.settings)).toBe(false);
   });
 
-  it("does not care when only the formatting changed", () => {
+  it("does not care when only the formatting changed", async () => {
     const r = rig();
     const change = plan(r);
     writeFileSync(r.settings, JSON.stringify(JSON.parse(readFileSync(r.settings, "utf8"))));
-    applyChange(change, { claude: null, now: NOW });
+    await applyChange(change, { claude: null, now: NOW });
     expect(r.json(r.settings)).toEqual(ORIGINAL_SETTINGS);
   });
 
-  it("never overwrites a backup made in the same second", () => {
+  it("never overwrites a backup made in the same second", async () => {
     const r = rig();
-    applyChange(plan(r), { claude: null, now: NOW });
+    await applyChange(plan(r), { claude: null, now: NOW });
     expect(r.backups(r.settings)).toHaveLength(1);
-    applyChange(plan(r), { claude: null, now: NOW });
+    await applyChange(plan(r), { claude: null, now: NOW });
     const both = r.backups(r.settings).sort();
     expect(both).toHaveLength(2);
     for (const backup of both) {
@@ -739,9 +744,9 @@ describe("connect from the app: plan, then apply", () => {
       });
     return { ...r, env, plan };
   }
-  const code = (fn: () => unknown) => {
+  const code = async (fn: () => unknown) => {
     try {
-      fn();
+      await fn();
     } catch (error) {
       if (error instanceof KeplerError) return error.code;
       throw error;
@@ -749,13 +754,13 @@ describe("connect from the app: plan, then apply", () => {
     return null;
   };
 
-  it("plan shows a diff and writes nothing", () => {
+  it("plan shows a diff and writes nothing", async () => {
     const r = appRig();
     const settingsBefore = readFileSync(r.settings, "utf8");
     const desktopBefore = readFileSync(r.desktop, "utf8");
 
-    const code_ = r.plan("claude-code", "connect");
-    const desktop = r.plan("claude-desktop", "connect");
+    const code_ = await r.plan("claude-code", "connect");
+    const desktop = await r.plan("claude-desktop", "connect");
 
     expect(code_.token).toMatch(/^[0-9a-f]{64}$/);
     expect(code_.changes.map((c) => c.path)).toEqual([join(r.dataDir, "claude-plugin")]);
@@ -777,20 +782,20 @@ describe("connect from the app: plan, then apply", () => {
     expect(existsSync(join(r.dataDir, "claude-plugin"))).toBe(false);
   });
 
-  it("the same config and plan give the same token; a changed file gives another", () => {
+  it("the same config and plan give the same token; a changed file gives another", async () => {
     const r = appRig();
-    const first = r.plan("claude-desktop", "connect").token;
-    expect(r.plan("claude-desktop", "connect").token).toBe(first);
+    const first = (await r.plan("claude-desktop", "connect")).token;
+    expect((await r.plan("claude-desktop", "connect")).token).toBe(first);
     writeFileSync(r.desktop, `${readFileSync(r.desktop, "utf8")} `);
-    expect(r.plan("claude-desktop", "connect").token).not.toBe(first);
+    expect((await r.plan("claude-desktop", "connect")).token).not.toBe(first);
   });
 
-  it("apply installs the plugin, moves the old entries out, backs up, and reports it", () => {
+  it("apply installs the plugin, moves the old entries out, backs up, and reports it", async () => {
     const r = appRig();
     writeLegacy(r, "C:\\old\\kepler.js");
-    const { token } = r.plan("claude-code", "connect");
+    const { token } = await r.plan("claude-code", "connect");
     const store = freshStore();
-    const result = applyConnection(token, { now: NOW, store });
+    const result = await applyConnection(token, { now: NOW, store });
     expect(result.written).toEqual([r.settings, r.claudeJson, join(r.dataDir, "claude-plugin")]);
     expect(result.backups).toHaveLength(1);
     expect(result.manual).toEqual([]);
@@ -804,28 +809,28 @@ describe("connect from the app: plan, then apply", () => {
     store.close();
 
     // A plan is used once.
-    expect(code(() => applyConnection(token))).toBe("not_found");
+    expect(await code(() => applyConnection(token))).toBe("not_found");
   });
 
-  it("apply with a stale token refuses and writes nothing", () => {
+  it("apply with a stale token refuses and writes nothing", async () => {
     const r = appRig();
     writeLegacy(r, "C:\\old\\kepler.js");
-    const { token } = r.plan("claude-code", "connect");
+    const { token } = await r.plan("claude-code", "connect");
     const theirs = `${JSON.stringify({ ...ORIGINAL_SETTINGS, model: "sonnet" }, null, 2)}\n`;
     writeFileSync(r.settings, theirs);
 
-    expect(code(() => applyConnection(token))).toBe("config_changed");
+    expect(await code(() => applyConnection(token))).toBe("config_changed");
     expect(readFileSync(r.settings, "utf8")).toBe(theirs);
     expect(r.backups(r.settings)).toHaveLength(0);
     expect(r.claudeCalls()).toHaveLength(0);
     expect(readdirSync(r.claudeHome).some((f) => f.includes("kepler-tmp"))).toBe(false);
   });
 
-  it("apply notices the plugin was installed or changed after the plan", () => {
+  it("apply notices the plugin was installed or changed after the plan", async () => {
     const r = appRig();
-    const { token } = r.plan("claude-code", "connect");
+    const { token } = await r.plan("claude-code", "connect");
     // Somebody else got there first, with another copy of Kepler.
-    const other = planConnection({
+    const other = await planConnection({
       client: "claude-code",
       action: "connect",
       keplerJs: "C:\\other\\kepler.js",
@@ -833,33 +838,35 @@ describe("connect from the app: plan, then apply", () => {
       dataDir: r.dataDir,
       env: r.env,
     });
-    applyConnection(other.token);
-    expect(code(() => applyConnection(token))).toBe("config_changed");
+    await applyConnection(other.token);
+    expect(await code(() => applyConnection(token))).toBe("config_changed");
   });
 
-  it("says so when Claude Desktop has no config yet", () => {
+  it("says so when Claude Desktop has no config yet", async () => {
     const r = appRig();
     rmSync(r.desktop);
-    expect(() => r.plan("claude-desktop", "connect")).toThrow(/No Claude Desktop config/);
+    await expect(r.plan("claude-desktop", "connect")).rejects.toMatchObject({
+      details: { code: "desktop_not_found" },
+    });
   });
 
-  it("changes to the rest of .claude.json do not make a plan stale, but a new kepler entry does", () => {
+  it("changes to the rest of .claude.json do not make a plan stale, but a new kepler entry does", async () => {
     const r = appRig();
     writeFileSync(r.claudeJson, JSON.stringify({ numStartups: 1 }));
-    const { token } = r.plan("claude-code", "connect");
+    const { token } = await r.plan("claude-code", "connect");
     writeFileSync(r.claudeJson, JSON.stringify({ numStartups: 2 })); // Claude Code does this all the time
-    expect(code(() => applyConnection(token))).toBeNull();
+    expect(await code(() => applyConnection(token))).toBeNull();
 
     writeLegacy(r, "C:\\old\\kepler.js");
-    const again = r.plan("claude-code", "connect");
+    const again = await r.plan("claude-code", "connect");
     writeFileSync(
       r.claudeJson,
       JSON.stringify({ mcpServers: { kepler: { command: "somebody else's" } } }),
     );
-    expect(code(() => applyConnection(again.token))).toBe("config_changed");
+    expect(await code(() => applyConnection(again.token))).toBe("config_changed");
   });
 
-  it("if one file is refused, no file is written", () => {
+  it("if one file is refused, no file is written", async () => {
     const r = appRig();
     writeLegacy(r, "C:\\old\\kepler.js");
     const changes = [
@@ -881,7 +888,7 @@ describe("connect from the app: plan, then apply", () => {
     // The second file changes after the plan; the first is still as planned.
     writeFileSync(r.desktop, JSON.stringify({ somebody: "else" }));
 
-    expect(() => applyChanges(changes, { claude: null, now: NOW })).toThrow(
+    await expect(applyChanges(changes, { claude: null, now: NOW })).rejects.toThrow(
       /changed while connect/,
     );
     expect(readFileSync(r.settings, "utf8")).toBe(settingsBefore);
@@ -891,13 +898,15 @@ describe("connect from the app: plan, then apply", () => {
     expect(existsSync(join(r.dataDir, "claude-plugin"))).toBe(false);
   });
 
-  it("if the plugin can't be installed, the old hooks and MCP entry are put back", () => {
+  it("if the plugin can't be installed, the old hooks and MCP entry are put back", async () => {
     const r = appRig();
     writeLegacy(r, "C:\\old\\kepler.js");
     const settingsBefore = readFileSync(r.settings, "utf8");
-    const { token } = r.plan("claude-code", "connect");
+    const { token } = await r.plan("claude-code", "connect");
     process.env.FAKE_CLAUDE_FAIL_PLUGIN = "1";
-    expect(() => applyConnection(token)).toThrow(/claude plugin marketplace add failed/);
+    await expect(applyConnection(token)).rejects.toMatchObject({
+      details: { code: "claude_failed" },
+    });
     expect(readFileSync(r.settings, "utf8")).toBe(settingsBefore);
     expect(r.backups(r.settings)).toHaveLength(0);
     expect(r.json(r.claudeJson).mcpServers.kepler.args).toEqual(["C:\\old\\kepler.js", "mcp"]);
@@ -905,12 +914,12 @@ describe("connect from the app: plan, then apply", () => {
     expect(installed(r.claudeHome)).toBeNull();
   });
 
-  it("without claude it writes the plugin's files and hands back the commands to run", () => {
+  it("without claude it writes the plugin's files and hands back the commands to run", async () => {
     const r = appRig();
     const { KEPLER_CLAUDE_BIN: _unused, ...noClaude } = r.env;
     const missing = join(root, "no-such-claude.exe");
     const env = { ...noClaude, KEPLER_CLAUDE_BIN: missing };
-    const plan = planConnection({
+    const plan = await planConnection({
       client: "claude-code",
       action: "connect",
       keplerJs: KEPLER_JS,
@@ -922,7 +931,7 @@ describe("connect from the app: plan, then apply", () => {
       `claude plugin marketplace add "${join(r.dataDir, "claude-plugin")}" --scope user`,
       "claude plugin install kepler@kepler --scope user",
     ]);
-    const result = applyConnection(plan.token);
+    const result = await applyConnection(plan.token);
     expect(result.written).toEqual([]); // written, not installed: nothing to report as done
     expect(result.manual).toEqual(plan.manual);
     expect(existsSync(join(r.dataDir, "claude-plugin", "plugins", "kepler", ".mcp.json"))).toBe(
@@ -942,56 +951,61 @@ describe("connect from the app: plan, then apply", () => {
       env: { ...r.env, KEPLER_CLAUDE_BIN: join(root, "no-such-claude.exe") },
     });
 
-  it("without claude, the commands for an installed plugin update it and turn it back on", () => {
+  it("without claude, the commands for an installed plugin update it and turn it back on", async () => {
     const r = appRig();
-    applyConnection(r.plan("claude-code", "connect").token);
+    await applyConnection((await r.plan("claude-code", "connect")).token);
     const settings = r.json(r.settings);
     settings.enabledPlugins["kepler@kepler"] = false;
     writeFileSync(r.settings, JSON.stringify(settings));
-    expect(planWithoutClaude(r, "connect").manual).toEqual([
+    expect((await planWithoutClaude(r, "connect")).manual).toEqual([
       "claude plugin update kepler@kepler --scope user",
       "claude plugin enable kepler@kepler --scope user",
     ]);
   });
 
-  it("without claude, disconnect removes the plugin's files and hands back the commands", () => {
+  it("without claude, disconnect removes the plugin's files and hands back the commands", async () => {
     const r = appRig();
-    applyConnection(r.plan("claude-code", "connect").token);
+    await applyConnection((await r.plan("claude-code", "connect")).token);
     const settingsBefore = readFileSync(r.settings, "utf8");
     const calls = r.claudeCalls().length;
-    const plan = planWithoutClaude(r, "disconnect");
+    const plan = await planWithoutClaude(r, "disconnect");
     expect(plan.manual).toEqual([
       "claude plugin uninstall kepler@kepler --scope user",
       "claude plugin marketplace remove kepler",
     ]);
-    const result = applyConnection(plan.token);
+    const result = await applyConnection(plan.token);
     expect(result.manual).toEqual(plan.manual);
     expect(existsSync(join(r.dataDir, "claude-plugin"))).toBe(false);
     expect(readFileSync(r.settings, "utf8")).toBe(settingsBefore);
     expect(r.claudeCalls()).toHaveLength(calls);
   });
 
-  it("disconnect plans and applies like connect, and nothing to change is an empty plan", () => {
+  it("disconnect plans and applies like connect, and nothing to change is an empty plan", async () => {
     const r = appRig();
-    expect(r.plan("claude-desktop", "disconnect").changes).toEqual([]);
-    expect(r.plan("claude-code", "disconnect").changes).toEqual([]);
-    applyConnection(r.plan("claude-desktop", "connect").token);
-    const out = r.plan("claude-desktop", "disconnect");
+    expect((await r.plan("claude-desktop", "disconnect")).changes).toEqual([]);
+    expect((await r.plan("claude-code", "disconnect")).changes).toEqual([]);
+    await applyConnection((await r.plan("claude-desktop", "connect")).token);
+    const out = await r.plan("claude-desktop", "disconnect");
     expect(out.changes).toHaveLength(1);
-    applyConnection(out.token);
+    await applyConnection(out.token);
     expect(r.json(r.desktop)).toEqual({
       globalShortcut: "Ctrl+Space",
       mcpServers: { other: { command: "x" } },
     });
   });
 
-  it("a broken config is an invalid error and nothing else happens", () => {
+  it("a broken config is an invalid error and nothing else happens", async () => {
     const r = appRig();
+    writeFileSync(r.desktop, "{ not json");
+    expect(await code(() => r.plan("claude-desktop", "connect"))).toBe("invalid");
+    // A broken Claude Code settings.json does not block the plugin (CF-9).
     writeFileSync(r.settings, "{ not json");
-    expect(code(() => r.plan("claude-code", "connect"))).toBe("invalid");
+    expect((await r.plan("claude-code", "connect")).changes.map((c) => c.label)).toEqual([
+      "Claude Code plugin (kepler@kepler)",
+    ]);
   });
 
-  it("what apply writes is what the connection status reads as connected", () => {
+  it("what apply writes is what the connection status reads as connected", async () => {
     const r = appRig();
     const keplerJs = join(root, "dist", "kepler.js"); // outside <data>\app, so it only has to exist
     mkdirSync(join(root, "dist"));
@@ -1006,17 +1020,17 @@ describe("connect from the app: plan, then apply", () => {
         env: r.env,
       });
     expect(claudeCodeState(r.dataDir, r.env)).toBe("not_connected");
-    applyConnection(plan("claude-code").token);
-    applyConnection(plan("claude-desktop").token);
+    await applyConnection((await plan("claude-code")).token);
+    await applyConnection((await plan("claude-desktop")).token);
     expect(claudeCodeState(r.dataDir, r.env)).toBe("connected");
     expect(claudeDesktopState(r.dataDir, r.env)).toBe("connected");
   });
 
-  it("a moved data folder moves the marketplace and installs the plugin again", () => {
+  it("a moved data folder moves the marketplace and installs the plugin again", async () => {
     const r = appRig();
-    applyConnection(r.plan("claude-code", "connect").token);
+    await applyConnection((await r.plan("claude-code", "connect")).token);
     const moved = join(root, "Kepler2");
-    const plan = planConnection({
+    const plan = await planConnection({
       client: "claude-code",
       action: "connect",
       keplerJs: KEPLER_JS,
@@ -1024,7 +1038,7 @@ describe("connect from the app: plan, then apply", () => {
       dataDir: moved,
       env: r.env,
     });
-    applyConnection(plan.token);
+    await applyConnection(plan.token);
     // Removing the old marketplace uninstalled the plugin, so it is installed, not updated.
     expect(r.claudeCalls().slice(-3)).toEqual([
       ["plugin", "marketplace", "remove", "kepler"],
@@ -1036,22 +1050,24 @@ describe("connect from the app: plan, then apply", () => {
     expect(plugin?.content?.mcpServers.kepler.env.KEPLER_DATA_DIR).toBe(moved);
   });
 
-  it("the status: old entries need reconnecting, a plugin turned off is not connected", () => {
+  it("the status: old entries need reconnecting, a plugin turned off is not connected", async () => {
     const r = appRig();
     const keplerJs = join(root, "dist", "kepler.js");
     mkdirSync(join(root, "dist"));
     writeFileSync(keplerJs, "");
     writeLegacy(r, keplerJs);
     expect(claudeCodeState(r.dataDir, r.env)).toBe("out_of_date");
-    applyConnection(
-      planConnection({
-        client: "claude-code",
-        action: "connect",
-        keplerJs,
-        nodeExe: "n",
-        dataDir: r.dataDir,
-        env: r.env,
-      }).token,
+    await applyConnection(
+      (
+        await planConnection({
+          client: "claude-code",
+          action: "connect",
+          keplerJs,
+          nodeExe: "n",
+          dataDir: r.dataDir,
+          env: r.env,
+        })
+      ).token,
     );
     expect(claudeCodeState(r.dataDir, r.env)).toBe("connected");
 
@@ -1060,11 +1076,11 @@ describe("connect from the app: plan, then apply", () => {
     writeFileSync(r.settings, JSON.stringify(settings));
     expect(claudeCodeState(r.dataDir, r.env)).toBe("not_connected");
     // Connecting again only turns it back on.
-    applyConnection(r.plan("claude-code", "connect").token);
+    await applyConnection((await r.plan("claude-code", "connect")).token);
     expect(r.claudeCalls().at(-1)?.slice(0, 3)).toEqual(["plugin", "enable", "kepler@kepler"]);
   });
 
-  it("a trailing separator on the data folder is dropped before it is quoted", () => {
+  it("a trailing separator on the data folder is dropped before it is quoted", async () => {
     const r = appRig();
     const [plugin] = planClaudeCode({
       claudeHome: r.claudeHome,
@@ -1077,10 +1093,10 @@ describe("connect from the app: plan, then apply", () => {
     expect(start.endsWith(' --data-dir "C:\\Users\\me\\Kepler"')).toBe(true);
   });
 
-  it("--data-dir reaches the hook commands", () => {
+  it("--data-dir reaches the hook commands", async () => {
     const r = appRig();
-    const { token } = r.plan("claude-code", "connect");
-    applyConnection(token);
+    const { token } = await r.plan("claude-code", "connect");
+    await applyConnection(token);
     const ours = pluginHookCommands(installed(r.claudeHome)?.content);
     expect(ours).toHaveLength(2);
     for (const c of ours) expect(c).toContain(` --data-dir "${r.dataDir}"`);
@@ -1111,17 +1127,17 @@ describe("connect from the app: plan, then apply", () => {
   });
 
   describe("a BOM and the file's own layout survive a rewrite", () => {
-    const edit = (r: ReturnType<typeof appRig>, text: string) => {
+    const edit = async (r: ReturnType<typeof appRig>, text: string) => {
       writeFileSync(r.desktop, text);
-      applyConnection(r.plan("claude-desktop", "connect").token);
+      await applyConnection((await r.plan("claude-desktop", "connect")).token);
       return readFileSync(r.desktop);
     };
     const base = { globalShortcut: "Ctrl+Space", mcpServers: { other: { command: "x" } } };
 
-    it("keeps a BOM, four-space indentation, CRLF line ends and a final newline", () => {
+    it("keeps a BOM, four-space indentation, CRLF line ends and a final newline", async () => {
       const r = appRig();
       const original = `\uFEFF${JSON.stringify(base, null, 4).replaceAll("\n", "\r\n")}\r\n`;
-      const written = edit(r, original);
+      const written = await edit(r, original);
       expect([...written.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
       const text = written.toString("utf8").slice(1);
       expect(text).toContain('\r\n    "mcpServers": {');
@@ -1130,26 +1146,26 @@ describe("connect from the app: plan, then apply", () => {
       expect(JSON.parse(text).mcpServers.kepler.env.KEPLER_CLIENT).toBe("claude-desktop");
     });
 
-    it("keeps tabs, and no BOM and no final newline when there were none", () => {
+    it("keeps tabs, and no BOM and no final newline when there were none", async () => {
       const r = appRig();
-      const written = edit(r, JSON.stringify(base, null, "\t")).toString("utf8");
+      const written = (await edit(r, JSON.stringify(base, null, "\t"))).toString("utf8");
       expect(written.codePointAt(0)).not.toBe(0xfeff);
       expect(written).toContain('\n\t"mcpServers": {');
       expect(written.endsWith("}")).toBe(true);
     });
 
-    it("disconnect keeps the layout too", () => {
+    it("disconnect keeps the layout too", async () => {
       const r = appRig();
       const original = `\uFEFF${JSON.stringify(base, null, 4)}\n`;
-      edit(r, original);
-      applyConnection(r.plan("claude-desktop", "disconnect").token);
+      await edit(r, original);
+      await applyConnection((await r.plan("claude-desktop", "disconnect")).token);
       expect(readFileSync(r.desktop, "utf8")).toBe(original);
     });
 
-    it("the diff shows only the real change, not the new layout", () => {
+    it("the diff shows only the real change, not the new layout", async () => {
       const r = appRig();
       writeFileSync(r.desktop, `\uFEFF${JSON.stringify(base, null, 4)}\n`);
-      const diff = r.plan("claude-desktop", "connect").changes[0]?.diff as string;
+      const diff = (await r.plan("claude-desktop", "connect")).changes[0]?.diff as string;
       expect(diff.split("\n").some((l) => l.startsWith("-"))).toBe(false);
       expect(diff).not.toContain("globalShortcut");
     });
@@ -1379,14 +1395,14 @@ describe("the installed app (Kepler.exe acting as Node)", () => {
     });
   });
 
-  it("what the app's Connect writes is read back as connected (the hook regex sees through the prefix)", () => {
+  it("what the app's Connect writes is read back as connected (the hook regex sees through the prefix)", async () => {
     const r = rig();
     const env = { ...r.env, KEPLER_DESKTOP_CONFIG: r.desktop };
     const keplerJs = join(root, "resources", "kepler", "kepler.js");
     mkdirSync(join(root, "resources", "kepler"), { recursive: true });
     writeFileSync(keplerJs, "");
     for (const client of ["claude-code", "claude-desktop"] as const) {
-      const plan = planConnection({
+      const plan = await planConnection({
         client,
         action: "connect",
         keplerJs,
@@ -1395,7 +1411,7 @@ describe("the installed app (Kepler.exe acting as Node)", () => {
         dataDir: r.dataDir,
         env,
       });
-      applyConnection(plan.token);
+      await applyConnection(plan.token);
     }
     expect(claudeCodeState(r.dataDir, env)).toBe("connected");
     expect(claudeDesktopState(r.dataDir, env)).toBe("connected");
@@ -1525,7 +1541,7 @@ describe("Git Bash, which Claude Code runs the hooks in", () => {
 
   it.skipIf(process.platform !== "win32")(
     "connecting Claude Code without it shows a warning with the plan (app)",
-    () => {
+    async () => {
       const r = rig();
       const plan = (gitBash: string) =>
         planConnection({
@@ -1537,10 +1553,8 @@ describe("Git Bash, which Claude Code runs the hooks in", () => {
           dataDir: r.dataDir,
           env: { ...r.env, CLAUDE_CODE_GIT_BASH_PATH: gitBash },
         });
-      expect(plan(MISSING()).warnings).toEqual([
-        expect.stringContaining("Git Bash was not found."),
-      ]);
-      expect(plan(r.env.CLAUDE_CODE_GIT_BASH_PATH as string).warnings).toEqual([]);
+      expect((await plan(MISSING())).warnings).toEqual(["git_bash_missing"]);
+      expect((await plan(r.env.CLAUDE_CODE_GIT_BASH_PATH as string)).warnings).toEqual([]);
     },
   );
 

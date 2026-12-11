@@ -21,6 +21,7 @@ vi.mock("../src/renderer/src/host", () => ({
 }));
 
 import { createQueryClient, invalidateFor } from "../src/renderer/src/data/queries";
+import { clearAllDrafts, saveDraft } from "../src/renderer/src/panel/drafts";
 import { SessionsSheet } from "../src/renderer/src/sheets/SessionsSheet";
 import { Shell } from "../src/renderer/src/shell/Shell";
 import { AppStateProvider } from "../src/renderer/src/state/AppStateProvider";
@@ -156,6 +157,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  clearAllDrafts();
   vi.useRealTimers();
 });
 
@@ -196,6 +198,14 @@ describe("the timeline", () => {
     const preview = screen.getByRole("complementary", { name: "Plan the thesis" });
     expect(within(preview).getByText("Thesis")).toBeTruthy();
     expect(within(preview).getByText("Claude Desktop")).toBeTruthy();
+  });
+
+  it("the preview of a project's session doesn't say About me while the projects load (UI-36)", async () => {
+    serve([session("a", { title: "Plan the thesis", projectId: "p1" } as Partial<SessionView>)]);
+    host.handlers.listProjects = () => new Promise(() => {});
+    renderSheet();
+    const preview = await screen.findByRole("complementary", { name: "Plan the thesis" });
+    expect(within(preview).queryByText("About me")).toBeNull();
   });
 
   it("500 sessions keep the DOM small", async () => {
@@ -247,6 +257,49 @@ describe("the timeline", () => {
     expect(shown().sheetTarget).toBe("b");
   });
 
+  it("the list is one Tab stop, and a click then the arrows move the cursor (UI-16)", async () => {
+    serve([session("a"), session("b", { startedAt: new Date(2026, 11, 1, 8, 0).toISOString() })]);
+    const user = userEvent.setup();
+    renderSheet();
+    const list = await screen.findByRole("listbox");
+    const scroller = list.querySelector("[data-scroller]") as HTMLElement;
+    expect(scroller.getAttribute("tabindex")).toBe("-1");
+    // A click lands on the scroller (the rows aren't focusable): the list takes the focus.
+    await user.click(within(list).getByText("Session a"));
+    expect(document.activeElement).toBe(list);
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("complementary", { name: "Session b" })).toBeTruthy();
+  });
+
+  it("Esc in Find a session clears the field first, then closes the sheet (UI-38)", async () => {
+    serve([session("a")]);
+    const user = userEvent.setup();
+    renderSheet({}, true);
+    const field = (await screen.findByLabelText("Find a session")) as HTMLInputElement;
+    await user.type(field, "zz");
+    await user.keyboard("{Escape}");
+    expect(field.value).toBe("");
+    expect(shown().sheet).toBe("sessions");
+    await user.keyboard("{Escape}");
+    // Without WebGL the List is what is left under the sheet.
+    expect(shown().sheet).toBe("list");
+  });
+
+  it("Esc on a session page steps back to the timeline, then closes the sheet (UI-39)", async () => {
+    const s = session("a");
+    serve([s], { a: { session: s } });
+    const user = userEvent.setup();
+    renderSheet({ sheetTarget: "a" }, true);
+    await screen.findByRole("button", { name: "All sessions" });
+    await user.keyboard("{Escape}");
+    expect(shown()).toMatchObject({ sheet: "sessions" });
+    expect(shown().sheetTarget).toBeUndefined();
+    await screen.findByRole("listbox");
+    await user.keyboard("{Escape}");
+    // Without WebGL the List is what is left under the sheet.
+    expect(shown().sheet).toBe("list");
+  });
+
   it("filters by client, by project and by words in the title or gist", async () => {
     serve([
       session("a", { title: "Code one", projectId: "p1" }),
@@ -292,6 +345,25 @@ describe("the timeline", () => {
     expect(rowsOf()).toHaveLength(5);
     await user.keyboard("{ArrowLeft}");
     expect(rowsOf()).toHaveLength(2);
+  });
+
+  it("Archive all is one bulk with one Undo for the whole group (UI-19)", async () => {
+    const short = (id: string, minute: number) =>
+      session(id, {
+        title: "Claude Code in Temp",
+        startedAt: new Date(2026, 11, 2, 10, minute).toISOString(),
+        endedAt: new Date(2026, 11, 2, 10, minute + 1).toISOString(),
+      });
+    serve([short("t1", 30), short("t2", 20), short("t3", 10)]);
+    const user = userEvent.setup();
+    renderSheet({}, true);
+    // The fold is the only row, so it is chosen and previewed.
+    await user.click(await screen.findByRole("button", { name: "Archive all 3" }));
+    await waitFor(() => expect(called("archiveSession")).toHaveLength(3));
+    const toast = await screen.findByRole("status", { name: "Undo" });
+    expect(within(toast).getByText("Archived 3 sessions")).toBeTruthy();
+    await user.click(within(toast).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(called("restoreSession")).toHaveLength(3));
   });
 
   it("archives the chosen session from the preview", async () => {
@@ -434,8 +506,10 @@ describe("the session page", () => {
     const user = userEvent.setup();
     renderSheet({ sheetTarget: "a" });
     expect(await screen.findByText("Waiting for Claude")).toBeTruthy();
-    // It doesn't start by itself once Claude is signed in: the person retries from Settings.
-    const notice = screen.getByText(/Sign in to Claude Code/);
+    // Kepler tries again by itself after its wait; to start now, the person retries from Settings.
+    const notice = screen.getByText(/sign in to Claude Code/i);
+    expect(notice.textContent).toMatch(/tries again by itself/);
+    expect(notice.textContent).not.toMatch(/in a terminal/);
     expect(notice.textContent).toMatch(/then choose Retry in Settings/);
     expect(notice.textContent).not.toMatch(/starts when Claude is signed in/);
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
@@ -495,6 +569,21 @@ describe("the session page", () => {
     const user = userEvent.setup();
     renderSheet({ sheetTarget: "a" });
     await user.click(await screen.findByRole("button", { name: "Edit summary" }));
+    expect(shown()).toMatchObject({ selectedMemoryId: "m1", editing: "existing" });
+  });
+
+  it("Edit summary still opens the editor after a new memory's discard question (UI-44)", async () => {
+    const s = session("a", { summarized: true, summaryMemoryId: "m1", summaryState: "summarized" });
+    serve([s], {
+      a: { session: s, summary: memory("m1", { kind: "session_summary", body: "Done." }) },
+    });
+    const user = userEvent.setup();
+    saveDraft("new", { title: "Half a thought", body: "text", kind: "note" });
+    renderSheet({ sheetTarget: "a", editing: "new", draftDirty: true }, true);
+    await user.click(await screen.findByRole("button", { name: "Edit summary" }));
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Discard" }),
+    );
     expect(shown()).toMatchObject({ selectedMemoryId: "m1", editing: "existing" });
   });
 

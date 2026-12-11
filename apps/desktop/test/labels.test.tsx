@@ -1,8 +1,8 @@
 import type { SpaceScene } from "@kepler/backend/protocol";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bodyHoverStore } from "../src/renderer/src/space/hover-store";
+import { bodyHoverStore, hoverStore } from "../src/renderer/src/space/hover-store";
 import { Labels } from "../src/renderer/src/space/Labels";
 import { createLabelRegistry } from "../src/renderer/src/space/label-registry";
 
@@ -162,5 +162,46 @@ describe("<Labels>", () => {
     expect(
       screen.getByRole("navigation", { hidden: true, name: "Space" }).hasAttribute("inert"),
     ).toBe(true);
+  });
+});
+
+describe("<Labels> and the hover (SP-11, SP-19)", () => {
+  it("pointing at a name after a moon shows the name's card, not the moon's", () => {
+    view();
+    hoverStore.set("m1");
+    fireEvent.pointerEnter(screen.getByRole("button", { name: "Garden" }));
+    expect(hoverStore.get()).toBeNull();
+    expect(bodyHoverStore.get()).toEqual({ kind: "planet", projectId: "p1" });
+  });
+
+  it("gives a planet's name its full text as a title, in a span that can be cut", () => {
+    view();
+    const garden = screen.getByRole("button", { name: "Garden" });
+    expect(garden.getAttribute("title")).toBe("Garden");
+    expect(garden.querySelector("span")?.textContent).toBe("Garden");
+  });
+});
+
+describe("<Labels> and the Tab order (SP-17)", () => {
+  const names = ["About me", "Garden", "Hanoi trip"];
+
+  it("leaves the Tab order to the legend while it shows, and stays clickable", async () => {
+    const { onFocusProject } = view({ tabbable: false });
+    for (const name of names) {
+      expect(screen.getByRole("button", { name }).getAttribute("tabindex")).toBe("-1");
+    }
+    await userEvent.tab();
+    expect(document.activeElement).toBe(document.body);
+    await userEvent.click(screen.getByRole("button", { name: "Garden" }));
+    expect(onFocusProject).toHaveBeenCalledWith("p1");
+  });
+
+  it("is in the Tab order when no legend lists the bodies", async () => {
+    view();
+    for (const name of names) {
+      expect(screen.getByRole("button", { name }).hasAttribute("tabindex")).toBe(false);
+    }
+    await userEvent.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "About me" }));
   });
 });

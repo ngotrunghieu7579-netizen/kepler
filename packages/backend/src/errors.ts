@@ -6,7 +6,12 @@ export class KeplerError extends Error {
     | "conflict"
     | "not_archived"
     | "changed_elsewhere"
-    | "config_changed";
+    | "config_changed"
+    // What a file-system or SQLite error becomes for a person (plain-errors.ts).
+    | "disk_full"
+    | "denied"
+    | "in_use"
+    | "failed";
   /** Data the caller can act on, such as the current memory after a stale edit. */
   readonly details?: unknown;
 

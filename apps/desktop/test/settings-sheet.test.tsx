@@ -1,10 +1,4 @@
-import type {
-  BackupInfo,
-  ConnectionPlan,
-  HostMethod,
-  ImportStatus,
-  JobStatus,
-} from "@kepler/backend/protocol";
+import type { BackupInfo, HostMethod, ImportStatus, JobStatus } from "@kepler/backend/protocol";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -27,6 +21,7 @@ vi.mock("../src/renderer/src/host", () => ({
 }));
 
 import textureManifest from "../src/renderer/public/textures/manifest.json";
+import { resetConnectStore } from "../src/renderer/src/data/connect";
 import { createQueryClient } from "../src/renderer/src/data/queries";
 import { SETTINGS } from "../src/renderer/src/palette/commands";
 import { RpcError } from "../src/renderer/src/rpc";
@@ -55,19 +50,6 @@ const IMPORT: ImportStatus = {
   sessionsSummarized: 170,
   backlog: 38,
   autoSummarizeSince: "2026-12-01T00:00:00.000Z",
-};
-
-const PLAN: ConnectionPlan = {
-  token: "plan-1",
-  changes: [
-    {
-      path: String.raw`C:\Users\me\.claude\settings.json`,
-      label: "Claude Code hooks",
-      diff: '+ "SessionStart": [kepler hook session-start]\n- "old": 1',
-    },
-  ],
-  manual: [],
-  warnings: ["Git Bash was not found. Claude Code runs Kepler's hooks in Git Bash."],
 };
 
 const backup = (name: string, time: string): BackupInfo => ({
@@ -110,8 +92,28 @@ function serve() {
       cmdShim: false,
     }),
     setClaudePath: () => undefined,
-    planConnection: () => PLAN,
-    applyConnection: () => ({ written: [PLAN.changes[0]?.path], backups: [], manual: [] }),
+    connectionStatus: () => ({
+      claudeCode: {
+        present: true,
+        state: "not_connected",
+        verified: null,
+        matches: null,
+        claudePath: String.raw`C:\Users\me\.local\bin\claude.exe`,
+        viaShim: false,
+        gitBash: true,
+      },
+      claudeDesktop: {
+        present: true,
+        state: "connected",
+        verified: true,
+        matches: true,
+        needsFirstStart: false,
+        running: false,
+      },
+      codex: { present: false, state: "not_connected", verified: null, matches: null },
+      run: null,
+    }),
+    connectRun: () => null,
     retryFailedJobs: () => 2,
     setSummariesPaused: () => undefined,
     scanNow: () => ({ copied: 4, waiting: 0 }),
@@ -189,6 +191,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  // The connect store outlives components: each test starts with a fresh one.
+  resetConnectStore();
 });
 
 describe("the Settings sheet", () => {
@@ -247,7 +251,7 @@ describe("the Settings sheet", () => {
       }),
     );
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Import" })),
+      expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Import history" })),
     );
   });
 });
@@ -306,269 +310,16 @@ describe("Summaries", () => {
     const summaries = await section("Summaries");
     expect(await within(summaries).findByText(/3 sessions are waiting for Claude/)).toBeTruthy();
     expect(summaries.textContent).toMatch(/sign in to Claude/i);
-    expect(summaries.textContent).toMatch(/don't start again by themselves/);
+    // As the back end does (B-M2): it tries again by itself after a wait; Retry starts them now.
+    // No command to run, and no "don't start again by themselves".
+    expect(summaries.textContent).toMatch(/tries again by itself/);
+    expect(summaries.textContent).not.toMatch(/don't start again|in a terminal/);
     await user.click(within(summaries).getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(called("retryFailedJobs")).toHaveLength(1));
   });
 });
 
-describe("Connect to Claude", () => {
-  /** The row of one Claude app in the Claude section. */
-  const row = async (claude: HTMLElement, name: string) =>
-    (await within(claude).findByText(name)).closest("li") as HTMLElement;
-
-  it("one click connects every Claude app that needs it, in turn, and says what's next", async () => {
-    // Claude Code not connected, Claude Desktop connected: only Claude Code is planned.
-    const user = userEvent.setup();
-    renderSheet();
-    const claude = await section("Claude");
-    expect(await within(await row(claude, "Claude Code")).findByText("Not connected")).toBeTruthy();
-    expect(within(await row(claude, "Claude Desktop")).getByText("Connected")).toBeTruthy();
-    await user.click(within(claude).getByRole("button", { name: "Connect to Claude" }));
-    expect(await within(claude).findByText(/Claude Code is connected/)).toBeTruthy();
-    expect(called("planConnection").map((c) => c.params)).toEqual([
-      { client: "claude-code", action: "connect" },
-    ]);
-    expect(called("applyConnection").at(-1)?.params).toEqual({ token: PLAN.token });
-    // The plan's warnings are still shown, after the fact; nothing asks for a second click.
-    expect(within(claude).getByText(/Git Bash was not found/)).toBeTruthy();
-    expect(within(claude).queryByRole("button", { name: "Confirm" })).toBeNull();
-  });
-
-  it("lists Codex when it is on this PC, with its own button, and leaves it out of Connect to Claude", async () => {
-    host.handlers.jobStatus = () => ({ ...STATUS, codex: "out_of_date" });
-    const base = host.handlers.claudeStatus as () => object;
-    host.handlers.claudeStatus = () => ({ ...base(), codexFound: true });
-    const user = userEvent.setup();
-    renderSheet();
-    const claude = await section("Claude");
-    const codex = await row(claude, "Codex");
-    expect(within(codex).getByText("Needs reconnecting")).toBeTruthy();
-    await user.click(within(claude).getByRole("button", { name: "Connect to Claude" }));
-    expect(await within(claude).findByText(/Claude Code is connected/)).toBeTruthy();
-    expect(called("planConnection").map((c) => c.params)).toEqual([
-      { client: "claude-code", action: "connect" },
-    ]);
-    await user.click(within(codex).getByRole("button", { name: "Connect Codex" }));
-    expect(await within(claude).findByText(/Codex is connected/)).toBeTruthy();
-    expect(called("planConnection").at(-1)?.params).toEqual({ client: "codex", action: "connect" });
-  });
-
-  it("hides Codex when it is not on this PC and has nothing of Kepler's", async () => {
-    renderSheet();
-    const claude = await section("Claude");
-    await within(claude).findByText("Claude Code");
-    expect(within(claude).queryByText("Codex")).toBeNull();
-  });
-
-  it("connects both when neither is, Claude Code first, and tells each one's next step", async () => {
-    host.handlers.jobStatus = () => ({ ...STATUS, claudeDesktop: "not_connected" });
-    const user = userEvent.setup();
-    renderSheet();
-    const claude = await section("Claude");
-    await user.click(await within(claude).findByRole("button", { name: "Connect to Claude" }));
-    expect(await within(claude).findByText(/Restart Claude Desktop/)).toBeTruthy();
-    expect(within(claude).getByText(/Claude Code is connected/)).toBeTruthy();
-    expect(called("planConnection").map((c) => c.params)).toEqual([
-      { client: "claude-code", action: "connect" },
-      { client: "claude-desktop", action: "connect" },
-    ]);
-  });
-
-  it("leaves out a Claude app that isn't on this PC, and says so", async () => {
-    host.handlers.jobStatus = () => ({ ...STATUS, claudeDesktop: "not_connected" });
-    host.handlers.claudeStatus = () => ({
-      found: true,
-      path: String.raw`C:\Users\me\.local\bin\claude.exe`,
-      chosen: false,
-      desktopFound: false,
-      codexFound: false,
-      signedIn: true,
-      cmdShim: false,
-    });
-    const user = userEvent.setup();
-    renderSheet();
-    const claude = await section("Claude");
-    expect(
-      await within(await row(claude, "Claude Desktop")).findByText("Not found on this PC"),
-    ).toBeTruthy();
-    await user.click(within(claude).getByRole("button", { name: "Connect to Claude" }));
-    expect(await within(claude).findByText(/Claude Code is connected/)).toBeTruthy();
-    expect(called("planConnection").map((c) => c.params)).toEqual([
-      { client: "claude-code", action: "connect" },
-    ]);
-  });
-
-  it("a config that changed between plan and write is planned again once, then written", async () => {
-    let applies = 0;
-    host.handlers.applyConnection = () => {
-      applies++;
-      if (applies === 1)
-        throw new RpcError(
-          "A Claude config file changed after you looked at it.",
-          "config_changed",
-        );
-      return { written: [], backups: [], manual: [] };
-    };
-    host.handlers.planConnection = () => ({
-      ...PLAN,
-      token: `plan-${called("planConnection").length}`,
-    });
-    const user = userEvent.setup();
-    renderSheet();
-    const claude = await section("Claude");
-    await user.click(await within(claude).findByRole("button", { name: "Connect to Claude" }));
-    expect(await within(claude).findByText(/Claude Code is connected/)).toBeTruthy();
-    expect(called("applyConnection").map((c) => c.params)).toEqual([
-      { token: "plan-1" },
-      { token: "plan-2" },
-    ]);
-  });
-
-  it("Review the changes shows the exact diff and writes nothing", async () => {
-    const user = userEvent.setup();
-    renderSheet();
-    const claude = await section("Claude");
-    const review = await within(claude).findByRole("button", { name: "Review the changes" });
-    await user.click(review);
-    expect(await within(claude).findByText(PLAN.changes[0]?.path as string)).toBeTruthy();
-    expect(claude.textContent).toContain('+ "SessionStart": [kepler hook session-start]');
-    expect(review.getAttribute("aria-expanded")).toBe("true");
-    await user.click(review);
-    expect(within(claude).queryByText(PLAN.changes[0]?.path as string)).toBeNull();
-    expect(called("applyConnection")).toHaveLength(0);
-  });
-
-  it("Claude Code not found: Locate claude.exe… remembers the file, then Connect is offered", async () => {
-    let found = false;
-    host.handlers.jobStatus = () => ({ ...STATUS, claudeDesktop: "connected" });
-    host.handlers.claudeStatus = () =>
-      found
-        ? {
-            found: true,
-            path: String.raw`D:\tools\claude.exe`,
-            chosen: true,
-            desktopFound: true,
-            codexFound: false,
-            signedIn: true,
-            cmdShim: false,
-          }
-        : {
-            found: false,
-            path: null,
-            chosen: false,
-            desktopFound: true,
-            codexFound: false,
-            signedIn: null,
-            cmdShim: false,
-          };
-    host.handlers.setClaudePath = () => {
-      found = true;
-    };
-    kepler.pickClaudeExe.mockResolvedValue(String.raw`D:\tools\claude.exe`);
-    const user = userEvent.setup();
-    renderSheet();
-    const claude = await section("Claude");
-    expect(await within(claude).findByText(/can't find Claude Code/)).toBeTruthy();
-    expect(within(await row(claude, "Claude Code")).getByText("Not found on this PC")).toBeTruthy();
-    expect(within(claude).queryByRole("button", { name: "Connect to Claude" })).toBeNull();
-    await user.click(within(claude).getByRole("button", { name: "Locate claude.exe…" }));
-    await waitFor(() =>
-      expect(called("setClaudePath")[0]?.params).toEqual({ path: String.raw`D:\tools\claude.exe` }),
-    );
-    expect(await within(claude).findByRole("button", { name: "Connect to Claude" })).toBeTruthy();
-    expect(within(claude).queryByText(/can't find Claude Code/)).toBeNull();
-  });
-
-  it("Claude Code not found: Check again asks again", async () => {
-    host.handlers.claudeStatus = () => ({
-      found: false,
-      path: null,
-      chosen: false,
-      desktopFound: true,
-      codexFound: false,
-      signedIn: null,
-      cmdShim: false,
-    });
-    const user = userEvent.setup();
-    renderSheet();
-    const claude = await section("Claude");
-    await user.click(await within(claude).findByRole("button", { name: "Check again" }));
-    await waitFor(() => expect(called("claudeStatus").length).toBeGreaterThan(1));
-  });
-
-  it("Disconnect is per app, and a refusal (a development build) shows as its sentence", async () => {
-    host.handlers.planConnection = () => {
-      throw new RpcError(
-        "Connecting from a development build is not allowed unless KEPLER_CLAUDE_HOME, KEPLER_DESKTOP_CONFIG and KEPLER_CLAUDE_BIN all point at a sandbox. Run `kepler connect` from a terminal.",
-        "invalid",
-      );
-    };
-    const user = userEvent.setup();
-    renderSheet();
-    const claude = await section("Claude");
-    await user.click(
-      await within(claude).findByRole("button", { name: "Disconnect Claude Desktop" }),
-    );
-    expect((await within(claude).findByRole("alert")).textContent).toBe(
-      "Connecting from a development build is not allowed unless KEPLER_CLAUDE_HOME, KEPLER_DESKTOP_CONFIG and KEPLER_CLAUDE_BIN all point at a sandbox. Run `kepler connect` from a terminal.",
-    );
-    expect(called("planConnection").map((c) => c.params)).toEqual([
-      { client: "claude-desktop", action: "disconnect" },
-    ]);
-    expect(called("applyConnection")).toHaveLength(0);
-  });
-
-  it("on disconnect, the commands to run by hand say remove", async () => {
-    host.handlers.jobStatus = () => ({ ...STATUS, claudeCode: "connected" });
-    const remove = "claude plugin uninstall kepler@kepler --scope user";
-    host.handlers.planConnection = () => ({ ...PLAN, manual: [remove] });
-    host.handlers.applyConnection = () => ({ written: [], backups: [], manual: [remove] });
-    const user = userEvent.setup();
-    renderSheet();
-    const claude = await section("Claude");
-    await user.click(await within(claude).findByRole("button", { name: "Disconnect Claude Code" }));
-    expect(await within(claude).findByText(/Claude Code is disconnected/)).toBeTruthy();
-    expect(within(claude).getByText(/can't remove its plugin/)).toBeTruthy();
-    expect(claude.textContent).not.toMatch(/can't install/);
-  });
-
-  it("nothing to change says so and writes nothing", async () => {
-    host.handlers.planConnection = () => ({ ...PLAN, changes: [] });
-    const user = userEvent.setup();
-    renderSheet();
-    const claude = await section("Claude");
-    await user.click(await within(claude).findByRole("button", { name: "Connect to Claude" }));
-    expect(await within(claude).findByText(/Claude Code was already connected/)).toBeTruthy();
-    expect(called("applyConnection")).toHaveLength(0);
-  });
-
-  it("everything connected: no Connect button, one Disconnect per app", async () => {
-    host.handlers.jobStatus = () => ({ ...STATUS, claudeCode: "connected" });
-    renderSheet();
-    const claude = await section("Claude");
-    expect(
-      await within(claude).findByText(/Every Claude app on this PC shares your memory/),
-    ).toBeTruthy();
-    expect(within(claude).queryByRole("button", { name: "Connect to Claude" })).toBeNull();
-    expect(within(claude).getByRole("button", { name: "Disconnect Claude Code" })).toBeTruthy();
-    expect(within(claude).getByRole("button", { name: "Disconnect Claude Desktop" })).toBeTruthy();
-  });
-
-  it("the Claude Desktop instructions can be copied", async () => {
-    const writeText = vi.fn(async () => {});
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    const user = userEvent.setup();
-    renderSheet();
-    const instructions = await section("Claude Desktop instructions");
-    expect(await within(instructions).findByText("I keep my memory in Kepler.")).toBeTruthy();
-    // user-event installs its own clipboard on setup; put the spy back after it.
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    await user.click(within(instructions).getByRole("button", { name: "Copy" }));
-    expect(writeText).toHaveBeenCalledWith("I keep my memory in Kepler.");
-    expect(await within(instructions).findByText("Copied")).toBeTruthy();
-  });
-});
+// Settings > Claude and the Claude Desktop paragraph: test/claude-section.test.tsx.
 
 describe("Ignored folders", () => {
   it("lists them, each with Un-ignore", async () => {
@@ -615,8 +366,12 @@ describe("Import", () => {
   it("shows the counts; Scan now copies, and Summarize older sessions shows the count first", async () => {
     const user = userEvent.setup();
     renderSheet();
-    const imports = await section("Import");
-    expect(await within(imports).findByText(/214 sessions imported, 170 summarized/)).toBeTruthy();
+    const imports = await section("Import history");
+    // Label and value rows: the counts sit beside what they count.
+    expect(
+      (await within(imports).findByText("Sessions imported")).nextElementSibling?.textContent,
+    ).toBe("214");
+    expect(within(imports).getByText("Summarized").nextElementSibling?.textContent).toBe("170");
     await user.click(within(imports).getByRole("button", { name: "Scan now" }));
     expect(await within(imports).findByText(/Copied 4 transcripts/)).toBeTruthy();
 
@@ -767,13 +522,14 @@ describe("Backup while a long call runs (fix round 1)", () => {
     expect(called("restoreBackup")).toHaveLength(1);
   });
 
-  it("when even the long limit runs out, it says the restore may still be running, not that it failed", async () => {
+  it("when even the long limit runs out, it says the restore is still running while the host says so, not that it failed (G-26)", async () => {
     host.handlers.restoreBackup = () => {
       throw new RpcError(
         "Kepler's back end hasn't answered yet. It may still be working.",
         "still_running",
       );
     };
+    host.handlers.restoreRunning = () => true;
     const user = userEvent.setup();
     renderSheet();
     const backups = await section("Backup");
@@ -785,9 +541,9 @@ describe("Backup while a long call runs (fix round 1)", () => {
     await user.click(
       within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Restore" }),
     );
-    const said = await within(backups).findByText(/may still be running/);
-    expect(said.textContent).toMatch(/backups list/);
-    expect(said.textContent).not.toMatch(/fail/i);
+    await waitFor(() => expect(called("restoreRunning").length).toBeGreaterThan(0));
+    expect(within(backups).getByText(/^Restoring/)).toBeTruthy();
+    expect(within(backups).queryByText(/fail/i)).toBeNull();
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
@@ -810,7 +566,7 @@ describe("Backup while a long call runs (fix round 1)", () => {
     await user.click(within(backups).getByRole("button", { name: "Export everything…" }));
     expect(await within(backups).findByText(/export may still be running/)).toBeTruthy();
 
-    const imports = await section("Import");
+    const imports = await section("Import history");
     await user.click(
       await within(imports).findByRole("button", { name: "Summarize older sessions" }),
     );
@@ -821,30 +577,21 @@ describe("Backup while a long call runs (fix round 1)", () => {
     for (const s of [backups, imports]) expect(s.textContent).not.toMatch(/fail/i);
   });
 
-  it("Connect and Scan now say they may still be running after the long limit (M2)", async () => {
-    const stillRunning = () => {
+  // Connect past the long limit is followed by its run now (claude-section.test.tsx).
+  it("Scan now says it may still be running after the long limit (M2)", async () => {
+    host.handlers.scanNow = () => {
       throw new RpcError(
         "Kepler's back end hasn't answered yet. It may still be working.",
         "still_running",
       );
     };
-    host.handlers.applyConnection = stillRunning;
-    host.handlers.scanNow = stillRunning;
     const user = userEvent.setup();
     renderSheet();
-    const code = await section("Claude");
-    await user.click(await within(code).findByRole("button", { name: "Connect to Claude" }));
-    expect(
-      await within(code).findByText(/Connecting Claude Code may still be running/),
-    ).toBeTruthy();
-
-    const imports = await section("Import");
+    const imports = await section("Import history");
     await user.click(await within(imports).findByRole("button", { name: "Scan now" }));
     expect(await within(imports).findByText(/scan may still be running/)).toBeTruthy();
-    for (const s of [code, imports]) {
-      expect(within(s).queryByRole("alert")).toBeNull();
-      expect(s.textContent).not.toMatch(/fail/i);
-    }
+    expect(within(imports).queryByRole("alert")).toBeNull();
+    expect(imports.textContent).not.toMatch(/fail/i);
   });
 
   it("Back up now stays disabled and says it is working until the host answers", async () => {
@@ -881,7 +628,7 @@ describe("fresh reads", () => {
       await section("What leaves this PC");
       await screen.findByText("summary of session abc via claude -p");
       await section("Backup");
-      await section("Import");
+      await section("Import history");
     };
     const first = renderSheet();
     await visit();

@@ -33,15 +33,22 @@ export function enqueue(db: Db, kind: JobKind, payload: object, opts: EnqueueOpt
   ).run(kind, json, opts.priority ?? DEFAULT_PRIORITY[kind], opts.runAfter ?? now, now, now);
 }
 
-/** A cheap check for the kick: is any job due now, other than the kinds in `except`? */
+/**
+ * A cheap check for the kick: is any job due now, other than the kinds in `except`? A job left
+ * 'running' by a worker that died (no live lease) counts too: the next worker puts it back.
+ */
 export function hasRunnableJobs(db: Db, except: JobKind[] = [], now: Date = new Date()): boolean {
   const marks = except.map(() => "?").join(", ");
+  const nowIso = now.toISOString();
   return (
     db
       .prepare(
-        `select 1 from job where status = 'queued' and run_after <= ?
+        `select 1 from job where
+           (status = 'queued' and run_after <= ?
+            or status = 'running'
+               and not exists (select 1 from lease where name = 'worker' and expires_at > ?))
          ${except.length ? `and kind not in (${marks})` : ""} limit 1`,
       )
-      .get(now.toISOString(), ...except) !== undefined
+      .get(nowIso, nowIso, ...except) !== undefined
   );
 }

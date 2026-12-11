@@ -16,6 +16,7 @@ import {
 import { useProjects, useSession } from "../data/queries";
 import { formatMoment, KIND, quoted, WHO } from "../panel/labels";
 import { RpcError } from "../rpc";
+import { useBackStep } from "../shell/back-steps";
 import { useAppState } from "../state/app-state";
 import styles from "./SessionPage.module.css";
 import { Transcript } from "./Transcript";
@@ -34,6 +35,7 @@ const firstLine = (text: string) => text.split("\n").find((line) => line.trim() 
  */
 export function SessionPage({ id, onBack }: { id: string; onBack(): void }) {
   const [, dispatch] = useAppState();
+  useBackStep(onBack);
   // Page 1 always: without a page a summarized session sends no transcript, and whether there
   // is one (and how many pages) would be unknown. It is the first page the transcript shows too.
   const query = useSession(id, 1);
@@ -315,7 +317,7 @@ function StatusNote({
   } else if (status === "waiting_for_claude") {
     body = {
       title: "Waiting for Claude",
-      text: "Claude Code may be signed out or not found, or your usage limit was reached. Sign in to Claude Code (run claude in a terminal), then choose Retry in Settings.",
+      text: "Claude Code may be signed out or not found, or your usage limit was reached. Kepler tries again by itself later, within a few hours. To start now, sign in to Claude Code, then choose Retry in Settings.",
       action: (
         <button type="button" className={controls.secondary} onClick={onSettings}>
           Open Settings
@@ -370,8 +372,7 @@ function StatusNote({
 function Summary({ summary }: { summary: Memory }) {
   const [, dispatch] = useAppState();
   const edit = () => {
-    dispatch({ type: "selectMemory", id: summary.id });
-    dispatch({ type: "editMemory" });
+    dispatch({ type: "selectMemory", id: summary.id, intent: "edit" });
   };
   const editOnClick = (event: MouseEvent) => {
     if (event.button !== 0) return;

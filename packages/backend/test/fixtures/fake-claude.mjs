@@ -4,6 +4,7 @@
 //   limited    usage-limit JSON, exit 1 (FAKE_CLAUDE_RESETS_AT: epoch seconds, optional)
 //   logged_out "Not logged in" JSON, exit 1
 //   error      a model error JSON, exit 1
+//   offline    a connection-error JSON, exit 1; offline_stderr: "fetch failed" on stderr, no JSON
 //   hang       never exits
 //   hang_auth  like hang, for `auth status` only
 // `auth status` (the sign-in check) prints {"loggedIn": ...} and exits at once: false in logged_out mode,
@@ -110,6 +111,15 @@ if (mode === "hang") {
     exit: 1,
     extra: { api_error: "no_credential", api_error_status: null },
   });
+} else if (mode === "offline") {
+  // The real CLI's offline output is not verified; this is the shape of a connection error.
+  finish("API Error: Connection error. (getaddrinfo ENOTFOUND api.anthropic.com)", {
+    isError: true,
+    exit: 1,
+  });
+} else if (mode === "offline_stderr") {
+  process.stderr.write("TypeError: fetch failed\n");
+  process.exit(1);
 } else if (mode === "error") {
   finish(
     "There's an issue with the selected model (not-a-model). It may not exist or you may not have access to it.",

@@ -11,19 +11,53 @@
   opacity: 0;
 }
 
-.legend {
+/* The left column: from under the top bar (64px) down to the dock's top (the stage's 16px and
+   the 61px pill, plus a gap), or to the window's foot where the dock is clear of it. The latest
+   saves sit at its foot; the legend is centred in what they leave and scrolls inside it, so the
+   two never overlap and neither leaves the window. */
+.side {
   position: absolute;
-  top: 50%;
+  top: 72px;
+  bottom: 96px;
   left: 20px;
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  min-height: 0;
+}
+
+/* Wide enough that the centred dock starts past the column. */
+@media (min-width: 1100px) {
+  .side {
+    bottom: 24px;
+  }
+}
+
+.legend {
+  display: flex;
+  flex-direction: column;
   width: 220px;
-  translate: 0 -50%;
+  min-height: 0;
+  margin-block: auto;
 }
 
 .latest {
-  position: absolute;
-  bottom: 24px;
-  left: 20px;
+  flex: none;
   width: 300px;
+  margin-top: 16px;
+}
+
+/* The legend's rows scroll on their own when they don't fit. A thin bar, the wheel and the
+   keyboard all move it; it takes the pointer so the wheel scrolls it rather than the space. */
+.scroll {
+  min-height: 0;
+  margin: -2px;
+  padding: 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--muted) transparent;
+  pointer-events: auto;
 }
 
 .heading {
@@ -76,7 +110,7 @@
 .row:focus-visible,
 .save:focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: 0;
+  outline-offset: -2px; /* inside: the legend scrolls and would clip a ring outside */
 }
 
 .swatch {

@@ -59,7 +59,12 @@ export function MemoryPicker({ label, excludeId, onPick, onCancel, children, bus
         />
       </div>
       {hits.length > 0 && (
-        <ul className={styles.results}>
+        // While the answer for what is typed loads, the last answer stays, dimmed (UI-12).
+        <ul
+          className={styles.results}
+          aria-busy={search.stale || undefined}
+          data-stale={search.stale ? "" : undefined}
+        >
           {hits.map((hit) => (
             <li key={hit.id}>
               <button
@@ -76,7 +81,7 @@ export function MemoryPicker({ label, excludeId, onPick, onCancel, children, bus
         </ul>
       )}
       <p className={styles.status} id={`${id}-status`} aria-live="polite">
-        {typed && search.data !== undefined && hits.length === 0
+        {typed && search.data !== undefined && !search.stale && hits.length === 0
           ? `Nothing matches “${query.trim()}”.`
           : ""}
       </p>

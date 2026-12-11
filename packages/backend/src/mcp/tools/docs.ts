@@ -17,6 +17,7 @@ import {
   writeDocInput,
 } from "../../ops/docs.js";
 import { defineTool, type ToolDef } from "../tools.js";
+import { archivedProjectRefNote } from "./notes.js";
 
 export const docTools: ToolDef[] = [
   defineTool({
@@ -45,6 +46,7 @@ export const docTools: ToolDef[] = [
     input: writeDocInput,
     op: writeDoc,
     writes: true,
+    note: (store, input) => archivedProjectRefNote(store, input.project),
   }),
   defineTool({
     name: "doc_edit",

@@ -21,7 +21,6 @@ import {
   sortForTiles,
   statsByProject,
   swatchSize,
-  tileSize,
 } from "./projects-model";
 import { RampPicker } from "./RampPicker";
 import { SheetFrame } from "./SheetFrame";
@@ -29,13 +28,13 @@ import { SheetFrame } from "./SheetFrame";
 const NO_STATS: ProjectStats = { memories: 0, sessions: 0, lastActivity: null };
 
 /**
- * The Projects sheet: About me first (the sun), then one tile per project, sized by how much is
- * in it and showing only what that size has room for, so the tiles never form a grid of
- * identical cards. A tile opens the project's page. The palette can open the sheet at a
+ * The Projects sheet: About me first (the sun), then one full-width row per project, biggest
+ * first. A row gives the name and description the sheet's width and lines the counts up in
+ * columns, so projects read and compare at a glance. A row opens the project's page. The palette can open the sheet at a
  * project (`sheetTarget` is its id).
  */
 export function ProjectsSheet() {
-  const [{ sheetTarget }, dispatch] = useAppState();
+  const [{ sheetTarget, sheetSeq }] = useAppState();
   const asked = sheetTarget ? parseDocTarget(sheetTarget) : null;
   const [pageId, setPageId] = useState<string | null>(asked?.projectId ?? sheetTarget ?? null);
   /** The project's Documents view is showing, at this document (null: none picked). */
@@ -45,13 +44,15 @@ export function ProjectsSheet() {
   const [creating, setCreating] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
 
-  // The palette may name a project while the sheet is already open.
+  // The palette may name a project while the sheet is already open, the same one again included
+  // (`sheetSeq`: after Back, opening the same document goes there).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: sheetSeq is the trigger
   useEffect(() => {
     if (!sheetTarget) return;
     const doc = parseDocTarget(sheetTarget);
     setPageId(doc?.projectId ?? sheetTarget);
     setDocs(doc ? { path: doc.path } : null);
-  }, [sheetTarget]);
+  }, [sheetTarget, sheetSeq]);
 
   const projects = useProjects(true);
   const memories = useMemories();
@@ -69,8 +70,9 @@ export function ProjectsSheet() {
     );
   }
   if (pageId !== null) {
+    // A project's page is a dashboard (chart, tables, tabs): it takes the wide stage, like Documents.
     return (
-      <SheetFrame title="Projects">
+      <SheetFrame title="Projects" wide>
         <ProjectPage
           id={pageId}
           onBack={() => setPageId(null)}
@@ -96,6 +98,16 @@ export function ProjectsSheet() {
         >
           Show archived
         </button>
+        {!creating && (
+          <button
+            type="button"
+            className={`${controls.button} ${styles.toggle} ${styles.newButton}`}
+            onClick={() => setCreating(true)}
+          >
+            <PlusIcon />
+            New project
+          </button>
+        )}
       </div>
 
       <div className={styles.body}>
@@ -104,48 +116,37 @@ export function ProjectsSheet() {
             {`Couldn't reach Kepler's back end. ${projects.error.message}`}
           </p>
         ) : (
-          <ul className={styles.tiles} aria-label="Projects">
-            {creating ? (
-              <li className={styles.newCard}>
-                <NewProject
-                  projects={all}
-                  onCancel={() => setCreating(false)}
-                  onCreated={(id) => {
-                    setCreating(false);
-                    setPageId(id);
-                  }}
-                />
-              </li>
-            ) : (
-              <li className={styles.newTile}>
-                <button type="button" className={styles.newOpen} onClick={() => setCreating(true)}>
-                  <span className={styles.newMark} aria-hidden="true">
-                    <PlusIcon />
-                  </span>
-                  New project
-                </button>
-              </li>
-            )}
-            <Tile
-              size={2}
-              ramp="sun"
-              name="About me"
-              description="What Claude knows about you, whichever project you're in."
-              stats={about}
-              onOpen={() => dispatch({ type: "openSheet", sheet: "list", target: ABOUT_ME })}
-            />
-            {active.map((p) => (
-              <Tile
-                key={p.id}
-                size={tileSize(p.memoryCount)}
-                ramp={p.color}
-                name={p.name}
-                description={p.description}
-                stats={{ ...(stats.get(p.id) ?? NO_STATS), memories: p.memoryCount }}
-                onOpen={() => setPageId(p.id)}
+          <>
+            {creating && (
+              <NewProject
+                projects={all}
+                onCancel={() => setCreating(false)}
+                onCreated={(id) => {
+                  setCreating(false);
+                  setPageId(id);
+                }}
               />
-            ))}
-          </ul>
+            )}
+            <ul className={styles.rows} aria-label="Projects">
+              <Row
+                ramp="sun"
+                name="About me"
+                description="What Claude knows about you, whichever project you're in."
+                stats={about}
+                onOpen={() => setPageId(ABOUT_ME)}
+              />
+              {active.map((p) => (
+                <Row
+                  key={p.id}
+                  ramp={p.color}
+                  name={p.name}
+                  description={p.description}
+                  stats={{ ...(stats.get(p.id) ?? NO_STATS), memories: p.memoryCount }}
+                  onOpen={() => setPageId(p.id)}
+                />
+              ))}
+            </ul>
+          </>
         )}
 
         {projects.isSuccess && active.length === 0 && !creating && (
@@ -161,47 +162,51 @@ export function ProjectsSheet() {
   );
 }
 
-// ---- A tile ----
+// ---- A row ----
 
-function Tile({
-  size,
+function Row({
   ramp,
   name,
   description,
   stats,
   onOpen,
 }: {
-  size: 1 | 2 | 3;
   ramp: ProjectRamp | "sun";
   name: string;
   description: string;
   stats: ProjectStats;
   onOpen(): void;
 }) {
-  const hasWords = size > 1 && description.trim() !== "";
+  const sun = ramp === "sun";
+  // Planets still grow with their memories, but within a row's height.
+  const planet = sun ? 36 : Math.round(20 + (swatchSize(stats.memories) - 36) / 3);
   return (
-    <li className={styles.tile} data-size={size} data-sun={ramp === "sun" ? "" : undefined}>
-      <PlanetSwatch ramp={ramp} size={ramp === "sun" ? 64 : swatchSize(stats.memories)} />
+    <li className={styles.row} data-sun={sun ? "" : undefined}>
+      <span className={styles.planet}>
+        <PlanetSwatch ramp={ramp} size={planet} />
+      </span>
       <div className={styles.words}>
-        {/* The name is the tile's button; its ::after covers the whole tile. */}
+        {/* The name is the row's button; its ::after covers the whole row. */}
         <button type="button" className={styles.open} onClick={onOpen}>
           {name}
         </button>
-        {hasWords && <p className={styles.description}>{description}</p>}
-        <p className={styles.counts}>
-          <span>
-            <strong>{stats.memories.toLocaleString()}</strong> {memoriesNoun(stats.memories)}
-          </span>
-          {ramp !== "sun" && (
-            <span>
-              <strong>{stats.sessions.toLocaleString()}</strong> {sessionsNoun(stats.sessions)}
-            </span>
-          )}
-        </p>
-        <p className={styles.since}>
-          {stats.lastActivity ? `Active ${sinceLabel(stats.lastActivity)}` : "Nothing yet"}
-        </p>
+        {description.trim() !== "" && <p className={styles.description}>{description}</p>}
       </div>
+      <p className={styles.counts}>
+        <span className={styles.count}>
+          <strong>{stats.memories.toLocaleString()}</strong> {memoriesNoun(stats.memories)}
+        </span>
+        <span className={styles.count}>
+          {sun ? null : (
+            <>
+              <strong>{stats.sessions.toLocaleString()}</strong> {sessionsNoun(stats.sessions)}
+            </>
+          )}
+        </span>
+        <span className={styles.since}>
+          {stats.lastActivity ? `Active ${sinceLabel(stats.lastActivity)}` : "Nothing yet"}
+        </span>
+      </p>
     </li>
   );
 }

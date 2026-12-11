@@ -1,424 +1,450 @@
-import type {
-  ClaudeStatus,
-  ConnectionPlan,
-  ConnectionResult,
-  ConnectionState,
-} from "@kepler/backend/protocol";
-import { useState } from "react";
+import { type FocusEvent, useEffect, useRef, useState } from "react";
 import controls from "../../components/controls.module.css";
-import { useClaudeStatus, useJobStatus, useRefreshSettings } from "../../data/queries";
+import {
+  claudeCodeUnfound,
+  connectActions,
+  oneTap,
+  presence,
+  useConnect,
+} from "../../data/connect";
+import {
+  CLIENT_NAMES,
+  CONNECT_LABELS,
+  type ConnectClient,
+  SECTION_TEXT,
+  STATUS_TEXT,
+} from "../../data/connect-copy";
+import { useRefreshSettings } from "../../data/queries";
 import { rpc } from "../../host";
-import { RpcError } from "../../rpc";
+import { clientNotes, clientStatus, failureNote, type Note } from "./connect-notes";
 import { ErrorText, Section } from "./Section";
+import { SeeWhatChanges } from "./SeeWhatChanges";
 import styles from "./settings.module.css";
 
-type Client = "claude-code" | "claude-desktop" | "codex";
-type Action = "connect" | "disconnect";
+// Settings → Claude (and first run's Connect step), on the one connect store (area 1, part 2):
+// no button until presence is known; one tap through connectAll(); one progress or result line
+// per client, each with at most one thing to do; Restart Claude Desktop only when it is running;
+// "See what changes" as a quiet disclosure; Disconnect per client; Codex on its own row button.
+// Nothing here ever shows a back-end message for a connect call: every failure is a code, and its
+// words are in data/connect-copy.ts.
 
-const CLIENTS: readonly Client[] = ["claude-code", "claude-desktop", "codex"];
+const APPS: readonly ConnectClient[] = ["claude-code", "claude-desktop"];
+const ROWS: readonly ConnectClient[] = ["claude-code", "claude-desktop", "codex"];
 
-const NAMES: Record<Client, string> = {
-  "claude-code": "Claude Code",
-  "claude-desktop": "Claude Desktop",
-  codex: "Codex",
-};
-
-const STATES: Record<ConnectionState | "missing", string> = {
-  connected: "Connected",
-  not_connected: "Not connected",
-  out_of_date: "Needs reconnecting",
-  missing: "Not found on this PC",
-};
-
-/** One client's part of a connect or disconnect, as it ended. */
-type Outcome =
-  | { client: Client; kind: "done"; result: ConnectionResult; warnings: string[]; nothing: boolean }
-  | { client: Client; kind: "failed"; error: unknown };
-
-/**
- * Where connecting stands. One click plans and writes in one go, for every Claude app that needs
- * it: each plan is read, then applied with its token at once. The exact changes stay one click
- * away, before connecting, under "Review the changes".
- */
-type Step =
-  | { kind: "idle" }
-  | { kind: "working"; action: Action; client: Client }
-  | { kind: "finished"; action: Action; outcomes: Outcome[] };
-
-type Review =
-  | { kind: "closed" }
-  | { kind: "loading" }
-  | { kind: "open"; plans: { client: Client; plan: ConnectionPlan }[] }
-  | { kind: "failed"; error: unknown };
-
-/** What one finished client says. */
-function doneText(client: Client, action: Action, nothing: boolean): string {
-  const name = NAMES[client];
-  if (nothing) {
-    return action === "connect"
-      ? `${name} was already connected.`
-      : `${name} had nothing of Kepler's.`;
-  }
-  if (client === "codex") {
-    return action === "disconnect"
-      ? "Codex is disconnected. Restart the Codex app if it is open."
-      : "Codex is connected. Restart the Codex app if it is open: new sessions can read and save your memory, and the sessions are summarized.";
-  }
-  if (action === "disconnect") {
-    return client === "claude-desktop"
-      ? "Claude Desktop is disconnected. Restart Claude Desktop so it lets go of Kepler."
-      : "Claude Code is disconnected. Sessions you start from now on don't use Kepler.";
-  }
-  return client === "claude-desktop"
-    ? "Claude Desktop is connected. Restart Claude Desktop so it picks up the change."
-    : "Claude Code is connected. Start a new Claude Code session: it opens with your briefing.";
-}
-
-/** One line of the diff, marked by its sign so added and removed lines read apart. */
-function Diff({ text }: { text: string }) {
+/** Opens one of Claude's settings files; main answers a refusal with one sentence to show. */
+function OpenFileButton({ label, path, first }: { label: string; path: string; first: boolean }) {
+  const [error, setError] = useState<unknown>(null);
   return (
-    <pre className={styles.diff}>
-      {text.split("\n").map((line, i) => (
-        <span
-          // biome-ignore lint/suspicious/noArrayIndexKey: the lines of one diff never move
-          key={i}
-          className={styles.line}
-          data-sign={line[0] === "+" || line[0] === "-" ? line[0] : undefined}
-        >
-          {line}
-        </span>
-      ))}
-    </pre>
+    <>
+      <button
+        type="button"
+        className={controls.secondary}
+        data-result-action={first || undefined}
+        onClick={() => {
+          setError(null);
+          Promise.resolve()
+            .then(() => window.kepler.openConfigFile?.(path))
+            .catch(setError);
+        }}
+      >
+        {label}
+      </button>
+      <ErrorText error={error} />
+    </>
   );
 }
 
-/** The `claude` commands Kepler couldn't run, worded by what they do: install on connect, remove on disconnect. */
-function ManualCommands({ commands, action }: { commands: string[]; action: Action }) {
-  if (commands.length === 0) return null;
+function NoteLine({ note }: { note: Note }) {
   return (
-    <div>
-      <p className={styles.text}>
-        {`Claude Code wasn't found, so Kepler can't ${action === "connect" ? "install" : "remove"} its plugin for you. Run these in a terminal:`}
+    <div className={styles.note} data-tone={note.tone}>
+      <p className={styles.noteText} tabIndex={-1} data-result-line>
+        {note.text}
+        {note.paths?.map((path) => (
+          <span key={path} className={styles.notePath}>
+            {path}
+          </span>
+        ))}
       </p>
-      <pre className={styles.code}>{commands.join("\n")}</pre>
+      {note.buttons.length > 0 && (
+        <div className={styles.noteActions}>
+          {note.buttons.map((b, i) =>
+            b.kind === "open_file" ? (
+              <OpenFileButton key={b.label} label={b.label} path={b.path} first={i === 0} />
+            ) : b.kind === "link" ? (
+              <a
+                key={b.label}
+                className={`${controls.secondary} ${styles.linkButton}`}
+                href={b.href}
+                target="_blank"
+                rel="noreferrer"
+                data-result-action={i === 0 || undefined}
+              >
+                {b.label}
+              </a>
+            ) : (
+              <button
+                key={b.label}
+                type="button"
+                className={controls.secondary}
+                aria-disabled={b.blocked || undefined}
+                data-result-action={(i === 0 && !b.noAutoFocus) || undefined}
+                onClick={() => {
+                  if (!b.blocked) b.run();
+                }}
+              >
+                {b.label}
+              </button>
+            ),
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-function Notices({ items }: { items: string[] }) {
-  if (items.length === 0) return null;
-  return (
-    <ul className={styles.notices}>
-      {items.map((w) => (
-        <li key={w} className={styles.notice}>
-          {w}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/**
- * Claude Code isn't on this PC, or Kepler can't see it: point Kepler at claude.exe, or install it and
- * check again. Kepler installs its Claude Code plugin through `claude`, so connecting waits for this.
- */
-function FindClaudeCode({ alone }: { alone: boolean }) {
+/** Show Kepler where claude.exe is, then read the status again (presence comes from it). First run's summaries line uses it too. */
+export function useLocate() {
   const refresh = useRefreshSettings();
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-
   const locate = async () => {
     setError(null);
     try {
       const path = await window.kepler.pickClaudeExe();
       if (!path) return;
-      setBusy(true);
       await rpc.call("setClaudePath", { path });
-      refresh("claudeStatus");
+      await connectActions().refreshStatus();
+      refresh("claudeStatus", "jobStatus");
     } catch (e) {
       setError(e);
-    } finally {
-      setBusy(false);
     }
   };
-
-  return (
-    <div className={styles.block}>
-      <p className={styles.text}>
-        Kepler can't find Claude Code on this PC. If it's installed, show Kepler where claude.exe
-        is: it is usually in your user folder under .local\bin. If it isn't installed yet, install
-        Claude Code, then choose Check again.
-      </p>
-      <div className={styles.actions}>
-        <button
-          type="button"
-          className={alone ? controls.primary : controls.secondary}
-          disabled={busy}
-          onClick={locate}
-        >
-          Locate claude.exe…
-        </button>
-        <button
-          type="button"
-          className={controls.button}
-          disabled={busy}
-          onClick={() => refresh("claudeStatus")}
-        >
-          Check again
-        </button>
-      </div>
-      <ErrorText error={error} />
-    </div>
-  );
+  return { locate: () => void locate(), error };
 }
 
 /**
- * Whether each Claude app is on this PC. Unknown (still asking, or the question failed) counts as
- * there, so a slow answer never hides the button.
- */
-function presence(claude: ClaudeStatus | undefined): Record<Client, boolean> {
-  return {
-    "claude-code": claude?.found ?? true,
-    "claude-desktop": claude?.desktopFound ?? true,
-    // Codex isn't a Claude app: it is offered only when it is there, never while still asking.
-    codex: claude?.codexFound ?? false,
-  };
-}
-
-/**
- * Connect to Claude: one section and one button for every Claude app on this PC (Claude Code and
- * Claude Desktop). Settings and first-run setup both show it; `bare` drops the section heading
- * for setup.
+ * Connect to Claude: one section and one button for every Claude app on this PC. Settings and
+ * first-run setup both show it; `bare` drops the section heading for setup.
  */
 export function ClaudeSection({ bare }: { bare?: boolean }) {
-  const status = useJobStatus();
-  const claude = useClaudeStatus();
+  const snap = useConnect();
+  const actions = connectActions();
   const refresh = useRefreshSettings();
-  const [step, setStep] = useState<Step>({ kind: "idle" });
-  const [review, setReview] = useState<Review>({ kind: "closed" });
+  const { locate, error: locateError } = useLocate();
+  const { status, statusError, checking, run, connectFailure, busy, repairing } = snap;
 
-  const states: Partial<Record<Client, ConnectionState>> = status.data
-    ? {
-        "claude-code": status.data.claudeCode,
-        "claude-desktop": status.data.claudeDesktop,
-        codex: status.data.codex,
-      }
-    : {};
-  const present = presence(claude.data);
-  /**
-   * The Claude apps one click would connect: on this PC, and not connected or out of date. Codex
-   * is not a Claude app: it has its own Connect button on its row.
-   */
-  const toConnect = CLIENTS.filter(
-    (c) => c !== "codex" && present[c] && states[c] !== undefined && states[c] !== "connected",
-  );
-  const anyPresent = CLIENTS.some((c) => c !== "codex" && present[c]);
-  const working = step.kind === "working";
-  const known = status.data !== undefined;
-  const allConnected = known && anyPresent && toConnect.length === 0;
-
-  /** Plans and writes one client. A config that changed between the two is planned again, once. */
-  const runOne = async (client: Client, action: Action): Promise<Outcome> => {
-    try {
-      for (let attempt = 0; ; attempt++) {
-        const plan = await rpc.call("planConnection", { client, action });
-        if (plan.changes.length === 0) {
-          const result = { written: [], backups: [], manual: [] };
-          return { client, kind: "done", result, warnings: [], nothing: true };
-        }
-        try {
-          const result = await rpc.call("applyConnection", { token: plan.token });
-          return { client, kind: "done", result, warnings: plan.warnings, nothing: false };
-        } catch (error) {
-          if (!(error instanceof RpcError && error.code === "config_changed") || attempt > 0)
-            throw error;
-        }
-      }
-    } catch (error) {
-      return { client, kind: "failed", error };
-    }
-  };
-
-  /** Runs the clients one after the other; one that fails doesn't stop the next. */
-  const run = async (action: Action, clients: readonly Client[]) => {
-    setReview({ kind: "closed" });
-    const outcomes: Outcome[] = [];
-    try {
-      for (const client of clients) {
-        setStep({ kind: "working", action, client });
-        outcomes.push(await runOne(client, action));
-      }
-    } finally {
-      setStep({ kind: "finished", action, outcomes });
-      refresh("jobStatus", "claudeStatus");
-    }
-  };
-
-  const toggleReview = async () => {
-    if (review.kind !== "closed") {
-      setReview({ kind: "closed" });
+  // The Claude apps' other readers (first run's Next, Summaries) still use jobStatus and
+  // claudeStatus: read them again whenever the store's status changes after the first.
+  // (useRefreshSettings gives a new function each render: hold it, so only `status` triggers this.)
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+  const firstStatus = useRef(true);
+  useEffect(() => {
+    if (!status) return;
+    if (firstStatus.current) {
+      firstStatus.current = false;
       return;
     }
-    setReview({ kind: "loading" });
-    try {
-      const plans = [];
-      for (const client of toConnect) {
-        plans.push({
-          client,
-          plan: await rpc.call("planConnection", { client, action: "connect" }),
-        });
-      }
-      setReview({ kind: "open", plans });
-    } catch (error) {
-      setReview({ kind: "failed", error });
-    }
+    refreshRef.current("jobStatus", "claudeStatus");
+  }, [status]);
+
+  // The same decision as the chip, Activity and Ctrl+K (B-M1): when Kepler can't find Claude Code,
+  // Connect covers Claude Desktop alone, or, with nothing else to connect, Locate is the primary.
+  const one = oneTap(status);
+  const action = one && one.kind !== "locate" ? one.kind : null;
+  const tapTo = one && one.kind !== "locate" ? one.clients : undefined;
+  const appsRunning =
+    run?.state === "running" &&
+    run.kind === "connect" &&
+    run.clients.some((c) => c.client !== "codex");
+  const codexRunning =
+    run?.state === "running" &&
+    run.kind === "connect" &&
+    run.clients.every((c) => c.client === "codex");
+  const showPrimary = status !== null && (action !== null || appsRunning);
+  const label = appsRunning
+    ? CONNECT_LABELS.working
+    : action === "reconnect"
+      ? CONNECT_LABELS.reconnect
+      : CONNECT_LABELS.connect;
+  const toPlan = status
+    ? APPS.filter((c) => {
+        const s = clientStatus(status, c);
+        return s.present && s.state !== "connected" && (!tapTo || tapTo.includes(c));
+      })
+    : [];
+  const present = APPS.filter((c) => presence(status, c));
+  const allConnected =
+    status !== null &&
+    present.length > 0 &&
+    present.every((c) => clientStatus(status, c).state === "connected");
+  const codeMissing = status !== null && !status.claudeCode.present;
+  // Its folder is here but not its program: the same message and Locate, before any run (the
+  // chip's "Kepler can't find Claude Code" opens this section without one). First run's summaries
+  // line already says so with its own Locate (CF-14).
+  const codeUnfound = !bare && status !== null && claudeCodeUnfound(status);
+  // The lead never promises what a row contradicts: briefings while Git for Windows is missing,
+  // or Claude Code sessions when only Claude Desktop is on this PC.
+  const lead = !allConnected
+    ? SECTION_TEXT.lead
+    : codeMissing
+      ? SECTION_TEXT.allConnectedDesktop
+      : status?.claudeCode.gitBash === false
+        ? SECTION_TEXT.allConnectedShort
+        : SECTION_TEXT.allConnected;
+  const runSaysNotFound = run?.clients.some(
+    (c) => c.client === "claude-code" && c.failure?.code === "claude_not_found",
+  );
+
+  // ---- Focus: the result's action, else the primary button, never <body> ----
+  const root = useRef<HTMLDivElement>(null);
+  const hadFocus = useRef(false);
+  /** The control that last had focus here: focus is brought back only when it went away. */
+  const lastFocused = useRef<Element | null>(null);
+  const onFocus = (e: FocusEvent) => {
+    hadFocus.current = true;
+    lastFocused.current = e.target;
+  };
+  const onBlur = (e: FocusEvent) => {
+    const next = e.relatedTarget as Node | null;
+    if (next && !root.current?.contains(next)) hadFocus.current = false;
+  };
+  /** The clients whose thing ended last (a run's, a Disconnect's, a restart's); null: the tap. */
+  const lastEnded = useRef<readonly ConnectClient[] | null>(null);
+  /**
+   * Focus after something ended: the first action in the rows of what ended (one that may take
+   * focus: never Restart Claude Desktop), else the result line of the row with something left to
+   * do (Restart is then one Tab away), else that row's first line; else the primary button.
+   */
+  const focusResult = () => {
+    const el = root.current;
+    if (!el) return;
+    const rows = (lastEnded.current ?? [])
+      .map((c) => el.querySelector<HTMLElement>(`[data-client="${c}"]`))
+      .filter((r): r is HTMLElement => r !== null);
+    const scopes = rows.length > 0 ? rows : [el];
+    const action = scopes
+      .map((r) => r.querySelector<HTMLElement>("[data-result-action]"))
+      .find((a) => a !== null);
+    const lineRow =
+      rows.find((r) => r.querySelector("[data-notes] button")) ??
+      rows.find((r) => r.querySelector("[data-result-line]"));
+    const target =
+      action ??
+      lineRow?.querySelector<HTMLElement>("[data-result-line]") ??
+      el.querySelector<HTMLElement>("[data-primary]") ??
+      el.querySelector<HTMLElement>("[data-result-line]") ??
+      el;
+    target.focus({ preventScroll: false });
   };
 
-  const lead = !known
-    ? "Checking…"
-    : allConnected
-      ? "Every Claude app on this PC shares your memory. A new Claude Code session starts with a briefing and is summarized when it ends; Claude Desktop chats can read and save your memory. Kepler is the kepler@kepler plugin in Claude Code's /plugin menu."
-      : "Give Claude your memory in one click. Kepler connects every Claude app on this PC, backs up anything it changes, and you can disconnect any time.";
+  // When a run, a Disconnect or a tap ends, and its status has been read again, its action takes
+  // focus, if focus was here (or lost) to begin with.
+  const endKey =
+    run?.state === "done" ? `run:${run.id}:${run.startedAt}` : connectFailure ? "tap" : null;
+  const ended = useRef({ key: endKey, disconnect: snap.disconnect, restart: snap.restart });
+  const pendingFocus = useRef(false);
+  // Something ended since the last commit (a run, a tap, a Disconnect, a restart). Noted in an
+  // effect, not during render; it runs before the focus effect below in the same commit.
+  useEffect(() => {
+    const prev = ended.current;
+    ended.current = { key: endKey, disconnect: snap.disconnect, restart: snap.restart };
+    let clients: readonly ConnectClient[] | null | undefined;
+    if (snap.restart !== null && snap.restart !== prev.restart) clients = ["claude-desktop"];
+    else if (snap.disconnect !== null && snap.disconnect !== prev.disconnect)
+      clients = [snap.disconnect.client];
+    else if (endKey?.startsWith("run:") && endKey !== prev.key)
+      clients = run?.clients.map((c) => c.client) ?? null;
+    else if (endKey !== null && endKey !== prev.key) clients = snap.connectFailureClients;
+    if (clients === undefined) return;
+    lastEnded.current = clients;
+    pendingFocus.current = true;
+  }, [endKey, snap.disconnect, snap.restart, snap.connectFailureClients, run]);
+  // The run just ended and no status read has answered since: its lines show as they are.
+  const runJustEnded = snap.runUnconfirmed;
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const active = document.activeElement;
+    const onBody = active === null || active === document.body;
+    // Focus fell to <body> because the control that had it here was removed, not because the
+    // person moved it away (a click on empty space keeps the control in the page).
+    const lost = onBody && hadFocus.current && lastFocused.current?.isConnected === false;
+    const ours = lost || (active !== null && el.contains(active));
+    if (pendingFocus.current && !checking) {
+      pendingFocus.current = false;
+      if (ours) {
+        focusResult();
+        return;
+      }
+    }
+    // A focused control that went away (Connect once everything is connected, Disconnect once
+    // done) leaves focus on <body>: bring it back here.
+    if (lost) focusResult();
+  });
+
+  const tap = () => {
+    if (!busy) void actions.connectAll(tapTo);
+  };
+  // A failed tap shows where it was made (Codex's under its row), and Try again repeats exactly
+  // that tap's clients: never the Claude apps instead of Codex.
+  const tapClients = snap.connectFailureClients;
+  const codexTapFailed =
+    connectFailure !== null && tapClients?.length === 1 && tapClients[0] === "codex";
+  const tapNote = connectFailure
+    ? failureNote("tap", connectFailure, {
+        tryAgain: () => {
+          if (!busy) void actions.connectAll(tapClients ?? undefined);
+        },
+        checkAgain: () => void actions.refreshStatus(),
+        locate,
+        busy,
+      })
+    : null;
 
   return (
     <Section id="claude" bare={bare}>
-      <p className={styles.lead}>{lead}</p>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: focus is only watched here, so it can be brought back when a focused control goes away */}
+      <div ref={root} className={styles.connect} tabIndex={-1} onFocus={onFocus} onBlur={onBlur}>
+        <p className={styles.lead}>{lead}</p>
 
-      {known && (
-        <ul className={styles.clients}>
-          {CLIENTS.map((client) => {
-            const state = states[client] as ConnectionState;
-            // Codex is listed only when it is on this PC or has something of Kepler's.
-            if (client === "codex" && !present.codex && state === "not_connected") return null;
-            // Something of Kepler's is wired into it: show that even if the app itself has gone.
-            const shown = present[client] || state !== "not_connected" ? state : "missing";
-            return (
-              <li key={client} className={styles.client}>
-                <span className={styles.clientName}>{NAMES[client]}</span>
-                <span className={styles.state} data-state={shown}>
-                  {STATES[shown]}
-                </span>
-                {client === "codex" && state !== "connected" ? (
-                  <button
-                    type="button"
-                    className={controls.button}
-                    disabled={working}
-                    onClick={() => run("connect", ["codex"])}
-                    aria-label="Connect Codex"
-                  >
-                    {state === "out_of_date" ? "Reconnect" : "Connect"}
-                  </button>
-                ) : state !== "not_connected" ? (
-                  <button
-                    type="button"
-                    className={controls.button}
-                    disabled={working}
-                    onClick={() => run("disconnect", [client])}
-                    aria-label={`Disconnect ${NAMES[client]}`}
-                  >
-                    Disconnect
-                  </button>
-                ) : (
-                  <span />
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      {known && !present["claude-code"] && !working && (
-        <FindClaudeCode alone={toConnect.length === 0} />
-      )}
-
-      {known && !anyPresent && (
-        <p className={styles.text}>
-          Install Claude Code or Claude Desktop, start it once, then come back here.
-        </p>
-      )}
-
-      {known && toConnect.length > 0 && (
-        <div className={styles.actions}>
-          <button
-            type="button"
-            className={controls.primary}
-            disabled={working}
-            aria-busy={working && step.action === "connect"}
-            onClick={() => run("connect", toConnect)}
-          >
-            {working && step.action === "connect" ? "Connecting…" : "Connect to Claude"}
-          </button>
-          <button
-            type="button"
-            className={controls.button}
-            disabled={working}
-            aria-expanded={review.kind !== "closed"}
-            onClick={toggleReview}
-          >
-            Review the changes
-          </button>
-        </div>
-      )}
-
-      {working && (
-        <p className={styles.result} role="status">
-          {step.action === "connect"
-            ? step.client === "claude-code"
-              ? "Installing Kepler's plugin in Claude Code. This takes a few seconds."
-              : `Adding Kepler to ${NAMES[step.client]}.`
-            : `Taking Kepler out of ${NAMES[step.client]}.`}
-        </p>
-      )}
-
-      {!working && review.kind === "loading" && (
-        <p className={styles.result}>Reading Claude's config…</p>
-      )}
-      {!working && review.kind === "failed" && <ErrorText error={review.error} />}
-      {!working && review.kind === "open" && (
-        <div className={styles.plan}>
-          <p className={styles.text}>
-            Connecting makes these changes. Every file is backed up first.
+        {!status && !statusError && (
+          <p className={styles.result} role="status">
+            {STATUS_TEXT.checking}
           </p>
-          {review.plans.map(({ client, plan }) => (
-            <div key={client} className={styles.block}>
-              {plan.changes.length === 0 && (
-                <p className={styles.text}>{`Nothing to change for ${NAMES[client]}.`}</p>
-              )}
-              {plan.changes.map((change) => (
-                <div key={`${change.path}\n${change.label}`} className={styles.change}>
-                  <p className={styles.changeLabel}>{change.label}</p>
-                  <p className={styles.changePath}>{change.path}</p>
-                  <Diff text={change.diff} />
-                </div>
-              ))}
-              <ManualCommands commands={plan.manual} action="connect" />
-              <Notices items={plan.warnings} />
+        )}
+        {statusError && (
+          <div className={styles.note} data-tone="failed">
+            <p className={`${styles.noteText} ${controls.error}`} role="alert">
+              {STATUS_TEXT.failed}
+            </p>
+            <div className={styles.noteActions}>
+              <button
+                type="button"
+                className={controls.secondary}
+                data-result-action
+                onClick={() => void actions.refreshStatus()}
+              >
+                {STATUS_TEXT.tryAgain}
+              </button>
             </div>
-          ))}
-        </div>
-      )}
+          </div>
+        )}
+        {repairing && (
+          <p className={styles.result} role="status">
+            {STATUS_TEXT.repairing}
+          </p>
+        )}
 
-      {step.kind === "finished" && (
-        <div className={styles.block} role="status">
-          {step.outcomes.map((o) =>
-            o.kind === "done" ? (
-              <div key={o.client}>
-                <p className={styles.text}>{doneText(o.client, step.action, o.nothing)}</p>
-                <ManualCommands commands={o.result.manual} action={step.action} />
-                <Notices items={o.warnings} />
-              </div>
-            ) : (
-              <div key={o.client}>
-                <p className={styles.text}>{`${NAMES[o.client]}:`}</p>
-                <ErrorText
-                  error={o.error}
-                  stillRunning={`${step.action === "connect" ? "Connecting" : "Disconnecting"} ${NAMES[o.client]} may still be running. The status above updates when it's done.`}
-                />
-              </div>
-            ),
-          )}
-        </div>
-      )}
+        {status && (
+          <ul className={styles.clients}>
+            {ROWS.map((client) => {
+              const s = clientStatus(status, client);
+              const inRun = run?.clients.some((c) => c.client === client) ?? false;
+              // Codex is listed only when it is on this PC or has something of Kepler's.
+              if (client === "codex" && !s.present && s.state === "not_connected" && !inRun)
+                return null;
+              // Something of Kepler's is wired into it: show that even if the app itself has gone.
+              const shown = s.present || s.state !== "not_connected" ? s.state : "missing";
+              const notes = [
+                ...(client === "codex" && codexTapFailed && tapNote ? [tapNote] : []),
+                ...clientNotes(client, snap, actions, locate, runJustEnded),
+              ];
+              return (
+                <li key={client} className={styles.client} data-client={client}>
+                  <span className={styles.clientName}>{CLIENT_NAMES[client]}</span>
+                  <span className={styles.state} data-state={shown}>
+                    {SECTION_TEXT.states[shown]}
+                  </span>
+                  {client === "codex" && s.present && s.state !== "connected" ? (
+                    <button
+                      type="button"
+                      className={controls.button}
+                      aria-disabled={busy || undefined}
+                      onClick={() => {
+                        if (!busy) void actions.connectAll(["codex"]);
+                      }}
+                    >
+                      {codexRunning
+                        ? CONNECT_LABELS.working
+                        : s.state === "out_of_date"
+                          ? SECTION_TEXT.reconnectCodex
+                          : SECTION_TEXT.connectCodex}
+                    </button>
+                  ) : s.state !== "not_connected" ? (
+                    <button
+                      type="button"
+                      className={controls.button}
+                      aria-disabled={busy || undefined}
+                      aria-label={`${SECTION_TEXT.disconnect} ${CLIENT_NAMES[client]}`}
+                      onClick={() => {
+                        if (!busy) void actions.disconnect(client);
+                      }}
+                    >
+                      {SECTION_TEXT.disconnect}
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                  <div className={styles.clientNotes} aria-live="polite" data-notes>
+                    {notes.map((note) => (
+                      <NoteLine key={note.key} note={note} />
+                    ))}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {/* Claude Code isn't found: one message, with or without Claude Desktop (CF-39). */}
+        {(codeMissing || codeUnfound) && !runSaysNotFound && (
+          <div className={styles.block}>
+            <p className={styles.text}>
+              {codeUnfound || status?.claudeDesktop.present
+                ? SECTION_TEXT.codeMissing
+                : SECTION_TEXT.noneFound}
+            </p>
+            <div className={styles.actions}>
+              <button
+                type="button"
+                className={showPrimary ? controls.secondary : controls.primary}
+                onClick={locate}
+              >
+                Locate claude.exe…
+              </button>
+              <button
+                type="button"
+                className={controls.button}
+                onClick={() => void actions.refreshStatus()}
+              >
+                {STATUS_TEXT.checkAgain}
+              </button>
+            </div>
+          </div>
+        )}
+        <ErrorText error={locateError} />
+
+        {showPrimary && (
+          <div className={styles.actions}>
+            <button
+              type="button"
+              className={controls.primary}
+              data-primary
+              aria-disabled={busy || undefined}
+              aria-busy={appsRunning || undefined}
+              onClick={tap}
+            >
+              {label}
+            </button>
+          </div>
+        )}
+        {tapNote && !codexTapFailed && (
+          <div className={styles.block} aria-live="polite">
+            <NoteLine note={tapNote} />
+          </div>
+        )}
+        {showPrimary && !busy && toPlan.length > 0 && <SeeWhatChanges clients={toPlan} />}
+      </div>
     </Section>
   );
 }

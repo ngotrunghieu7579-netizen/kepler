@@ -23,9 +23,10 @@ interface Message {
  * The live region is always in the page so screen readers hear each new message.
  */
 export function Toast() {
-  const { lastLabel, error, pushes, undoneLabel, undos, undoLast } = useUndo();
+  const { lastLabel, error, pushes, undoneLabel, undos, undoLast, notice, notices } = useUndo();
   const [message, setMessage] = useState<Message | null>(null);
   const [held, setHeld] = useState(false);
+  const seenNotices = useRef(notices);
   const seenPushes = useRef(pushes);
   const seenLabel = useRef(lastLabel);
   const seenUndos = useRef(undos);
@@ -49,6 +50,13 @@ export function Toast() {
     seenUndos.current = undos;
     if (undoneLabel) setMessage({ text: `Undone: ${undoneLabel}`, canUndo: false });
   }, [undos, undoneLabel]);
+
+  // Something that failed or can't be undone says so (notify), with no Undo.
+  useEffect(() => {
+    if (notices === seenNotices.current) return;
+    seenNotices.current = notices;
+    if (notice) setMessage({ text: notice, canUndo: false });
+  }, [notices, notice]);
 
   useEffect(() => {
     if (!message || held) return;

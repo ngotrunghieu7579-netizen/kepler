@@ -4,7 +4,7 @@
 // pointing at a moon lights its row. A row opens the reading panel, which takes this list's place;
 // Esc (or the panel's Back) comes back here, and Esc again steps out to the whole system.
 import type { MemoryListRow } from "@kepler/backend/protocol";
-import { useMemo } from "react";
+import { memo, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import controls from "../components/controls.module.css";
 import { ClearIcon } from "../components/icons";
 import { useMemories, useSpaceScene } from "../data/queries";
@@ -12,7 +12,7 @@ import { formatDay } from "../panel/labels";
 import { PlanetSwatch } from "../sheets/PlanetSwatch";
 import { memoriesNoun, sessionsNoun } from "../sheets/projects-model";
 import { useAppState } from "../state/app-state";
-import { HOVER_SOURCE, hoverStore, useHoveredMoon } from "./hover-store";
+import { HOVER_SOURCE, hoverStore } from "./hover-store";
 import styles from "./PlanetList.module.css";
 
 /** The list's sections, top down: the moons' rings from the body out, then the sessions. */
@@ -58,6 +58,8 @@ export function groupRows(
 export function PlanetList() {
   const [state, dispatch] = useAppState();
   const { focus } = state;
+  // Stable, so the rows (memoised) don't all re-render with every change of app state.
+  const onOpen = useCallback((id: string) => dispatch({ type: "selectMemory", id }), [dispatch]);
   const shown =
     state.webgl &&
     state.sheet === null &&
@@ -65,10 +67,13 @@ export function PlanetList() {
     state.selectedMemoryId === null &&
     state.editing === "none";
   if (!shown) return null;
+  const projectId = focus.kind === "planet" ? focus.projectId : null;
   return (
     <List
-      projectId={focus.kind === "planet" ? focus.projectId : null}
-      onOpen={(id) => dispatch({ type: "selectMemory", id })}
+      // A new body starts a new list: Show all and the scroll don't carry over (C-M2).
+      key={projectId ?? "sun"}
+      projectId={projectId}
+      onOpen={onOpen}
       onClose={() => dispatch({ type: "focusProject", id: null })}
     />
   );
@@ -85,18 +90,13 @@ function List({
   onClose(): void;
 }) {
   const scene = useSpaceScene();
-  const memories = useMemories(projectId === null ? {} : { project: projectId });
-  const hovered = useHoveredMoon();
+  // About me is the memories with no project: the back end filters them (SP-9).
+  const memories = useMemories({ project: projectId });
   const planet =
     projectId === null ? undefined : scene.data?.planets.find((p) => p.projectId === projectId);
   const name = projectId === null ? "About me" : (planet?.name ?? "Project");
   const ramp = projectId === null ? "sun" : (planet?.ramp ?? null);
-  const groups = useMemo(() => {
-    const rows = (memories.data ?? []).filter((r) =>
-      projectId === null ? r.projectId === null : r.projectId === projectId,
-    );
-    return groupRows(rows);
-  }, [memories.data, projectId]);
+  const groups = useMemo(() => groupRows(memories.data ?? []), [memories.data]);
   const sessions = groups.find((g) => g.key === "session_summary")?.rows.length ?? 0;
   const total = groups.reduce((n, g) => n + g.rows.length, 0) - sessions;
 
@@ -150,30 +150,7 @@ function List({
                 <span>{g.title}</span>
                 <span className={styles.count}>{g.rows.length}</span>
               </h3>
-              <ul className={styles.rows}>
-                {g.rows.map((row) => (
-                  <li key={row.id}>
-                    <button
-                      type="button"
-                      className={styles.row}
-                      data-hovered={hovered === row.id ? "" : undefined}
-                      onPointerEnter={() => hoverStore.set(row.id)}
-                      onFocus={() => hoverStore.set(row.id)}
-                      onBlur={() => hoverStore.set(null)}
-                      onClick={() => onOpen(row.id)}
-                    >
-                      <span className={styles.moon} aria-hidden="true" />
-                      <span className={styles.words}>
-                        <span className={styles.title}>{row.title}</span>
-                        {row.snippet !== "" && row.snippet !== row.title && (
-                          <span className={styles.snippet}>{row.snippet}</span>
-                        )}
-                      </span>
-                      <span className={styles.date}>{formatDay(row.createdAt)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <Rows rows={g.rows} onOpen={onOpen} />
             </section>
           ))
         )}
@@ -181,3 +158,57 @@ function List({
     </aside>
   );
 }
+
+/** A section shows this many rows at first; the rest come on asking (thousands would each be a button). */
+export const ROWS_SHOWN = 200;
+
+function Rows({ rows, onOpen }: { rows: MemoryListRow[]; onOpen(id: string): void }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? rows : rows.slice(0, ROWS_SHOWN);
+  return (
+    <>
+      <ul className={styles.rows}>
+        {shown.map((row) => (
+          <Row key={row.id} row={row} onOpen={onOpen} />
+        ))}
+      </ul>
+      {shown.length < rows.length && (
+        <button type="button" className={styles.more} onClick={() => setAll(true)}>
+          Show all {rows.length.toLocaleString()}
+        </button>
+      )}
+    </>
+  );
+}
+
+/**
+ * One memory's row. It listens to the hover for its own id only, so a moon or row hovered
+ * re-renders two rows, not the whole list.
+ */
+const Row = memo(function Row({ row, onOpen }: { row: MemoryListRow; onOpen(id: string): void }) {
+  const hovered = useSyncExternalStore(hoverStore.subscribe, () => hoverStore.get() === row.id);
+  return (
+    <li>
+      <button
+        type="button"
+        className={styles.row}
+        // The reading panel finds this row again after Back (C-M4).
+        data-row-id={row.id}
+        data-hovered={hovered ? "" : undefined}
+        onPointerEnter={() => hoverStore.set(row.id)}
+        onFocus={() => hoverStore.set(row.id)}
+        onBlur={() => hoverStore.set(null)}
+        onClick={() => onOpen(row.id)}
+      >
+        <span className={styles.moon} aria-hidden="true" />
+        <span className={styles.words}>
+          <span className={styles.title}>{row.title}</span>
+          {row.snippet !== "" && row.snippet !== row.title && (
+            <span className={styles.snippet}>{row.snippet}</span>
+          )}
+        </span>
+        <span className={styles.date}>{formatDay(row.createdAt)}</span>
+      </button>
+    </li>
+  );
+});

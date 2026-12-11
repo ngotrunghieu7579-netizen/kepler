@@ -26,6 +26,11 @@ export interface UndoApi {
   undoneLabel: string | null;
   /** How many undos ever worked: each one changes it, even two with the same label. */
   undos: number;
+  /** Says something with no Undo: a change that can't be undone, text kept but not saved. */
+  notify(text: string): void;
+  /** The last thing said with `notify`, and how many were said (each one shows, even a repeat). */
+  notice: string | null;
+  notices: number;
 }
 
 const MAX_ENTRIES = 30;
@@ -36,6 +41,8 @@ interface Snapshot {
   pushes: number;
   undoneLabel: string | null;
   undos: number;
+  notice: string | null;
+  notices: number;
 }
 
 class UndoStore {
@@ -46,8 +53,12 @@ class UndoStore {
     pushes: 0,
     undoneLabel: null,
     undos: 0,
+    notice: null,
+    notices: 0,
   };
   private pushes = 0;
+  private notice: string | null = null;
+  private notices = 0;
   private undos = 0;
   private undoneLabel: string | null = null;
   private listeners = new Set<() => void>();
@@ -64,6 +75,12 @@ class UndoStore {
     if (this.entries.length > MAX_ENTRIES) this.entries.shift();
     this.pushes += 1;
     this.publish(null);
+  };
+
+  notify = (text: string): void => {
+    this.notice = text;
+    this.notices += 1;
+    this.publish(this.snapshot.error);
   };
 
   undoLast = async (): Promise<void> => {
@@ -89,6 +106,8 @@ class UndoStore {
       pushes: this.pushes,
       undoneLabel: this.undoneLabel,
       undos: this.undos,
+      notice: this.notice,
+      notices: this.notices,
     };
     for (const listener of this.listeners) listener();
   }
@@ -107,13 +126,16 @@ function storeFor(client: QueryClient): UndoStore {
 
 export function useUndo(): UndoApi {
   const store = storeFor(useQueryClient());
-  const { lastLabel, error, pushes, undoneLabel, undos } = useSyncExternalStore(
+  const { lastLabel, error, pushes, undoneLabel, undos, notice, notices } = useSyncExternalStore(
     store.subscribe,
     store.getSnapshot,
   );
   return {
     push: store.push,
     undoLast: store.undoLast,
+    notify: store.notify,
+    notice,
+    notices,
     lastLabel,
     error,
     pushes,

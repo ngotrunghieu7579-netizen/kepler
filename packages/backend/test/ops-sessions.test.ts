@@ -1,9 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Store } from "../src/db/open.js";
 import { KeplerError } from "../src/errors.js";
+import {
+  claudeNotReadyUntil,
+  markClaudeNotReady,
+  writeSummariesPaused,
+} from "../src/jobs/state.js";
 import { listLinks } from "../src/ops/links.js";
 import { memoryHistory, saveMemory } from "../src/ops/memory.js";
 import { createProject } from "../src/ops/projects.js";
@@ -317,6 +323,16 @@ describe("saveMemory bound to a session", () => {
 
 describe("session_get transcripts and summarize-on-open", () => {
   const BACKGROUND = "A summary is being written in the background.";
+  // The note promises a summary only when `claude` is there to write it (B-17): the fake one here.
+  const FAKE = fileURLToPath(new URL("./fixtures/fake-claude.mjs", import.meta.url));
+  let savedBin: string | undefined;
+  beforeEach(() => {
+    savedBin = process.env.KEPLER_CLAUDE_BIN;
+    process.env.KEPLER_CLAUDE_BIN = FAKE;
+  });
+  afterEach(() => {
+    process.env.KEPLER_CLAUDE_BIN = savedBin;
+  });
 
   /** A session row with a transcript copy of `lines` user messages (about 1,000 characters each). */
   function sessionWithCopy(
@@ -439,6 +455,29 @@ describe("session_get transcripts and summarize-on-open", () => {
     const c = sessionWithCopy(s, { summary: true });
     getSession(s, "claude-code", { id: c, include_transcript: true });
     expect(jobs(s)).toHaveLength(0);
+    s.close();
+  });
+
+  it("says why no summary is coming when summaries are paused, claude isn't ready or isn't found (B-17)", () => {
+    const s = freshStore();
+    const note = () => {
+      const t = getSession(s, "claude-code", { id: sessionWithCopy(s) }).transcript;
+      if (!t.available) throw new Error("expected a page");
+      return t.note;
+    };
+    writeSummariesPaused(s.db, true);
+    expect(note()).toMatch(/^A summary is queued, but summaries are paused/);
+    writeSummariesPaused(s.db, false);
+
+    markClaudeNotReady(s.db, new Date(Date.now() + 60_000));
+    expect(claudeNotReadyUntil(s.db)).not.toBeNull();
+    expect(note()).toMatch(/^A summary is queued, but Claude Code can't write it right now/);
+    s.db.prepare("delete from meta where key = 'claude_not_ready_until'").run();
+
+    process.env.KEPLER_CLAUDE_BIN = join(s.dataDir, "no-claude.exe");
+    expect(note()).toMatch(/^A summary is queued, but Claude Code wasn't found on this PC/);
+    process.env.KEPLER_CLAUDE_BIN = FAKE;
+    expect(note()).toBe(BACKGROUND);
     s.close();
   });
 

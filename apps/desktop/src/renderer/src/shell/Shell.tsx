@@ -32,8 +32,17 @@ export function Shell({ space }: { space?: ReactNode }) {
 
   return (
     <div className={styles.window}>
-      <div className={styles.base} inert={state.firstRun !== null}>
+      {/* Under setup the window is inert and hidden from screen readers: the dialog's title is the
+          one h1 (aria-hidden too, since not every reader of the page takes inert as hidden). */}
+      <div
+        className={styles.base}
+        inert={state.firstRun !== null}
+        aria-hidden={state.firstRun !== null || undefined}
+      >
         {space}
+        {/* The screen's one h1 while no sheet is open (a sheet has its own): the space, the planet
+            view and the reading panel are all parts of this one screen, whatever the camera shows. */}
+        {state.sheet === null && <h1 className={styles.srOnly}>Kepler, your memory space</h1>}
         {/* The space dims under a sheet; a click on it closes the sheet. */}
         <div
           className={styles.dim}
@@ -59,17 +68,27 @@ export function Shell({ space }: { space?: ReactNode }) {
       {state.firstRun && <FirstRun />}
       {state.confirmDiscard && (
         <ConfirmDialog
-          title="Discard this new memory?"
+          title={
+            state.editing === "existing" ? "Discard your changes?" : "Discard this new memory?"
+          }
           confirmLabel="Discard"
-          cancelLabel="Keep writing"
+          cancelLabel={state.editing === "existing" ? "Keep editing" : "Keep writing"}
           onCancel={() => dispatch({ type: "cancelDiscard" })}
           onConfirm={() => {
-            clearDraft("new");
-            setDiscards((n) => n + 1);
+            if (state.editing === "existing" && state.selectedMemoryId) {
+              clearDraft(state.selectedMemoryId);
+            } else {
+              clearDraft("new");
+              setDiscards((n) => n + 1);
+            }
             dispatch({ type: "confirmDiscard" });
           }}
         >
-          <p>What you wrote isn't saved anywhere.</p>
+          <p>
+            {state.editing === "existing"
+              ? "The memory stays as it was saved. What you changed isn't saved anywhere."
+              : "What you wrote isn't saved anywhere."}
+          </p>
         </ConfirmDialog>
       )}
     </div>

@@ -3,7 +3,6 @@
    and each section is drawn as one of its rings, a hairline with a small moon per row. Pointing
    at a row lights its moon here and in the scene. */
 .list {
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   position: absolute;
   z-index: var(--layer-panel);
   top: 64px;
@@ -18,26 +17,14 @@
   box-shadow: var(--elevation-island);
   overflow: hidden;
   font-family: var(--font-sans);
-  animation: enter 220ms var(--ease-out);
+  animation: enter var(--dur) var(--ease);
 }
 
 /* It arrives from the side it lives on, a short way, not from off screen. */
 @keyframes enter {
   from {
     opacity: 0;
-    transform: translateX(12px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .list {
-    animation: fade 160ms ease;
-  }
-
-  @keyframes fade {
-    from {
-      opacity: 0;
-    }
+    transform: translateX(calc(12px * var(--motion)));
   }
 }
 
@@ -101,7 +88,7 @@
   overflow-y: auto;
   padding: 8px 10px 24px;
   scrollbar-width: thin;
-  scrollbar-color: var(--hairline) transparent;
+  scrollbar-color: var(--muted) transparent;
 }
 
 .empty {
@@ -166,12 +153,12 @@
   text-align: left;
   cursor: pointer;
   transition:
-    background-color 120ms ease,
-    transform 140ms var(--ease-out);
+    background-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
 }
 
 .row:active {
-  transform: scale(0.985);
+  transform: scale(var(--press-scale));
 }
 
 .row[data-hovered] {
@@ -194,14 +181,14 @@
   background: var(--tertiary);
   box-shadow: 0 0 0 3px var(--panel);
   transition:
-    background-color 120ms ease,
-    transform 160ms var(--ease-out);
+    background-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
 }
 
 .row[data-hovered] .moon {
   background: var(--text);
   box-shadow: 0 0 0 3px var(--raised);
-  transform: scale(1.3);
+  transform: scale(calc(1 + 0.3 * var(--motion)));
 }
 
 .words {
@@ -235,4 +222,34 @@
   font-family: var(--font-mono);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+
+/* Under a long section: the rest of its rows on asking. A quiet text button. */
+.more {
+  margin: 4px 0 0 10px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+}
+
+.more:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.more:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+/* Windows' contrast themes remove box-shadow, so the edges and the selected states drawn with one
+   are drawn again as outlines, in system colours. Focus rings stay the app's own outline. */
+@media (forced-colors: active) {
+  .list {
+    outline: 1px solid CanvasText;
+  }
 }

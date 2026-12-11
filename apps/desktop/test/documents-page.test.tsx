@@ -26,6 +26,7 @@ import { createQueryClient } from "../src/renderer/src/data/queries";
 import { RpcError } from "../src/renderer/src/rpc";
 import { AUTOSAVE_MS } from "../src/renderer/src/sheets/docs/DocEditor";
 import { DocumentsPage } from "../src/renderer/src/sheets/docs/DocumentsPage";
+import { clearAllDocDrafts } from "../src/renderer/src/sheets/docs/doc-drafts";
 import { Toast } from "../src/renderer/src/shell/Toast";
 import { AppStateProvider } from "../src/renderer/src/state/AppStateProvider";
 import { initialState } from "../src/renderer/src/state/app-state";
@@ -187,6 +188,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  clearAllDocDrafts();
   vi.useRealTimers();
 });
 
@@ -208,7 +210,7 @@ describe("the Documents view", () => {
     await user.click(within(await tree()).getByRole("button", { name: "v1" }));
 
     const pane = await screen.findByRole("article", { name: "Plans/v1.md" });
-    expect(await within(pane).findByRole("heading", { name: "The plan", level: 1 })).toBeTruthy();
+    expect(await within(pane).findByRole("heading", { name: "The plan", level: 2 })).toBeTruthy();
     expect(within(pane).getByText("it").tagName).toBe("STRONG");
     expect(within(pane).getAllByRole("checkbox")).toHaveLength(2);
     expect(pane.querySelector("script")).toBeNull();
@@ -218,7 +220,7 @@ describe("the Documents view", () => {
   it("opens at the document it was asked for, with its folders open", async () => {
     fakeDocs({ "Plans/Old/first.md": "# First" });
     renderPage("Plans/Old/first.md");
-    expect(await screen.findByRole("heading", { name: "First", level: 1 })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "First", level: 2 })).toBeTruthy();
     expect(
       within(await tree())
         .getByRole("button", { name: "Old" })
@@ -249,7 +251,7 @@ describe("the Documents view", () => {
     expect(within(pane).getByText("Picture: a chart")).toBeTruthy();
 
     await user.click(within(pane).getByRole("button", { name: "the first plan" }));
-    expect(await screen.findByRole("heading", { name: "Version one", level: 1 })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Version one", level: 2 })).toBeTruthy();
   });
 
   it("makes a new document in the selected folder and starts editing it", async () => {
@@ -336,6 +338,25 @@ describe("the Documents view", () => {
     await user.selectOptions(within(renamed).getByLabelText("Move to"), "Archive");
     await waitFor(() => expect(live("Archive/first draft.md")).toBeDefined());
     expect(await screen.findByRole("article", { name: "Archive/first draft.md" })).toBeTruthy();
+  });
+
+  it("moves a folder from the keyboard with Move to, never into itself (UI-30)", async () => {
+    const { live } = fakeDocs({
+      "Plans/v1.md": "one",
+      "Plans/Old/v0.md": "zero",
+      "Archive/a.md": "a",
+    });
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(within(await tree()).getByRole("button", { name: "Plans" }));
+    const move = await screen.findByLabelText("Move to");
+    const choices = within(move)
+      .getAllByRole("option")
+      .map((o) => o.textContent);
+    expect(choices).toEqual(["Top of the project", "Archive"]);
+    await user.selectOptions(move, "Archive");
+    await waitFor(() => expect(live("Archive/Plans/Old/v0.md")).toBeDefined());
+    expect(called("moveDoc")[0]?.params).toMatchObject({ from: "Plans", to: "Archive/Plans" });
   });
 
   it("moves a document by dragging it onto a folder", async () => {
@@ -473,7 +494,7 @@ describe("editing a document", () => {
     await user.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(live("a.md")?.versions).toHaveLength(2));
     await refresh();
-    expect(await screen.findByRole("heading", { name: "Done now", level: 1 })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Done now", level: 2 })).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Edit" }));
     await screen.findByLabelText("Markdown of a.md");
@@ -542,6 +563,57 @@ describe("editing a document", () => {
     await user.click(within(alert).getByRole("button", { name: "Drop my text and load theirs" }));
     await waitFor(() => expect(field.value).toBe("theirs"));
     expect(live("a.md")?.versions).toHaveLength(2);
+  });
+
+  it("moving a document while editing saves the typing first and keeps editing it (UI-4)", async () => {
+    const { live, field, user, pane } = await startEditing({ "a.md": "one", "Plans/b.md": "b" });
+    type(field, "typed just before the move");
+    // Before the autosave: the move must not lose it.
+    await user.selectOptions(within(pane).getByLabelText("Move to"), "Plans");
+    await waitFor(() => expect(live("Plans/a.md")).toBeDefined());
+    // Read back through the host: the text is in the moved document.
+    expect(live("Plans/a.md")?.versions.at(-1)?.content).toBe("typed just before the move");
+    const editor = (await screen.findByLabelText("Markdown of Plans/a.md")) as HTMLTextAreaElement;
+    expect(editor.value).toBe("typed just before the move");
+    // A save there goes on from the same version: nothing refused.
+    type(editor, "and after it");
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(live("Plans/a.md")?.versions.at(-1)?.content).toBe("and after it"));
+  });
+
+  it("renaming while editing keeps the typing too (UI-4)", async () => {
+    const { live, field, user, pane } = await startEditing({ "a.md": "one" });
+    type(field, "renamed with this");
+    await user.click(within(pane).getByRole("button", { name: "Rename" }));
+    const name = screen.getByLabelText("New name for a.md");
+    await user.clear(name);
+    await user.type(name, "c");
+    await user.click(
+      within(name.closest("form") as HTMLFormElement).getByRole("button", { name: "Rename" }),
+    );
+    await waitFor(() => expect(live("c.md")).toBeDefined());
+    expect(live("c.md")?.versions.at(-1)?.content).toBe("renamed with this");
+  });
+
+  it("leaving with a refused save keeps the text and says so; it comes back on opening (UI-5)", async () => {
+    const { live, field, user } = await startEditing({ "a.md": "one", "b.md": "other" });
+    // Claude changes it while the typing isn't saved yet.
+    live("a.md")?.versions.push({
+      content: "Claude's",
+      by: "claude-code",
+      at: "2026-12-05T11:00:00.000Z",
+    });
+    type(field, "mine, not saved");
+    await user.click(within(await tree()).getByRole("button", { name: "b" }));
+    expect(await screen.findByText(/Your changes to a aren't saved yet/)).toBeTruthy();
+    // Nothing was written over Claude's version.
+    expect(live("a.md")?.versions.at(-1)?.content).toBe("Claude's");
+    // Back to it: the editor opens on the kept text, and saving it asks first.
+    await user.click(within(await tree()).getByRole("button", { name: "a" }));
+    const again = (await screen.findByLabelText("Markdown of a.md")) as HTMLTextAreaElement;
+    expect(again.value).toBe("mine, not saved");
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(await screen.findByRole("button", { name: "Save my text" })).toBeTruthy();
   });
 
   it("leaving the editor for another document still saves what was typed", async () => {

@@ -33,3 +33,6 @@ nsis:
   differentialPackage: false
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
+  # "Kepler is running" names what to close; uninstalling disconnects Claude Code, Claude Desktop and
+  # Codex first, and keeps the data folder unless the person says to delete it (build/installer.nsh).
+  include: build/installer.nsh

@@ -25,20 +25,21 @@ export type GetBriefingInput = z.input<typeof getBriefingInput>;
  * the longest linked folder, nothing for an ignored one, else a guess that the briefing marks
  * and asks the user to confirm.
  */
-export function getBriefing(store: Store, _caller: Caller, raw: GetBriefingInput = {}): string {
+export function getBriefing(store: Store, client: Caller, raw: GetBriefingInput = {}): string {
   const input = getBriefingInput.parse(raw);
   if (input.project) {
-    return buildBriefing(store, { projectId: resolveProject(store, input.project).id });
+    return buildBriefing(store, { client, projectId: resolveProject(store, input.project).id });
   }
-  if (!input.path) return buildBriefing(store, { projectId: null });
+  if (!input.path) return buildBriefing(store, { client, projectId: null });
   const folder = normalizeFolder(input.path).path;
   const match = matchProjectForCwd(store.db, folder);
   if (match && "projectId" in match) {
-    return buildBriefing(store, { projectId: match.projectId, folder });
+    return buildBriefing(store, { client, projectId: match.projectId, folder });
   }
-  if (match) return buildBriefing(store, { projectId: null, folder }); // an ignored folder
+  if (match) return buildBriefing(store, { client, projectId: null, folder }); // an ignored folder
   const guess = guessProject(store.db, folder);
   return buildBriefing(store, {
+    client,
     projectId: guess?.projectId ?? null,
     guessed: guess !== null,
     folder,

@@ -38,9 +38,9 @@ describe("two clients, one data folder", () => {
     expect(await code("memory_briefing", { project: "Thesis" })).toContain(
       "Planned the thesis chapters",
     );
-    const sessions = JSON.parse(await code("session_list", { project: "Thesis" })) as {
-      client: string;
-    }[];
+    const { sessions } = JSON.parse(await code("session_list", { project: "Thesis" })) as {
+      sessions: { client: string }[];
+    };
     expect(sessions.map((s) => s.client)).toEqual(["claude-desktop"]);
   });
 });

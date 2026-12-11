@@ -1,7 +1,7 @@
 // Plain reads of the project table. No zod, no ops.
 import type { Project } from "../types.js";
 import type { Db } from "./connection.js";
-import { foldName } from "./fold.js";
+import { foldProjectName } from "./fold.js";
 
 interface ProjectRow {
   id: string;
@@ -38,15 +38,19 @@ export function getProjectRow(db: Db, id: string): Project | undefined {
   return row ? rowToProject(row) : undefined;
 }
 
-/** By id, then slug, then name (any case, Unicode included). */
+/**
+ * By id, then name (exactly, then in any case, Unicode included), then slug. A name wins over
+ * another project's slug, so a project named "foo-bar" is reached even when "Foo Bar" has that slug.
+ */
 export function findProject(db: Db, ref: string): Project | undefined {
-  let row = (db.prepare("select * from project where id = ?").get(ref) ??
-    db.prepare("select * from project where slug = ?").get(ref)) as ProjectRow | undefined;
+  let row = db.prepare("select * from project where id = ?").get(ref) as ProjectRow | undefined;
   if (!row) {
-    const wanted = foldName(ref);
-    row = (db.prepare("select * from project order by rowid").all() as ProjectRow[]).find(
-      (r) => foldName(r.name) === wanted,
-    );
+    const rows = db.prepare("select * from project order by rowid").all() as ProjectRow[];
+    const wanted = foldProjectName(ref);
+    row =
+      rows.find((r) => r.name === ref) ??
+      rows.find((r) => foldProjectName(r.name) === wanted) ??
+      rows.find((r) => r.slug === ref);
   }
   return row ? rowToProject(row) : undefined;
 }

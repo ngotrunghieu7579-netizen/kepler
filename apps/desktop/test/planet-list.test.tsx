@@ -20,7 +20,7 @@ vi.mock("../src/renderer/src/host", () => ({
 import { createQueryClient } from "../src/renderer/src/data/queries";
 import { Shell } from "../src/renderer/src/shell/Shell";
 import { hoverStore } from "../src/renderer/src/space/hover-store";
-import { groupRows, SECTIONS } from "../src/renderer/src/space/PlanetList";
+import { groupRows, ROWS_SHOWN, SECTIONS } from "../src/renderer/src/space/PlanetList";
 import { AppStateProvider } from "../src/renderer/src/state/AppStateProvider";
 import {
   type AppState,
@@ -104,8 +104,11 @@ describe("groupRows", () => {
   });
 });
 
+/** The app state's dispatch, for tests that move the focus as the scene would. */
+let dispatchNow: ReturnType<typeof useAppState>[1] = () => {};
 function Probe() {
-  const [state] = useAppState();
+  const [state, dispatch] = useAppState();
+  dispatchNow = dispatch;
   return <output data-testid="state">{JSON.stringify(state)}</output>;
 }
 const shown = (): AppState => JSON.parse(screen.getByTestId("state").textContent ?? "{}");
@@ -124,11 +127,19 @@ function renderOn(focus: SpaceFocus) {
   );
 }
 
+/** What each listMemoryRows call asked the host for. */
+let asked: { archived?: boolean; project?: string | null }[] = [];
+
 beforeEach(() => {
+  asked = [];
   client = createQueryClient();
   host.handlers = {
-    listMemoryRows: (p) =>
-      p.archived ? [] : ROWS.filter((r) => !p.project || r.projectId === p.project),
+    listMemoryRows: (p) => {
+      asked.push(p);
+      if (p.archived) return [];
+      if (p.project === null) return ROWS.filter((r) => r.projectId === null);
+      return ROWS.filter((r) => !p.project || r.projectId === p.project);
+    },
     spaceScene: () => scene,
     listProjects: () => [{ id: "p1", name: "Thesis", color: "sage", archived: false }],
     countAll: () => ({ memories: ROWS.length, sessions: 2, projects: 1 }),
@@ -175,6 +186,9 @@ describe("the planet view's list", () => {
     const aside = await screen.findByRole("complementary", { name: "About me" });
     await within(aside).findByText("Likes tea");
     expect(within(aside).queryByText("Use SQLite")).toBeNull();
+    // The back end filters: About me never fetches every memory in the store (SP-9).
+    expect(asked).toContainEqual({ project: null });
+    expect(asked.some((p) => p.project === undefined && !p.archived)).toBe(false);
   });
 
   it("pointing at a row lights its moon, and a hovered moon lights its row", async () => {
@@ -208,9 +222,81 @@ describe("the planet view's list", () => {
     expect(list()).toBeNull();
   });
 
+  it("Back from a memory opened from the list puts focus on its row again (C-M4)", async () => {
+    const user = userEvent.setup();
+    renderOn({ kind: "planet", projectId: "p1" });
+    const opener = (await screen.findByText("Use SQLite")).closest("button") as HTMLElement;
+    opener.focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(list()).toBeNull());
+    await user.click(await screen.findByRole("button", { name: "Back to the list" }));
+    await waitFor(() => expect(list()).toBeTruthy());
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(list() as HTMLElement).getByRole("button", { name: /Use SQLite/ }),
+      ),
+    );
+  });
+
   it("says so when the planet has no memories yet", async () => {
     host.handlers.listMemoryRows = () => [];
     renderOn({ kind: "planet", projectId: "p1" });
     expect(await screen.findByText(/No memories in this project yet/)).toBeTruthy();
+  });
+});
+
+describe("<PlanetList> at scale (SP-9)", () => {
+  it("shows the first rows of a long section and the rest on asking", async () => {
+    const many = Array.from({ length: ROWS_SHOWN + 50 }, (_, i) =>
+      row(`x${i}`, { title: `Bulk ${i}`, createdAt: day(1) }),
+    );
+    host.handlers.listMemoryRows = (p) => (p.archived ? [] : many);
+    renderOn({ kind: "planet", projectId: "p1" });
+    const list = await screen.findByRole("complementary", { name: "Thesis" });
+    await waitFor(() =>
+      expect(within(list).getAllByRole("button", { name: /^Bulk/ })).toHaveLength(ROWS_SHOWN),
+    );
+    await userEvent.click(
+      within(list).getByRole("button", { name: `Show all ${ROWS_SHOWN + 50}` }),
+    );
+    expect(within(list).getAllByRole("button", { name: /^Bulk/ })).toHaveLength(ROWS_SHOWN + 50);
+  });
+
+  it("Show all doesn't carry over to the next planet (C-M2)", async () => {
+    const many = (prefix: string) =>
+      Array.from({ length: ROWS_SHOWN + 50 }, (_, i) =>
+        row(`${prefix}${i}`, { title: `${prefix} ${i}`, createdAt: day(1) }),
+      );
+    host.handlers.listMemoryRows = (p) =>
+      p.archived ? [] : p.project === "p2" ? many("Other") : many("Bulk");
+    // p2 was visited before, so its rows come from the cache with no loading in between.
+    renderOn({ kind: "planet", projectId: "p2" });
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: /^Other/ })).toHaveLength(ROWS_SHOWN),
+    );
+    act(() => dispatchNow({ type: "focusProject", id: "p1" }));
+    const list = await screen.findByRole("complementary", { name: "Thesis" });
+    await userEvent.click(
+      await within(list).findByRole("button", { name: `Show all ${ROWS_SHOWN + 50}` }),
+    );
+    expect(within(list).getAllByRole("button", { name: /^Bulk/ })).toHaveLength(ROWS_SHOWN + 50);
+    act(() => dispatchNow({ type: "focusProject", id: "p2" }));
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: /^Other/ })).toHaveLength(ROWS_SHOWN),
+    );
+    expect(screen.getByRole("button", { name: `Show all ${ROWS_SHOWN + 50}` })).toBeTruthy();
+  });
+
+  it("re-renders only the rows whose hover changed", async () => {
+    renderOn({ kind: "planet", projectId: "p1" });
+    const list = await screen.findByRole("complementary", { name: "Thesis" });
+    const first = await within(list).findByRole("button", { name: /First note/ });
+    const second = within(list).getByRole("button", { name: /Second note/ });
+    act(() => hoverStore.set("n1"));
+    expect(first.hasAttribute("data-hovered")).toBe(true);
+    expect(second.hasAttribute("data-hovered")).toBe(false);
+    act(() => hoverStore.set("n2"));
+    expect(first.hasAttribute("data-hovered")).toBe(false);
+    expect(second.hasAttribute("data-hovered")).toBe(true);
   });
 });

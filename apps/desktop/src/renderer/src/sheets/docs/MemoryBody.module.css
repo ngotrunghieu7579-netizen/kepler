@@ -1,0 +1,6 @@
+/* A memory's own line breaks stay: session summaries and notes are written as short lines, and
+   Markdown would run them into one paragraph. */
+.lines p,
+.lines li {
+  white-space: pre-line;
+}

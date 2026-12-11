@@ -39,6 +39,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Until Kepler knows whether Claude Code is here (it decides the Import step), the count may still
+   change: it keeps its place but isn't shown. */
+.progress[data-pending] {
+  visibility: hidden;
+}
+
 /* Focus lands here when the step changes; the heading says where you are, no ring needed. */
 .title {
   margin: 0;
@@ -86,6 +92,64 @@
   line-height: 1.5;
 }
 
+/* Step 1's welcome line, beside the mark. */
+.welcome {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.welcome .lead {
+  margin: 0;
+  color: var(--text);
+}
+
+/* Whether Claude Code can write session summaries, under the Connect section. */
+.summaries {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 16px;
+}
+
+.summaries .status {
+  flex: 1 1 280px;
+  margin: 0;
+}
+
+/* The line takes focus only from Kepler (when its button went away), never by Tab: it always shows
+   the ring, so the person sees where focus went. */
+.summaries .status:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* What is left after setup, each with where it is in Settings. */
+.left {
+  max-width: 62ch;
+  margin: 0 0 14px;
+  padding-left: 18px;
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.left li + li {
+  margin-top: 4px;
+}
+
+/* The settings file a failed save names, in mono. */
+.path {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 /* The preferences paragraph under the Claude Desktop connection. */
 .more {
   margin-top: 18px;
@@ -115,6 +179,27 @@
   padding: 14px 28px 22px;
 }
 
+.failure .actions {
+  justify-content: flex-end;
+}
+
+/* Waiting: aria-disabled keeps the button focusable (focus stays put); it looks and acts disabled. */
+.card button[aria-disabled="true"],
+.card button[aria-disabled="true"]:hover {
+  background: transparent;
+  color: var(--muted);
+  cursor: default;
+}
+
+.card button[aria-disabled="true"]:active {
+  transform: none;
+}
+
+.card button[data-primary][aria-disabled="true"],
+.card button[data-primary][aria-disabled="true"]:hover {
+  background: var(--raised);
+}
+
 @keyframes fade {
   from {
     opacity: 0;
@@ -125,5 +210,25 @@
   from {
     opacity: 0;
     transform: translateY(var(--rise)) scale(var(--window-scale));
+  }
+}
+
+/* Watches focus for a step's lines without a box of its own: the body's layout stays as it was. */
+.watch {
+  display: contents;
+}
+
+/* A line that holds focus when the control that had it went away (useKeepFocus): only Kepler moves
+   focus there, never Tab, so it always shows the ring. */
+.holder:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Windows' contrast themes remove box-shadow: the card's edge is drawn again as an outline. */
+@media (forced-colors: active) {
+  .card {
+    outline: 1px solid CanvasText;
   }
 }
