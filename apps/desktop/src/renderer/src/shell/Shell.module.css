@@ -53,3 +53,16 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* The update notice: bottom left, clear of the dock in the middle and the reading panel on the right. */
+.updateSlot {
+  position: absolute;
+  z-index: var(--layer-toast);
+  bottom: 16px;
+  left: 16px;
+  pointer-events: none;
+}
+
+.updateSlot > * {
+  pointer-events: auto;
+}

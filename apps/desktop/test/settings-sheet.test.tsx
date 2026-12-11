@@ -210,6 +210,7 @@ describe("the Settings sheet", () => {
       "data-folder",
       "backup",
       "outbound",
+      "updates",
       "about",
     ]);
     const index = await screen.findByRole("navigation", { name: "Settings sections" });

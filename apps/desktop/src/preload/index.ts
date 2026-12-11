@@ -1,6 +1,7 @@
 // The preload exposes the port handshake and the shell actions: settings the app owns, where
-// things are on disk, and two folder actions.
-import { contextBridge, ipcRenderer } from "electron";
+// things are on disk, two folder actions, and in-app updates.
+import { contextBridge, type IpcRendererEvent, ipcRenderer } from "electron";
+import type { UpdateSnapshot } from "../shared/updates";
 
 // contextBridge can't pass a MessagePort, so forward it to the page with window.postMessage.
 ipcRenderer.on("kepler:port", (event) => {
@@ -55,4 +56,20 @@ contextBridge.exposeInMainWorld("kepler", {
     ipcRenderer.invoke("kepler:diagnostics:copy", extra).catch(sentence),
   /** Loads the app's page again (the crash screen's Reload). */
   reloadWindow: (): Promise<void> => ipcRenderer.invoke("kepler:window:reload"),
+  /** In-app updates: main checks GitHub Releases (installed app only) and downloads; nothing installs before Restart. */
+  updates: {
+    get: (): Promise<UpdateSnapshot> => ipcRenderer.invoke("kepler:update:get"),
+    /** Checks now; resolves with the state once GitHub has answered (or the check failed). */
+    check: (): Promise<UpdateSnapshot> => ipcRenderer.invoke("kepler:update:check").catch(sentence),
+    /** Hides the notice for the ready version. Settings still offers it. */
+    dismiss: (): Promise<void> => ipcRenderer.invoke("kepler:update:dismiss"),
+    /** Stops the back end, then quits and runs the installer; Kepler opens again after. */
+    restart: (): Promise<void> => ipcRenderer.invoke("kepler:update:restart").catch(sentence),
+    /** Calls back on every change. Returns the unsubscribe. */
+    onChange: (callback: (snapshot: UpdateSnapshot) => void): (() => void) => {
+      const listener = (_event: IpcRendererEvent, snapshot: UpdateSnapshot) => callback(snapshot);
+      ipcRenderer.on("kepler:update:state", listener);
+      return () => ipcRenderer.removeListener("kepler:update:state", listener);
+    },
+  },
 });

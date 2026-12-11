@@ -1,6 +1,7 @@
 // Entry for the app's back-end host, run by Electron as a utilityProcess.
 // Electron's types are described structurally here: @kepler/backend never imports Electron.
 
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { realDesktopProcessDeps } from "../connect/desktop-process.js";
@@ -8,6 +9,7 @@ import { openStore } from "../db/open.js";
 import { DB_FILE, resolveDataDir } from "../db/paths.js";
 import { runDoctor } from "../doctor.js";
 import { kickWorkerIfRunnable } from "../jobs/kick.js";
+import { liveWorkerPid } from "../jobs/state.js";
 import { removeLeftovers } from "../ops-app-only/leftovers.js";
 import {
   BACKUP_CHECK_MS,
@@ -33,8 +35,11 @@ interface ParentPortLike {
   postMessage(message: unknown): void;
 }
 
-/** Messages from Electron's main process. */
-export type FromMain = { type: "connect" };
+/**
+ * Messages from Electron's main process. `shutdown` comes before an update installs: the host ends
+ * the worker it may have started, closes the database and exits.
+ */
+export type FromMain = { type: "connect" } | { type: "shutdown" };
 /** Messages to Electron's main process. */
 export type ToMain =
   | { type: "ready"; doctor: Awaited<ReturnType<typeof runDoctor>> }
@@ -84,6 +89,8 @@ function recover(found: HostProblem): void {
   const answer = recoveryHandler(resolveDataDir(), found, reportError);
   port0.postMessage({ type: "fatal", problem: found } satisfies ToMain);
   port0.on("message", (e) => {
+    // No database is open in recovery mode: before an update there is nothing to close.
+    if ((e.data as FromMain)?.type === "shutdown") process.exit(0);
     if ((e.data as FromMain)?.type !== "connect") return;
     for (const port of e.ports) {
       port.on("message", (m) => {
@@ -134,17 +141,41 @@ function serve(store: ReturnType<typeof openStore>): void {
     const message = e.data as FromMain;
     // Main sends a fresh port each time the window (re)loads or the host restarts.
     if (message?.type === "connect") for (const port of e.ports) attach(port);
+    else if (message?.type === "shutdown") shutDown();
   });
 
-  setInterval(() => {
-    const changes = host.pollChanges();
-    if (changes.length === 0) return;
-    const event: ChangesEvent = { event: "changes", changes };
-    for (const port of ports) port.postMessage(event);
-  }, POLL_MS);
+  /**
+   * Before an update. The installer stops every process that runs from the install folder, then
+   * replaces the files. End the detached worker this host may have started (it runs Kepler.exe from
+   * there) and close the database now, so nothing of the app's own is left for the installer to kill.
+   * A killed worker is safe: SQLite's journal undoes its open write, and the next drain queues its
+   * 'running' job again. Main kills this process if it takes too long.
+   */
+  function shutDown(): void {
+    for (const timer of timers) clearInterval(timer);
+    const pid = liveWorkerPid(store.db);
+    if (pid !== null && pid !== process.pid) endProcessTree(pid);
+    try {
+      host.close();
+      store.close();
+    } catch (error) {
+      reportError(error as Error);
+    }
+    process.exit(0);
+  }
+
+  const timers: NodeJS.Timeout[] = [];
+  timers.push(
+    setInterval(() => {
+      const changes = host.pollChanges();
+      if (changes.length === 0) return;
+      const event: ChangesEvent = { event: "changes", changes };
+      for (const port of ports) port.postMessage(event);
+    }, POLL_MS),
+  );
 
   host.pruneChanges();
-  setInterval(() => host.pruneChanges(), PRUNE_MS);
+  timers.push(setInterval(() => host.pruneChanges(), PRUNE_MS));
   // A host or worker killed mid-backup or mid-summary leaves files behind (G-29).
   removeLeftovers(store.dataDir);
 
@@ -155,4 +186,26 @@ function serve(store: ReturnType<typeof openStore>): void {
     .catch((error: unknown) =>
       reportError(error instanceof Error ? error : new Error(String(error))),
     );
+}
+
+/**
+ * Ends a process and the processes it started: the worker may be running a `claude -p` summary,
+ * which would otherwise go on, on the user's subscription, with its Kepler MCP gone. On Windows
+ * `process.kill` ends only the one process, so taskkill /T does the tree. Best effort: the
+ * installer stops what is left under the install folder anyway.
+ */
+function endProcessTree(pid: number): void {
+  try {
+    if (process.platform === "win32") {
+      spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], {
+        stdio: "ignore",
+        timeout: 4000,
+        windowsHide: true,
+      });
+    } else {
+      process.kill(pid);
+    }
+  } catch {
+    // Already gone, or not ours to end.
+  }
 }

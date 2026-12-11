@@ -34,6 +34,7 @@ import {
   writeFirstRunDone,
   writeGraphicsQuality,
 } from "./settings";
+import { startUpdates } from "./updates";
 import { guardWindow } from "./window-guards";
 
 const dev = !app.isPackaged;
@@ -215,6 +216,8 @@ app.whenReady().then(async () => {
     },
   });
   host = supervisor;
+  // In-app updates: only the installed app checks; a development build answers "unavailable".
+  startUpdates(paths.dataDir, supervisor);
   createWindow(supervisor);
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow(supervisor);

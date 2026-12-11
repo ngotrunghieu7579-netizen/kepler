@@ -8,6 +8,7 @@ import { ReadingPanel } from "../panel/ReadingPanel";
 import { MoonMenu } from "../space/MoonMenu";
 import { PlanetList } from "../space/PlanetList";
 import { useAppState } from "../state/app-state";
+import { UpdateNotice } from "../updates/UpdateNotice";
 import { SettingsWindow } from "./SettingsWindow";
 import styles from "./Shell.module.css";
 import { Stage } from "./Stage";
@@ -18,10 +19,10 @@ import { useShortcuts } from "./useShortcuts";
 /**
  * The window: the space behind (`space`: the canvas, or nothing without WebGL), and over it,
  * bottom to top (the --layer-* tokens): the dim and the Settings window, the planet view's list
- * and the reading panel, the
- * top bar and the dock's stage (List, Sessions and Projects unfold from the dock), the Activity
- * popover, the undo toast, first-run setup, the palette, and confirm dialogs. While setup shows,
- * everything under it is inert: no Tab or click reaches the dock or a sheet.
+ * and the reading panel, the top bar and the dock's stage (List, Sessions and Projects unfold from
+ * the dock), the Activity popover, the undo toast and the update notice, first-run setup, the
+ * palette, and confirm dialogs. While setup shows, everything under it is inert: no Tab or click
+ * reaches the dock or a sheet.
  */
 export function Shell({ space }: { space?: ReactNode }) {
   const [state, dispatch] = useAppState();
@@ -63,6 +64,9 @@ export function Shell({ space }: { space?: ReactNode }) {
         {state.paletteOpen && <Palette />}
         <div className={styles.toastSlot}>
           <Toast />
+        </div>
+        <div className={styles.updateSlot}>
+          <UpdateNotice />
         </div>
       </div>
       {state.firstRun && <FirstRun />}
