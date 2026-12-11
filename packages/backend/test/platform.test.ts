@@ -9,11 +9,13 @@ import {
   claudeDesktopApps,
   claudeDesktopConfig,
   hookCommand,
+  hookCommandParts,
   hookScriptOf,
   KEPLER_HOOK_PATTERN,
   pathKey,
   posixQuote,
   resourcesDir,
+  shellWords,
   terminalName,
 } from "../src/platform.js";
 
@@ -168,6 +170,47 @@ describe("hook commands", () => {
         KEPLER_CLIENT: "claude-code",
       },
     });
+  });
+});
+
+describe("reading a hook command back", () => {
+  const mac = {
+    nodeExe: "/Applications/Kepler.app/Contents/MacOS/Kepler",
+    keplerJs: "/Applications/Kepler.app/Contents/Resources/kepler/kepler.js",
+    sub: "session-start",
+    dataDir: "/Users/o'neil/Kepler",
+    electronAsNode: true,
+  };
+
+  it("splits words as sh does, quotes and escapes included", () => {
+    expect(shellWords(`a 'b c' "d e" f\\ g 'it'\\''s'`)).toEqual([
+      "a",
+      "b c",
+      "d e",
+      "f g",
+      "it's",
+    ]);
+  });
+
+  it("gets the program, the script and the data folder from a Mac hook", () => {
+    expect(hookCommandParts(hookCommand("darwin", mac))).toEqual({
+      files: [mac.nodeExe, mac.keplerJs],
+      dataDir: mac.dataDir,
+    });
+  });
+
+  it("gets them from a Windows hook too", () => {
+    const win = {
+      nodeExe: "C:\\Program Files\\Kepler\\Kepler.exe",
+      keplerJs: "C:\\Program Files\\Kepler\\resources\\kepler\\kepler.js",
+      sub: "session-end",
+      dataDir: "C:\\Users\\me\\Kepler",
+      electronAsNode: true,
+    };
+    // Windows paths keep their backslashes: inside "…" a backslash is literal to Kepler's reader.
+    const parts = hookCommandParts(hookCommand("win32", win));
+    expect(parts.dataDir).toBe(win.dataDir);
+    expect(parts.files).toEqual([win.nodeExe, win.keplerJs]);
   });
 });
 

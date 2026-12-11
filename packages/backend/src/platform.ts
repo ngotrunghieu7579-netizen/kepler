@@ -170,6 +170,53 @@ export function hookScriptOf(command: string): string | null {
   return single ? (single[1] as string).replaceAll("'\\''", "'") : null;
 }
 
+/**
+ * A shell command line split into words, as sh reads it: '…' is literal, "…" is literal (Kepler
+ * never puts $ or ` inside), a backslash outside quotes escapes the next character, and pieces
+ * with no space between them make one word (so a POSIX-quoted '…'\''…' is one word).
+ */
+export function shellWords(command: string): string[] {
+  const words: string[] = [];
+  let word = "";
+  let inWord = false;
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i] as string;
+    if (c === "'" || c === '"') {
+      const end = command.indexOf(c, i + 1);
+      const stop = end === -1 ? command.length : end;
+      word += command.slice(i + 1, stop);
+      inWord = true;
+      i = stop;
+    } else if (c === "\\" && i + 1 < command.length) {
+      word += command[++i];
+      inWord = true;
+    } else if (/\s/.test(c)) {
+      if (inWord) words.push(word);
+      word = "";
+      inWord = false;
+    } else {
+      word += c;
+      inWord = true;
+    }
+  }
+  if (inWord) words.push(word);
+  return words;
+}
+
+/**
+ * The program and the script a Kepler hook command runs (`[program, kepler.js]`), and its data
+ * folder: the words before `hook`, past any VAR=value prefix, and the word after `--data-dir`.
+ */
+export function hookCommandParts(command: string): { files: string[]; dataDir: string | null } {
+  const words = shellWords(command);
+  const at = words.indexOf("hook");
+  const head = (at === -1 ? words : words.slice(0, at)).filter(
+    (w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w),
+  );
+  const dir = words.indexOf("--data-dir");
+  return { files: head, dataDir: dir === -1 ? null : (words[dir + 1] ?? null) };
+}
+
 /** The name of the terminal app a person types commands in. */
 export function terminalName(platform: NodeJS.Platform): string {
   return platform === "darwin" ? "Terminal" : "PowerShell";

@@ -1,7 +1,7 @@
 // The beta audit's MCP findings (B-n), each through the real
 // `kepler.js mcp` over stdio, the way the audit found them. One server and data folder for the file.
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
@@ -474,7 +474,7 @@ describe("B-13, B-29: linking folders", () => {
 
     const ignored = join(dataDir, "Scratch");
     await ok("project_ignore_path", { path: ignored });
-    expect((await ok("project_ignore_path", { path: `${ignored.toLowerCase()}\\` })).path).toBe(
+    expect((await ok("project_ignore_path", { path: `${ignored.toLowerCase()}${sep}` })).path).toBe(
       ignored,
     );
     const list = await ok("project_list_ignored_paths", {});

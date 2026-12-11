@@ -71,6 +71,7 @@ import { type Store, writeTx } from "../db/open.js";
 import { devCheckoutDataDir } from "../db/paths.js";
 import { KeplerError } from "../errors.js";
 import { appendLog } from "../logs.js";
+import { hookCommandParts } from "../platform.js";
 
 type Env = Record<string, string | undefined>;
 
@@ -599,8 +600,11 @@ export function keplerEntryPaths(client: ConnectClient, env: Env): string[] {
     return [entry.command, args[0]].filter((p): p is string => typeof p === "string");
   };
   // A hook's programs; "" (never ours) when Kepler's mark is there but no path can be read.
+  // Windows writes them in double quotes (…Kepler.exe, …kepler.js); a Mac in single quotes, and
+  // its program (…/Contents/MacOS/Kepler) has no extension, so the words before `hook` are read.
   const fromHook = (command: string): string[] => {
     const files = [...command.matchAll(/"([^"]+\.(?:exe|js))"/gi)].map((m) => m[1] as string);
+    if (files.length === 0 && command.includes("'")) files.push(...hookCommandParts(command).files);
     return files.length > 0 ? files : [""];
   };
   if (client === "claude-code") {
@@ -655,7 +659,9 @@ export function keplerEntryDataDirs(client: ConnectClient, env: Env): string[] {
     return typeof dir === "string" ? dir : "";
   };
   const fromHook = (command: string): string =>
-    /--data-dir\s+(?:"([^"]+)"|(\S+))/.exec(command)?.slice(1).find(Boolean) ?? "";
+    command.includes("--data-dir '")
+      ? (hookCommandParts(command).dataDir ?? "")
+      : (/--data-dir\s+(?:"([^"]+)"|(\S+))/.exec(command)?.slice(1).find(Boolean) ?? "");
   if (client === "claude-code") {
     const dirs: string[] = [];
     const plugin = readInstalledPlugin(claudeHome(env));

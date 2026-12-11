@@ -104,20 +104,24 @@ describe("claudeStatus", () => {
     expect(existsSync(marker)).toBe(false);
   });
 
-  it("reads an npm shim in a folder with a space to what it wraps, and asks that (CF-1, CF-13)", async () => {
-    const store = freshStore();
-    const dir = join(store.dataDir, "John Smith", "npm");
-    const cli = join(dir, "node_modules", "@anthropic-ai", "claude-code", "cli.js");
-    mkdirSync(join(cli, ".."), { recursive: true });
-    copyFileSync(FAKE, cli);
-    const shim = join(dir, "claude.cmd");
-    writeFileSync(
-      shim,
-      `@ECHO off\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@anthropic-ai\\claude-code\\cli.js" %*\r\n`,
-    );
-    const status = await claudeStatus(store, { env: { KEPLER_CLAUDE_BIN: shim, PATH: "" } });
-    expect(status).toMatchObject({ found: true, path: shim, viaShim: true, signedIn: true });
-  });
+  // npm's .cmd shims and the MSIX package exist only on Windows.
+  it.runIf(process.platform === "win32")(
+    "reads an npm shim in a folder with a space to what it wraps, and asks that (CF-1, CF-13)",
+    async () => {
+      const store = freshStore();
+      const dir = join(store.dataDir, "John Smith", "npm");
+      const cli = join(dir, "node_modules", "@anthropic-ai", "claude-code", "cli.js");
+      mkdirSync(join(cli, ".."), { recursive: true });
+      copyFileSync(FAKE, cli);
+      const shim = join(dir, "claude.cmd");
+      writeFileSync(
+        shim,
+        `@ECHO off\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@anthropic-ai\\claude-code\\cli.js" %*\r\n`,
+      );
+      const status = await claudeStatus(store, { env: { KEPLER_CLAUDE_BIN: shim, PATH: "" } });
+      expect(status).toMatchObject({ found: true, path: shim, viaShim: true, signedIn: true });
+    },
+  );
 
   it("runs `where claude` once, without blocking, and checks the usual places too (CF-20)", async () => {
     const store = freshStore();
@@ -176,25 +180,32 @@ describe("claudeStatus: is Claude Desktop on this PC", () => {
     });
   });
 
-  it("counts an installed Desktop that has no config yet (CF-24)", async () => {
-    const store = freshStore();
-    const run: ClaudeProbe = async () => ({ stdout: '{"loggedIn":true}', exitCode: 0 });
-    const local = join(store.dataDir, "local");
-    const env = { KEPLER_CLAUDE_BIN: FAKE, LOCALAPPDATA: local, APPDATA: join(store.dataDir, "r") };
-    expect(await claudeStatus(store, { env, run })).toMatchObject({ desktopFound: false });
-    // The MSIX package, never started: found, and it needs one start first.
-    mkdirSync(join(local, "Packages", "Claude_pzs8sxrjxfjjc"), { recursive: true });
-    expect(await claudeStatus(store, { env, run })).toMatchObject({
-      desktopFound: true,
-      desktopNeedsFirstStart: true,
-    });
-    // Started once: its data folder is there, though it wrote no config.
-    mkdirSync(join(local, "Claude-Data", "claude_pzs8sxrjxfjjc"), { recursive: true });
-    expect(await claudeStatus(store, { env, run })).toMatchObject({
-      desktopFound: true,
-      desktopNeedsFirstStart: false,
-    });
-  });
+  it.runIf(process.platform === "win32")(
+    "counts an installed Desktop that has no config yet (CF-24)",
+    async () => {
+      const store = freshStore();
+      const run: ClaudeProbe = async () => ({ stdout: '{"loggedIn":true}', exitCode: 0 });
+      const local = join(store.dataDir, "local");
+      const env = {
+        KEPLER_CLAUDE_BIN: FAKE,
+        LOCALAPPDATA: local,
+        APPDATA: join(store.dataDir, "r"),
+      };
+      expect(await claudeStatus(store, { env, run })).toMatchObject({ desktopFound: false });
+      // The MSIX package, never started: found, and it needs one start first.
+      mkdirSync(join(local, "Packages", "Claude_pzs8sxrjxfjjc"), { recursive: true });
+      expect(await claudeStatus(store, { env, run })).toMatchObject({
+        desktopFound: true,
+        desktopNeedsFirstStart: true,
+      });
+      // Started once: its data folder is there, though it wrote no config.
+      mkdirSync(join(local, "Claude-Data", "claude_pzs8sxrjxfjjc"), { recursive: true });
+      expect(await claudeStatus(store, { env, run })).toMatchObject({
+        desktopFound: true,
+        desktopNeedsFirstStart: false,
+      });
+    },
+  );
 });
 
 describe("setClaudePath (Locate claude.exe…)", () => {

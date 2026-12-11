@@ -4,12 +4,16 @@ import { runDoctor } from "../src/doctor.js";
 import { freshDataDir } from "./helpers.js";
 
 describe("resolveDataDir", () => {
+  const win = process.platform === "win32";
+  const home = win ? "C:\\Users\\me" : "/Users/me";
+
   it("uses KEPLER_DATA_DIR when set", () => {
-    expect(resolveDataDir({ KEPLER_DATA_DIR: "D:\\x" }, "C:\\Users\\me")).toBe("D:\\x");
+    const dir = win ? "D:\\x" : "/Volumes/x";
+    expect(resolveDataDir({ KEPLER_DATA_DIR: dir }, home)).toBe(dir);
   });
 
   it("falls back to <home>\\Kepler", () => {
-    expect(resolveDataDir({}, "C:\\Users\\me")).toBe("C:\\Users\\me\\Kepler");
+    expect(resolveDataDir({}, home)).toBe(win ? "C:\\Users\\me\\Kepler" : "/Users/me/Kepler");
   });
 });
 
@@ -21,7 +25,10 @@ describe("runDoctor", () => {
     expect(report.node).toBe(process.versions.node);
     expect(report.sqlite).toMatch(/^3\.\d+\.\d+$/);
     expect(report.sqliteVec).toBe("v0.1.9");
-    expect(report.keyring).toBe("ok");
+    // A macOS CI runner has no default keychain; a person's Mac has one.
+    if (process.platform === "darwin" && process.env.CI)
+      expect(report.keyring).toMatch(/^ok$|keychain/);
+    else expect(report.keyring).toBe("ok");
     expect(report.embedding).toEqual({ loads: true, model: { present: false, ok: false } });
   });
 });

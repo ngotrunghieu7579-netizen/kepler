@@ -75,12 +75,13 @@ function markdownOf(m: MemoryRow): string {
  */
 export function exportEverything(store: Store, raw: ExportInput): { files: number } {
   const { dir } = exportInput.parse(raw);
-  if (!isAbsolute(dir))
-    throw new KeplerError("invalid", "Choose a full folder path to export into.");
   // As the folder picker refuses: an export of everything never goes to a network share (G-27).
+  // Checked first: on a Mac a \\server\share path is not absolute, and the answer stays the same.
   if (/^[\\/]{2}/.test(dir)) {
     throw new KeplerError("invalid", "Choose a folder on this PC, not a network folder.");
   }
+  if (!isAbsolute(dir))
+    throw new KeplerError("invalid", "Choose a full folder path to export into.");
   try {
     return writeExport(store, dir);
   } catch (error) {

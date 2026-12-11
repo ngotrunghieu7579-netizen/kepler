@@ -552,30 +552,39 @@ describe("jobStatus: Claude connections", () => {
     s.close();
   });
 
-  it("reads only the newest Claude Desktop config: an older one with Kepler's entry does not count", () => {
-    const s = freshStore();
-    const root = freshDataDir();
-    const keplerJs = copy(s, "20261201-100000");
-    const write = (path: string, config: object, mtime: number) => {
-      mkdirSync(join(path, ".."), { recursive: true });
-      writeFileSync(path, JSON.stringify(config));
-      utimesSync(path, mtime, mtime);
-    };
-    const env = {
-      KEPLER_CLAUDE_HOME: join(root, "claude"),
-      LOCALAPPDATA: join(root, "local"),
-      APPDATA: join(root, "roaming"),
-    };
-    const msix = join(env.LOCALAPPDATA, "Claude-Data", "claude_abc", "claude_desktop_config.json");
-    const classic = join(env.APPDATA, "Claude", "claude_desktop_config.json");
-    const withKepler = { mcpServers: { kepler: { command: "node", args: [keplerJs, "mcp"] } } };
-    write(classic, withKepler, 1_000_000);
-    write(msix, { mcpServers: {} }, 2_000_000); // newer, no Kepler: this is the one Desktop reads
-    expect(jobStatus(s, { env }).claudeDesktop).toBe("not_connected");
-    write(msix, withKepler, 3_000_000);
-    expect(jobStatus(s, { env }).claudeDesktop).toBe("connected");
-    s.close();
-  });
+  // Several Desktop configs (MSIX, plain) exist only on Windows.
+  it.runIf(process.platform === "win32")(
+    "reads only the newest Claude Desktop config: an older one with Kepler's entry does not count",
+    () => {
+      const s = freshStore();
+      const root = freshDataDir();
+      const keplerJs = copy(s, "20261201-100000");
+      const write = (path: string, config: object, mtime: number) => {
+        mkdirSync(join(path, ".."), { recursive: true });
+        writeFileSync(path, JSON.stringify(config));
+        utimesSync(path, mtime, mtime);
+      };
+      const env = {
+        KEPLER_CLAUDE_HOME: join(root, "claude"),
+        LOCALAPPDATA: join(root, "local"),
+        APPDATA: join(root, "roaming"),
+      };
+      const msix = join(
+        env.LOCALAPPDATA,
+        "Claude-Data",
+        "claude_abc",
+        "claude_desktop_config.json",
+      );
+      const classic = join(env.APPDATA, "Claude", "claude_desktop_config.json");
+      const withKepler = { mcpServers: { kepler: { command: "node", args: [keplerJs, "mcp"] } } };
+      write(classic, withKepler, 1_000_000);
+      write(msix, { mcpServers: {} }, 2_000_000); // newer, no Kepler: this is the one Desktop reads
+      expect(jobStatus(s, { env }).claudeDesktop).toBe("not_connected");
+      write(msix, withKepler, 3_000_000);
+      expect(jobStatus(s, { env }).claudeDesktop).toBe("connected");
+      s.close();
+    },
+  );
 
   it("says connected when the entries point at the newest copy", () => {
     const s = freshStore();

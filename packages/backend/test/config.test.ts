@@ -167,99 +167,113 @@ describe("resolveClaudeBin", () => {
     ).toBe(native);
   });
 
-  describe("an npm .cmd shim, in a folder with a space (CF-1)", () => {
-    /** npm's own shim text for a package whose bin is `target` (relative to the shim's folder). */
-    const npmShim = (target: string) =>
-      [
-        "@ECHO off",
-        "GOTO start",
-        ":find_dp0",
-        "SET dp0=%~dp0",
-        "EXIT /b",
-        ":start",
-        "SETLOCAL",
-        "CALL :find_dp0",
-        "",
-        'IF EXIST "%dp0%\\node.exe" (',
-        '  SET "_prog=%dp0%\\node.exe"',
-        ") ELSE (",
-        '  SET "_prog=node"',
-        "  SET PATHEXT=%PATHEXT:;.JS;=;%",
-        ")",
-        "",
-        `endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\${target}" %*`,
-        "",
-      ].join("\r\n");
-    const npmDir = () => {
-      const dir = join(freshDataDir(), "John Smith", "AppData", "Roaming", "npm");
-      mkdirSync(join(dir, "node_modules", "@anthropic-ai", "claude-code", "bin"), {
-        recursive: true,
-      });
-      return dir;
-    };
+  describe.runIf(process.platform === "win32")(
+    "an npm .cmd shim, in a folder with a space (CF-1)",
+    () => {
+      /** npm's own shim text for a package whose bin is `target` (relative to the shim's folder). */
+      const npmShim = (target: string) =>
+        [
+          "@ECHO off",
+          "GOTO start",
+          ":find_dp0",
+          "SET dp0=%~dp0",
+          "EXIT /b",
+          ":start",
+          "SETLOCAL",
+          "CALL :find_dp0",
+          "",
+          'IF EXIST "%dp0%\\node.exe" (',
+          '  SET "_prog=%dp0%\\node.exe"',
+          ") ELSE (",
+          '  SET "_prog=node"',
+          "  SET PATHEXT=%PATHEXT:;.JS;=;%",
+          ")",
+          "",
+          `endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\${target}" %*`,
+          "",
+        ].join("\r\n");
+      const npmDir = () => {
+        const dir = join(freshDataDir(), "John Smith", "AppData", "Roaming", "npm");
+        mkdirSync(join(dir, "node_modules", "@anthropic-ai", "claude-code", "bin"), {
+          recursive: true,
+        });
+        return dir;
+      };
 
-    it("runs the claude.exe it wraps, directly", () => {
-      const dir = npmDir();
-      const target = join(dir, "node_modules", "@anthropic-ai", "claude-code", "bin", "claude.exe");
-      writeFileSync(target, "");
-      const shim = join(dir, "claude.cmd");
-      writeFileSync(shim, npmShim("node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe"));
-      expect(
-        findClaude(
-          {},
-          cfg(),
-          () => [shim],
-          () => [],
-        ),
-      ).toEqual({
-        path: shim,
-        shim,
-        source: "found",
-        bin: { command: target, prefixArgs: [] },
+      it("runs the claude.exe it wraps, directly", () => {
+        const dir = npmDir();
+        const target = join(
+          dir,
+          "node_modules",
+          "@anthropic-ai",
+          "claude-code",
+          "bin",
+          "claude.exe",
+        );
+        writeFileSync(target, "");
+        const shim = join(dir, "claude.cmd");
+        writeFileSync(shim, npmShim("node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe"));
+        expect(
+          findClaude(
+            {},
+            cfg(),
+            () => [shim],
+            () => [],
+          ),
+        ).toEqual({
+          path: shim,
+          shim,
+          source: "found",
+          bin: { command: target, prefixArgs: [] },
+        });
       });
-    });
 
-    it("runs the cli.js it wraps with the node beside it, else the one on PATH, else this runtime", () => {
-      const dir = npmDir();
-      const cli = join(dir, "node_modules", "@anthropic-ai", "claude-code", "cli.js");
-      writeFileSync(cli, "");
-      const shim = join(dir, "claude.cmd");
-      writeFileSync(shim, npmShim("node_modules\\@anthropic-ai\\claude-code\\cli.js"));
-      // No node anywhere: this process's own runtime.
-      expect(resolveClaudeBin({ KEPLER_CLAUDE_BIN: shim, PATH: "" }, cfg(), noWhere)).toEqual({
-        command: process.execPath,
-        prefixArgs: [cli],
+      it("runs the cli.js it wraps with the node beside it, else the one on PATH, else this runtime", () => {
+        const dir = npmDir();
+        const cli = join(dir, "node_modules", "@anthropic-ai", "claude-code", "cli.js");
+        writeFileSync(cli, "");
+        const shim = join(dir, "claude.cmd");
+        writeFileSync(shim, npmShim("node_modules\\@anthropic-ai\\claude-code\\cli.js"));
+        // No node anywhere: this process's own runtime.
+        expect(resolveClaudeBin({ KEPLER_CLAUDE_BIN: shim, PATH: "" }, cfg(), noWhere)).toEqual({
+          command: process.execPath,
+          prefixArgs: [cli],
+        });
+        const pathDir = join(freshDataDir(), "node dir");
+        mkdirSync(pathDir);
+        writeFileSync(join(pathDir, "node.exe"), "");
+        expect(
+          resolveClaudeBin({ KEPLER_CLAUDE_BIN: shim, PATH: pathDir }, cfg(), noWhere),
+        ).toEqual({
+          command: join(pathDir, "node.exe"),
+          prefixArgs: [cli],
+        });
+        writeFileSync(join(dir, "node.exe"), "");
+        expect(
+          resolveClaudeBin({ KEPLER_CLAUDE_BIN: shim, PATH: pathDir }, cfg(), noWhere),
+        ).toEqual({
+          command: join(dir, "node.exe"),
+          prefixArgs: [cli],
+        });
       });
-      const pathDir = join(freshDataDir(), "node dir");
-      mkdirSync(pathDir);
-      writeFileSync(join(pathDir, "node.exe"), "");
-      expect(resolveClaudeBin({ KEPLER_CLAUDE_BIN: shim, PATH: pathDir }, cfg(), noWhere)).toEqual({
-        command: join(pathDir, "node.exe"),
-        prefixArgs: [cli],
-      });
-      writeFileSync(join(dir, "node.exe"), "");
-      expect(resolveClaudeBin({ KEPLER_CLAUDE_BIN: shim, PATH: pathDir }, cfg(), noWhere)).toEqual({
-        command: join(dir, "node.exe"),
-        prefixArgs: [cli],
-      });
-    });
 
-    it("really runs: `claude plugin …` arguments with spaces reach the program whole", async () => {
-      const dir = npmDir();
-      const cli = join(dir, "node_modules", "@anthropic-ai", "claude-code", "cli.js");
-      writeFileSync(cli, "process.stdout.write(JSON.stringify(process.argv.slice(2)));");
-      const shim = join(dir, "claude.cmd");
-      writeFileSync(shim, npmShim("node_modules\\@anthropic-ai\\claude-code\\cli.js"));
-      const loc = await locateClaude({ KEPLER_CLAUDE_BIN: shim, PATH: "" }, cfg());
-      if (!loc) throw new Error("not found");
-      const args = ["plugin", "marketplace", "add", join(dir, "a folder", "claude-plugin")];
-      const out = execFileSync(loc.bin.command, [...loc.bin.prefixArgs, ...args], {
-        encoding: "utf8",
-        env: { ...process.env, ...loc.bin.env },
+      it("really runs: `claude plugin …` arguments with spaces reach the program whole", async () => {
+        const dir = npmDir();
+        const cli = join(dir, "node_modules", "@anthropic-ai", "claude-code", "cli.js");
+        writeFileSync(cli, "process.stdout.write(JSON.stringify(process.argv.slice(2)));");
+        const shim = join(dir, "claude.cmd");
+        writeFileSync(shim, npmShim("node_modules\\@anthropic-ai\\claude-code\\cli.js"));
+        const loc = await locateClaude({ KEPLER_CLAUDE_BIN: shim, PATH: "" }, cfg());
+        if (!loc) throw new Error("not found");
+        const args = ["plugin", "marketplace", "add", join(dir, "a folder", "claude-plugin")];
+        const out = execFileSync(loc.bin.command, [...loc.bin.prefixArgs, ...args], {
+          encoding: "utf8",
+          env: { ...process.env, ...loc.bin.env },
+        });
+        expect(JSON.parse(out)).toEqual(args);
       });
-      expect(JSON.parse(out)).toEqual(args);
-    });
-  });
+    },
+  );
 
   it("skips a missing config path and falls back to where", () => {
     expect(resolveClaudeBin({}, cfg(join(dir, "gone2.exe")), () => [exe])?.command).toBe(exe);
@@ -386,7 +400,7 @@ describe("desktopConfigCandidates", () => {
     // A Claude-Data folder with no config file yet.
     mkdirSync(join(local, "Claude-Data", "claude_empty"), { recursive: true });
 
-    const found = desktopConfigCandidates({ LOCALAPPDATA: local, APPDATA: roaming });
+    const found = desktopConfigCandidates({ LOCALAPPDATA: local, APPDATA: roaming }, root, "win32");
     expect(found.map((c) => c.path)).toEqual([
       pkg,
       plain,
@@ -400,10 +414,11 @@ describe("desktopConfigCandidates", () => {
 
   it("offers the %APPDATA% path even when nothing exists", () => {
     const root = join(tmpdir(), `kepler-desktop-none-${Date.now()}`);
-    const found = desktopConfigCandidates({
-      LOCALAPPDATA: join(root, "Local"),
-      APPDATA: join(root, "Roaming"),
-    });
+    const found = desktopConfigCandidates(
+      { LOCALAPPDATA: join(root, "Local"), APPDATA: join(root, "Roaming") },
+      root,
+      "win32",
+    );
     expect(found).toEqual([
       {
         path: join(root, "Roaming", "Claude", "claude_desktop_config.json"),

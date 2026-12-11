@@ -97,7 +97,7 @@ describe("briefing line clipping", () => {
 describe("normalizeFolder", () => {
   it("rejects rooted-without-drive and relative paths, accepts drive and UNC", () => {
     for (const bad of ["\\foo", "foo", "/foo", "C:foo"]) {
-      expect(() => normalizeFolder(bad), bad).toThrow(KeplerError);
+      expect(() => normalizeFolder(bad, "win32"), bad).toThrow(KeplerError);
     }
     expect(normalizeFolder("C:\\a\\b").path).toBe("C:\\a\\b");
     expect(normalizeFolder("\\\\server\\share\\x").path).toBe("\\\\server\\share\\x");

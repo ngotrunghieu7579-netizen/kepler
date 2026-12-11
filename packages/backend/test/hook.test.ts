@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { setMeta } from "../src/db/meta.js";
 import { openStore, type Store, writeTx } from "../src/db/open.js";
@@ -175,7 +175,7 @@ describe("session-start: recording and matching", () => {
       source_path: "C:\\nowhere\\sess.jsonl",
     });
     expect(rows[0]?.project_id).not.toBeNull();
-    expect(rows[0]?.title).toBe(`Claude Code in ${sub.split("\\").pop()}`);
+    expect(rows[0]?.title).toBe(`Claude Code in ${basename(sub)}`);
     expect(rows[0]?.last_activity_at).not.toBeNull();
   });
 
