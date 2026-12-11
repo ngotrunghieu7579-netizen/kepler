@@ -20,7 +20,10 @@ export interface UpdateSnapshot {
   /** This build's version. */
   current: string;
   state: UpdateState;
-  /** The ready version whose notice the user dismissed; Settings still offers it. */
+  /**
+   * The notice the user dismissed, as `available:<version>` or `ready:<version>`: dismissing the
+   * download doesn't hide the later "ready" notice. Settings still offers the restart.
+   */
   dismissed: string | null;
   /** When a check last said there was nothing newer. Kept so a quiet background failure can fall back to it. */
   lastUpToDate: string | null;
@@ -110,14 +113,27 @@ export function reduceUpdate(s: UpdateSnapshot, event: UpdateEvent): UpdateSnaps
       if (state.status === "checking" || state.status === "downloading") return to(quiet(s));
       // A version is ready, or nothing was going on: an error from elsewhere changes nothing shown.
       return s;
-    case "dismiss":
-      return state.status === "ready" ? { ...s, dismissed: state.version } : s;
+    case "dismiss": {
+      const key = noticeKey(state);
+      return key ? { ...s, dismissed: key } : s;
+    }
   }
 }
 
-/** True while the notice should show: a version is ready and its notice wasn't dismissed. */
+/** Which notice a state shows, or null: one while a new version downloads, another once it is ready. */
+function noticeKey(state: UpdateState): string | null {
+  if (state.status === "downloading") return `available:${state.version}`;
+  if (state.status === "ready") return `ready:${state.version}`;
+  return null;
+}
+
+/**
+ * True while the notice should pop up: a new version was found (downloading) or is ready, and
+ * that notice wasn't dismissed. The restart notice shows even if the download one was dismissed.
+ */
 export function noticeVisible(s: UpdateSnapshot): boolean {
-  return s.state.status === "ready" && s.dismissed !== s.state.version;
+  const key = noticeKey(s.state);
+  return key !== null && s.dismissed !== key;
 }
 
 export function noticeText(version: string): string {

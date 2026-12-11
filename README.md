@@ -27,7 +27,7 @@ Everything stays on your computer, in `%USERPROFILE%\Kepler`. Summaries are writ
 
 Download `Kepler-Setup-<version>.exe` from [Releases](../../releases), run it, and on first run click **Connect to Claude**. Before anything changes, **Review the changes** shows exactly what Kepler will write into your Claude Code, Claude Desktop and Codex config. You can disconnect from Settings at any time.
 
-**Updates:** Kepler checks for a new version by itself and downloads it in the background. When it is ready, a notice says "Kepler X is ready. Restart to update". Nothing installs until you click **Restart**, and you can dismiss the notice. Settings → About shows the version and has **Check for updates**. A beta build also takes beta releases; a stable build takes stable releases only. After an update, restart Claude Desktop, and run `/mcp` to reconnect Kepler in any Claude Code session that was open. New sessions are fine.
+**Updates:** Kepler checks for a new version by itself and downloads it in the background. A pop-up appears as soon as a new version is found, and says "Kepler X is ready. Restart to update" once it has downloaded. Nothing installs until you click **Restart**, and you can dismiss the pop-up. Settings → Updates has **Check for updates**. A beta build also takes beta releases; a stable build takes stable releases only. After an update, restart Claude Desktop, and run `/mcp` to reconnect Kepler in any Claude Code session that was open. New sessions are fine.
 
 ## Build from source
 

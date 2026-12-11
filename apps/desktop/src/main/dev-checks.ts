@@ -118,6 +118,7 @@ export async function runDevChecks(win: BrowserWindow): Promise<void> {
         ["claude", "Connection"],
         ["desktop-instructions", "Desktop instructions"],
         ["backup", "Backup"],
+        ["updates", "Updates"],
         ["about", "About"],
       ]) {
         await win.webContents.executeJavaScript(

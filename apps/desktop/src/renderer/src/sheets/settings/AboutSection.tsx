@@ -1,8 +1,6 @@
 import { useState } from "react";
-import { describeUpdate } from "../../../../shared/updates";
 import textureManifest from "../../../public/textures/manifest.json";
 import controls from "../../components/controls.module.css";
-import { useUpdates } from "../../updates/useUpdates";
 import { ErrorText, Section } from "./Section";
 import styles from "./settings.module.css";
 import { openFolderOrSay, useAppInfo } from "./useAppInfo";
@@ -44,7 +42,7 @@ function ExternalLink({ href, children }: { href: string; children: string }) {
   );
 }
 
-/** The version, the update row, the data and log folders, and the credits. */
+/** The version, the data and log folders, and the credits. Updates have their own page. */
 export function AboutSection() {
   const info = useAppInfo();
   const [error, setError] = useState<unknown>(null);
@@ -79,8 +77,6 @@ export function AboutSection() {
       </div>
       <ErrorText error={error} />
 
-      <UpdatesBlock />
-
       <h3 className={styles.subheading}>Credits</h3>
       {textureManifest.credits.map(({ source, licence }) => {
         const page = SOURCE_PAGES[source];
@@ -104,62 +100,5 @@ export function AboutSection() {
         <ExternalLink href={ISC}>ISC License</ExternalLink>.
       </p>
     </Section>
-  );
-}
-
-/**
- * The update row: where things stand, in words (never colour alone), and the action that fits.
- * Check for updates while nothing is under way; Restart to update once a version is ready, even
- * after its notice was dismissed.
- */
-function UpdatesBlock() {
-  const { snapshot, check, restart } = useUpdates();
-  const [error, setError] = useState<unknown>(null);
-  if (!snapshot) return null;
-  const { status } = snapshot.state;
-  const busy = status === "checking" || status === "downloading" || status === "restarting";
-
-  return (
-    <>
-      <h3 className={styles.subheading}>Updates</h3>
-      <p className={styles.text} role="status">
-        {describeUpdate(snapshot)}
-      </p>
-      {status === "ready" && (
-        <p className={styles.text}>
-          Restarting ends the Kepler that Claude runs too. Afterwards, restart Claude Desktop, and
-          in an open Claude Code session run /mcp to reconnect Kepler. New sessions are fine.
-        </p>
-      )}
-      {status !== "unavailable" && (
-        <div className={styles.actions}>
-          {status === "ready" ? (
-            <button
-              type="button"
-              className={controls.primary}
-              onClick={() => {
-                setError(null);
-                restart().catch(setError);
-              }}
-            >
-              Restart to update
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={controls.secondary}
-              disabled={busy}
-              onClick={() => {
-                setError(null);
-                check().catch(setError);
-              }}
-            >
-              Check for updates
-            </button>
-          )}
-        </div>
-      )}
-      <ErrorText error={error} />
-    </>
   );
 }

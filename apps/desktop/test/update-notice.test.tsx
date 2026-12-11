@@ -32,14 +32,27 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("the update notice", () => {
-  it("shows nothing until a version is ready", async () => {
+  it("pops up as soon as a new version is found, with the download's progress and no Restart yet", async () => {
     render(<UpdateNotice />);
     await act(async () => {});
-    expect(screen.queryByRole("button", { name: "Restart" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Dismiss the update notice" })).toBeNull();
     act(() =>
       push(snap({ status: "downloading", version: "0.1.0-beta.2", percent: 40, manual: false })),
     );
+    expect(screen.getByRole("status", { name: "Update" }).textContent).toContain(
+      "Kepler 0.1.0-beta.2 is available. Downloading… 40%",
+    );
     expect(screen.queryByRole("button", { name: "Restart" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Dismiss the update notice" })).toBeTruthy();
+  });
+
+  it("dismissing the download still lets the ready notice come up", async () => {
+    bridge.get.mockResolvedValueOnce(
+      snap({ status: "ready", version: "0.2.0" }, "available:0.2.0"),
+    );
+    render(<UpdateNotice />);
+    await act(async () => {});
+    expect(screen.getByRole("button", { name: "Restart" })).toBeTruthy();
   });
 
   it("says it in words, restarts only on the click, and can be dismissed", async () => {
@@ -60,7 +73,7 @@ describe("the update notice", () => {
   });
 
   it("stays away for a dismissed version", async () => {
-    bridge.get.mockResolvedValueOnce(snap({ status: "ready", version: "0.2.0" }, "0.2.0"));
+    bridge.get.mockResolvedValueOnce(snap({ status: "ready", version: "0.2.0" }, "ready:0.2.0"));
     render(<UpdateNotice />);
     await act(async () => {});
     expect(screen.queryByRole("button", { name: "Restart" })).toBeNull();
@@ -107,10 +120,10 @@ describe("useUpdates", () => {
   });
 });
 
-describe("Settings → About's update row", () => {
-  async function renderAbout() {
+describe("Settings → Updates", () => {
+  async function renderUpdates() {
     const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
-    const { AboutSection } = await import("../src/renderer/src/sheets/settings/AboutSection");
+    const { UpdatesSection } = await import("../src/renderer/src/sheets/settings/UpdatesSection");
     (window as unknown as { kepler: unknown }).kepler = {
       updates: bridge,
       appInfo: async () => ({ version: "0.1.0-beta.1", dataDir: "C:\\d", logsDir: "C:\\d\\logs" }),
@@ -118,23 +131,24 @@ describe("Settings → About's update row", () => {
     };
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <AboutSection />
+        <UpdatesSection />
       </QueryClientProvider>,
     );
     await act(async () => {});
   }
 
-  it("shows the version and checks on request, saying the answer in words", async () => {
+  it("is just the button until there is an answer, then says it in words", async () => {
     const user = userEvent.setup();
-    await renderAbout();
-    expect(await screen.findByText("Version 0.1.0-beta.1")).toBeTruthy();
+    await renderUpdates();
+    await screen.findByRole("button", { name: "Check for updates" });
+    expect(screen.queryByRole("status")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Check for updates" }));
     expect(bridge.check).toHaveBeenCalledOnce();
     expect(screen.getByText("Kepler is up to date.")).toBeTruthy();
   });
 
   it("can't check again while downloading, and shows the percentage", async () => {
-    await renderAbout();
+    await renderUpdates();
     act(() => push(snap({ status: "downloading", version: "0.2.0", percent: 57, manual: true })));
     expect(screen.getByText("Downloading Kepler 0.2.0: 57%")).toBeTruthy();
     expect(
@@ -144,22 +158,21 @@ describe("Settings → About's update row", () => {
 
   it("offers the restart once ready, even with the notice dismissed", async () => {
     const user = userEvent.setup();
-    await renderAbout();
-    act(() => push(snap({ status: "ready", version: "0.2.0" }, "0.2.0")));
+    await renderUpdates();
+    act(() => push(snap({ status: "ready", version: "0.2.0" }, "ready:0.2.0")));
     await user.click(screen.getByRole("button", { name: "Restart to update" }));
     expect(bridge.restart).toHaveBeenCalledOnce();
-    expect(screen.getByText(/restart Claude Desktop/)).toBeTruthy();
   });
 
   it("names an error after a manual check", async () => {
-    await renderAbout();
+    await renderUpdates();
     act(() => push(snap({ status: "error", message: "GitHub couldn't be reached." })));
     expect(screen.getByText("Couldn't update. GitHub couldn't be reached.")).toBeTruthy();
   });
 
   it("in a development build: says it doesn't check, with no button", async () => {
     bridge.get.mockResolvedValueOnce(snap({ status: "unavailable" }));
-    await renderAbout();
+    await renderUpdates();
     expect(screen.getByText(/doesn't check for updates/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Check for updates" })).toBeNull();
   });

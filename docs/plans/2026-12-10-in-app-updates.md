@@ -5,8 +5,8 @@ Date: 2026-12-10. Replaces "no auto-update in v1". The user chose full in-app up
 ## What the user sees
 
 - The installed app checks GitHub Releases about 30 s after it starts, then every 4 hours. A development build never checks: main constructs `electron-updater`'s `NsisUpdater` only when `app.isPackaged` (and not with `KEPLER_UPDATES=off`), and only the installed app has an `app-update.yml`.
-- A newer version downloads in the background. A calm notice then shows at the bottom left: **"Kepler X is ready. Restart to update"**, with a Restart button and a Dismiss button. Dismissing hides the notice for that version only; Settings → About still offers the restart.
-- Settings → About shows the version and a **Check for updates** button. The status is written out in words (checking, up to date, downloading with a percentage, ready, or what went wrong), never shown by colour alone.
+- A newer version downloads in the background. A pop-up comes up at the bottom left as soon as it is found (**"Kepler X is available. Downloading… N%"**), then says **"Kepler X is ready. Restart to update"**, with Restart. Each can be dismissed; dismissing the download one still lets the ready one come up, and Settings → Updates still offers the restart. *(Changed 2026-12-11: the pop-up first showed only once the download was ready.)*
+- Settings → **Updates** (its own page since 2026-12-11, at the user's request) is just **Check for updates** (or **Restart to update** once ready) and one line answering it in words, never colour alone. About keeps the version.
 - Nothing installs unless the user clicks Restart (`autoInstallOnAppQuit = false`). After the click, the installer runs with `/S --updated --force-run`: no wizard, then Kepler opens again. The click is the consent; Windows shows no SmartScreen prompt for an update the app started itself.
 - Errors from background checks stay quiet (logged only). An error shows only after a manual check.
 

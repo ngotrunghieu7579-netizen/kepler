@@ -76,7 +76,8 @@ describe("the state machine", () => {
       manual: false,
     });
     expect(describeUpdate(s)).toBe("Downloading Kepler 0.1.0-beta.2: 41%");
-    expect(noticeVisible(s)).toBe(false);
+    // The pop-up comes up as soon as the new version is found.
+    expect(noticeVisible(s)).toBe(true);
 
     s = run([{ type: "downloaded", version: "0.1.0-beta.2" }], s);
     expect(s.state).toEqual({ status: "ready", version: "0.1.0-beta.2" });
@@ -87,6 +88,20 @@ describe("the state machine", () => {
     expect(noticeVisible(s)).toBe(false);
     // Settings still offers it.
     expect(s.state.status).toBe("ready");
+  });
+
+  it("dismissing the download pop-up hides it, but the ready one still comes up", () => {
+    let s = run([
+      { type: "check", manual: false },
+      { type: "available", version: "0.2.0" },
+      { type: "dismiss" },
+    ]);
+    expect(s.dismissed).toBe("available:0.2.0");
+    expect(noticeVisible(s)).toBe(false);
+    s = run([{ type: "progress", percent: 50 }], s);
+    expect(noticeVisible(s)).toBe(false);
+    s = run([{ type: "downloaded", version: "0.2.0" }], s);
+    expect(noticeVisible(s)).toBe(true);
   });
 
   it("a dismissed notice comes back for a newer version", () => {

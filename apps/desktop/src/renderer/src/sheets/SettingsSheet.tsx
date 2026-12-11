@@ -26,6 +26,7 @@ import { OutboundSection } from "./settings/OutboundSection";
 import { SearchModelSection } from "./settings/SearchModelSection";
 import { sectionDomId } from "./settings/Section";
 import { SummariesSection } from "./settings/SummariesSection";
+import { UpdatesSection } from "./settings/UpdatesSection";
 
 /** The index's headings, in order. */
 const GROUPS = [...new Set(SETTINGS.map((s) => s.group))];
@@ -43,6 +44,7 @@ const PAGES: Record<string, () => ReactNode> = {
   "data-folder": () => <DataFolderSection />,
   backup: () => <BackupSection />,
   outbound: () => <OutboundSection />,
+  updates: () => <UpdatesSection />,
   about: () => <AboutSection />,
 };
 const FIRST = SETTINGS[0]?.section ?? "graphics";
