@@ -5,6 +5,9 @@ wait under **Unreleased**; when you make a release, give that section the new ve
 
 ## Unreleased
 
+- **The new-memory page follows the accessibility rules.** Its text fields and the project page's bars keep a visible focus ring, the tick is no longer drawn in the accent alone, presses and transitions use the motion tokens, and the edges show in Windows' contrast themes.
+- **Choosing another sheet from the dock while a new memory has text now asks before discarding it,** then switches. Before, the dock did nothing visible while the new-memory page was open.
+
 ## 0.1.0-beta.2.1 (2026-12-11)
 
 A small release.
