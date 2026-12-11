@@ -54,5 +54,6 @@ export const SETTINGS: SettingEntry[] = [
   { section: "data-folder", title: "Data folder", group: "Your data" },
   { section: "backup", title: "Backup", group: "Your data" },
   { section: "outbound", title: "What leaves this PC", group: "Your data" },
+  { section: "updates", title: "Updates", group: "Kepler" },
   { section: "about", title: "About", group: "Kepler" },
 ];

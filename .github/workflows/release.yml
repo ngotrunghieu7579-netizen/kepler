@@ -1,6 +1,8 @@
 # Builds the Windows installer.
 # - Pushing a tag vX.Y.Z builds and checks it, then makes a DRAFT GitHub release with
-#   Kepler-Setup-X.Y.Z.exe attached. Publish the draft by hand once you have tried the installer.
+#   Kepler-Setup-X.Y.Z.exe, its .sha256 and .blockmap, and latest.yml attached. Publish the draft by
+#   hand once you have tried the installer: installed copies see the update only once it is published.
+#   Use -alpha.N or -beta.N for a pre-release tag: a beta build of the app skips other suffixes.
 #   The tag must match "version" in apps/desktop/package.json; the workflow never changes it.
 # - "Run workflow" on the Actions tab builds the same installer as a downloadable artifact only.
 name: Release
@@ -64,15 +66,26 @@ jobs:
         # then makes the installer from that checked folder.
         run: pnpm dist
 
-      - name: Find the installer
+      - name: Find the installer and the update files
         id: installer
+        # latest.yml is what the installed app reads to find an update (electron-updater); the block map
+        # lets it download only the changed blocks. Both must name this installer.
         run: |
           $exe = Get-ChildItem apps/desktop/release -Filter 'Kepler-Setup-*.exe' | Select-Object -First 1
           if (-not $exe) { Write-Error "No installer in apps/desktop/release."; exit 1 }
+          $yml = Join-Path $exe.DirectoryName 'latest.yml'
+          if (-not (Test-Path $yml)) { Write-Error "No latest.yml beside the installer."; exit 1 }
+          if (-not (Select-String -Path $yml -SimpleMatch "path: $($exe.Name)" -Quiet)) {
+            Write-Error "latest.yml does not name $($exe.Name)."; exit 1
+          }
+          $blockmap = "$($exe.FullName).blockmap"
+          if (-not (Test-Path $blockmap)) { Write-Error "No $($exe.Name).blockmap beside the installer."; exit 1 }
           $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
           "$hash  $($exe.Name)" | Out-File -Encoding ascii "$($exe.FullName).sha256"
+          Get-Content $yml
           "path=$($exe.FullName)" >> $env:GITHUB_OUTPUT
           "name=$($exe.Name)" >> $env:GITHUB_OUTPUT
+          "yml=$yml" >> $env:GITHUB_OUTPUT
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -80,6 +93,8 @@ jobs:
           path: |
             ${{ steps.installer.outputs.path }}
             ${{ steps.installer.outputs.path }}.sha256
+            ${{ steps.installer.outputs.path }}.blockmap
+            ${{ steps.installer.outputs.yml }}
           if-no-files-found: error
           retention-days: 14
 
@@ -91,19 +106,30 @@ jobs:
       contents: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        # merge-multiple: the files land in dist/ itself. Without it, v8 put the one artifact's files
+        # straight into dist/ while the old glob looked one folder down (dist/*/*), so the
+        # v0.1.0-beta.1 run made no release.
         with:
           path: dist
+          pattern: Kepler-Setup-*
+          merge-multiple: true
       - name: Make a draft release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        # A tag with a suffix (v0.1.0-beta.1) is a pre-release: GitHub labels it, and the website
-        # shows a Beta tag on its button.
+        # A tag with a suffix (v0.1.0-beta.1) is a pre-release: GitHub labels it, the website shows a
+        # Beta tag on its button, and only pre-release builds of the app take it as an update.
+        # dist/ holds the installer, .sha256, .blockmap and latest.yml; the website picks
+        # the asset matching ^Kepler-Setup-.+\.exe$, which is only the installer.
         run: |
+          ls -l dist
+          for f in dist/latest.yml dist/Kepler-Setup-*.exe dist/Kepler-Setup-*.exe.sha256 dist/Kepler-Setup-*.exe.blockmap; do
+            [[ -f "$f" ]] || { echo "::error::Missing $f in the downloaded artifact."; exit 1; }
+          done
           prerelease=()
           if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi
-          gh release create "$TAG" dist/*/* \
+          gh release create "$TAG" dist/* \
             --repo "${{ github.repository }}" \
             --draft "${prerelease[@]}" \
             --title "Kepler ${{ github.ref_name }}" \
-            --notes "Windows 11 installer. It is not signed yet, so Windows SmartScreen will warn: choose More info, then Run anyway. The .sha256 file holds the installer's checksum."
+            --notes "Windows 11 installer. It is not signed yet, so Windows SmartScreen will warn: choose More info, then Run anyway. The .sha256 file holds the installer's checksum. Kepler already installed finds this version by itself once it is published; latest.yml and the .blockmap are for that."

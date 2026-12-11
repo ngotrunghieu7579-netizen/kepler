@@ -44,6 +44,7 @@ function ExternalLink({ href, children }: { href: string; children: string }) {
   );
 }
 
+/** The version, the data and log folders, and the credits. Updates have their own page. */
 export function AboutSection() {
   const info = useAppInfo();
   const [error, setError] = useState<unknown>(null);

@@ -15,10 +15,10 @@
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",
     "stage:backend": "node scripts/stage-backend.mjs",
-    "pack:dir": "pnpm stage:backend && electron-builder --dir",
+    "pack:dir": "pnpm stage:backend && electron-builder --dir --publish never",
     "check:package": "node scripts/check-package.mjs",
     "icon": "electron scripts/make-icon.cjs",
-    "dist": "pnpm check:package && electron-builder --win nsis --prepackaged release/win-unpacked"
+    "dist": "pnpm check:package && electron-builder --win nsis --prepackaged release/win-unpacked --publish never"
   },
   "dependencies": {
     "@fontsource-variable/martian-mono": "5.3.1",
@@ -47,6 +47,7 @@
     "@vitejs/plugin-react": "6.3.0",
     "electron": "45.5.0",
     "electron-builder": "26.18.1",
+    "electron-updater": "6.8.12",
     "electron-vite": "6.0.0",
     "jsdom": "29.1.1",
     "typescript": "7.0.2",

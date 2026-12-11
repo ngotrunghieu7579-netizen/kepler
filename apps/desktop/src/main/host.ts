@@ -26,11 +26,21 @@ export type HostState =
 /** A host that dies before it is ready this many times in a row is not started again until Try again. */
 export const MAX_FAILED_STARTS = 3;
 const RESTART_DELAY_MS = 1000;
+/** How long the host gets to end the worker and close the database before it is killed. */
+const SHUTDOWN_TIMEOUT_MS = 5000;
 
 export interface HostSupervisor {
   /** Hands the window a port to the current host. Call on every (re)load of the window. */
   connect(win: BrowserWindow): void;
+  /** Kills the host at once. For quitting. */
   stop(): void;
+  /**
+   * Asks the host to end the worker it may have started, close the database and exit; kills it
+   * after SHUTDOWN_TIMEOUT_MS. Resolves once it is gone. It is not restarted until `resume()`. For an update.
+   */
+  shutdown(): Promise<void>;
+  /** Starts the host again after `shutdown()` (the update didn't start), and reconnects every window. */
+  resume(): void;
   /** Starts the host again from scratch (Try again on the recovery screen). */
   retry(): void;
   state(): HostState;
@@ -61,6 +71,8 @@ export function superviseHost(
   const { log } = options;
   let child: UtilityProcess | null = null;
   let stopping = false;
+  /** The current host process has exited (or none was started yet). */
+  let exited = true;
   let generation = 0;
   let failedStarts = 0;
   let state: HostState = { status: "starting" };
@@ -81,6 +93,7 @@ export function superviseHost(
       env: hostEnv(process.env, dataDir, app.isPackaged, process.execPath),
     });
     child = proc;
+    exited = false;
     proc.stdout?.on("data", (d: Buffer) => process.stdout.write(`[host] ${d}`));
     proc.stderr?.on("data", (d: Buffer) => {
       process.stderr.write(`[host] ${d}`);
@@ -112,6 +125,7 @@ export function superviseHost(
       }
     });
     proc.on("exit", (code) => {
+      if (mine === generation) exited = true;
       if (stopping || mine !== generation) return;
       const next = afterExit(failedStarts, up);
       failedStarts = next.failedStarts;
@@ -156,6 +170,30 @@ export function superviseHost(
     stop() {
       stopping = true;
       child?.kill();
+    },
+    shutdown() {
+      stopping = true;
+      const current = child;
+      if (!current || exited) return Promise.resolve();
+      return new Promise<void>((resolve) => {
+        const timer = setTimeout(() => {
+          current.kill();
+          resolve();
+        }, SHUTDOWN_TIMEOUT_MS);
+        current.once("exit", () => {
+          clearTimeout(timer);
+          resolve();
+        });
+        current.postMessage({ type: "shutdown" });
+      });
+    },
+    resume() {
+      if (!stopping) return;
+      stopping = false;
+      if (!exited) return;
+      setState({ status: "starting" });
+      start();
+      for (const win of BrowserWindow.getAllWindows()) supervisor.connect(win);
     },
     retry() {
       const old = child;

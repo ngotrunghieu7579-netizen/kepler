@@ -17,6 +17,7 @@ import {
   SearchIcon,
   SettingsIcon,
   SummariesIcon,
+  UpdateIcon,
 } from "./icons";
 
 const SECTION_ICONS: Record<string, () => ReactNode> = {
@@ -31,6 +32,7 @@ const SECTION_ICONS: Record<string, () => ReactNode> = {
   "data-folder": DataFolderIcon,
   backup: BackupIcon,
   outbound: PrivacyIcon,
+  updates: UpdateIcon,
   about: InfoIcon,
 };
 

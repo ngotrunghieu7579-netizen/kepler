@@ -35,6 +35,53 @@ const STALE_PARTIAL_MS = 60 * 60 * 1000;
 /** Written into the new folder so it is clear where its data came from. */
 export const MIGRATION_MARKER = ".migrated-from-loom.json";
 
+/**
+ * What Kepler itself may have put in %USERPROFILE%\Kepler before its data is copied there (logs from a
+ * hook, a model download, a dev run's Electron profile): only a folder holding nothing else is moved
+ * aside. Windows ignores case, so %USERPROFILE%\Kepler is also a project folder called "kepler": on
+ * 2026-12-10 the app moved a git checkout aside that way. Such a folder is never touched.
+ */
+const KEPLER_ENTRIES = new Set([
+  "app",
+  "backups",
+  "claude-plugin",
+  "config.json",
+  "dev-checks-no-claude",
+  "electron",
+  "logs",
+  "models",
+  "projects",
+  "summarizer",
+  "transcripts",
+  MIGRATION_MARKER,
+]);
+
+/** The data folder is in use by something that isn't Kepler: the migration stops, and says so as it is. */
+export class NotKeplersFolderError extends Error {}
+
+/** The names in `dir` that Kepler would never have written there (case-insensitive, as Windows is). */
+export function foreignEntries(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((name) => {
+      const key = name.toLowerCase();
+      return !KEPLER_ENTRIES.has(key) && !key.startsWith(DB_FILE);
+    })
+    .sort();
+}
+
+/** Throws NotKeplersFolderError, before anything is copied or moved, when `dir` holds anything not Kepler's. */
+function assertOnlyKeplers(dir: string): void {
+  const foreign = foreignEntries(dir);
+  if (foreign.length === 0) return;
+  const shown = foreign.slice(0, 3).join(", ") + (foreign.length > 3 ? ", …" : "");
+  throw new NotKeplersFolderError(
+    `Kepler keeps its data in ${dir}, but that folder already holds files that aren't Kepler's (${shown}). ` +
+      "Kepler won't move or change them. Move or rename that folder (a project folder called kepler, for example), " +
+      "then start Kepler again. Your Loom data is untouched.",
+  );
+}
+
 export type LegacyPending =
   | { kind: "rename"; dir: string }
   | { kind: "copy"; from: string; to: string };
@@ -199,8 +246,12 @@ async function copyFolder(from: string, to: string, now: Date): Promise<number> 
       rmSync(partial, { recursive: true, force: true });
       return expected;
     }
-    // Something else may have created the folder meanwhile (logs). It is kept aside, never deleted.
-    if (existsSync(to)) await renameWithRetry(to, `${to}.pre-migration-${stamp(now)}`);
+    // Kepler may have created the folder meanwhile (logs). It is kept aside, never deleted; a folder
+    // that holds anything else is not Kepler's to move (checked before the copy too, and again here).
+    if (existsSync(to)) {
+      assertOnlyKeplers(to);
+      await renameWithRetry(to, `${to}.pre-migration-${stamp(now)}`);
+    }
     await renameWithRetry(partial, to);
     return expected;
   } catch (error) {
@@ -231,9 +282,11 @@ export async function migrateLegacyDataDir(
       await renameInPlace(pending.dir);
       return { kind: "rename", from: pending.dir };
     }
+    assertOnlyKeplers(pending.to);
     const memories = await copyFolder(pending.from, pending.to, now);
     return { kind: "copy", from: pending.from, memories };
   } catch (error) {
+    if (error instanceof NotKeplersFolderError) throw error;
     // Another process may have finished first.
     if (!legacyPending(options)) return { kind: "none" };
     const reason = (error as Error).message;

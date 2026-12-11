@@ -34,6 +34,17 @@ interface Window {
     retryHost?(): Promise<void>;
     copyDiagnostics?(extra?: string): Promise<void>;
     reloadWindow?(): Promise<void>;
+    /** In-app updates (main/updates.ts). A development build answers with status "unavailable". */
+    updates?: {
+      get(): Promise<import("../../shared/updates").UpdateSnapshot>;
+      /** Checks now. Rejects, with a sentence to show, only when main can't be asked. */
+      check(): Promise<import("../../shared/updates").UpdateSnapshot>;
+      dismiss(): Promise<void>;
+      restart(): Promise<void>;
+      onChange(
+        callback: (snapshot: import("../../shared/updates").UpdateSnapshot) => void,
+      ): () => void;
+    };
   };
 }
 

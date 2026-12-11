@@ -1,0 +1,71 @@
+/* The update notice: a quiet island at the bottom left, the popover recipe (small corners, the
+   popover surface and its elevation). No hue: the words say what it is, the one white button is
+   the action. It arrives the way the undo toast does. */
+.region {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(440px, calc(100vw - 32px));
+  min-height: 44px;
+  padding: 6px 6px 6px 12px;
+  border-radius: var(--radius-card);
+  background: var(--popover);
+  box-shadow: var(--elevation-popover);
+  color: var(--text);
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(var(--rise));
+  }
+}
+
+.notice[data-leaving] {
+  opacity: 0;
+  transform: translateY(calc(var(--rise) / 2));
+  transition-duration: var(--dur-fast);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--tertiary);
+}
+
+.text {
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+/* The version is a number to read exactly: mono, as counts are. */
+.version {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-stretch: var(--mono-stretch);
+  font-variant-numeric: tabular-nums;
+}
+
+.error {
+  max-width: min(440px, calc(100vw - 32px));
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--failure-line);
+  border-radius: var(--radius-button);
+  background: var(--failure-fill);
+  color: var(--failure-text);
+  font-size: 12.5px;
+}

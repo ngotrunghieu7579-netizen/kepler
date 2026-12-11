@@ -1,4 +1,5 @@
-# The Windows installer: unsigned NSIS, installed per user, no auto-update. `pnpm dist` builds it.
+# The Windows installer: unsigned NSIS, installed per user, updated in the app (electron-updater reads
+# this repo's GitHub Releases). `pnpm dist` builds it.
 appId: app.kepler.desktop
 productName: Kepler
 directories:
@@ -14,8 +15,14 @@ afterPack: scripts/after-pack.cjs
 npmRebuild: false
 nodeGypRebuild: false
 buildDependenciesFromSource: false
-# Never published, never updated by the app itself.
-publish: null
+# Where the app looks for updates: this repo's GitHub Releases. The build writes resources/app-update.yml
+# from it, and latest.yml beside the installer. electron-builder never uploads anything itself: every call
+# passes --publish never, and release.yml attaches the files to a draft release.
+publish:
+  provider: github
+  owner: ngotrunghieu7579-netizen
+  repo: kepler
+  releaseType: draft
 win:
   # The "Eclipse" icon, made from build/icon.svg by `pnpm icon`.
   icon: build/icon.ico
@@ -29,8 +36,8 @@ nsis:
   allowElevation: false
   allowToChangeInstallationDirectory: false
   deleteAppDataOnUninstall: false
-  # No update feed, so no block map either.
-  differentialPackage: false
+  # A block map beside the installer, so an update downloads only the blocks that changed.
+  differentialPackage: true
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
   # "Kepler is running" names what to close; uninstalling disconnects Claude Code, Claude Desktop and

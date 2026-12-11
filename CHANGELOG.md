@@ -1,0 +1,34 @@
+# Changelog
+
+What changed in each release of Kepler, newest first. Changes that are merged but not released yet
+wait under **Unreleased**; when you make a release, give that section the new version and date.
+
+## Unreleased
+
+### Changed
+
+- **Settings → Updates** is its own page, with just one button: **Check for updates**, or
+  **Restart to update** once a new version has downloaded.
+- The update pop-up now appears as soon as a new version is found ("Kepler X is available.
+  Downloading… N%"), and then says "Kepler X is ready. Restart to update". Dismissing it while it
+  downloads still lets the "ready" one come up.
+
+### Fixed
+
+- **Moving your data from Loom no longer moves a folder that isn't Kepler's.** Windows ignores
+  letter case in folder names, so a project folder called `kepler` in your user folder is the same
+  folder as Kepler's data folder, `%USERPROFILE%\Kepler`. In 0.1.0-beta.1, the first start moved
+  such a folder aside to `Kepler.pre-migration-<time>` before copying the Loom data in. Nothing was
+  deleted, but a project could seem to have disappeared. Now Kepler only moves aside a folder that
+  holds nothing but its own files. Otherwise it stops, names the files it found, and asks you to
+  move that folder first. Your Loom data is never changed.
+  If 0.1.0-beta.1 moved a folder of yours, it is beside your user folder as
+  `Kepler.pre-migration-<time>`: move it wherever you like, under any name other than `Kepler`.
+
+## 0.1.0-beta.1 (2026-12-10)
+
+First public release, for Windows 11. The installer is not signed yet.
+
+- One shared, local memory for Claude Code, Claude Desktop and Codex, shown as a solar system.
+- In-app updates: Kepler finds new releases on GitHub, downloads them in the background, and
+  installs them only when you click **Restart**.
