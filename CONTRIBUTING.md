@@ -6,6 +6,8 @@ Thank you for your interest in Kepler.
 
 **Pull requests are not accepted yet.** Before outside code can be merged, contributors will need to sign a contributor licence agreement. That agreement isn't ready yet. Until it is, please open an issue rather than a pull request.
 
+To build Kepler from source, run the tests or make a release, see [docs/development.md](docs/development.md).
+
 ## Reporting a security problem
 
 Please do not open a public issue. Use GitHub's **Report a vulnerability** button on the Security tab of this repo.
