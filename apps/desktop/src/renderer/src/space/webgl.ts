@@ -14,3 +14,14 @@ export function isWebGLAvailable(): boolean {
     return false;
   }
 }
+
+/** The name of the GPU (or software renderer) behind a context, or "" when it can't be read. */
+export function rendererName(gl: WebGLRenderingContext | WebGL2RenderingContext): string {
+  try {
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    const name = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+    return typeof name === "string" ? name : "";
+  } catch {
+    return "";
+  }
+}

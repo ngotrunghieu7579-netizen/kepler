@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Db } from "../db/connection.js";
+import { oneLine } from "../db/fold.js";
 import { getMemory, listVersions, recentMemories, writeVersion } from "../db/memory-rows.js";
 import { type Store, writeTx } from "../db/open.js";
 import { embed, embedderAvailable } from "../embed/model.js";
@@ -21,7 +22,15 @@ import {
 import { insertLink, listLinks } from "./links.js";
 import { resolveProject } from "./projects.js";
 
-const linkKindSchema = z.enum(["related", "supersedes", "derived_from"]);
+const linkKindSchema = z
+  .enum(["related", "supersedes", "derived_from"])
+  .describe("related, supersedes (this one replaces the other) or derived_from");
+/** The kind a memory tool may set. The enum lists session_summary too, so say why it is refused (B-20). */
+const KIND_TEXT =
+  "fact, preference, decision, event or note. session_summary is written only by session_save_summary";
+const TITLE_TEXT = "A short title on one line; line breaks become spaces";
+const BODY_TEXT = "The memory itself, written to make sense later on its own";
+const MEMORY_ID_TEXT = "The memory's id, from a search, list or briefing";
 
 function assertNotSummaryKind(kind: MemoryKind | undefined): void {
   if (kind === "session_summary") {
@@ -33,9 +42,9 @@ function assertNotSummaryKind(kind: MemoryKind | undefined): void {
 }
 
 export const saveMemoryInput = z.object({
-  title: z.string().trim().min(1).max(200),
-  body: z.string().trim().min(1).max(20_000),
-  kind: z.enum(MEMORY_KINDS).default("note").describe("fact, preference, decision, event or note"),
+  title: z.string().trim().min(1).max(200).describe(TITLE_TEXT),
+  body: z.string().trim().min(1).max(20_000).describe(BODY_TEXT),
+  kind: z.enum(MEMORY_KINDS).default("note").describe(KIND_TEXT),
   project: z
     .string()
     .trim()
@@ -47,7 +56,12 @@ export const saveMemoryInput = z.object({
     .default(false)
     .describe("Appears in every briefing; use for lasting facts the user wants always loaded"),
   links: z
-    .array(z.object({ to: z.string(), kind: linkKindSchema }))
+    .array(
+      z.object({
+        to: z.string().trim().min(1).describe("The id of the memory to link to"),
+        kind: linkKindSchema,
+      }),
+    )
     .optional()
     .describe(
       "Link to other memories: to is a memory id, kind is related, supersedes or derived_from",
@@ -154,6 +168,7 @@ export async function saveMemory(
   } = {},
 ): Promise<SaveResult> {
   const input = saveMemoryInput.parse(raw);
+  input.title = oneLine(input.title);
   assertNotSummaryKind(input.kind);
   let vector: Float32Array | null = null;
   if (vectorCheck && !input.force && embedderAvailable(store.dataDir)) {
@@ -209,7 +224,7 @@ export async function saveMemory(
   });
 }
 
-export const idInput = z.object({ id: z.string().trim().min(1) });
+export const idInput = z.object({ id: z.string().trim().min(1).describe(MEMORY_ID_TEXT) });
 export type MemoryIdInput = z.input<typeof idInput>;
 
 function requireMemory(db: Db, id: string): Memory {
@@ -235,9 +250,9 @@ export function getMemoryDetail(store: Store, _caller: Caller, raw: MemoryIdInpu
 }
 
 export const updateMemoryInput = idInput.extend({
-  title: z.string().trim().min(1).max(200).optional(),
-  body: z.string().trim().min(1).max(20_000).optional(),
-  kind: z.enum(MEMORY_KINDS).optional().describe("fact, preference, decision, event or note"),
+  title: z.string().trim().min(1).max(200).optional().describe(`New title. ${TITLE_TEXT}`),
+  body: z.string().trim().min(1).max(20_000).optional().describe("New body, replacing the old one"),
+  kind: z.enum(MEMORY_KINDS).optional().describe(KIND_TEXT),
   // undefined = unchanged, null = general, a string = that project.
   project: z
     .string()
@@ -255,7 +270,7 @@ export const updateMemoryInput = idInput.extend({
     .string()
     .optional()
     .describe(
-      "The updated_at you last saw. If the memory changed since, nothing is written and the current memory is returned",
+      "The memory's updatedAt as you last read it. If it changed since, nothing is saved and the error gives the current updatedAt",
     ),
 });
 export type UpdateMemoryInput = z.input<typeof updateMemoryInput>;
@@ -320,13 +335,42 @@ export function applyMemoryUpdate(
   return requireMemory(db, id);
 }
 
+/**
+ * A session summary keeps its kind, and its project is its session's: changing either here would
+ * leave the session and its summary out of step. Only a real change is refused.
+ */
+function assertSummaryStays(current: Memory, changes: MemoryChanges): void {
+  if (current.kind !== "session_summary") return;
+  if (changes.kind !== undefined && changes.kind !== current.kind) {
+    throw new KeplerError(
+      "invalid",
+      `${current.id} is a session summary, so its kind can't change. Correct it with session_update on its session.`,
+    );
+  }
+  if (changes.projectId !== undefined && changes.projectId !== current.projectId) {
+    throw new KeplerError(
+      "invalid",
+      `${current.id} is a session summary: move it with its session through session_update.`,
+    );
+  }
+}
+
 export function updateMemory(store: Store, caller: Caller, raw: UpdateMemoryInput): Memory {
   const { id, project, reason, expected_updated_at, ...rest } = updateMemoryInput.parse(raw);
+  if (rest.title !== undefined) rest.title = oneLine(rest.title);
   assertNotSummaryKind(rest.kind);
   return writeTx(store, () => {
     if (expected_updated_at !== undefined) {
+      const expected = Date.parse(expected_updated_at);
+      if (Number.isNaN(expected)) {
+        throw new KeplerError(
+          "invalid",
+          `expected_updated_at must be the updatedAt you read, such as 2026-12-08T10:00:00.000Z; got "${expected_updated_at}".`,
+        );
+      }
       const current = requireMemory(store.db, id);
-      if (current.updatedAt !== expected_updated_at) {
+      // Compared as times: "…00Z" and "…00.000Z" are the same moment.
+      if (Date.parse(current.updatedAt) !== expected) {
         throw new KeplerError(
           "changed_elsewhere",
           "This memory changed since you opened it. Nothing was saved.",
@@ -338,11 +382,14 @@ export function updateMemory(store: Store, caller: Caller, raw: UpdateMemoryInpu
     if (project !== undefined) {
       changes.projectId = project === null ? null : resolveProject(store, project).id;
     }
+    assertSummaryStays(requireMemory(store.db, id), changes);
     return applyMemoryUpdate(store.db, caller, id, changes, reason ?? null);
   });
 }
 
-export const forgetInput = idInput.extend({ reason: z.string().trim().max(500).optional() });
+export const forgetInput = idInput.extend({
+  reason: z.string().trim().max(500).optional().describe("Why it is archived, kept in the history"),
+});
 export type ForgetMemoryInput = z.input<typeof forgetInput>;
 
 /** Archives a memory. It stays in history and can be restored. */
@@ -365,12 +412,15 @@ export function memoryHistory(store: Store, _caller: Caller, raw: MemoryIdInput)
 }
 
 export const restoreVersionInput = idInput.extend({
-  version: z.number().int().min(1),
-  reason: z.string().trim().max(500).optional(),
+  version: z.number().int().min(1).describe("The version to put back, from memory_history"),
+  reason: z.string().trim().max(500).optional().describe("Why it is restored, kept in the history"),
 });
 export type RestoreMemoryVersionInput = z.input<typeof restoreVersionInput>;
 
-/** Writes a new version carrying an old version's text, kind, project and pin. Nothing is lost. */
+/**
+ * Writes a new version carrying an old version's text, kind, project and pin (a session summary's
+ * text and pin only). Nothing is lost.
+ */
 export function restoreMemoryVersion(
   store: Store,
   caller: Caller,
@@ -378,9 +428,12 @@ export function restoreMemoryVersion(
 ): Memory {
   const { id, version, reason } = restoreVersionInput.parse(raw);
   return writeTx(store, () => {
-    requireMemory(store.db, id);
+    const current = requireMemory(store.db, id);
     const old = listVersions(store.db, id).find((v) => v.version === version);
     if (!old) throw new KeplerError("not_found", `Memory ${id} has no version ${version}.`);
+    // A session summary keeps its kind and its session's project, as memory_update does (A-M2):
+    // only its text and pin come back, so the session and its summary stay in step.
+    const summary = current.kind === "session_summary";
     return applyMemoryUpdate(
       store.db,
       caller,
@@ -388,8 +441,8 @@ export function restoreMemoryVersion(
       {
         title: old.title,
         body: old.body,
-        kind: old.kind,
-        projectId: old.projectId,
+        kind: summary ? current.kind : old.kind,
+        projectId: summary ? current.projectId : old.projectId,
         pinned: old.pinned,
       },
       reason ?? `restored version ${version}`,
@@ -417,7 +470,8 @@ export const SNIPPET_MAX = 160;
 export const listMemoryRowsInput = z.object({
   /** false (default): active memories only. true: archived ones only. */
   archived: z.boolean().default(false),
-  project: z.string().trim().min(1).optional(),
+  /** A project's name or id; null: only memories with no project (About me). */
+  project: z.string().trim().min(1).nullable().optional(),
 });
 export type ListMemoryRowsInput = z.input<typeof listMemoryRowsInput>;
 
@@ -448,7 +502,9 @@ export function listMemoryRows(
     archived: input.archived ? 1 : 0,
     limit: MEMORY_ROWS_MAX,
   };
-  if (input.project) {
+  if (input.project === null) {
+    where.push("project_id is null");
+  } else if (input.project) {
     where.push("project_id = :projectId");
     params.projectId = resolveProject(store, input.project).id;
   }
@@ -533,7 +589,7 @@ export const browseMemoriesInput = z.object({
       "changed (newest change first, the default), created (newest first) or title (A to Z)",
     ),
   offset: z.number().int().min(0).default(0).describe("Skip this many, to read the next page"),
-  limit: z.number().int().min(1).max(200).default(50),
+  limit: z.number().int().min(1).max(200).default(50).describe("How many to return, at most 200"),
   include_body: z
     .boolean()
     .default(false)
@@ -691,7 +747,7 @@ export const updateMemoriesInput = z.object({
     .optional()
     .describe("Move them to this project (name or id); null moves them to general memory"),
   pinned: z.boolean().optional().describe("Pin or unpin them"),
-  kind: z.enum(MEMORY_KINDS).optional().describe("fact, preference, decision, event or note"),
+  kind: z.enum(MEMORY_KINDS).optional().describe(KIND_TEXT),
   archived: z
     .boolean()
     .optional()

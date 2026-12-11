@@ -4,6 +4,7 @@ import {
   type ReactNode,
   type Ref,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -11,12 +12,12 @@ import {
 import controls from "../components/controls.module.css";
 import { SearchIcon } from "../components/icons";
 import { PaneSplitter } from "../components/ResizeHandle";
-import { useStoredSize } from "../components/sizes";
+import { clampSize, fitSize, useElementWidth, useStoredSize } from "../components/sizes";
 import { useMemories, useMemory, useProjects, useSearch } from "../data/queries";
 import { BY, KIND, WHO } from "../panel/labels";
 import { panelOpen, useAppState } from "../state/app-state";
 import { ABOUT_ME } from "./BulkBar";
-import { Markdown } from "./docs/Markdown";
+import { MemoryBody } from "./docs/MemoryBody";
 import { rangeIds, rankHits, type SortKey, sortMemories } from "./list-model";
 import styles from "./MemoryBrowser.module.css";
 import { PlanetSwatch } from "./PlanetSwatch";
@@ -58,9 +59,43 @@ const placeKey = (p: Place) =>
 
 /** Default widths of the places and memories panes, and how far each edge may be dragged. */
 const NAV = { start: 240, min: 150, max: 360 };
-const LIST = { start: 380, min: 240, max: 640 };
+const LIST = { start: 380, min: 300, max: 640 };
 /** The memory pane always keeps at least this much. */
 const READ_MIN = 300;
+/** Where nothing has laid the browser out yet (tests), it is taken to be this wide. */
+const UNMEASURED = 1200;
+
+/**
+ * How the browser's panes share its width. "three": places, memories and the memory. "two": the
+ * memory is read in the reading panel (it is open, or there is no room for a reader). "one": the
+ * places stack above the memories, so the memories keep at least LIST.min.
+ */
+export type ListLayout =
+  | { columns: "three"; nav: number; list: number }
+  | { columns: "two"; nav: number }
+  | { columns: "one" };
+
+export function listLayout(
+  width: number,
+  navStored: number | null,
+  listStored: number | null,
+  panelOpen: boolean,
+): ListLayout {
+  const wanted = clampSize(navStored ?? NAV.start, NAV.min, NAV.max);
+  if (!panelOpen && width - wanted - READ_MIN >= LIST.min) {
+    const nav = wanted;
+    const list = fitSize(
+      listStored ?? LIST.start,
+      LIST.min,
+      Math.min(LIST.max, width - nav - READ_MIN),
+    );
+    return { columns: "three", nav, list };
+  }
+  // The places give up their extra width before the memories lose their column.
+  const nav = Math.min(wanted, width - LIST.min);
+  if (nav >= NAV.min) return { columns: "two", nav };
+  return { columns: "one" };
+}
 
 /** Search answers at most this many hits (the host's cap, documents and sessions included). */
 const SEARCH_LIMIT = 50;
@@ -77,6 +112,10 @@ function whenSaved(iso: string): string {
   if (days < 7) return `${days} days ago`;
   return shortDay.format(new Date(iso));
 }
+
+/** "Today" and "Yesterday" go mid-sentence in lower case; a date keeps its month's capital. */
+const inSentence = (when: string): string =>
+  when === "Today" || when === "Yesterday" ? when.toLowerCase() : when;
 
 function placeFromTarget(target: string | undefined): Place {
   if (target === "archived") return { type: "archived" };
@@ -95,16 +134,18 @@ interface NavItem {
 
 export function MemoryBrowser() {
   const [state, dispatch] = useAppState();
-  const { sheet, sheetTarget } = state;
+  const { sheet, sheetTarget, sheetSeq } = state;
   const active = useMemories({});
   const archived = useMemories({ archived: true });
   const projects = useProjects(false);
 
   const [place, setPlace] = useState<Place>(() => placeFromTarget(sheetTarget));
-  // The palette or the Projects sheet can point the open sheet somewhere else.
+  // The palette or the Projects sheet can point the open sheet somewhere else, the same place
+  // again included (`sheetSeq`).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: sheetSeq is the trigger
   useEffect(() => {
     if (sheetTarget) setPlace(placeFromTarget(sheetTarget));
-  }, [sheetTarget]);
+  }, [sheetTarget, sheetSeq]);
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<string | null>(null);
   const [sortChoice, setSortChoice] = useState<SortKey | null>(null);
@@ -117,10 +158,22 @@ export function MemoryBrowser() {
 
   const [navStored, setNav, resetNav] = useStoredSize("list.places");
   const [listStored, setList, resetList] = useStoredSize("list.memories");
-  const navW = navStored ?? NAV.start;
-  const listW = listStored ?? LIST.start;
-  const browser = useRef<HTMLDivElement>(null);
-  const room = () => (browser.current?.clientWidth ?? 1200) - READ_MIN;
+  const [browser, setBrowser] = useState<HTMLDivElement | null>(null);
+  const width = useElementWidth(browser) ?? UNMEASURED;
+  const layout = listLayout(width, navStored, listStored, panelOpen(state));
+  // The reader stepped aside (the panel opened, the sheet narrowed): the keys go back to the list.
+  const readerShown = layout.columns === "three";
+  useEffect(() => {
+    if (!readerShown && focusPane === "read") setFocusPane("list");
+  }, [readerShown, focusPane]);
+  const navW = layout.columns === "one" ? 0 : layout.nav;
+  const listW = layout.columns === "three" ? layout.list : 0;
+  const columns =
+    layout.columns === "three"
+      ? `${navW}px ${listW}px minmax(0, 1fr)`
+      : layout.columns === "two"
+        ? `${navW}px minmax(0, 1fr)`
+        : "minmax(0, 1fr)";
 
   const rows = active.data ?? [];
   const projectList = projects.data ?? [];
@@ -178,18 +231,28 @@ export function MemoryBrowser() {
     return navGroups;
   }, [rows, projectList, archived.data]);
   const navItems = groups.flatMap((g) => g.items);
-  const placeLabel = navItems.find((i) => placeKey(i.place) === placeKey(place))?.label ?? "";
+  // A place that is no longer in the list (its kind emptied, its project archived) keeps a name.
+  const placeLabel =
+    navItems.find((i) => placeKey(i.place) === placeKey(place))?.label ??
+    (place.type === "kind"
+      ? KIND[place.kind]
+      : place.type === "project"
+        ? "This project"
+        : "Memories");
 
   const searching = query.trim() !== "";
-  // Keyword and meaning search, the same as Ctrl+K. Until it answers, a plain word match stands in.
-  const hits = useSearch(query, {
-    limit: SEARCH_LIMIT,
-    include_archived: place.type === "archived",
-  });
+  // Keyword and meaning search, the same as Ctrl+K, over memories only (documents and sessions
+  // would take places in its 50). Until it answers for what is typed, a plain word match stands
+  // in. In Archived the word match is the search: the host's ranks would favour active memories,
+  // which that place doesn't show (UI-12, UI-13).
+  const archivedPlace = place.type === "archived";
+  const hits = useSearch(archivedPlace ? "" : query, { limit: SEARCH_LIMIT, kinds: KINDS });
   const ranks = useMemo(
-    () => (searching && hits.data ? rankHits(hits.data) : null),
-    [searching, hits.data],
+    () => (searching && hits.data && !hits.stale ? rankHits(hits.data) : null),
+    [searching, hits.data, hits.stale],
   );
+  // The search gives the best 50: past that, the list says it shows the first ones only.
+  const capped = ranks !== null && (hits.data?.length ?? 0) >= SEARCH_LIMIT;
   // Typing a query sorts by relevance until a sort is chosen; with no query it isn't offered.
   const sort: SortKey = searching
     ? (sortChoice ?? "relevance")
@@ -294,17 +357,38 @@ export function MemoryBrowser() {
   const navPane = useRef<HTMLDivElement>(null);
   const listPane = useRef<HTMLDivElement>(null);
   const readPane = useRef<HTMLElement>(null);
+  // What takes the focus in each pane: the listbox itself, not the scrolling pane around it, so
+  // the pane can hold the search field and the tools without them being "options".
+  const navBox = useRef<HTMLDivElement>(null);
+  const listBox = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
+  // Each option has an id, and each listbox names its selected one (aria-activedescendant): DOM
+  // focus stays on the listbox, and a screen reader hears the option the arrows reach (C-I1).
+  const uid = useId();
+  const optionId = (part: string, key: string) =>
+    `${uid}-${part}-${key.replace(/[^A-Za-z0-9_-]/g, (c) => `_${c.charCodeAt(0)}`)}`;
+  const activePlace =
+    !searching && navItems.some((i) => placeKey(i.place) === placeKey(place))
+      ? optionId("place", placeKey(place))
+      : undefined;
+  const activeMemory =
+    chosen && ordered.some((m) => m.id === chosen) ? optionId("m", chosen) : undefined;
+  // A click on an option never leaves DOM focus on it (it would keep a ring the arrows leave
+  // behind): the mouse-down is stopped, and the click focuses the listbox.
+  const keepOnBox = (e: React.MouseEvent) => e.preventDefault();
+
   const moveTo = (pane: PaneName) => {
     setFocusPane(pane);
-    (pane === "nav" ? navPane : pane === "list" ? listPane : readPane).current?.focus();
+    (pane === "nav" ? navBox : pane === "list" ? listBox : readPane).current?.focus({
+      preventScroll: true,
+    });
   };
-  const open = (id: string | null) => {
-    if (id) dispatch({ type: "selectMemory", id });
+  const open = (id: string | null, intent?: "edit") => {
+    if (id) dispatch({ type: "selectMemory", id, intent });
   };
 
   useEffect(() => {
-    listPane.current?.focus({ preventScroll: true });
+    listBox.current?.focus({ preventScroll: true });
   }, []);
   useEffect(() => {
     if (!chosen) return;
@@ -385,7 +469,9 @@ export function MemoryBrowser() {
       }
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
-      moveTo(focusPane === "nav" ? "list" : "read");
+      // The reader is only a stop while it is on screen (three columns).
+      if (focusPane === "nav") moveTo("list");
+      else if (layout.columns === "three") moveTo("read");
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
       moveTo(focusPane === "read" ? "list" : "nav");
@@ -400,23 +486,21 @@ export function MemoryBrowser() {
     <SheetFrame title="Memories" wide>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys move between the three panes, each of which is focusable */}
       <div
-        ref={browser}
+        ref={setBrowser}
         className={styles.browser}
-        // With the reading panel open, the memory is read there: the browser's own reader steps
-        // aside instead of being squeezed to a sliver beside it.
-        data-panel={panelOpen(state) ? "" : undefined}
-        style={{ "--nav-w": `${navW}px`, "--list-w": `${listW}px` } as CSSProperties}
+        // With the reading panel open, or no room for a reader, the memory is read in the panel;
+        // with less room still, the places stack above the memories (listLayout).
+        data-columns={layout.columns}
+        style={
+          {
+            "--nav-w": `${navW}px`,
+            "--list-w": `${listW}px`,
+            gridTemplateColumns: columns,
+          } as CSSProperties
+        }
         onKeyDown={onKeyDown}
       >
-        <div
-          ref={navPane}
-          className={styles.nav}
-          tabIndex={0}
-          role="listbox"
-          aria-label="Places"
-          data-active={focusPane === "nav"}
-          onFocus={() => setFocusPane("nav")}
-        >
+        <div ref={navPane} className={styles.nav} data-active={focusPane === "nav"}>
           <label className={styles.search}>
             <SearchIcon />
             <input
@@ -433,56 +517,74 @@ export function MemoryBrowser() {
                 }
               }}
               aria-label="Search memories"
+              onFocus={() => setFocusPane("nav")}
             />
             {!searching && <kbd>/</kbd>}
           </label>
-          {groups.map((g, i) => (
-            <div key={g.heading ?? i} className={styles.navGroup}>
-              {g.heading && <h2 className={styles.navHeading}>{g.heading}</h2>}
-              {g.items.map((item) => {
-                const selected = !searching && placeKey(item.place) === placeKey(place);
-                return (
-                  <button
-                    key={placeKey(item.place)}
-                    type="button"
-                    role="option"
-                    aria-selected={selected}
-                    tabIndex={-1}
-                    className={styles.navItem}
-                    onClick={() => {
-                      setQuery("");
-                      setPlace(item.place);
-                      setFocusPane("nav");
-                    }}
-                  >
-                    <span className={styles.navIcon}>{item.icon}</span>
-                    <span className={styles.navLabel}>{item.label}</span>
-                    <span className={styles.count}>{item.count}</span>
-                  </button>
-                );
-              })}
-            </div>
-          ))}
+          <div
+            ref={navBox}
+            className={styles.box}
+            role="listbox"
+            aria-label="Places"
+            aria-activedescendant={activePlace}
+            tabIndex={0}
+            onFocus={() => setFocusPane("nav")}
+          >
+            {groups.map((g, i) => (
+              <div
+                key={g.heading ?? i}
+                className={styles.navGroup}
+                {...(g.heading
+                  ? { role: "group", "aria-label": g.heading }
+                  : { role: "presentation" })}
+              >
+                {g.heading && (
+                  <div className={styles.navHeading} aria-hidden="true">
+                    {g.heading}
+                  </div>
+                )}
+                {g.items.map((item) => {
+                  const selected = !searching && placeKey(item.place) === placeKey(place);
+                  return (
+                    <button
+                      key={placeKey(item.place)}
+                      id={optionId("place", placeKey(item.place))}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      tabIndex={-1}
+                      className={styles.navItem}
+                      onMouseDown={keepOnBox}
+                      onClick={() => {
+                        setQuery("");
+                        setPlace(item.place);
+                        moveTo("nav");
+                      }}
+                    >
+                      <span className={styles.navIcon}>{item.icon}</span>
+                      <span className={styles.navLabel}>{item.label}</span>
+                      <span className={styles.count}>{item.count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
         </div>
         <PaneSplitter
           pane={navPane}
           width={navW}
           min={NAV.min}
-          max={Math.min(NAV.max, room() - listW)}
+          max={Math.min(
+            NAV.max,
+            layout.columns === "three" ? width - READ_MIN - listW : width - LIST.min,
+          )}
           onChange={setNav}
           onReset={resetNav}
           label="Resize the places"
           className={styles.navSplitter}
         />
-        <div
-          ref={listPane}
-          className={styles.list}
-          tabIndex={0}
-          role="listbox"
-          aria-label={searching ? "Search results" : placeLabel}
-          data-active={focusPane === "list"}
-          onFocus={() => setFocusPane("list")}
-        >
+        <div ref={listPane} className={styles.list} data-active={focusPane === "list"}>
           <header className={styles.listHeader}>
             {tickedRows.length > 0 ? (
               work.bar
@@ -528,6 +630,11 @@ export function MemoryBrowser() {
               </button>
             </div>
             {work.note}
+            {capped && (
+              <p className={styles.capped}>
+                {`The best ${SEARCH_LIMIT} matches. Add a word to find the others.`}
+              </p>
+            )}
           </header>
           {ordered.length === 0 && (
             <p className={styles.empty}>
@@ -540,73 +647,86 @@ export function MemoryBrowser() {
                     : "No memories here yet."}
             </p>
           )}
-          {sections.map((s) => (
-            <section key={s.key} className={styles.group}>
-              <h3 className={styles.groupHeading}>
-                {s.icon}
-                {s.label}
-                <span className={styles.count}>{s.rows.length}</span>
-              </h3>
-              {s.rows.map((m) => (
-                <button
-                  key={m.id}
-                  data-id={m.id}
-                  type="button"
-                  role="option"
-                  aria-selected={m.id === chosen}
-                  aria-checked={ticked.has(m.id)}
-                  tabIndex={-1}
-                  className={styles.row}
-                  data-ticking={tickedRows.length > 0 ? "" : undefined}
-                  onClick={(e) => {
-                    // Ctrl or Cmd ticks one, Shift ticks a range; a plain click chooses it.
-                    if (e.ctrlKey || e.metaKey) toggleTick(m.id);
-                    else if (e.shiftKey) tickRange(m.id);
-                    else anchor.current = m.id;
-                    setChosen(m.id);
-                    setFocusPane("list");
-                  }}
-                  onDoubleClick={() => open(m.id)}
-                >
-                  <span className={styles.rowTitle}>
-                    <span
-                      className={styles.tick}
-                      aria-hidden="true"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (e.shiftKey) tickRange(m.id);
-                        else toggleTick(m.id);
-                        setChosen(m.id);
-                        setFocusPane("list");
-                      }}
-                    >
-                      <svg
-                        viewBox="0 0 12 12"
-                        width="10"
-                        height="10"
-                        fill="none"
+          <div
+            ref={listBox}
+            className={styles.box}
+            role="listbox"
+            aria-label={searching ? "Search results" : placeLabel}
+            aria-activedescendant={activeMemory}
+            tabIndex={0}
+            onFocus={() => setFocusPane("list")}
+          >
+            {sections.map((s) => (
+              // biome-ignore lint/a11y/useSemanticElements: a listbox's groups are role=group; a fieldset would bring its own box
+              <div key={s.key} className={styles.group} role="group" aria-label={s.label}>
+                <div className={styles.groupHeading} aria-hidden="true">
+                  {s.icon}
+                  {s.label}
+                  <span className={styles.count}>{s.rows.length}</span>
+                </div>
+                {s.rows.map((m) => (
+                  <button
+                    key={m.id}
+                    id={optionId("m", m.id)}
+                    data-id={m.id}
+                    type="button"
+                    role="option"
+                    aria-selected={m.id === chosen}
+                    aria-checked={ticked.has(m.id)}
+                    tabIndex={-1}
+                    className={styles.row}
+                    data-ticking={tickedRows.length > 0 ? "" : undefined}
+                    onMouseDown={keepOnBox}
+                    onClick={(e) => {
+                      // Ctrl or Cmd ticks one, Shift ticks a range; a plain click chooses it.
+                      if (e.ctrlKey || e.metaKey) toggleTick(m.id);
+                      else if (e.shiftKey) tickRange(m.id);
+                      else anchor.current = m.id;
+                      setChosen(m.id);
+                      moveTo("list");
+                    }}
+                    onDoubleClick={() => open(m.id)}
+                  >
+                    <span className={styles.rowTitle}>
+                      <span
+                        className={styles.tick}
                         aria-hidden="true"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (e.shiftKey) tickRange(m.id);
+                          else toggleTick(m.id);
+                          setChosen(m.id);
+                          moveTo("list");
+                        }}
                       >
-                        <path d="M2.5 6.2 5 8.6l4.5-5" stroke="currentColor" strokeWidth="1.6" />
-                      </svg>
+                        <svg
+                          viewBox="0 0 12 12"
+                          width="10"
+                          height="10"
+                          fill="none"
+                          aria-hidden="true"
+                        >
+                          <path d="M2.5 6.2 5 8.6l4.5-5" stroke="currentColor" strokeWidth="1.6" />
+                        </svg>
+                      </span>
+                      {m.pinned && (
+                        <span className={styles.pin} role="img" aria-label="In every briefing" />
+                      )}
+                      <span className={styles.rowTitleText}>{m.title}</span>
                     </span>
-                    {m.pinned && (
-                      <span className={styles.pin} role="img" aria-label="In every briefing" />
-                    )}
-                    <span className={styles.rowTitleText}>{m.title}</span>
-                  </span>
-                  <span className={styles.rowSnippet}>{m.snippet}</span>
-                  {!byKind && <span className={styles.tag}>{KIND[m.kind]}</span>}
-                </button>
-              ))}
-            </section>
-          ))}
+                    <span className={styles.rowSnippet}>{m.snippet}</span>
+                    {!byKind && <span className={styles.tag}>{KIND[m.kind]}</span>}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
         <PaneSplitter
           pane={listPane}
           width={listW}
           min={LIST.min}
-          max={Math.min(LIST.max, room() - navW)}
+          max={Math.min(LIST.max, width - READ_MIN - navW)}
           onChange={setList}
           onReset={resetList}
           label="Resize the memory list"
@@ -618,7 +738,7 @@ export function MemoryBrowser() {
           active={focusPane === "read"}
           onFocus={() => setFocusPane("read")}
           projectById={projectById}
-          onEdit={() => open(chosen)}
+          onEdit={() => open(chosen, "edit")}
           archived={inArchived}
           busy={work.busy}
           onRestore={() => {
@@ -698,14 +818,14 @@ function MemoryPane({
           </div>
           <h2 className={styles.readTitle}>{memory.title}</h2>
           <div className={styles.body}>
-            <Markdown content={memory.body} resolve={() => null} onOpen={() => {}} />
+            <MemoryBody body={memory.body} />
           </div>
           <dl className={styles.facts}>
             <dt>Kind</dt>
             <dd>{KIND[memory.kind]}</dd>
             <dt>Saved by</dt>
             <dd>
-              {BY[memory.source] ?? memory.source}, {whenSaved(memory.createdAt).toLowerCase()}
+              {BY[memory.source] ?? memory.source}, {inSentence(whenSaved(memory.createdAt))}
             </dd>
             {memory.updatedAt !== memory.createdAt && (
               <>
@@ -723,7 +843,13 @@ function MemoryPane({
           )}
         </>
       ) : (
-        <p className={styles.empty}>{id ? "" : "Choose a memory to read it here."}</p>
+        <p className={styles.empty}>
+          {!id
+            ? "Choose a memory to read it here."
+            : detail.isError
+              ? "Couldn't open this memory. Choose it again to retry."
+              : "Opening…"}
+        </p>
       )}
     </article>
   );

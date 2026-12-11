@@ -4,10 +4,11 @@ import { type MouseEvent, useEffect, useRef, useState } from "react";
 import controls from "../components/controls.module.css";
 import { BackIcon, ClearIcon, EditIcon, HistoryIcon } from "../components/icons";
 import { measureOf, ResizeHandle } from "../components/ResizeHandle";
-import { useStoredSize } from "../components/sizes";
-import { useUpdateMemory } from "../data/mutations";
+import { fitSize, useStoredSize, useWindowWidth } from "../components/sizes";
+import { useUpdateMemory, useUpdateSession } from "../data/mutations";
 import { useMemory, useProjects } from "../data/queries";
 import { RpcError } from "../rpc";
+import { MemoryBody } from "../sheets/docs/MemoryBody";
 import { useLinger } from "../shell/useLinger";
 import { focusedProjectId, useAppState } from "../state/app-state";
 import { loadDraft } from "./drafts";
@@ -29,8 +30,22 @@ const PANEL_MIN = 340;
 const PANEL_MIN_WIDE = 480;
 /** The panel's 16px margin from the window edge, and a 12px gap before whatever sits beside it. */
 const PANEL_MARGIN = 28;
-/** The panel may take the window but for this much on its left, so the space stays in reach. */
-const PANEL_LEAVES = 320;
+/** A sheet or the Settings window beside the panel never gets narrower than this. */
+export const SHEET_MIN = 320;
+/** The sheet's own 16px margin from the window's left edge. */
+const SHEET_MARGIN = 16;
+/** The panel leaves this much of the window on its left: a whole sheet, with both margins. */
+const PANEL_LEAVES = SHEET_MIN + SHEET_MARGIN + PANEL_MARGIN;
+
+/**
+ * How wide the panel is in a window `viewport` px wide: the stored width (or the default), fitted
+ * so it never leaves less than a whole sheet beside it. The room wins over the panel's own
+ * minimum: in a narrow window History takes the reading column's width instead of its own.
+ */
+export function panelWidth(stored: number | null, wide: boolean, viewport: number): number {
+  const fallback = wide ? PANEL_WIDTH_WIDE : PANEL_WIDTH;
+  return fitSize(stored ?? fallback, wide ? PANEL_MIN_WIDE : PANEL_MIN, viewport - PANEL_LEAVES);
+}
 /** How long the panel takes to slide away (--dur: one step faster than it slides in). */
 const CLOSE_MS = 240;
 /** What the panel shows when it holds the new-memory editor. */
@@ -58,22 +73,26 @@ export function ReadingPanel({ newKey = 0 }: { newKey?: number }) {
   const wide = !isNew && view === "history";
   // Reading and History keep their own widths, each dragged from the panel's left edge.
   const [stored, setStored, resetStored] = useStoredSize(wide ? "panel.history" : "panel");
-  const width = stored ?? (wide ? PANEL_WIDTH_WIDE : PANEL_WIDTH);
+  // Fitted on every render and on every window resize: a size stored on a wider screen shrinks.
+  const viewport = useWindowWidth();
+  const width = panelWidth(stored, wide, viewport);
   const panel = useRef<HTMLElement>(null);
   // What the panel shows: while it closes, the last memory stays (inert) and slides away with it.
   const shown = useLinger(isNew ? NEW : id, CLOSE_MS);
   const closing = !open;
 
   // A sheet behind the panel makes room for it: it ends where the panel begins (SheetFrame).
-  // The panel never takes more than the window less its margins, so neither does the room.
+  // `width` already leaves a whole sheet beside it (panelWidth).
   useEffect(() => {
     if (!open) return;
-    const room = `calc(min(${width}px, 100vw - 32px) + ${PANEL_MARGIN}px)`;
+    const room = `${width + PANEL_MARGIN}px`;
     document.documentElement.style.setProperty("--panel-room", room);
     return () => {
       document.documentElement.style.removeProperty("--panel-room");
     };
   }, [open, width]);
+
+  useFocusReturn(panel, open);
 
   if (shown === null) {
     if (viewFor !== null) {
@@ -89,8 +108,11 @@ export function ReadingPanel({ newKey = 0 }: { newKey?: number }) {
       className={styles.panel}
       style={{ width }}
       data-wide={wide ? "" : undefined}
+      data-reading-panel=""
       data-closing={closing ? "" : undefined}
       inert={closing}
+      // The panel is where the focus lands when it opens (useFocusReturn); not a Tab stop.
+      tabIndex={-1}
       aria-label={shown === NEW ? "New memory" : "Memory"}
     >
       <ResizeHandle
@@ -99,7 +121,7 @@ export function ReadingPanel({ newKey = 0 }: { newKey?: number }) {
         onReset={resetStored}
         x={{
           measure: measureOf(panel, "width"),
-          min: wide ? PANEL_MIN_WIDE : PANEL_MIN,
+          min: Math.min(wide ? PANEL_MIN_WIDE : PANEL_MIN, viewport - PANEL_LEAVES),
           max: () => window.innerWidth - PANEL_LEAVES,
           onChange: setStored,
           grow: -1,
@@ -112,6 +134,63 @@ export function ReadingPanel({ newKey = 0 }: { newKey?: number }) {
       )}
     </aside>
   );
+}
+
+/**
+ * The panel takes the focus when it opens (unless something in it, the editor, already has it) and
+ * gives it back to what had it before, the row, button or moon that opened it, when it closes, if
+ * the focus would otherwise be lost (in the closing panel, or on the page itself). UI-27.
+ */
+function useFocusReturn(panel: { current: HTMLElement | null }, open: boolean) {
+  // The last thing focused outside the panel: the opener, by the time the panel opens.
+  const outside = useRef<HTMLElement | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && !panel.current?.contains(target))
+        outside.current = target;
+    };
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, [panel]);
+
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open === wasOpen.current) return;
+    wasOpen.current = open;
+    const active = document.activeElement;
+    const inPanel = active instanceof Node && panel.current?.contains(active) === true;
+    if (open) {
+      // Opened by a click on the space (nothing focused): there is nothing to give the focus back
+      // to. Opened from the planet view's list, the row is already gone (the panel takes the
+      // list's place in the same commit): it is the last thing focused outside (C-M4).
+      const goneRow =
+        outside.current && !outside.current.isConnected && outside.current.dataset.rowId
+          ? outside.current
+          : null;
+      opener.current = inPanel
+        ? outside.current
+        : active instanceof HTMLElement && active !== document.body
+          ? active
+          : goneRow;
+      if (!inPanel) panel.current?.focus({ preventScroll: true });
+      return;
+    }
+    const lost = inPanel || active === null || active === document.body;
+    const back = opener.current?.isConnected ? opener.current : rowAgain(opener.current);
+    opener.current = null;
+    if (lost && back?.isConnected) back.focus({ preventScroll: true });
+  }, [open, panel]);
+}
+
+/** The planet view's list draws its rows anew when it comes back: the row for the same memory. */
+function rowAgain(gone: HTMLElement | null): HTMLElement | null {
+  const id = gone?.dataset.rowId;
+  if (!id) return null;
+  for (const row of document.querySelectorAll<HTMLElement>("[data-row-id]"))
+    if (row.dataset.rowId === id) return row;
+  return null;
 }
 
 /** Close, or in a planet view Back: the panel then gives its place back to the planet's list. */
@@ -285,7 +364,7 @@ function Reading({ detail }: { detail: MemoryDetail }) {
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: the Edit button and E are the keyboard way in; a click on the text is a shortcut */}
       <article className={styles.text} onClick={editOnClick}>
         <h2 className={styles.title}>{memory.title}</h2>
-        <p className={styles.body}>{memory.body}</p>
+        <MemoryBody className={styles.body} body={memory.body} />
       </article>
       <Details detail={detail} />
       {session && (
@@ -310,8 +389,10 @@ function Details({ detail }: { detail: MemoryDetail }) {
   const { memory } = detail;
   const projects = useProjects();
   const update = useUpdateMemory();
+  const updateSession = useUpdateSession();
   const [error, setError] = useState<string | null>(null);
   const summary = memory.kind === "session_summary";
+  const pending = update.isPending || updateSession.isPending;
 
   const change = async (fields: {
     kind?: MemoryKind;
@@ -320,6 +401,12 @@ function Details({ detail }: { detail: MemoryDetail }) {
   }) => {
     setError(null);
     try {
+      // A session summary never moves alone: its session goes, and the host moves the summary
+      // with it, so the two can't disagree (UI-51).
+      if (summary && fields.project !== undefined && memory.sessionId) {
+        await updateSession.mutateAsync({ id: memory.sessionId, project: fields.project });
+        return;
+      }
       await update.mutateAsync({ id: memory.id, ...fields });
     } catch (err) {
       setError(`Couldn't change it. ${err instanceof Error ? err.message : String(err)}`);
@@ -333,7 +420,7 @@ function Details({ detail }: { detail: MemoryDetail }) {
         <select
           className={controls.select}
           value={memory.kind}
-          disabled={summary || update.isPending}
+          disabled={summary || pending}
           onChange={(e) => void change({ kind: e.target.value as MemoryKind })}
         >
           {summary && <option value="session_summary">{KIND.session_summary}</option>}
@@ -349,7 +436,7 @@ function Details({ detail }: { detail: MemoryDetail }) {
         <select
           className={controls.select}
           value={memory.projectId ?? ""}
-          disabled={update.isPending}
+          disabled={pending || (summary && !memory.sessionId)}
           onChange={(e) => void change({ project: e.target.value || null })}
         >
           <option value="">About me</option>
@@ -369,7 +456,7 @@ function Details({ detail }: { detail: MemoryDetail }) {
           type="checkbox"
           className={styles.check}
           checked={memory.pinned}
-          disabled={update.isPending}
+          disabled={pending}
           onChange={(e) => void change({ pinned: e.target.checked })}
         />
         <span className={styles.detailHint}>Goes into every briefing</span>

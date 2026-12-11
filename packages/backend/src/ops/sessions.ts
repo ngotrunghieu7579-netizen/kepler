@@ -1,7 +1,10 @@
 // Session operations. Shared by the MCP server and the app's back-end host.
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { findClaudePath } from "../claude-paths.js";
+import { readConfig } from "../config.js";
 import type { Db } from "../db/connection.js";
+import { oneLine } from "../db/fold.js";
 import { getMemory, rowToMemory } from "../db/memory-rows.js";
 import { type Store, writeTx } from "../db/open.js";
 import { getProjectRow } from "../db/project-rows.js";
@@ -9,6 +12,7 @@ import { resolveInsideDataDir } from "../db/safe-ids.js";
 import { getSessionRow, rowToSession, type SessionRow } from "../db/session-rows.js";
 import { KeplerError } from "../errors.js";
 import { enqueue } from "../jobs/queue.js";
+import { claudeNotReadyUntil, summariesPaused } from "../jobs/state.js";
 import { condense, pageOf } from "../transcripts/condense.js";
 import type {
   Caller,
@@ -32,10 +36,38 @@ const NO_TRANSCRIPT = "No transcript captured for this session.";
 const NOT_ASKED =
   "The transcript was not included. Call session_get with include_transcript: true to read it.";
 const SUMMARY_QUEUED = "A summary is being written in the background.";
+const SUMMARY_PAUSED =
+  "A summary is queued, but summaries are paused in Kepler's settings, so none is being written now. Read the transcript instead.";
+const SUMMARY_BLOCKED =
+  "A summary is queued, but Claude Code can't write it right now (signed out, at its usage limit or not answering). Kepler tries again later; read the transcript instead.";
+const SUMMARY_NO_CLAUDE =
+  "A summary is queued, but Claude Code wasn't found on this PC, so none can be written until it is installed (or summarizer.claudePath is set in Kepler's config.json). Read the transcript instead.";
+
+/**
+ * What the note on a queued summary can honestly promise (B-17): the worker is held while
+ * summaries are paused or `claude` is not ready, and it can't start at all without `claude`.
+ */
+function queuedNote(store: Store): string {
+  if (summariesPaused(store.db)) return SUMMARY_PAUSED;
+  if (claudeNotReadyUntil(store.db)) return SUMMARY_BLOCKED;
+  try {
+    if (!findClaudePath(process.env, readConfig(store.dataDir).summarizer)) {
+      return SUMMARY_NO_CLAUDE;
+    }
+  } catch {
+    // An unreadable config is the worker's problem to report; the queue itself stands.
+  }
+  return SUMMARY_QUEUED;
+}
 
 export const saveSessionSummaryInput = z.object({
-  title: z.string().trim().min(1).max(200),
-  summary: z.string().trim().min(1).max(20_000),
+  title: z.string().trim().min(1).max(200).describe("What the chat was about, on one line"),
+  summary: z
+    .string()
+    .trim()
+    .min(1)
+    .max(20_000)
+    .describe("What was discussed, decided and left open"),
   project: z
     .string()
     .trim()
@@ -47,7 +79,7 @@ export type SaveSessionSummaryInput = z.input<typeof saveSessionSummaryInput>;
 
 export const listSessionsInput = z.object({
   project: z.string().trim().min(1).optional().describe("Project name or id"),
-  client: z.enum(CLIENTS).optional(),
+  client: z.enum(CLIENTS).optional().describe("Only sessions from this client"),
   // An ISO date or datetime. Normalised to ISO UTC in listSessions before comparing.
   since: z
     .string()
@@ -67,12 +99,18 @@ export const listSessionsInput = z.object({
     .describe("true: only sessions filed under no project (general, or not yet filed)"),
   unsummarized: z.boolean().optional().describe("true: only sessions that have no summary yet"),
   offset: z.number().int().min(0).default(0).describe("Skip this many, to read the next page"),
-  limit: z.number().int().min(1).max(200).default(20),
+  limit: z.number().int().min(1).max(200).default(20).describe("How many to return, at most 200"),
   include_archived: z.boolean().default(false).describe("Also list archived sessions"),
 });
 export type ListSessionsInput = z.input<typeof listSessionsInput>;
 
-export const idInput = z.object({ id: z.string().trim().min(1) });
+export const idInput = z.object({
+  id: z
+    .string()
+    .trim()
+    .min(1)
+    .describe("The session's id, from session_list, a search or a briefing"),
+});
 export type SessionIdInput = z.input<typeof idInput>;
 
 export const getSessionInput = idInput.extend({
@@ -90,8 +128,14 @@ export const getSessionInput = idInput.extend({
 export type GetSessionInput = z.input<typeof getSessionInput>;
 
 export const updateSessionInput = idInput.extend({
-  title: z.string().trim().min(1).max(200).optional(),
-  summary: z.string().trim().min(1).max(20_000).optional(),
+  title: z.string().trim().min(1).max(200).optional().describe("A new title, on one line"),
+  summary: z
+    .string()
+    .trim()
+    .min(1)
+    .max(20_000)
+    .optional()
+    .describe("A new summary, replacing the old one; its history keeps the old one"),
   // undefined = unchanged, null = general, a string = that project.
   project: z
     .string()
@@ -116,6 +160,7 @@ export function saveSessionSummary(
   raw: SaveSessionSummaryInput,
 ): { session: Session; summary: Memory; hint: string } {
   const input = saveSessionSummaryInput.parse(raw);
+  input.title = oneLine(input.title);
   if (caller !== "claude-code" && caller !== "claude-desktop" && caller !== "codex") {
     throw new KeplerError(
       "invalid",
@@ -166,6 +211,7 @@ export function writeSessionSummary(
   raw: WriteSessionSummaryInput,
 ): { session: Session; summary: Memory } {
   const input = writeSessionSummaryInput.parse(raw);
+  input.title = oneLine(input.title);
   return writeTx(store, () => {
     const db = store.db;
     const session = requireSession(db, input.sessionId);
@@ -217,9 +263,37 @@ export function listSessionRows(
   return querySessions(store, listSessionRowsInput.parse(raw));
 }
 
+/** How many sessions match listSessions' filters, over every page: session_list's total. */
+export function countSessions(store: Store, _caller: Caller, raw: ListSessionsInput): number {
+  const { where, params } = sessionFilter(store, listSessionsInput.parse(raw));
+  return (
+    store.db
+      .prepare(
+        `select count(*) as n from session ${where.length ? `where ${where.join(" and ")}` : ""}`,
+      )
+      .get(params) as { n: number }
+  ).n;
+}
+
 function querySessions(store: Store, input: z.output<typeof listSessionsInput>): Session[] {
+  const { where, params } = sessionFilter(store, input);
+  params.limit = input.limit;
+  params.offset = input.offset;
+  const rows = store.db
+    .prepare(
+      `select * from session ${where.length ? `where ${where.join(" and ")}` : ""}
+       order by started_at desc, rowid desc limit :limit offset :offset`,
+    )
+    .all(params) as Parameters<typeof rowToSession>[0][];
+  return rows.map(rowToSession);
+}
+
+function sessionFilter(
+  store: Store,
+  input: z.output<typeof listSessionsInput>,
+): { where: string[]; params: Record<string, string | number> } {
   const where: string[] = [];
-  const params: Record<string, string | number> = { limit: input.limit };
+  const params: Record<string, string | number> = {};
   if (!input.include_archived) where.push("archived = 0");
   if (input.project) {
     where.push("project_id = :projectId");
@@ -249,14 +323,7 @@ function querySessions(store: Store, input: z.output<typeof listSessionsInput>):
     where.push("started_at < :until");
     params.until = iso("until", input.until);
   }
-  params.offset = input.offset;
-  const rows = store.db
-    .prepare(
-      `select * from session ${where.length ? `where ${where.join(" and ")}` : ""}
-       order by started_at desc, rowid desc limit :limit offset :offset`,
-    )
-    .all(params) as Parameters<typeof rowToSession>[0][];
-  return rows.map(rowToSession);
+  return { where, params };
 }
 
 function sessionDetail(db: Db, session: Session, transcript: SessionTranscript): SessionDetail {
@@ -348,7 +415,7 @@ export function getSession(store: Store, caller: Caller, raw: GetSessionInput): 
   const transcript: SessionTranscript = {
     available: true,
     ...page,
-    ...(queued ? { note: SUMMARY_QUEUED } : {}),
+    ...(queued ? { note: queuedNote(store) } : {}),
   };
   return sessionDetail(store.db, session, transcript);
 }
@@ -358,7 +425,9 @@ export function updateSession(
   caller: Caller,
   raw: UpdateSessionInput,
 ): SessionDetail {
-  const { id, title, summary, project, reason } = updateSessionInput.parse(raw);
+  const parsed = updateSessionInput.parse(raw);
+  const { id, summary, project, reason } = parsed;
+  const title = parsed.title === undefined ? undefined : oneLine(parsed.title);
   return writeTx(store, () => {
     const db = store.db;
     let session = requireSession(db, id);

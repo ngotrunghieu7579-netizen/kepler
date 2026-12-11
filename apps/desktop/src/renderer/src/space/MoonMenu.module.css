@@ -16,7 +16,8 @@
 @keyframes appear {
   from {
     opacity: 0;
-    transform: scale(0.98);
+    /* The motion token: 98% with motion, none under reduced motion (SP-27). */
+    transform: scale(var(--pop-scale));
   }
 }
 
@@ -49,5 +50,18 @@
 .item:focus-visible {
   background: var(--raised);
   color: var(--text);
-  outline: none;
+}
+
+/* Keyboard focus is the app's ring, not only the hover tint. */
+.item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* Windows' contrast themes remove box-shadow, so the edges and the selected states drawn with one
+   are drawn again as outlines, in system colours. Focus rings stay the app's own outline. */
+@media (forced-colors: active) {
+  .menu {
+    outline: 1px solid CanvasText;
+  }
 }

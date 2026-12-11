@@ -37,4 +37,22 @@ contextBridge.exposeInMainWorld("kepler", {
   /** Opens a project document (a .md file inside the data folder's projects) in the system's editor. */
   openDocument: (path: string): Promise<void> =>
     ipcRenderer.invoke("kepler:document:open", path).catch(sentence),
+  /** Opens one of Claude's settings files (by name only) in the program Windows uses for it. */
+  openConfigFile: (path: string): Promise<void> =>
+    ipcRenderer.invoke("kepler:config-file:open", path).catch(sentence),
+  /** The back end's state: starting, ready, or failed with the problem the recovery screen shows. */
+  hostState: (): Promise<unknown> => ipcRenderer.invoke("kepler:host:state"),
+  /** Called whenever the back end's state changes. Returns an unsubscribe function. */
+  onHostState: (listener: (state: unknown) => void): (() => void) => {
+    const handler = (_event: unknown, state: unknown) => listener(state);
+    ipcRenderer.on("kepler:host-state", handler);
+    return () => ipcRenderer.off("kepler:host-state", handler);
+  },
+  /** Starts the back end again (the recovery screen's Try again). */
+  retryHost: (): Promise<void> => ipcRenderer.invoke("kepler:host:retry").catch(sentence),
+  /** Copies the diagnostics to the clipboard; `extra` is what the window adds (connections, job counts). */
+  copyDiagnostics: (extra?: string): Promise<void> =>
+    ipcRenderer.invoke("kepler:diagnostics:copy", extra).catch(sentence),
+  /** Loads the app's page again (the crash screen's Reload). */
+  reloadWindow: (): Promise<void> => ipcRenderer.invoke("kepler:window:reload"),
 });

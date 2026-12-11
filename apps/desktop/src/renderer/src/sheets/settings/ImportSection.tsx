@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import controls from "../../components/controls.module.css";
-import { useHostMutation } from "../../data/mutations";
+import { useKeepFocus } from "../../components/keep-focus";
+import { useLongCall } from "../../data/mutations";
 import { useImportStatus, useRefreshSettings, useSummaryModel } from "../../data/queries";
-import { ErrorText, formatWhen, plural, Result, Section } from "./Section";
+import { ErrorText, formatWhen, plural, ReadError, Result, Section } from "./Section";
 import styles from "./settings.module.css";
 
 /**
@@ -14,10 +15,14 @@ export function ImportSection() {
   const status = useImportStatus();
   const model = useSummaryModel();
   const refresh = useRefreshSettings();
-  const scan = useHostMutation("scanNow");
-  const backlog = useHostMutation("importBacklog");
+  // Long calls live in the query client: leaving this page and coming back keeps them (G-18).
+  const scan = useLongCall("scanNow", () => refresh("importStatus"));
+  const backlog = useLongCall("importBacklog", () => refresh("importStatus", "jobStatus"));
   const [asking, setAsking] = useState(false);
   const s = status.data;
+  // Once the backlog is queued its footer goes away, button and all: focus goes to the queued
+  // line, never <body> (B-I1).
+  const keep = useKeepFocus<HTMLParagraphElement>();
 
   const scanned = scan.data
     ? `Copied ${plural(scan.data.copied, "transcript", "transcripts")}.${
@@ -28,44 +33,49 @@ export function ImportSection() {
     : "";
 
   return (
-    <Section id="import">
+    <Section id="import" onFocus={keep.onFocus}>
       <p className={styles.lead}>
-        Kepler keeps a copy of every Claude Code transcript and checks for new ones every hour.
+        Kepler keeps a copy of every Claude Code transcript. It looks for new ones when a session
+        ends, and at most every 15 minutes while background work runs. Scan now looks at once.
       </p>
-      {s && (
-        <dl className={styles.facts}>
-          <div>
+      <ReadError what="the import status" queries={[status]} />
+      {status.isPending && (
+        <p className={`${styles.hint} ${styles.block}`} role="status">
+          Checking…
+        </p>
+      )}
+      {/* One panel: the copy's state as label and value rows, Scan now beside the time it
+          changes, and the summaries' state as the footer. */}
+      <div className={styles.panel}>
+        <dl className={styles.panelList}>
+          <div className={styles.panelRow}>
             <dt>Last checked</dt>
-            <dd>{s.lastSweepAt ? formatWhen(s.lastSweepAt) : "Not yet"}</dd>
+            <dd>{s ? (s.lastSweepAt ? formatWhen(s.lastSweepAt) : "Not yet") : "…"}</dd>
+            <button
+              type="button"
+              className={controls.secondary}
+              disabled={scan.isPending}
+              onClick={() => scan.mutate({})}
+            >
+              {scan.isPending ? "Scanning…" : "Scan now"}
+            </button>
           </div>
-          <div>
-            <dt>Sessions</dt>
-            <dd>{`${s.sessionsImported.toLocaleString()} sessions imported, ${s.sessionsSummarized.toLocaleString()} summarized`}</dd>
+          <div className={styles.panelRow}>
+            <dt>Sessions imported</dt>
+            <dd className={styles.panelNumber}>{s ? s.sessionsImported.toLocaleString() : "…"}</dd>
+          </div>
+          <div className={styles.panelRow}>
+            <dt>Summarized</dt>
+            <dd className={styles.panelNumber}>
+              {s ? s.sessionsSummarized.toLocaleString() : "…"}
+            </dd>
           </div>
         </dl>
-      )}
-      <div className={styles.actions}>
-        <button
-          type="button"
-          className={controls.secondary}
-          disabled={scan.isPending}
-          onClick={() => scan.mutate({}, { onSuccess: () => refresh("importStatus") })}
-        >
-          {scan.isPending ? "Scanning…" : "Scan now"}
-        </button>
-      </div>
-      <Result>{scanned}</Result>
-      <ErrorText
-        error={scan.error}
-        stillRunning="The scan may still be running. The counts above update when it's done."
-      />
-
-      {s && s.backlog > 0 && (
-        <div className={styles.block}>
-          <p className={styles.text}>
-            {`${plural(s.backlog, "finished session", "finished sessions")} from the last 30 days ${s.backlog === 1 ? "has" : "have"} no summary yet.`}
-          </p>
-          <div className={styles.actions}>
+        {s && s.backlog > 0 && (
+          <div className={styles.panelFoot}>
+            <p>
+              {`${plural(s.backlog, "finished session", "finished sessions")} from the last 30 days ${s.backlog === 1 ? "has" : "have"} no summary yet.`}
+            </p>
             <button
               type="button"
               className={controls.secondary}
@@ -75,14 +85,22 @@ export function ImportSection() {
               {backlog.isPending ? "Queuing summaries…" : "Summarize older sessions"}
             </button>
           </div>
-        </div>
-      )}
-      {s && s.backlog === 0 && !backlog.data && (
-        <p className={`${styles.hint} ${styles.block}`}>
-          Every finished session from the last 30 days has a summary.
-        </p>
-      )}
-      <Result>
+        )}
+        {s && s.backlog === 0 && !backlog.data && (
+          <div className={styles.panelFoot}>
+            <p>
+              <span className={styles.doneDot} aria-hidden="true" />
+              Every finished session from the last 30 days has a summary.
+            </p>
+          </div>
+        )}
+      </div>
+      <Result>{scanned}</Result>
+      <ErrorText
+        error={scan.error}
+        stillRunning="The scan may still be running. The counts above update when it's done."
+      />
+      <Result ref={keep.holder}>
         {backlog.data !== undefined
           ? `Queued ${plural(backlog.data, "summary", "summaries")}. They run one at a time in the background.`
           : ""}
@@ -98,7 +116,7 @@ export function ImportSection() {
           onCancel={() => setAsking(false)}
           onConfirm={() => {
             setAsking(false);
-            backlog.mutate({}, { onSettled: () => refresh("importStatus", "jobStatus") });
+            backlog.mutate({});
           }}
         >
           <p>

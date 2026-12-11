@@ -115,8 +115,8 @@ export async function runDevChecks(win: BrowserWindow): Promise<void> {
       for (const [section, title] of [
         ["summaries", "Summaries"],
         ["search-model", "Search model"],
-        ["claude", "Connection"],
-        ["desktop-instructions", "Desktop instructions"],
+        ["claude", "Connections"],
+        ["desktop-instructions", "Claude Desktop instructions"],
         ["backup", "Backup"],
         ["about", "About"],
       ]) {
@@ -133,7 +133,7 @@ export async function runDevChecks(win: BrowserWindow): Promise<void> {
       // is its own page, so open that one first.
       const copied = await win.webContents.executeJavaScript(
         `(async () => {
-        [...document.querySelectorAll('nav[aria-label="Settings sections"] button')].find((b) => b.textContent === "Desktop instructions")?.click();
+        [...document.querySelectorAll('nav[aria-label="Settings sections"] button')].find((b) => b.textContent === "Claude Desktop instructions")?.click();
         await new Promise((r) => setTimeout(r, 300));
         const section = document.getElementById("settings-desktop-instructions");
         [...section.querySelectorAll("button")].find((b) => b.textContent === "Copy")?.click();
@@ -171,20 +171,20 @@ export async function runDevChecks(win: BrowserWindow): Promise<void> {
 }
 
 /**
- * First-run setup, if it is showing: the Welcome and Summaries steps in light and dark, then Skip
- * setup, so the captures after it show what they were written for. It never clicks Connect,
- * Confirm or Summarize: those would write Claude's real config and start the real `claude`.
- * Summaries runs `claude auth status`, which sends no request.
+ * First-run setup, if it is showing: its first step (Connect to Claude, with the Claude Code
+ * summaries line), then Skip setup, so the captures after it show what they were written for. It
+ * never clicks Connect or Summarize: those would write Claude's real config and start the real
+ * `claude`. The summaries line runs `claude auth status`, which sends no request.
  */
 async function captureFirstRun(win: BrowserWindow, dir: string): Promise<void> {
   const js = <T>(code: string) => win.webContents.executeJavaScript(code) as Promise<T>;
   const heading = () =>
-    js<string>(`document.querySelector('[role="dialog"] h2')?.textContent ?? ""`);
+    js<string>(`document.querySelector('[role="dialog"] h1')?.textContent ?? ""`);
   const press = (label: string) =>
     js<boolean>(
       `(() => { const b = [...document.querySelectorAll('[role="dialog"] button')].find((e) => e.textContent.trim() === ${JSON.stringify(label)}); if (b) b.click(); return !!b; })()`,
     );
-  if ((await heading()) !== "Welcome to Kepler") {
+  if ((await heading()) !== "Connect to Claude") {
     console.log("[check] first run: not showing (this data folder already recorded it)");
     return;
   }
@@ -202,24 +202,22 @@ async function captureFirstRun(win: BrowserWindow, dir: string): Promise<void> {
       console.log(`[check] captured first-run-${name}-${mode}`);
     }
   };
-  await shoot("welcome");
-  await press("Get started");
-  await sleep(300);
-  // Wait (up to 12 s) for the sign-in check to answer: "Checking Claude Code…" goes away.
+  // Wait (up to 12 s) for the checks to answer: "Checking your Claude apps…" and "Checking
+  // whether Claude Code can write…" go away.
   for (
     let i = 0;
     i < 240 &&
     (await js<boolean>(
-      `document.querySelector('[role="dialog"]')?.textContent.includes("Checking Claude Code")`,
+      `/Checking (your Claude apps|whether Claude Code)/.test(document.querySelector('[role="dialog"]')?.textContent ?? "")`,
     ));
     i++
   ) {
     await sleep(50);
   }
   console.log(
-    `[check] first run: ${await heading()}: ${await js<string>(`document.querySelector('[role="dialog"] [role="status"]')?.textContent ?? ""`)}`,
+    `[check] first run: ${await heading()}: ${await js<string>(`document.querySelector('[data-testid="summaries-line"]')?.textContent ?? "(no summaries line)"`)}`,
   );
-  await shoot("summaries");
+  await shoot("connect");
   nativeTheme.themeSource = before;
   await press("Skip setup");
   for (let i = 0; i < 40 && (await js<boolean>(`!!document.querySelector('[role="dialog"]')`)); i++)

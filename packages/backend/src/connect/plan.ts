@@ -2,8 +2,14 @@
 // Shared by the `kepler connect` command and the app's Settings sheet (ops-app-only/connect.ts).
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { claudeHome, desktopConfigCandidates, findGitBash } from "../claude-paths.js";
-import { type Change, idsOf, pretty } from "./apply.js";
+import { join } from "node:path";
+import {
+  claudeHome,
+  claudeJsonFile,
+  desktopConfigCandidates,
+  findGitBash,
+} from "../claude-paths.js";
+import { type Change, idsOf, isPlainObject, pretty, readJsonObject } from "./apply.js";
 import { planClaudeCode, planClaudeCodeDisconnect, readKeplerMcpEntry } from "./claude-code.js";
 import { planDesktop, planDesktopDisconnect } from "./claude-desktop.js";
 import { knownMarketplacePath, readInstalledPlugin } from "./claude-plugin.js";
@@ -73,10 +79,22 @@ export function connectWarnings(
   platform: NodeJS.Platform = process.platform,
 ): string[] {
   if (client !== "claude-code" || action !== "connect" || platform !== "win32") return [];
-  if (findGitBash(env)) return [];
+  if (findGitBash(env, { settingsEnv: readSettingsEnv(env) })) return [];
   return [
     "Git Bash was not found. Claude Code runs Kepler's hooks in Git Bash, so without it Claude Code sessions start without a briefing. Install Git for Windows, or set CLAUDE_CODE_GIT_BASH_PATH to its bash.exe.",
   ];
+}
+
+/** `env` in Claude Code's settings.json (where CLAUDE_CODE_GIT_BASH_PATH may be set), or empty. */
+export function readSettingsEnv(env: Env): Env {
+  try {
+    const value = readJsonObject(join(claudeHome(env), "settings.json")).value.env;
+    return isPlainObject(value)
+      ? (Object.fromEntries(Object.entries(value).filter(([, v]) => typeof v === "string")) as Env)
+      : {};
+  } catch {
+    return {};
+  }
 }
 
 /** The changes to make, empty when the client is already as asked. Throws a message when a config cannot be read. */
@@ -85,11 +103,20 @@ export function planChanges(input: PlanChangesInput): Change[] {
   if (client === "claude-code") {
     const env = input.env ?? process.env;
     const home = claudeHome(env);
+    const claudeJsonPath = claudeJsonFile(env);
     // Claude's folders redirected: `claude plugin` must be pointed at the same place.
     const sandboxed = Boolean(env.KEPLER_CLAUDE_HOME?.trim());
     return action === "connect"
-      ? planClaudeCode({ claudeHome: home, nodeExe, electronAsNode, keplerJs, dataDir, sandboxed })
-      : planClaudeCodeDisconnect({ claudeHome: home, dataDir, sandboxed });
+      ? planClaudeCode({
+          claudeHome: home,
+          claudeJsonPath,
+          nodeExe,
+          electronAsNode,
+          keplerJs,
+          dataDir,
+          sandboxed,
+        })
+      : planClaudeCodeDisconnect({ claudeHome: home, claudeJsonPath, dataDir, sandboxed });
   }
   if (client === "codex") {
     const configPath = codexConfigPath(input.env ?? process.env);

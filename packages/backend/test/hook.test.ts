@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -65,6 +65,28 @@ describe("kepler worker --drain", () => {
   it("claims nothing yet and exits 0", () => {
     const r = runKepler(["worker", "--drain"], { dataDir: freshDataDir() });
     expect(r.code).toBe(0);
+  });
+});
+
+describe("the daily backup without the window (G-4)", () => {
+  const dbs = (dir: string) =>
+    existsSync(join(dir, "backups"))
+      ? readdirSync(join(dir, "backups")).filter((n) => n.endsWith(".db"))
+      : [];
+
+  it("is made by `kepler worker --drain`, once a day", () => {
+    const dir = freshDataDir();
+    expect(runKepler(["worker", "--drain"], { dataDir: dir }).code).toBe(0);
+    expect(dbs(dir)).toHaveLength(1);
+    runKepler(["worker", "--drain"], { dataDir: dir });
+    expect(dbs(dir)).toHaveLength(1);
+  });
+
+  it("is not made when daily backups are off", () => {
+    const dir = freshDataDir();
+    writeFileSync(join(dir, "config.json"), JSON.stringify({ backups: { daily: false } }));
+    runKepler(["worker", "--drain"], { dataDir: dir });
+    expect(dbs(dir)).toHaveLength(0);
   });
 });
 

@@ -90,6 +90,28 @@ test("planets, hover cards, the planet view and its list, Esc out, archive", asy
   await hanoi.blur();
   await expect(card).toHaveCount(0);
 
+  // With the pointer resting on empty space, the canvas's pick under it (SP-20) must not take
+  // away a card the keyboard showed. A pick again that writes every few frames, changed or not,
+  // wipes the card within the 600 ms wait: this step fails on that code.
+  const empty = await page.evaluate(() => {
+    for (const [x, y] of [
+      [window.innerWidth - 30, window.innerHeight / 2],
+      [window.innerWidth - 30, 120],
+      [window.innerWidth / 2, window.innerHeight - 140],
+    ] as const) {
+      if (document.elementFromPoint(x, y)?.tagName === "CANVAS") return { x, y };
+    }
+    return null;
+  });
+  if (!empty) throw new Error("no empty canvas to rest the pointer on");
+  await page.mouse.move(empty.x, empty.y);
+  await hanoi.focus();
+  await expect(card).toContainText("Two weeks in Vietnam");
+  await page.waitForTimeout(600);
+  await expect(card).toContainText("Two weeks in Vietnam");
+  await hanoi.blur();
+  await expect(card).toHaveCount(0);
+
   // Pointing at a name shows it too, coming from the space: the canvas's leave must not clear
   // what the name just set. Project angles come from their ids, so two names may overlap and
   // one be hidden: point at a planet name that has its place.
@@ -158,14 +180,87 @@ test("planets, hover cards, the planet view and its list, Esc out, archive", asy
   await expect(row).toHaveAttribute("data-hovered", "");
   await shot("hover-moon");
 
-  // A moon in the scene shows its card and lights its row.
-  const sapa = list.getByRole("button", { name: /Hike in Sa Pa/ });
+  // A moon in the scene shows its card and lights its row. Where a moon sits round its planet
+  // comes from its id, random per seed: it may sit behind the planet's disc, where the planet is
+  // what the pointer meets (SP-10). And the view glides for a second or two after opening, while
+  // a still pointer loses a moon that moves away (SP-20). So: wait for the view to settle, then
+  // point at a moon of this planet that stands clear of the disc and of anything over the canvas.
+  const titles = await list
+    .getByRole("button")
+    .evaluateAll((rows) => rows.map((r) => r.textContent ?? ""));
+  /** This planet's moons on the screen, those clear of its disc first (Sa Pa first among them). */
+  const moonsOnScreen = () =>
+    page.evaluate((rows) => {
+      const hook = (
+        window as unknown as {
+          __keplerSpace: {
+            moons(): { x: number; z: number; title: string }[];
+            planets(): { name: string; x: number; z: number; radius: number }[];
+            point(x: number, z: number): { x: number; y: number } | null;
+          };
+        }
+      ).__keplerSpace;
+      const planet = hook.planets().find((p) => p.name === "Hanoi trip");
+      const centre = planet && hook.point(planet.x, planet.z);
+      if (!planet || !centre) return [];
+      // The disc's radius on the screen, roughly: the larger of two radii laid on the plane.
+      const edge = [
+        hook.point(planet.x + planet.radius, planet.z),
+        hook.point(planet.x, planet.z + planet.radius),
+      ];
+      const disc = Math.max(
+        ...edge.map((e) => (e ? Math.hypot(e.x - centre.x, e.y - centre.y) : 0)),
+      );
+      const mine = hook
+        .moons()
+        .filter((m) => rows.some((r) => r.includes(m.title)))
+        .map((m) => {
+          const at = hook.point(m.x, m.z);
+          return {
+            title: m.title,
+            x: at?.x ?? -1,
+            y: at?.y ?? -1,
+            gap: at ? Math.hypot(at.x - centre.x, at.y - centre.y) : 0,
+            disc,
+          };
+        });
+      return mine
+        .filter(
+          (m) =>
+            m.gap > m.disc * 1.5 &&
+            document.elementFromPoint(m.x, m.y)?.tagName === "CANVAS" &&
+            // No other moon close by on the screen, which might stand in front of it.
+            mine.every((o) => o === m || Math.hypot(o.x - m.x, o.y - m.y) > 10),
+        )
+        .sort(
+          (a, b) =>
+            Number(b.title === "Hike in Sa Pa") - Number(a.title === "Hike in Sa Pa") ||
+            b.gap - a.gap,
+        );
+    }, titles);
+  // Settled: the moons stay put on the screen from one look to the next.
+  await expect
+    .poll(async () => {
+      const before = await moonsOnScreen();
+      await page.waitForTimeout(250);
+      const after = await moonsOnScreen();
+      const moved = before.map((b) => {
+        const a = after.find((m) => m.title === b.title);
+        return a ? Math.hypot(a.x - b.x, a.y - b.y) : Number.POSITIVE_INFINITY;
+      });
+      return before.length > 0 && moved.every((d) => d < 2);
+    })
+    .toBe(true);
+  const target = (await moonsOnScreen())[0];
+  if (!target) throw new Error("no moon of Hanoi trip stands clear on the screen");
+  const targetRow = list.getByRole("button").filter({ hasText: target.title });
   await expect(async () => {
-    await pointAt("moons", "Hike in Sa Pa");
-    await expect(card).toContainText("Hike in Sa Pa", { timeout: 500 });
-    // A closer moon may stand in front of it for a while: the planet's turn round the sun moves it.
-  }).toPass({ timeout: 30_000 });
-  await expect(sapa).toHaveAttribute("data-hovered", "");
+    const at = (await moonsOnScreen()).find((m) => m.title === target.title) ?? target;
+    await page.mouse.move(at.x - 40, at.y + 40);
+    await page.mouse.move(at.x, at.y);
+    await expect(card).toContainText(target.title, { timeout: 1000 });
+    await expect(targetRow).toHaveAttribute("data-hovered", "", { timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
 
   // The row opens the reading panel in the list's place; Esc back to the list, Esc to the system.
   await row.click();
@@ -209,6 +304,74 @@ test("planets, hover cards, the planet view and its list, Esc out, archive", asy
   await archiveProject(KEPLER_JS, box.env, "Hanoi trip");
   await expect(space.getByRole("button", { name: "Hanoi trip", exact: true })).toHaveCount(0);
   await expect(space.getByRole("button")).toHaveCount(3);
+
+  await app.close();
+  app = undefined;
+  expect(errors).toEqual([]);
+});
+
+// SP-2: a WebGL context lost after a good start (sleep, a driver reset) shows the List with one
+// line and a way back; the context coming back, or that way back, builds the space again.
+test("a lost WebGL context shows the List, and the space comes back", async () => {
+  box = makeSandbox();
+  await seed(KEPLER_JS, box.env);
+  app = await _electron.launch({
+    executablePath: ELECTRON,
+    args: [...SOFTWARE_GL, APP_DIR],
+    env: box.env,
+  });
+  const page = await app.firstWindow();
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() !== "error") return;
+    if (message.text().includes("frame-ancestors")) return;
+    errors.push(`console: ${message.text()}`);
+  });
+  page.on("pageerror", (error) => errors.push(`page: ${error.message}`));
+  const space = page.getByRole("navigation", { name: "Space", exact: true });
+  const memoriesHeading = page.getByRole("heading", { level: 1, name: "Memories" });
+  await expect(space.or(memoriesHeading)).toBeVisible();
+  test.skip(await memoriesHeading.isVisible(), "No WebGL here: the app fell back to the List.");
+  await page.waitForTimeout(1000);
+  const note = page.getByText("The 3D view stopped. Your memories are safe.");
+  /** Loses the current canvas's context; keeps its extension to restore it. */
+  const lose = () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector("canvas");
+      const gl = canvas?.getContext("webgl2");
+      const ext = gl?.getExtension("WEBGL_lose_context");
+      if (!ext) throw new Error("no WEBGL_lose_context");
+      (window as unknown as { __lose: unknown }).__lose = ext;
+      ext.loseContext();
+    });
+
+  // Lost: the List, the line, and nothing of the scene over it.
+  await lose();
+  await expect(memoriesHeading).toBeVisible();
+  await expect(note).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, "space-context-lost.png") });
+
+  // The context comes back: the space is built again under the List, which stays open.
+  await page.evaluate(() =>
+    (window as unknown as { __lose: { restoreContext(): void } }).__lose.restoreContext(),
+  );
+  await expect(note).toHaveCount(0);
+  await expect(memoriesHeading).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(space).toBeVisible();
+  await expect(space.getByRole("button", { name: "Garden", exact: true })).toBeAttached();
+
+  // Lost again, and the person asks for the space back.
+  await page.waitForTimeout(500);
+  await lose();
+  await expect(note).toBeVisible();
+  await page.getByRole("button", { name: "Show the space again" }).click();
+  await expect(note).toHaveCount(0);
+  await expect(memoriesHeading).toHaveCount(0);
+  await expect(space).toBeVisible();
+  await expect(page.locator("canvas")).toHaveCount(1);
+  await page.waitForTimeout(1000);
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, "space-context-back.png") });
 
   await app.close();
   app = undefined;

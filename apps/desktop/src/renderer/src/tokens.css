@@ -65,6 +65,13 @@
   /* Connected: a soft green, always beside the word */
   --success: #82cb92;
 
+  /* Agents, on the project page only (its chart, agent table and marks), never in the scene.
+     Each differs in lightness as well as hue, so a stacked bar reads without colour. */
+  --agent-claude-code: #d97757; /* Claude's orange */
+  --agent-claude-desktop: #f2c4a9; /* a light peach of the same hue */
+  --agent-codex: #6f737a; /* OpenAI's brand is black and white: a neutral grey */
+  --agent-you: #9d9fa5;
+
   /* A failed job: the one red, always beside words that say what failed */
   --failure: #f26d6d;
   --failure-text: #f2b8b5;

@@ -267,7 +267,8 @@ export function MergeFlow({ memory, onDone }: { memory: Memory; onDone(): void }
           </button>
           <button
             type="button"
-            className={controls.button}
+            className={`${controls.button} ${styles.namesMemory}`}
+            title={`Use ${quoted(other.title)}’s text`}
             aria-pressed={theirText !== undefined && text === theirText}
             disabled={theirText === undefined}
             onClick={() => theirText !== undefined && setText(theirText)}

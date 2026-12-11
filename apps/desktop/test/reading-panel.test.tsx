@@ -217,6 +217,22 @@ class Store {
         this.host?.push([{ tbl: "memory", rowId: saved.id, op: "insert" }]);
         return { status: "saved", memory: saved };
       },
+      getSession: (p: { id: string }) => {
+        const taken = [...this.memories.values()].filter((m) => m.sessionId === p.id);
+        const summary = taken.find((m) => m.kind === "session_summary") ?? null;
+        return {
+          session: { id: p.id, title: "Planning the café", projectId: summary?.projectId ?? null },
+          summary,
+          memories: taken.filter((m) => m !== summary),
+        };
+      },
+      // The host moves a session's memories with it (the session summary included).
+      updateSession: (p: { id: string; project: string | null }) => {
+        for (const m of [...this.memories.values()]) {
+          if (m.sessionId === p.id) this.change(m.id, { projectId: p.project }, "user");
+        }
+        return { session: { id: p.id, title: "Planning the café", projectId: p.project } };
+      },
       archiveMemory: ({ id }: P) => this.change(id, { archived: true }, "user"),
       restoreMemory: ({ id }: P) => this.change(id, { archived: false }, "user"),
       restoreMemoryVersion: ({ id, version }: P) => {
@@ -363,7 +379,7 @@ describe("reading", () => {
     expect(classOf(title).some((c) => /title/.test(c))).toBe(true);
     expect(rule("title")).toContain("var(--font-memory)");
     expect(rule("title")).toContain("var(--weight-memory-title)");
-    expect(classOf(body).some((c) => /body/.test(c))).toBe(true);
+    expect(classOf(body.closest("div") as HTMLElement).some((c) => /body/.test(c))).toBe(true);
     expect(rule("body")).toContain("var(--font-memory)");
     expect(classOf(meta.closest("header") as HTMLElement).some((c) => /header/.test(c))).toBe(true);
     expect(rule("header")).toContain("var(--font-sans)");
@@ -372,6 +388,53 @@ describe("reading", () => {
     expect(within(panel()).getByRole("button", { name: "Quán" })).toBeTruthy();
     expect(within(panel()).getByRole("button", { name: "Planning the café" })).toBeTruthy();
     expect(within(panel()).getByRole("button", { name: "Morning routine" })).toBeTruthy();
+  });
+
+  it("renders the body as Markdown with the documents' safety rules (UI-25)", async () => {
+    const store = seed();
+    store.add(
+      memory("md", {
+        title: "Formatted",
+        body: "**bold** and a [link](https://example.com)\n\n- one\n- two\n\n<b>raw</b> ![pic](https://example.com/x.png)",
+      }),
+    );
+    store.start();
+    renderApp({ selectedMemoryId: "md" });
+    await screen.findByRole("heading", { name: "Formatted" });
+    expect(within(panel()).getByText("bold").tagName).toBe("STRONG");
+    expect(within(panel()).getAllByRole("listitem")).toHaveLength(2);
+    // A web link is shown with its address and does nothing; raw HTML is dropped; no picture loads.
+    expect(within(panel()).getByText("link").getAttribute("title")).toBe("https://example.com");
+    expect(within(panel()).queryByRole("link")).toBeNull();
+    expect(panel().querySelector("b")).toBeNull();
+    expect(panel().querySelector("img")).toBeNull();
+  });
+
+  it("keeps a memory's own line breaks and shows bare <Tag> text, creating no element (UI-25)", async () => {
+    const store = seed();
+    store.add(
+      memory("lines", {
+        title: "Short lines",
+        body: "Done: wired the panel\nDecided: use <ReadingPanel> for detail\nOpen: a <select> and <script>alert(1)</script>",
+      }),
+    );
+    store.start();
+    renderApp({ selectedMemoryId: "lines" });
+    await screen.findByRole("heading", { name: "Short lines" });
+    const paragraph = (await screen.findByText(/^Done: wired the panel/)).closest(
+      "p",
+    ) as HTMLElement;
+    const body = paragraph.parentElement as HTMLElement;
+    // The tags are text, not dropped.
+    expect(body.textContent).toContain("use <ReadingPanel> for detail");
+    expect(body.textContent).toContain("a <select> and <script>alert(1)</script>");
+    // No HTML element was made from them.
+    expect(body.querySelector("readingpanel, select, script")).toBeNull();
+    // The line breaks stay in the text, and the style that shows them is on the body's paragraphs.
+    expect(paragraph.textContent).toContain("Done: wired the panel\nDecided:");
+    expect(paragraph.closest("div")?.className).toMatch(/lines/);
+    const css = readFileSync(resolve("src/renderer/src/sheets/docs/MemoryBody.module.css"), "utf8");
+    expect(css).toMatch(/\.lines p,\s*\.lines li \{[^}]*white-space: pre-line/);
   });
 
   it("says when the memory is gone", async () => {
@@ -406,13 +469,24 @@ describe("editing in place", () => {
     expect(await screen.findByText("Uống mỗi sáng ☕ nhé")).toBeTruthy();
     expect(loadDraft("m1")).toBeUndefined();
 
-    // The toast offers to undo it; Undo restores the version before, as a new version.
+    // The toast offers to undo it; Undo puts back the text this edit changed, as a new version.
     const toast = await screen.findByRole("status", { name: "Undo" });
     expect(within(toast).getByText("Edited “Cà phê sữa đá”")).toBeTruthy();
     await user.click(within(toast).getByRole("button", { name: "Undo" }));
     await waitFor(() =>
-      expect(host.last("restoreMemoryVersion")).toEqual({ id: "m1", version: 1, reason: "undo" }),
+      expect(host.last("updateMemory")).toEqual({
+        id: "m1",
+        reason: "undo",
+        body: "Uống mỗi sáng ☕",
+      }),
     );
+    // The undo is itself a version in the history (nothing is overwritten): original, edit, undo.
+    expect(store.versions.get("m1")?.map((v) => [v.changedBy, v.reason])).toEqual([
+      ["claude-code", null],
+      ["user", "sửa lỗi"],
+      ["user", "undo"],
+    ]);
+    expect(store.versions.get("m1")?.at(-1)?.body).toBe("Uống mỗi sáng ☕");
 
     // Clicking the text edits too; Cancel leaves without saving.
     await user.click(await screen.findByText("Uống mỗi sáng ☕"));
@@ -421,6 +495,55 @@ describe("editing in place", () => {
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(shown().editing).toBe("none");
     expect(host.count("updateMemory")).toBe(saves);
+  });
+
+  it("Esc leaves edit mode first, asks if the text changed, and leaves no draft behind (UI-26)", async () => {
+    seed().start();
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "Cà phê sữa đá" });
+
+    // Nothing changed: Esc ends the edit, the panel stays, and the next Esc closes it.
+    await user.keyboard("e");
+    expect(shown().editing).toBe("existing");
+    await user.keyboard("{Escape}");
+    expect(shown()).toMatchObject({ editing: "none", selectedMemoryId: "m1" });
+    expect(loadDraft("m1")).toBeUndefined();
+
+    // Changed: the discard question; Keep editing keeps the text, Discard throws it away.
+    await user.keyboard("e");
+    await user.type(bodyBox(), " nhé");
+    await user.keyboard("{Escape}");
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Discard your changes?")).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+    expect(shown().editing).toBe("existing");
+    expect(bodyBox()).toHaveProperty("value", "Uống mỗi sáng ☕ nhé");
+    await user.keyboard("{Escape}");
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Discard" }),
+    );
+    expect(shown()).toMatchObject({ editing: "none", selectedMemoryId: "m1" });
+    expect(loadDraft("m1")).toBeUndefined();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await user.keyboard("{Escape}");
+    expect(shown().selectedMemoryId).toBeNull();
+  });
+
+  it("Cancel on a changed edit asks the same question (UI-46)", async () => {
+    const host = seed().start();
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "Cà phê sữa đá" });
+    await user.keyboard("e");
+    await user.type(bodyBox(), "!");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(shown().editing).toBe("existing");
+    await user.click(within(dialog).getByRole("button", { name: "Discard" }));
+    expect(shown().editing).toBe("none");
+    expect(host.count("updateMemory")).toBe(0);
+    expect(loadDraft("m1")).toBeUndefined();
   });
 
   it("E does nothing while typing in a field", async () => {
@@ -555,6 +678,57 @@ describe("editing in place", () => {
     expect(store.versions.get("m1")?.length).toBe(4);
   });
 
+  it("changing a session summary's project moves its session, never the summary alone (UI-51)", async () => {
+    const store = seed();
+    store.add(
+      memory("sum", {
+        title: "Planning the café",
+        kind: "session_summary",
+        sessionId: "s1",
+        source: "claude-code",
+      }),
+    );
+    const host = store.start();
+    const user = userEvent.setup();
+    renderApp({ selectedMemoryId: "sum" });
+    await screen.findByRole("heading", { name: "Planning the café" });
+    await screen.findByRole("option", { name: "Quán" });
+    await user.selectOptions(screen.getByRole("combobox", { name: "Project" }), "p1");
+    await waitFor(() => expect(host.last("updateSession")).toEqual({ id: "s1", project: "p1" }));
+    expect(host.calls.filter((c) => c.method === "updateMemory" && "project" in c.params)).toEqual(
+      [],
+    );
+    await waitFor(() =>
+      expect((screen.getByRole("combobox", { name: "Project" }) as HTMLSelectElement).value).toBe(
+        "p1",
+      ),
+    );
+  });
+
+  it("moving a session's summary says what else moved, and Undo puts each memory back in its own project (UI-51)", async () => {
+    const store = seed();
+    store.add(
+      memory("sum", { title: "Planning the café", kind: "session_summary", sessionId: "s1" }),
+    );
+    store.add(memory("x", { title: "Menu idea", sessionId: "s1", projectId: "p2" }));
+    store.add(memory("y", { title: "Rent", sessionId: "s1" }));
+    store.start();
+    const user = userEvent.setup();
+    renderApp({ selectedMemoryId: "sum" });
+    await screen.findByRole("heading", { name: "Planning the café" });
+    await screen.findByRole("option", { name: "Quán" });
+    await user.selectOptions(screen.getByRole("combobox", { name: "Project" }), "p1");
+    const toast = await screen.findByRole("status", { name: "Undo" });
+    expect(
+      within(toast).getByText(/Moved “Planning the café”, and 2 more from the same session/),
+    ).toBeTruthy();
+    const projectOf = (id: string) => store.memories.get(id)?.projectId ?? null;
+    expect(["sum", "x", "y"].map(projectOf)).toEqual(["p1", "p1", "p1"]);
+    await user.click(within(toast).getByRole("button", { name: "Undo" }));
+    // The memory that lived in Quán goes back there, not to where the summary was.
+    await waitFor(() => expect(["sum", "x", "y"].map(projectOf)).toEqual([null, "p2", null]));
+  });
+
   it("Ctrl+Z right after changing the kind undoes it, though focus is still on the select", async () => {
     const store = seed();
     const host = store.start();
@@ -566,8 +740,9 @@ describe("editing in place", () => {
     await screen.findByText("Edited “Cà phê sữa đá”");
     expect(document.activeElement).toBe(kind);
     await user.keyboard("{Control>}z{/Control}");
+    // Only the kind goes back (UI-18).
     await waitFor(() =>
-      expect(host.last("restoreMemoryVersion")).toEqual({ id: "m1", version: 1, reason: "undo" }),
+      expect(host.last("updateMemory")).toEqual({ id: "m1", reason: "undo", kind: "note" }),
     );
   });
 
@@ -758,6 +933,35 @@ describe("links", () => {
     await waitFor(() =>
       expect(host.last("linkMemories")).toEqual({ from: "m1", to: "m3", kind: "derived_from" }),
     );
+  });
+
+  it("removing a link has an Undo that puts it back with its kind (UI-17)", async () => {
+    const store = seed();
+    const host = store.start();
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "Cà phê sữa đá" });
+    await user.click(screen.getByRole("button", { name: /^Remove link to/ }));
+    await waitFor(() => expect(host.last("unlinkMemories")).toEqual({ from: "m1", to: "m2" }));
+    const toast = await screen.findByRole("status", { name: "Undo" });
+    await user.click(within(toast).getByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(host.last("linkMemories")).toEqual({ from: "m1", to: "m2", kind: "related" }),
+    );
+  });
+
+  it("Esc in the link picker gives the focus back to Add link (UI-41)", async () => {
+    const store = seed();
+    store.start();
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "Cà phê sữa đá" });
+    await user.click(screen.getByRole("button", { name: "Add link" }));
+    await user.click(screen.getByRole("searchbox", { name: /Find a memory/ }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("searchbox", { name: /Find a memory/ })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add link" }));
+    expect(shown().selectedMemoryId).toBe("m1");
   });
 });
 

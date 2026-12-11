@@ -26,16 +26,24 @@ interface Turn {
 
 const STILL: Turn = { cos: 1, sin: 0, angle: 0 };
 
-function createOrbitClock() {
+export function createOrbitClock() {
   /** Seconds of motion so far. */
   let time = 0;
-  let rates = new Map<string, number>();
+  /**
+   * Each planet's pace and where it was when that pace began: its angle is `from + rate × (time
+   * − since)`. A new pace (another innermost orbit, a radius that grew) starts from where the
+   * planet is, so it never jumps (SP-4).
+   */
+  let orbits = new Map<string, { rate: number; from: number; since: number }>();
   const turns = new Map<string, Turn>();
+
+  const angleOf = (o: { rate: number; from: number; since: number }) =>
+    o.from + o.rate * (time - o.since);
 
   const recompute = () => {
     turns.clear();
-    for (const [id, rate] of rates) {
-      const angle = rate * time;
+    for (const [id, o] of orbits) {
+      const angle = angleOf(o);
       turns.set(id, { cos: Math.cos(angle), sin: Math.sin(angle), angle });
     }
   };
@@ -44,7 +52,15 @@ function createOrbitClock() {
     /** The planets whose orbits the clock turns. Call when the scene changes. */
     setPlanets(planets: readonly Pick<ScenePlanet, "projectId" | "orbitRadius">[]) {
       const inner = Math.min(...planets.map((p) => p.orbitRadius));
-      rates = new Map(planets.map((p) => [p.projectId, orbitRate(p.orbitRadius, inner)]));
+      const next = new Map<string, { rate: number; from: number; since: number }>();
+      for (const p of planets) {
+        const rate = orbitRate(p.orbitRadius, inner);
+        const old = orbits.get(p.projectId);
+        if (old && old.rate === rate) next.set(p.projectId, old);
+        // A planet already going round keeps its place; a new one starts at the back end's.
+        else next.set(p.projectId, { rate, from: old ? angleOf(old) : 0, since: time });
+      }
+      orbits = next;
       recompute();
     },
     /** Moves the clock on by `seconds`. */
@@ -64,9 +80,25 @@ function createOrbitClock() {
       const t = projectId ? (turns.get(projectId) ?? STILL) : STILL;
       return { x: x * t.cos - z * t.sin, z: x * t.sin + z * t.cos };
     },
+    /** `at`, written into `out`: for the frame loop, which must not make garbage per moon. */
+    into(
+      out: { x: number; z: number },
+      projectId: string | null,
+      x: number,
+      z: number,
+    ): { x: number; z: number } {
+      const t = projectId ? (turns.get(projectId) ?? STILL) : STILL;
+      out.x = x * t.cos - z * t.sin;
+      out.z = x * t.sin + z * t.cos;
+      return out;
+    },
     /** For tests: back to the start. */
     reset() {
       time = 0;
+      for (const o of orbits.values()) {
+        o.from = 0;
+        o.since = 0;
+      }
       recompute();
     },
   };

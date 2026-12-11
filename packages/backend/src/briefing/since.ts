@@ -1,6 +1,7 @@
 // The short "what changed" note for a resumed session (decision 9). Database reads only.
 import { memoriesSince, summariesSince } from "../db/briefing-rows.js";
 import type { Store } from "../db/open.js";
+import { nameText, safeLine } from "./briefing.js";
 
 const LIMIT = 8;
 const MAX_TITLE = 160;
@@ -14,8 +15,8 @@ const clip = (text: string, max: number): string =>
 const lines = (text: string): string[] =>
   text
     .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l !== "");
+    .filter((l) => l.trim() !== "")
+    .map(safeLine);
 
 export interface SinceOptions {
   projectId: string | null;
@@ -42,7 +43,7 @@ export function buildSinceNote(store: Store, { projectId, since }: SinceOptions)
     out.push("New memories:");
     for (const m of memories.slice(0, LIMIT)) {
       out.push(
-        `- ${clip(m.title, MAX_TITLE)} (id ${m.id}): ${clip(lines(m.body)[0] ?? "", MAX_LINE)}`,
+        `- ${nameText(m.title, MAX_TITLE)} (id ${m.id}): ${clip(lines(m.body)[0] ?? "", MAX_LINE)}`,
       );
     }
     if (memories.length > LIMIT) out.push(MORE_LINE);
@@ -52,7 +53,7 @@ export function buildSinceNote(store: Store, { projectId, since }: SinceOptions)
     out.push("New session summaries:");
     for (const { session: s, summaryBody } of summaries.slice(0, LIMIT)) {
       out.push(
-        `- ${clip(s.title, MAX_TITLE)} (${s.client}, ${s.startedAt.slice(0, 10)}, id ${s.id})`,
+        `- ${nameText(s.title, MAX_TITLE)} (${s.client}, ${s.startedAt.slice(0, 10)}, id ${s.id})`,
       );
       for (const l of lines(summaryBody).slice(0, SUMMARY_LINES))
         out.push(`  ${clip(l, MAX_LINE)}`);

@@ -25,6 +25,11 @@
 }
 
 /* Closing: it slides back out the way it came, one step faster (ReadingPanel's CLOSE_MS). */
+/* The panel itself takes the focus as it opens: a landing place, not a control, so no ring. */
+.panel:focus {
+  outline: none;
+}
+
 .panel[data-closing] {
   opacity: 0;
   transform: translateX(calc((100% + 16px) * var(--motion)));
@@ -63,7 +68,9 @@
 .project {
   align-self: flex-start;
   max-width: 100%;
-  padding: 0;
+  /* The hit area is 24px high (WCAG 2.5.8); the margin takes the room back so nothing moves. */
+  padding: 3px 0;
+  margin: -3px 0;
   border: 0;
   background: none;
   color: var(--link);
@@ -106,7 +113,7 @@
   overflow-y: auto;
   padding: 4px 20px 24px;
   scrollbar-width: thin;
-  scrollbar-color: var(--hairline) transparent;
+  scrollbar-color: var(--muted) transparent;
 }
 
 .state {
@@ -157,7 +164,6 @@
   font-family: var(--font-memory);
   font-size: 15px;
   line-height: 1.6;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
@@ -168,11 +174,14 @@
   font-size: 20px;
   font-weight: var(--weight-memory-title);
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 /* Kind, project and pin: labels on the left, controls on the right. */
 .details {
   display: grid;
+  /* A track of its own width, not the widest select's: a long project name must not widen the panel. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin: 18px 0 0;
   padding: 14px 0 0;
@@ -185,6 +194,12 @@
   gap: 10px;
   min-height: 30px;
   color: var(--text);
+}
+
+.detail > select {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .detailLabel {
@@ -229,4 +244,14 @@
 .text::selection,
 .text *::selection {
   background: var(--mark);
+}
+
+/* Windows' contrast themes remove box-shadow, so the edges and the selected states drawn with one
+   are drawn again as outlines, in system colours. Focus rings stay the app's own outline. */
+@media (forced-colors: active) {
+  /* :focus too: the panel takes the focus as it opens, and its own :focus rule removes the ring. */
+  .panel,
+  .panel:focus {
+    outline: 1px solid CanvasText;
+  }
 }

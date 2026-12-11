@@ -59,14 +59,17 @@ function focusHeading(id: string) {
  * palette and the status chip send you to a page the same way.
  */
 /** The index's default width, and how far its edge may be dragged. */
-const INDEX_WIDTH = 224;
+const INDEX_WIDTH = 256;
 const INDEX_MIN = 180;
 const INDEX_MAX = 340;
 
 export function SettingsSheet() {
-  const [{ sheetTarget }] = useAppState();
+  const [{ sheetTarget, sheetSeq }] = useAppState();
   const [current, setCurrent] = useState<string>(() => pageFor(sheetTarget));
-  const [stored, setIndexWidth, resetIndexWidth] = useStoredSize("settings.index");
+  const [stored, setIndexWidth, resetIndexWidth] = useStoredSize("settings.index", {
+    min: INDEX_MIN,
+    max: INDEX_MAX,
+  });
   const indexWidth = stored ?? INDEX_WIDTH;
   const index = useRef<HTMLElement>(null);
 
@@ -85,12 +88,14 @@ export function SettingsSheet() {
   }, [current, focusPending]);
 
   // SheetFrame focuses the sheet when it opens, after this effect would run: wait a frame so the
-  // heading gets focus last. A new target while the sheet is open lands there too.
+  // heading gets focus last. A new target while the sheet is open lands there too, and so does
+  // the same one asked for again (`sheetSeq`).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: sheetSeq is the trigger
   useEffect(() => {
     if (!sheetTarget) return;
     const frame = requestAnimationFrame(() => goTo(sheetTarget));
     return () => cancelAnimationFrame(frame);
-  }, [sheetTarget, goTo]);
+  }, [sheetTarget, sheetSeq, goTo]);
 
   return (
     <SheetFrame title="Settings">

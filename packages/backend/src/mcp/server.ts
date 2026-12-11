@@ -110,6 +110,7 @@ export function createMcpServer({
     caller,
     summarizerSession ? summarizerTools(summarizerSession) : ALL_TOOLS,
     onWrite,
+    { strict: !summarizerSession },
   );
   return server;
 }

@@ -163,13 +163,26 @@ export function Palette() {
     .map((hit) => hit.id)
     .join("\n");
   const searching = typed && search.data === undefined;
+  // The hits on screen answer an earlier query: shown dimmed, not lit, not opened (UI-12).
+  const stale = search.stale;
   const { searchLit } = state;
   useEffect(() => {
-    if (searching) return;
+    if (searching || stale) return;
     const ids = litKey === "" ? [] : litKey.split("\n");
     if (ids.length === searchLit.length && ids.every((hitId, i) => hitId === searchLit[i])) return;
     dispatch({ type: "lightSearch", ids });
-  }, [searching, litKey, searchLit, dispatch]);
+  }, [searching, stale, litKey, searchLit, dispatch]);
+
+  // Enter while the answer for what is typed is still on its way waits for it, then opens the
+  // top (or highlighted) result of that answer, never one left over from the last query.
+  const [enterWaiting, setEnterWaiting] = useState(false);
+  const settled = !stale && !(searching && !search.isError);
+  useEffect(() => {
+    if (!enterWaiting || !settled) return;
+    setEnterWaiting(false);
+    const item = flat[active];
+    if (item) activate(item, dispatch);
+  }, [enterWaiting, settled, flat, active, dispatch]);
 
   // The row the arrows reach stays on screen.
   const keepInView = useCallback((row: HTMLDivElement | null) => {
@@ -198,6 +211,10 @@ export function Palette() {
         move(-1);
         break;
       case "Enter": {
+        if (!settled) {
+          setEnterWaiting(true);
+          break;
+        }
         const item = flat[active];
         if (item) activate(item, dispatch);
         break;
@@ -246,8 +263,8 @@ export function Palette() {
             className={styles.input}
             type="text"
             role="combobox"
-            aria-expanded="true"
-            aria-controls={`${id}-list`}
+            aria-expanded={flat.length > 0}
+            aria-controls={flat.length > 0 ? `${id}-list` : undefined}
             aria-activedescendant={current}
             aria-autocomplete="list"
             aria-label="Search everything"
@@ -260,19 +277,20 @@ export function Palette() {
             onChange={(event) => {
               setQuery(event.target.value);
               setActiveKey(null); // a new search starts at its top
+              setEnterWaiting(false);
             }}
             onKeyDown={onKeyDown}
           />
           <kbd className={styles.key}>Esc</kbd>
         </div>
-        <div className={styles.scopes} role="tablist" aria-label="Search in">
+        {/* biome-ignore lint/a11y/useSemanticElements: a row of toggle buttons, not a form fieldset */}
+        <div className={styles.scopes} role="group" aria-label="Search in">
           {SCOPES.map((s) => (
             <button
               key={s}
               type="button"
-              role="tab"
               tabIndex={-1}
-              aria-selected={s === scope}
+              aria-pressed={s === scope}
               className={styles.scope}
               // Keeps focus in the box.
               onMouseDown={(event) => event.preventDefault()}
@@ -287,7 +305,14 @@ export function Palette() {
           </span>
         </div>
         {flat.length > 0 && (
-          <div className={styles.results} id={`${id}-list`} role="listbox" aria-label="Results">
+          <div
+            className={styles.results}
+            id={`${id}-list`}
+            role="listbox"
+            aria-label="Results"
+            aria-busy={stale || undefined}
+            data-stale={stale ? "" : undefined}
+          >
             {groups.map(({ group, items }) => (
               // biome-ignore lint/a11y/useSemanticElements: a fieldset is not allowed inside a listbox; ARIA groups are
               <div key={group} role="group" aria-labelledby={`${id}-group-${group}`}>

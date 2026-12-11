@@ -1,8 +1,11 @@
+import type { Store } from "../../db/open.js";
 import {
   archiveSession,
+  countSessions,
   getSession,
   getSessionInput,
   idInput,
+  type ListSessionsInput,
   listSessions,
   listSessionsInput,
   restoreSession,
@@ -11,7 +14,30 @@ import {
   updateSession,
   updateSessionInput,
 } from "../../ops/sessions.js";
+import type { Caller, Session } from "../../types.js";
 import { defineTool, type ToolDef } from "../tools.js";
+import { archivedProjectNote } from "./notes.js";
+
+export interface SessionPage {
+  /** How many sessions match, over every page. */
+  total: number;
+  offset: number;
+  /** The offset of the next page, or null on the last one. */
+  nextOffset: number | null;
+  sessions: Session[];
+}
+
+/**
+ * session_list's answer: a page with its total, like memory_list's (B-10). Only the tool is
+ * wrapped: the app's host calls listSessions itself and keeps its plain list.
+ */
+function sessionPage(store: Store, caller: Caller, raw: ListSessionsInput): SessionPage {
+  const input = listSessionsInput.parse(raw);
+  const sessions = listSessions(store, caller, input);
+  const total = countSessions(store, caller, input);
+  const end = input.offset + sessions.length;
+  return { total, offset: input.offset, nextOffset: end < total ? end : null, sessions };
+}
 
 export const sessionTools: ToolDef[] = [
   defineTool({
@@ -22,14 +48,15 @@ export const sessionTools: ToolDef[] = [
     input: saveSessionSummaryInput,
     op: saveSessionSummary,
     writes: true,
+    note: (store, _input, result) => archivedProjectNote(store, result.session.projectId),
   }),
   defineTool({
     name: "session_list",
     title: "List sessions",
     description:
-      "List recorded sessions and chats, newest first, with their summaries' titles. Filter by project or general (unfiled), client, unsummarized, and since or until, ISO dates such as 2026-12-01. Page with offset. Use it to find what happened recently or on a given day.",
+      "List recorded sessions and chats, newest first, with their summaries' titles. Filter by project or general (unfiled), client, unsummarized, and since or until, ISO dates such as 2026-12-01. Returns total, nextOffset and a page of sessions: pass nextOffset as offset for the next page. Use it to find what happened recently or on a given day.",
     input: listSessionsInput,
-    op: listSessions,
+    op: sessionPage,
     writes: false,
   }),
   defineTool({

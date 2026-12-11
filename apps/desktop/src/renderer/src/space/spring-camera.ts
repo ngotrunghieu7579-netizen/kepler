@@ -70,6 +70,13 @@ export function stepCamera(
   return moving;
 }
 
+/**
+ * Whether the camera cuts straight to its goal instead of gliding: with reduced motion, and under
+ * a sheet, the palette or a dialog, where the space is dimmed and still (SP-28).
+ */
+export const cutsToGoal = (dimmed: boolean, reducedMotion: boolean): boolean =>
+  dimmed || reducedMotion;
+
 /** `angle` moved by whole turns to within half a turn of `from`: the short way round. */
 export function nearestTurn(angle: number, from: number): number {
   let a = angle;
@@ -77,6 +84,12 @@ export function nearestTurn(angle: number, from: number): number {
   while (a - from < -Math.PI) a += 2 * Math.PI;
   return a;
 }
+
+/**
+ * Home's turn: the whole turn nearest to the system's turn `az`, so Home brings the view back to
+ * the home angle the short way round, however far it was dragged or has turned by itself (SP-25).
+ */
+export const homeTurn = (az: number): number => Math.round(az / (2 * Math.PI)) * 2 * Math.PI;
 
 /** The room the window leaves for the system, beside the home screen's legend. */
 function usableShare(width: number): number {
@@ -93,6 +106,16 @@ export function homeDistance(extent: number, width: number, height: number): num
   const tanH = Math.tan(deg(VIEW.fov / 2));
   const aspect = height > 0 ? width / height : 1;
   return Math.max(e / (tanH * aspect * usableShare(width)), (e * 0.62) / tanH);
+}
+
+/**
+ * The camera's far plane for a system of this extent (SP-12): the farthest the camera can stand
+ * (home, zoomed all the way out) plus the whole system behind what it looks at, with room to
+ * spare. Never under 400, the old fixed value.
+ */
+export function farPlane(extent: number, width: number, height: number): number {
+  const e = Number.isFinite(extent) && extent > 0 ? extent : 0;
+  return Math.max(400, (homeDistance(e, width, height) * VIEW.zoom.max + e) * 1.25);
 }
 
 /** How far the camera stands from a planet: the prototype's, or farther for a wide ring of moons. */

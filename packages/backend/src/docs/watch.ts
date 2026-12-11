@@ -9,9 +9,13 @@ export interface DocWatchOptions {
   onError: (error: Error) => void;
   /** Events for one project within this long are reported once. An editor's save is several events. */
   debounceMs?: number;
+  /** The first pause before a failed watch starts again; tests shorten it. */
+  restartMs?: number;
 }
 
 export const DOC_WATCH_DEBOUNCE_MS = 400;
+export const DOC_WATCH_RESTART_MS = 1_000;
+const DOC_WATCH_RESTART_MAX_MS = 60_000;
 
 /**
  * The project folder a watch event belongs to, or undefined for one to ignore: a name that
@@ -46,21 +50,54 @@ export function watchDocs(dataDir: string, options: DocWatchOptions): () => void
     );
   };
 
+  // A watch that fails (the folder deleted or renamed, a network or antivirus hiccup, some wakes)
+  // is started again after a pause that doubles up to a minute (G-22). A restart re-indexes every
+  // project, since changes made while nothing watched were missed.
+  const firstRetry = options.restartMs ?? DOC_WATCH_RESTART_MS;
+  let retryMs = firstRetry;
   let watcher: FSWatcher | undefined;
-  try {
-    const root = join(dataDir, "projects");
-    mkdirSync(root, { recursive: true });
-    watcher = watch(root, { recursive: true, persistent: false }, (_event, filename) => {
-      if (filename === null) return schedule(null);
-      const slug = slugOfEvent(String(filename));
-      if (slug !== undefined) schedule(slug);
-    });
-    watcher.on("error", (error) => onError(error));
-  } catch (error) {
-    onError(error as Error);
-  }
+  let restart: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+
+  const fail = (error: Error) => {
+    onError(error);
+    watcher?.close();
+    watcher = undefined;
+    if (stopped || restart) return;
+    restart = setTimeout(() => {
+      restart = undefined;
+      retryMs = Math.min(retryMs * 2, DOC_WATCH_RESTART_MAX_MS);
+      if (start()) schedule(null);
+    }, retryMs);
+    restart.unref?.();
+  };
+
+  const start = (): boolean => {
+    if (stopped) return false;
+    try {
+      const root = join(dataDir, "projects");
+      mkdirSync(root, { recursive: true });
+      const w = watch(root, { recursive: true, persistent: false }, (_event, filename) => {
+        retryMs = firstRetry; // it works again: the next failure starts from a short pause
+        if (filename === null) return schedule(null);
+        const slug = slugOfEvent(String(filename));
+        if (slug !== undefined) schedule(slug);
+      });
+      w.on("error", (error) => {
+        if (watcher === w) fail(error);
+      });
+      watcher = w;
+      return true;
+    } catch (error) {
+      fail(error as Error);
+      return false;
+    }
+  };
+  start();
 
   return () => {
+    stopped = true;
+    clearTimeout(restart);
     for (const timer of timers.values()) clearTimeout(timer);
     timers.clear();
     watcher?.close();

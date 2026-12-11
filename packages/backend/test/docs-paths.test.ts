@@ -28,8 +28,32 @@ describe("docRelPath", () => {
       "a/b\u0000.md",
       "a/b<c>.md",
       `${"a".repeat(148)}.md`,
+      // B-28: device names Windows also reserves, bidirectional controls, a leading space, and
+      // .recycle at any depth.
+      "CONIN$.md",
+      "conout$.md",
+      "COM¹.md",
+      "lpt³.md",
+      "x‮gnp.md",
+      "a⁦b.md",
+      " lead.md",
+      "sub/ lead/x.md",
+      "sub/.recycle/x.md",
+      "sub/.Recycle/deeper/x.md",
     ]) {
       expect(() => docRelPath(bad, {}), bad).toThrow(KeplerError);
+    }
+  });
+
+  it("still accepts names that only look like device names", () => {
+    for (const ok of [
+      "console.md",
+      "COM10.md",
+      "a/conin.md",
+      "recycle/x.md",
+      "sub/.recycled/x.md",
+    ]) {
+      expect(docRelPath(ok), ok).toBe(ok);
     }
   });
 

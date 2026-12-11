@@ -103,17 +103,28 @@ export function Links({ detail }: { detail: MemoryDetail }) {
     unlight();
     const ends =
       l.direction === "out" ? { from: memory.id, to: l.id } : { from: l.id, to: memory.id };
+    // The host removes every kind between these ends: the undo puts each one back.
+    const kinds = links
+      .filter((other) => other.direction === l.direction && other.id === l.id)
+      .map((other) => other.kind);
     try {
-      await unlink.mutateAsync(ends);
+      await unlink.mutateAsync({ ...ends, kinds, title: l.title });
     } catch (err) {
       setError(`Couldn't remove the link. ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
+  // Add link is only there again after the picker has gone: it takes the focus back then (UI-41).
+  const refocus = useRef(false);
   const closePicker = () => {
+    refocus.current = true;
     setAdding(false);
-    addButton.current?.focus();
   };
+  useEffect(() => {
+    if (adding || !refocus.current) return;
+    refocus.current = false;
+    addButton.current?.focus();
+  }, [adding]);
 
   return (
     <section className={styles.links} aria-labelledby={`${kindId}-heading`}>
@@ -175,7 +186,17 @@ export function Links({ detail }: { detail: MemoryDetail }) {
           onPick={async (hit) => {
             setError(null);
             try {
-              await link.mutateAsync({ from: memory.id, to: hit.id, kind });
+              // What is already between them stays when the new link is undone.
+              const existing = links
+                .filter((l) => l.direction === "out" && l.id === hit.id)
+                .map((l) => l.kind);
+              await link.mutateAsync({
+                from: memory.id,
+                to: hit.id,
+                kind,
+                existing,
+                title: hit.title,
+              });
               closePicker();
             } catch (err) {
               setError(`Couldn't link it. ${err instanceof Error ? err.message : String(err)}`);

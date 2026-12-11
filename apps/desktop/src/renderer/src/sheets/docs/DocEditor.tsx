@@ -2,10 +2,13 @@ import type { DocCurrent, DocView } from "@kepler/backend/protocol";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import controls from "../../components/controls.module.css";
 import { isDocChangedElsewhere } from "../../data/mutations";
+import { useUndo } from "../../data/undo";
 import { rpc } from "../../host";
 import { formatMoment } from "../../panel/labels";
 import styles from "./DocEditor.module.css";
+import { clearDocDraft, getDocDraft, registerDocEditor, setDocDraft } from "./doc-drafts";
 import { DOC_WHO } from "./labels";
+import { baseName, withoutMd } from "./tree-model";
 
 /** A pause in typing this long saves. Each save is a version in the document's history. */
 export const AUTOSAVE_MS = 1500;
@@ -30,17 +33,36 @@ export function DocEditor({
   doc: DocView;
   onDone(): void;
 }) {
-  const [text, setText] = useState(doc.content);
-  const [status, setStatus] = useState<Status>("saved");
+  const { path } = doc;
+  // Text left unsaved here before (the editor was left, the document moved) comes back as it was,
+  // against the version it was written on.
+  const [kept] = useState(() => getDocDraft(project, path));
+  const [text, setText] = useState(kept?.text ?? doc.content);
+  const [status, setStatus] = useState<Status>(kept ? "unsaved" : "saved");
   const [error, setError] = useState<string | null>(null);
   /** Set when a save was refused: what the document is now (null: it is gone). */
   const [conflict, setConflict] = useState<{ current: DocCurrent | null } | null>(null);
   const latest = useRef(text);
-  const base = useRef({ version: doc.version, content: doc.content });
+  const base = useRef(
+    kept
+      ? { version: kept.base, content: kept.baseContent }
+      : { version: doc.version, content: doc.content },
+  );
   const inFlight = useRef<Promise<boolean> | null>(null);
   const stopped = useRef(false);
   const field = useRef<HTMLTextAreaElement>(null);
-  const { path } = doc;
+  const { notify } = useUndo();
+
+  /** Keeps what is typed outside the editor until a save takes it (doc-drafts). */
+  const keep = useCallback(() => {
+    if (latest.current === base.current.content) clearDocDraft(project, path);
+    else
+      setDocDraft(project, path, {
+        text: latest.current,
+        base: base.current.version,
+        baseContent: base.current.content,
+      });
+  }, [project, path]);
 
   useEffect(() => {
     const area = field.current;
@@ -64,6 +86,7 @@ export function DocEditor({
             expected_version: expected ?? base.current.version,
           });
           base.current = { version: result.version, content };
+          keep();
           stopped.current = false;
           setError(null);
           setConflict(null);
@@ -83,7 +106,7 @@ export function DocEditor({
       inFlight.current = done;
       return done;
     },
-    [project, path],
+    [project, path, keep],
   );
 
   // Save after a pause in typing, unless a refused or failed save is waiting for an answer.
@@ -93,12 +116,24 @@ export function DocEditor({
     return () => clearTimeout(timer);
   }, [text, save]);
 
-  // Leaving the editor any other way than Done still saves what was typed.
+  // A move or rename of this document saves what is typed first (DocumentsPage).
+  useEffect(() => registerDocEditor(project, path, () => save()), [project, path, save]);
+
+  // Leaving the editor any other way than Done still saves what was typed. What can't be saved
+  // stays in doc-drafts, and opening the document again brings it back; the toast says so.
   useEffect(
     () => () => {
-      if (!stopped.current) void save();
+      const left = (saved: boolean) => {
+        // Moved with the document: it is still being edited, at its new place.
+        if (saved || !getDocDraft(project, path)) return;
+        notify(
+          `Your changes to ${withoutMd(baseName(path))} aren't saved yet. They're kept: open the document to finish.`,
+        );
+      };
+      if (stopped.current) left(false);
+      else void save().then(left);
     },
-    [save],
+    [save, project, path, notify],
   );
 
   // Someone else's newer version, while nothing here is unsaved: show it.
@@ -112,6 +147,7 @@ export function DocEditor({
 
   const change = (next: string) => {
     latest.current = next;
+    keep();
     setText(next);
     setStatus(next === base.current.content ? "saved" : "unsaved");
     if (error) {
@@ -145,6 +181,7 @@ export function DocEditor({
     if (!now) return onDone();
     base.current = { version: now.version, content: now.content };
     latest.current = now.content;
+    clearDocDraft(project, path);
     stopped.current = false;
     setText(now.content);
     setConflict(null);
@@ -163,6 +200,11 @@ export function DocEditor({
 
   return (
     <div className={styles.editor}>
+      {kept && !conflict && status !== "saved" && (
+        <p className={styles.conflictHelp} role="status">
+          Your unsaved changes from before are back. They save as you go on typing.
+        </p>
+      )}
       {conflict && (
         <div className={styles.conflict} role="alert">
           <p className={styles.conflictText}>

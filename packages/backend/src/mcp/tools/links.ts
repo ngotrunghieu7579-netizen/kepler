@@ -7,6 +7,7 @@ import {
   unlinkMemories,
 } from "../../ops/links.js";
 import { defineTool, type ToolDef } from "../tools.js";
+import { archivedMemoriesNote } from "./notes.js";
 
 export const linkTools: ToolDef[] = [
   defineTool({
@@ -26,12 +27,13 @@ export const linkTools: ToolDef[] = [
     input: linkInput,
     op: linkMemories,
     writes: true,
+    note: (store, input) => archivedMemoriesNote(store, [input.from, input.to]),
   }),
   defineTool({
     name: "memory_unlink",
     title: "Remove a link",
     description:
-      "Remove the link from one memory to another when it was wrong or no longer holds. Both memories stay.",
+      "Remove a link from one memory to another when it was wrong or no longer holds. Pass kind to remove only that kind of link; leave it out to remove every link from one to the other. Both memories stay.",
     input: unlinkInput,
     op: unlinkMemories,
     writes: true,

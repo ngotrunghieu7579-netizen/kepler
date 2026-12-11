@@ -11,8 +11,16 @@ body,
   margin: 0;
 }
 
+/* The window itself never scrolls: the top bar, the sheets and the dock are laid out to it.
+   `overflow: hidden` on body only hides the scrollbar; focus on anything that reaches past the
+   window's edge (a long legend) would still scroll the document and carry the chrome out of reach.
+   `clip` makes #root no scroll container at all, so what reaches past it adds nothing to scroll to. */
+#root {
+  overflow: clip;
+}
+
 /* Scrollbars in the palette's colors instead of Windows' classic ones with arrow buttons. The
-   thumb is the icon color (3:1 or more on sheets in both modes), on no track. Inherited, so every
+   thumb is the icon color (3:1 or more on sheets), on no track. Inherited, so every
    scrolling sheet, list and menu gets it; the reading panel keeps its own fainter one. */
 html {
   scrollbar-color: var(--muted) transparent;

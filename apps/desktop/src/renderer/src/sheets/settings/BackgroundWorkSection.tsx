@@ -38,6 +38,25 @@ export function BackgroundWorkSection() {
           </div>
         </dl>
       )}
+      {s && s.failed > 0 && (s.failedReasons ?? []).length > 0 && (
+        <div className={styles.block}>
+          <p className={styles.text}>Why they failed, newest first:</p>
+          <ul className={styles.list}>
+            {(s.failedReasons ?? []).map((r) => (
+              <li key={r.reason}>
+                <span className={styles.what}>
+                  {r.reason}
+                  {r.count > 1 && <span className={styles.size}>{` ${r.count} jobs`}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className={styles.hint}>
+            Choose Retry failed to try them again. The full error of each is in worker.log in the
+            logs folder.
+          </p>
+        </div>
+      )}
       {s?.paused && (
         <p className={`${styles.text} ${styles.block}`}>
           Summaries are paused. Copying transcripts and search indexing go on.

@@ -1,7 +1,7 @@
 /* One project's page, inside the Projects sheet. Sans for the app (headings, controls, help);
    the memory type for what is the person's (the description, memory titles, session titles). The page
-   scrolls; it is two columns when there is room (content left, settings right) and one when the
-   reading panel narrows the sheet. */
+   scrolls; under the name it has four tabs (Overview, Memories, Sessions, Settings), whose
+   own styles are in project/tabs.module.css. */
 .page {
   display: flex;
   flex: 1;
@@ -9,7 +9,8 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0 24px 24px 16px;
+  /* In the wide stage the page stays a readable 1180px column, centred, never a 1440px stretch. */
+  padding: 0 max(24px, calc((100% - 1180px) / 2)) 24px max(16px, calc((100% - 1180px) / 2));
   container-type: inline-size;
 }
 
@@ -49,6 +50,15 @@
   line-height: 1.25;
 }
 
+/* About me's line, which isn't editable: the same type as a project's description. */
+.fixed {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-memory);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
 /* Text that edits where it stands: it looks like text until the pointer says otherwise. */
 .text {
   display: block;
@@ -78,7 +88,7 @@
 }
 
 .text[data-empty] {
-  color: var(--muted);
+  color: var(--tertiary);
   font-family: var(--font-sans);
   font-size: 13px;
 }
@@ -105,157 +115,357 @@ textarea.edit {
   margin: 0 8px 12px;
 }
 
-.columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  gap: 8px 32px;
-  align-items: start;
-  padding-left: 8px;
+/* ---- Tabs (decisions, 2026-12-11) ---- */
+.identity > :last-child:not(.words) {
+  flex: none;
 }
 
-@container (max-width: 640px) {
-  .columns {
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 20px 8px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.tab {
+  position: relative;
+  height: 38px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 500;
+  transition: color var(--dur-fast) var(--ease);
+}
+
+.tab[aria-selected="true"] {
+  color: var(--text);
+}
+
+/* The selected tab is underlined in white: state by a line as well as by the brighter word. */
+.tab[aria-selected="true"]::after {
+  position: absolute;
+  right: 8px;
+  bottom: -1px;
+  left: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--text);
+  content: "";
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -4px;
+  border-radius: var(--radius-button);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tab:hover {
+    color: var(--text);
+  }
+}
+
+/* A tab's content fades in when it changes; a click is answered, nothing slides. */
+.panel {
+  padding-left: 8px;
+  animation: panel-in var(--dur-fast) var(--ease);
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---- Settings (decisions, 2026-12-11): rows in framed groups ----
+   Each setting is one row: what it is and does on the left, the control on the right. One spacing
+   scale: 24px inside a row, 6px from a title to its help, 12px between the parts of a control. */
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 980px;
+}
+
+.group {
+  border-radius: var(--radius-card);
+  box-shadow: var(--ring-hairline);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(200px, 320px) minmax(0, 1fr);
+  gap: 12px 48px;
+  min-width: 0;
+  margin: 0;
+  padding: 22px 24px;
+  border: 0;
+  border-top: 1px solid var(--divider);
+}
+
+.row:first-child {
+  border-top: 0;
+}
+
+@container (max-width: 720px) {
+  .row {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-.column {
+.rowWords {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 6px;
   min-width: 0;
 }
 
-.section {
+.rowTitle {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.rowHelp {
+  max-width: 44ch;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.rowControl {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: 12px;
   min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
 }
 
-.heading {
-  margin: 0;
-  padding: 0;
-  font-family: var(--font-sans);
-  font-size: 14px;
-  font-weight: 500;
+/* A control that sits alone at the row's end. */
+.end {
+  display: flex;
+  justify-content: flex-end;
+  align-self: stretch;
 }
 
-.help {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 1.45;
+.select {
+  min-width: 200px;
 }
 
-.plain {
+.quiet {
+  margin: 0;
+  padding-top: 2px;
+  color: var(--tertiary);
+  font-size: 13.5px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A framed list inside a control: projects to brief with, folders, pinned memories. */
+.box {
   align-self: stretch;
   margin: 0;
   padding: 0;
+  overflow: hidden;
   list-style: none;
+  border-radius: var(--radius-row);
+  box-shadow: var(--ring-hairline);
 }
 
-.surface {
+.box > li + li {
+  border-top: 1px solid var(--divider);
+}
+
+.item {
   display: flex;
+  gap: 12px;
   align-items: center;
-  gap: 10px;
-  color: var(--text-secondary);
-  font-size: 13px;
+  min-height: 46px;
+  padding: 6px 8px 6px 14px;
 }
 
 .check {
   display: flex;
+  gap: 12px;
   align-items: center;
-  gap: 8px;
-  min-height: 30px;
+  min-height: 46px;
+  padding: 0 14px;
+  font-size: 14px;
   cursor: pointer;
 }
 
-.check input {
-  accent-color: var(--primary);
+.grow {
+  flex: 1;
+  min-width: 0;
 }
 
-.folder {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--hairline);
+/* The checkbox: a 1px ring, filled white (the primary) when ticked, like the app's other checkboxes. */
+.tick {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border-radius: var(--radius-small);
+  background: var(--void);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  appearance: none;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease),
+    transform calc(var(--dur-fast) * var(--motion)) var(--ease);
+}
+
+.tick::after {
+  width: 9px;
+  height: 5px;
+  border-bottom: 2px solid var(--on-primary);
+  border-left: 2px solid var(--on-primary);
+  content: "";
+  opacity: 0;
+  transform: translateY(-1px) rotate(-45deg) scale(calc(1 - 0.4 * var(--motion)));
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.tick:checked {
+  background: var(--primary);
+  box-shadow: none;
+}
+
+.tick:checked::after {
+  opacity: 1;
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+.tick:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.check:active .tick {
+  transform: scale(var(--press-scale));
 }
 
 .path {
-  font-size: 13px;
-  overflow-wrap: anywhere;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-stretch: 87.5%;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .actions {
   display: flex;
-  gap: 2px;
-  margin-left: -11px;
+  flex: none;
+  gap: 4px;
 }
 
-.pinned {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  border-bottom: 1px solid var(--hairline);
+/* Row actions: quiet until pointed at, so the list reads as content first. */
+.small {
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    transform calc(var(--dur-fast) * var(--motion)) var(--ease);
+}
+
+.small:active {
+  transform: scale(var(--press-scale));
+}
+
+.small:focus-visible {
+  outline: 2px solid var(--focus);
 }
 
 .memory {
   display: flex;
   flex: 1;
+  gap: 10px;
   align-items: center;
-  gap: 8px;
   min-width: 0;
-  padding: 8px 6px;
+  padding: 6px 0;
   border: 0;
-  border-radius: var(--radius-button);
   background: transparent;
   color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
   text-align: left;
-}
-
-.memory:hover {
-  background: var(--raised);
 }
 
 .memory svg {
   flex: none;
-  color: var(--muted);
+  color: var(--text-secondary);
 }
 
 .memoryTitle {
   overflow: hidden;
-  font-family: var(--font-memory);
-  font-size: 15px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.session {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 6px;
-  border-bottom: 1px solid var(--hairline);
+.memory:focus-visible {
+  outline: 2px solid var(--focus);
+  border-radius: var(--radius-small);
 }
 
-.sessionTitle {
-  overflow: hidden;
-  font-family: var(--font-memory);
-  font-size: 15px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+@media (hover: hover) and (pointer: fine) {
+  .check:hover,
+  .box > .item:hover {
+    background: var(--raised);
+  }
+
+  .small:hover {
+    background: var(--sheet);
+    color: var(--text);
+  }
 }
 
-.when {
-  flex: none;
-  color: var(--text-secondary);
+.saves {
+  margin: 0 4px;
+  color: var(--tertiary);
   font-size: 12.5px;
+}
+
+/* Windows' contrast themes remove box-shadow, so the edges and the selected states drawn with one
+   are drawn again as outlines, in system colours. Focus rings stay the app's own outline. */
+@media (forced-colors: active) {
+  .group,
+  .box {
+    outline: 1px solid ButtonText;
+  }
+
+  .tick:not(:focus-visible) {
+    outline: 1px solid ButtonText;
+  }
+
+  .tick:checked:not(:focus-visible) {
+    outline: 2px solid Highlight;
+  }
 }

@@ -4,29 +4,47 @@ import {
   useIsMutating,
   useMutation,
   useMutationState,
+  useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import controls from "../../components/controls.module.css";
-import { useHostMutation } from "../../data/mutations";
+import { useHostMutation, useLongCall } from "../../data/mutations";
 import { keys, useBackupSettings, useBackups, useRefreshSettings } from "../../data/queries";
 import { rpc } from "../../host";
-import { ErrorText, fileName, formatWhen, plural, Result, Section } from "./Section";
+import { isStillRunning } from "../../rpc";
+import { ErrorText, fileName, formatWhen, plural, ReadError, Result, Section } from "./Section";
 import styles from "./settings.module.css";
 
 const megabytes = (bytes: number) =>
   `${(bytes / 1_000_000).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB`;
 
 /** How many to keep: typed, then saved when the field is left or Enter is pressed. */
-function KeepField({ keep, onSave }: { keep: number; onSave(keep: number): void }) {
+function KeepField({
+  keep,
+  saving,
+  onSave,
+}: {
+  keep: number;
+  saving: boolean;
+  onSave(keep: number): void;
+}) {
   const id = useId();
   const [text, setText] = useState(String(keep));
-  useEffect(() => setText(String(keep)), [keep]);
+  // The value last sent: Enter then leaving the field is one save, not two (G-25).
+  const sent = useRef(keep);
+  useEffect(() => {
+    sent.current = keep;
+    setText(String(keep));
+  }, [keep]);
   const save = () => {
     const n = Number(text);
-    if (Number.isInteger(n) && n >= 1 && n <= 1000 && n !== keep) onSave(n);
-    else setText(String(keep));
+    if (!Number.isInteger(n) || n < 1 || n > 1000) setText(String(keep));
+    else if (n !== sent.current) {
+      sent.current = n;
+      onSave(n);
+    }
   };
   return (
     <div className={styles.row}>
@@ -44,6 +62,8 @@ function KeepField({ keep, onSave }: { keep: number; onSave(keep: number): void 
         inputMode="numeric"
         className={`${controls.field} ${styles.number}`}
         value={text}
+        readOnly={saving}
+        aria-busy={saving}
         onChange={(event) => setText(event.target.value)}
         onBlur={save}
         onKeyDown={(event) => {
@@ -69,12 +89,27 @@ function useRestore() {
     mutationFn: (params: { path: string }) => rpc.call("restoreBackup", params),
     onSuccess: () => void client.invalidateQueries({ queryKey: keys.backups() }),
   });
-  const running = useIsMutating({ mutationKey: RESTORE }) > 0;
+  const pending = useIsMutating({ mutationKey: RESTORE }) > 0;
   const last = useMutationState<RestoreState>({
     filters: { mutationKey: RESTORE },
     select: (m) => m.state as RestoreState,
   }).at(-1);
-  return { start: restore.mutate, running, last };
+  // A restore past the 10-minute call limit may still run in the host: ask the host, not the
+  // call, so the buttons stay off until it is really done (G-26).
+  const overran = !pending && last?.status === "error" && isStillRunning(last.error);
+  const host = useQuery({
+    queryKey: ["restoreRunning", last?.submittedAt],
+    queryFn: () => rpc.call("restoreRunning", {}),
+    enabled: overran,
+    staleTime: 0,
+    refetchInterval: (query) => (query.state.data === false ? false : 2_000),
+  });
+  const running = pending || (overran && host.data !== false);
+  useEffect(() => {
+    if (overran && host.data === false) void client.invalidateQueries({ queryKey: keys.backups() });
+  }, [overran, host.data, client]);
+  const finishedLate = overran && host.data === false;
+  return { start: restore.mutate, running, finishedLate, last: finishedLate ? undefined : last };
 }
 
 /**
@@ -86,12 +121,13 @@ export function BackupSection() {
   const settings = useBackupSettings();
   const refresh = useRefreshSettings();
   const setSettings = useHostMutation("setBackupSettings");
-  const backupNow = useHostMutation("backupNow");
+  // Long calls live in the query client: leaving this page and coming back keeps them (G-18).
+  const backupNow = useLongCall("backupNow", () => refresh("backups"));
   const restore = useRestore();
-  const exportAll = useHostMutation("exportEverything");
+  const exportAll = useLongCall("exportEverything");
   const [restoring, setRestoring] = useState<BackupInfo | null>(null);
   const [pickError, setPickError] = useState<unknown>(null);
-  const [exportedTo, setExportedTo] = useState<string | null>(null);
+  const exportedTo = exportAll.variables?.dir ?? null;
   const dailyId = useId();
   const list = backups.data ?? [];
 
@@ -108,7 +144,6 @@ export function BackupSection() {
       return;
     }
     if (!dir) return;
-    setExportedTo(dir);
     exportAll.mutate({ dir });
   };
 
@@ -120,6 +155,7 @@ export function BackupSection() {
         those.
       </p>
 
+      <ReadError what="the backup settings" queries={[settings, backups]} />
       <div className={styles.rows}>
         {settings.data && (
           <>
@@ -139,19 +175,31 @@ export function BackupSection() {
                 onChange={(event) => save({ daily: event.target.checked })}
               />
             </div>
-            <KeepField keep={settings.data.keep} onSave={(keep) => save({ keep })} />
+            <KeepField
+              keep={settings.data.keep}
+              saving={setSettings.isPending}
+              onSave={(keep) => save({ keep })}
+            />
           </>
         )}
         <div className={styles.row}>
           <div className={styles.rowText}>
             <p className={styles.rowLabel}>Latest backup</p>
-            <p className={styles.rowHelp}>{list[0] ? formatWhen(list[0].time) : "None yet."}</p>
+            <p className={styles.rowHelp}>
+              {list[0]
+                ? formatWhen(list[0].time)
+                : backups.isSuccess
+                  ? "None yet."
+                  : backups.isPending
+                    ? "Checking…"
+                    : "Unknown."}
+            </p>
           </div>
           <button
             type="button"
             className={controls.secondary}
             disabled={backupNow.isPending}
-            onClick={() => backupNow.mutate({}, { onSettled: () => refresh("backups") })}
+            onClick={() => backupNow.mutate({})}
           >
             {backupNow.isPending ? "Backing up…" : "Back up now"}
           </button>
@@ -191,7 +239,9 @@ export function BackupSection() {
           ? "Restoring. Everything else waits until it's done."
           : restore.last?.status === "success" && restore.last.data
             ? `Restored. What you had before is kept as ${fileName(restore.last.data.safetyBackup)}.`
-            : ""}
+            : restore.finishedLate
+              ? "The restore is done. What you had before is kept as the newest backup."
+              : ""}
       </Result>
       {!restore.running && (
         <ErrorText

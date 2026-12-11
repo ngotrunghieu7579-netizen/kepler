@@ -2,12 +2,28 @@
 // No Electron here; host/index.ts wires it to Electron's utilityProcess.
 // Nothing here throws: a host that dies leaves the window blank, so errors become
 // error responses or go to onError, and the next poll tries again.
+import { ZodError } from "zod";
 import { DESKTOP_PREFERENCES_TEXT } from "../briefing/guidance.js";
+import {
+  claudeDesktopRunning,
+  type DesktopProcessDeps,
+  restartClaudeDesktop,
+} from "../connect/desktop-process.js";
+import { ConnectFailure } from "../connect/errors.js";
 import { changesAfter, latestChangeId, pruneChangeLog } from "../db/change-log.js";
 import type { Store } from "../db/open.js";
 import { DOC_WATCH_DEBOUNCE_MS, watchDocs } from "../docs/watch.js";
-import { downloadModel, removeModelFiles, verifyModel, warmEmbedder } from "../embed/model.js";
+import {
+  type DownloadOptions,
+  type DownloadProgress,
+  downloadErrorSentence,
+  downloadModel,
+  removeModelFiles,
+  verifyModelAsync,
+  warmEmbedder,
+} from "../embed/model.js";
 import { KeplerError } from "../errors.js";
+import { workerAlive } from "../jobs/state.js";
 import {
   detailWithSummaryState,
   withGists,
@@ -65,7 +81,13 @@ import { claudeStatus, setClaudePath } from "../ops-app-only/claude.js";
 import {
   applyConnection,
   applyConnectionInput,
+  asConnectCall,
+  type ConnectRun,
+  type ConnectRunner,
+  type ConnectRunnerOptions,
+  connectAllInput,
   connectInput,
+  createConnectRunner,
   planConnection,
 } from "../ops-app-only/connect.js";
 import {
@@ -88,6 +110,7 @@ import {
 import { deleteMemoryForever } from "../ops-app-only/memory.js";
 import { memoryNeighbours, spaceScene } from "../ops-app-only/space.js";
 import { setSummaryModel, summaryModel } from "../ops-app-only/summarizer.js";
+import { plainError } from "../plain-errors.js";
 import type { Change, HostApi, HostMethod, HostRequest, HostResponse } from "./protocol.js";
 
 /** Everything the app does is done as the user. */
@@ -122,7 +145,7 @@ export interface HostOptions {
   /** Loads the model; tests inject one. Defaults to loading the real model if its files are present. */
   warmUp?: (dataDir: string) => Promise<void>;
   /** Downloads the model into the data folder; tests inject one. Defaults to the real download. */
-  downloadModel?: (dataDir: string) => Promise<void>;
+  downloadModel?: (dataDir: string, options?: DownloadOptions) => Promise<void>;
   /**
    * What Claude's configs get pointed at when the app connects them. The renderer never names a
    * program or a path. Without it, connecting from the app answers an error.
@@ -141,6 +164,15 @@ export interface HostOptions {
    * closed). Off when unset.
    */
   docs?: { scanDelayMs: number; debounceMs?: number };
+  /**
+   * Finds, ends and starts Claude Desktop's processes, for Restart Claude Desktop. No default: only
+   * the app's host wires the real ones (host/index.ts), so tests never touch a real process.
+   */
+  desktopProcess?: DesktopProcessDeps;
+  /** Called whenever the one-tap connect (or a repair) moves on; the app pushes it to the window. */
+  onConnectRun?: (run: ConnectRun) => void;
+  /** Replaces parts of the one-tap connect (the checks, the `claude` lookup), for tests. */
+  connectRunner?: Partial<Omit<ConnectRunnerOptions, "store" | "target" | "onChange">>;
 }
 
 export interface ConnectTarget {
@@ -154,8 +186,22 @@ export interface ConnectTarget {
   env?: Record<string, string | undefined>;
 }
 
+/** "That request wasn't valid (keep: Too small: expected number to be >=1)." */
+function zodSentence(error: ZodError): string {
+  const issue = error.issues[0];
+  if (!issue) return "That request wasn't valid.";
+  const where = issue.path.length > 0 ? `${issue.path.join(".")}: ` : "";
+  return `That request wasn't valid (${where}${issue.message.replace(/\.$/, "")}).`;
+}
+
+interface Download {
+  promise: Promise<void>;
+  progress: DownloadProgress;
+  abort: AbortController;
+}
+
 /** Model downloads in progress, by data folder. */
-const downloads = new Map<string, Promise<void>>();
+const downloads = new Map<string, Download>();
 
 /** The background worker is kicked at most this often. */
 const KICK_INTERVAL_MS = 30_000;
@@ -190,8 +236,15 @@ interface Context {
    * afterwards the renderer is told that every table changed.
    */
   replacingDatabase: <T>(run: () => Promise<T>) => Promise<T>;
+  /** Whether a call that replaces the database is running. */
+  restoring: () => boolean;
   /** Downloads the search model into a data folder. */
-  download: (dataDir: string) => Promise<void>;
+  download: (dataDir: string, options?: DownloadOptions) => Promise<void>;
+  /** Loads the model in the background after a download; never throws. */
+  warm: (dataDir: string) => void;
+  /** The one-tap connect, its status and the repair. */
+  connector: ConnectRunner;
+  desktopProcess?: DesktopProcessDeps;
 }
 
 type MethodTable = {
@@ -293,46 +346,73 @@ const methods: MethodTable = {
   setSummaryModel: ({ store }, p) => setSummaryModel(store, p),
 
   // Connecting Claude
-  planConnection: ({ store, connect }, p) => {
-    if (!connect) {
-      throw new KeplerError(
-        "invalid",
-        "Connecting needs Node.js, which was not found. Install it, or run `kepler connect` from a terminal.",
-      );
-    }
-    return planConnection({ ...connectInput.parse(p), ...connect, dataDir: store.dataDir });
-  },
+  // Every failure of these calls arrives as a code and one plain sentence; the detail is logged.
+  planConnection: ({ store, connect }, p) =>
+    asConnectCall(store.dataDir, "plan", () => {
+      if (!connect) throw new ConnectFailure("no_runtime", "No Kepler.exe or Node.js was found.");
+      return planConnection({ ...connectInput.parse(p), ...connect, dataDir: store.dataDir });
+    }),
   applyConnection: ({ store }, p) =>
-    applyConnection(applyConnectionInput.parse(p).token, { store }),
+    asConnectCall(store.dataDir, "apply", () =>
+      applyConnection(applyConnectionInput.parse(p).token, { store }),
+    ),
+  connectAll: ({ store, connector }, p) =>
+    asConnectCall(store.dataDir, "connectAll", () => connector.start(connectAllInput.parse(p))),
+  connectRun: ({ connector }) => connector.current(),
+  connectionStatus: ({ connector }) => connector.status(),
+  // Only the installed app (Kepler.exe as Node) repairs without a tap.
+  repairConnections: ({ connector, connect }) =>
+    connector.repair({ packaged: connect?.electronAsNode === true }),
+  claudeDesktopRunning: ({ desktopProcess, connect }) =>
+    desktopProcess ? claudeDesktopRunning(desktopProcess, connect?.env) : false,
+  restartClaudeDesktop: ({ desktopProcess, connect }) =>
+    desktopProcess
+      ? restartClaudeDesktop(desktopProcess, connect?.env)
+      : { restarted: false, reason: "refused" },
   desktopInstructions: () => DESKTOP_PREFERENCES_TEXT,
 
   // Backups, export and the search model
   backupNow: ({ store }) => backupNow(store),
   listBackups: ({ store }) => listBackups(store.dataDir),
   restoreBackup: (ctx, p) => ctx.replacingDatabase(() => restoreBackup(ctx.store, p)),
+  restoreRunning: (ctx) => ctx.restoring(),
   exportEverything: ({ store }, p) => exportEverything(store, p),
-  modelStatus: ({ store }) => verifyModel(store.dataDir),
-  downloadModel: async ({ store, kick, download }) => {
+  // Never a 120 MB hash on this process's loop: streamed, and remembered until a file changes.
+  modelStatus: ({ store }) => verifyModelAsync(store.dataDir),
+  downloadModel: async ({ store, kick, download, warm }) => {
     const dataDir = store.dataDir;
-    if (verifyModel(dataDir) === "ok") return "ok";
-    // One download at a time per data folder; a second click waits for the first.
+    if ((await verifyModelAsync(dataDir)) === "ok") return "ok";
+    // One download at a time per data folder; a second click (or a return to Settings) waits for the first.
     let running = downloads.get(dataDir);
     if (!running) {
-      running = (async () => {
+      const abort = new AbortController();
+      const entry: Download = {
+        progress: { loaded: 0, total: 0 },
+        abort,
+        promise: Promise.resolve(),
+      };
+      entry.promise = (async () => {
         // A damaged copy goes first, only its own folder.
-        if (verifyModel(dataDir) === "corrupt") removeModelFiles(dataDir);
+        if ((await verifyModelAsync(dataDir)) === "corrupt") removeModelFiles(dataDir);
         try {
-          await download(dataDir);
+          await download(dataDir, {
+            signal: abort.signal,
+            onProgress: (p) => {
+              entry.progress = p;
+            },
+          });
         } catch (error) {
-          // A cut-off download leaves files with no manifest, which would pass as whole: remove them.
+          // A cut-off download leaves files with no manifest, which would pass as whole: remove
+          // them, so the next try starts clean.
           removeModelFiles(dataDir);
-          throw error;
+          throw new KeplerError("invalid", downloadErrorSentence(error));
         }
       })().finally(() => downloads.delete(dataDir));
-      downloads.set(dataDir, running);
+      running = entry;
+      downloads.set(dataDir, entry);
     }
-    await running;
-    const health = verifyModel(dataDir);
+    await running.promise;
+    const health = await verifyModelAsync(dataDir);
     if (health !== "ok") {
       throw new KeplerError(
         "invalid",
@@ -340,7 +420,17 @@ const methods: MethodTable = {
       );
     }
     kick({ force: true }); // the memories waiting for meaning-vectors can run now
+    warm(dataDir); // so the first search by meaning isn't the slow one (G-7)
     return health;
+  },
+  modelDownloadProgress: ({ store }) => {
+    const running = downloads.get(store.dataDir);
+    return running
+      ? { running: true, ...running.progress }
+      : { running: false, loaded: 0, total: 0 };
+  },
+  cancelModelDownload: ({ store }) => {
+    downloads.get(store.dataDir)?.abort.abort();
   },
   getBackupSettings: ({ store }) => backupSettings(store),
   setBackupSettings: ({ store }, p) => setBackupSettings(store, p),
@@ -377,6 +467,9 @@ export function createHost(
     backups,
     projectsDir,
     docs,
+    desktopProcess,
+    onConnectRun,
+    connectRunner,
   }: HostOptions = {},
 ): Host {
   let lastKick = Number.NEGATIVE_INFINITY;
@@ -413,7 +506,34 @@ export function createHost(
       });
     return done;
   };
-  const ctx: Context = { store, kick, connect, replacingDatabase, projectsDir, download };
+  const connector = createConnectRunner({
+    ...connectRunner,
+    store,
+    target: connect,
+    onChange: (run) => onConnectRun?.(run),
+    desktopRunning:
+      connectRunner?.desktopRunning ??
+      (desktopProcess ? () => claudeDesktopRunning(desktopProcess, connect?.env) : undefined),
+  });
+  // After a download the model loads at once (G-7), where the host warms it at all (the app's host).
+  const warm = (dataDir: string) => {
+    if (warmUpDelayMs === undefined) return;
+    warmUp(dataDir).catch((error: unknown) =>
+      onError(error instanceof Error ? error : new Error(String(error))),
+    );
+  };
+  const ctx: Context = {
+    store,
+    kick,
+    connect,
+    replacingDatabase,
+    restoring: () => replacing !== null,
+    projectsDir,
+    download,
+    warm,
+    connector,
+    desktopProcess,
+  };
 
   // Jobs are also queued by other processes, so look now and then, not only after our own writes.
   if (kickCheckMs !== undefined) setInterval(() => kick(), kickCheckMs).unref();
@@ -429,10 +549,13 @@ export function createHost(
 
   if (backups) {
     const backup = () => {
+      // A running worker checks the daily backup itself (G-4): don't make a second one beside it.
       if (replacing) return;
-      backupIfDue(store).catch((error: unknown) =>
-        onError(error instanceof Error ? error : new Error(String(error))),
-      );
+      Promise.resolve()
+        .then(() => (workerAlive(store.db) ? null : backupIfDue(store)))
+        .catch((error: unknown) =>
+          onError(error instanceof Error ? error : new Error(String(error))),
+        );
     };
     setTimeout(() => {
       backup();
@@ -474,15 +597,23 @@ export function createHost(
       try {
         const { method, params } = request;
         if (!Object.hasOwn(methods, method)) throw new Error(`Unknown method: ${String(method)}`);
-        while (replacing) await replacing; // see replacingDatabase
+        // See replacingDatabase. Asking whether a restore runs must not wait for it to end.
+        if (method !== "restoreRunning") while (replacing) await replacing;
         const fn = methods[method] as (ctx: Context, p: unknown) => unknown;
         return { id, ok: true, result: await fn(ctx, params ?? {}) };
       } catch (error) {
-        const response: HostResponse = { id, ok: false, error: (error as Error).message };
-        if (error instanceof KeplerError) {
-          response.code = error.code;
-          if (error.details !== undefined) response.details = error.details;
+        if (error instanceof ZodError) {
+          // A bad request is a bug in the window: one sentence, never the raw issue list (G-28).
+          return { id, ok: false, code: "invalid", error: zodSentence(error) };
         }
+        // Anything that isn't a KeplerError goes to the log as it is, and to the window as a code
+        // and one sentence (A-I3).
+        const raw = error instanceof KeplerError ? error.cause : error;
+        if (raw !== undefined && !(raw instanceof KeplerError))
+          onError(raw instanceof Error ? raw : new Error(String(raw)));
+        const plain = plainError(error);
+        const response: HostResponse = { id, ok: false, error: plain.message, code: plain.code };
+        if (plain.details !== undefined) response.details = plain.details;
         return response;
       }
     },

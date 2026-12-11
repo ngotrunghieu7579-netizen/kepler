@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const call = vi.hoisted(() => vi.fn());
 vi.mock("../src/renderer/src/host", () => ({ rpc: { call, onChanges: () => () => {} } }));
 
+import { resetConnectStore } from "../src/renderer/src/data/connect";
 import { invalidateFor } from "../src/renderer/src/data/queries";
 import { Dock } from "../src/renderer/src/shell/Dock";
 import { Shell } from "../src/renderer/src/shell/Shell";
@@ -60,7 +61,10 @@ function renderIn(
 beforeEach(() => {
   call.mockReset();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetConnectStore();
+});
 
 describe("dock", () => {
   it("opens the sheets from its buttons and Space closes the sheet", async () => {
@@ -199,8 +203,28 @@ describe("shell", () => {
 });
 
 describe("status chip", () => {
+  // Connections come from the connect store (connect-entry-points.test.tsx): all connected here.
+  const connected = { present: true, state: "connected", verified: true, matches: true };
+  const connections = {
+    claudeCode: { ...connected, claudePath: "C:/claude.exe", viaShim: false, gitBash: true },
+    claudeDesktop: { ...connected, needsFirstStart: false, running: false },
+    codex: { ...connected, present: false, state: "not_connected" },
+    run: null,
+  };
+  /** The host: jobStatus answers `jobs`; anything else as an idle host would. */
+  const host = (jobs: unknown) =>
+    call.mockImplementation(async (method: string) =>
+      method === "jobStatus"
+        ? jobs
+        : method === "connectionStatus"
+          ? connections
+          : method === "connectRun"
+            ? null
+            : {},
+    );
+
   it("is hidden when jobStatus has nothing to say", async () => {
-    call.mockResolvedValue(idle);
+    host(idle);
     renderIn(<JobStatusChip />);
     await waitFor(() => expect(call).toHaveBeenCalledWith("jobStatus", {}));
     await new Promise((r) => setTimeout(r, 0));
@@ -209,7 +233,7 @@ describe("status chip", () => {
 
   it('shows "Summarizing 2 sessions" and opens Activity, which opens Settings at its section', async () => {
     const user = userEvent.setup();
-    call.mockResolvedValue({ ...idle, running: 2, waiting: 3 });
+    host({ ...idle, running: 2, waiting: 3 });
     renderIn(<JobStatusChip />);
     const chip = await screen.findByRole("button", { name: "Summarizing 2 sessions" });
     expect(screen.queryByRole("dialog", { name: "Activity" })).toBeNull();
@@ -230,9 +254,7 @@ describe("status chip", () => {
 
   it("a failed job shows in red words with Retry, which retries", async () => {
     const user = userEvent.setup();
-    call.mockImplementation(async (method: string) =>
-      method === "jobStatus" ? { ...idle, failed: 1 } : {},
-    );
+    host({ ...idle, failed: 1 });
     renderIn(<JobStatusChip />);
     await user.click(await screen.findByRole("button", { name: "1 job failed" }));
     await user.click(screen.getByRole("button", { name: "Retry" }));
@@ -241,7 +263,7 @@ describe("status chip", () => {
 
   it("Esc and a click elsewhere close Activity", async () => {
     const user = userEvent.setup();
-    call.mockResolvedValue({ ...idle, running: 1 });
+    host({ ...idle, running: 1 });
     renderIn(
       <>
         <Shortcuts />
@@ -261,24 +283,18 @@ describe("status chip", () => {
   });
 
   it("says the most important thing first", () => {
-    expect(chipMessage({ ...idle, failed: 1, running: 2, waitingForClaude: 4 })).toEqual({
+    expect(chipMessage({ ...idle, failed: 1, running: 2, waitingForClaude: 4 }, null)).toEqual({
       text: "1 job failed",
       target: "background-work",
     });
-    expect(chipMessage({ ...idle, failed: 3 })?.text).toBe("3 jobs failed");
-    expect(chipMessage({ ...idle, waitingForClaude: 4, running: 1 })).toEqual({
+    expect(chipMessage({ ...idle, failed: 3 }, null)?.text).toBe("3 jobs failed");
+    expect(chipMessage({ ...idle, waitingForClaude: 4, running: 1 }, null)).toEqual({
       text: "4 sessions waiting for Claude to be ready",
       target: "summaries",
     });
-    expect(chipMessage({ ...idle, claudeCode: "not_connected" })).toEqual({
-      text: "Claude isn't connected",
-      target: "claude",
-    });
-    expect(chipMessage({ ...idle, claudeDesktop: "out_of_date" })).toEqual({
-      text: "Claude needs reconnecting",
-      target: "claude",
-    });
-    expect(chipMessage({ ...idle, waiting: 5 })).toBeNull();
+    // What jobStatus says about connections isn't read: the connect store says it.
+    expect(chipMessage({ ...idle, claudeCode: "not_connected" }, null)).toBeNull();
+    expect(chipMessage({ ...idle, waiting: 5 }, null)).toBeNull();
   });
 
   it("renders nothing without a status", () => {
@@ -321,6 +337,98 @@ describe("shortcuts", () => {
     expect(shown()).toMatchObject({ paletteOpen: false, sheet: "list" });
     await user.keyboard("{Escape}");
     expect(shown().sheet).toBeNull();
+  });
+});
+
+describe("shortcuts under something modal", () => {
+  it("the discard question: Ctrl+K, Ctrl+N, Ctrl+, and Ctrl+Z do nothing, and Esc closes only it (UI-6)", async () => {
+    const user = userEvent.setup();
+    renderIn(<Shortcuts />, {
+      ...initialState(true, true),
+      editing: "new",
+      draftDirty: true,
+      confirmDiscard: true,
+    });
+    await user.keyboard("{Control>}k{/Control}{Control>}n{/Control}{Control>},{/Control}");
+    expect(shown()).toMatchObject({ paletteOpen: false, sheet: null, confirmDiscard: true });
+    await user.keyboard("{Escape}");
+    expect(shown()).toMatchObject({ confirmDiscard: false, editing: "new", paletteOpen: false });
+  });
+
+  it("a confirm dialog: no shortcut fires behind it, and Esc there closes nothing behind (UI-7)", async () => {
+    const user = userEvent.setup();
+    renderIn(
+      <>
+        <Shortcuts />
+        <div role="alertdialog" aria-modal="true" aria-label="Delete forever?">
+          <button type="button">Cancel</button>
+        </div>
+        <button type="button">outside</button>
+      </>,
+      { ...initialState(true, true), selectedMemoryId: "m1" },
+    );
+    await user.click(screen.getByRole("button", { name: "outside" }));
+    await user.keyboard("{Control>}k{/Control}{Control>},{/Control}{Control>}n{/Control}");
+    expect(shown()).toMatchObject({ paletteOpen: false, sheet: null, editing: "none" });
+    await user.keyboard("{Escape}");
+    expect(shown().selectedMemoryId).toBe("m1");
+  });
+
+  it("the palette: Ctrl+N and Ctrl+, wait until it is closed", async () => {
+    const user = userEvent.setup();
+    renderIn(<Shortcuts />, { ...initialState(true, true), paletteOpen: true });
+    await user.keyboard("{Control>}n{/Control}{Control>},{/Control}");
+    expect(shown()).toMatchObject({ paletteOpen: true, editing: "none", sheet: null });
+  });
+
+  it("the palette: Ctrl+Z in its search box is left to the box, so typing can be undone", () => {
+    renderIn(
+      <>
+        <Shortcuts />
+        <input aria-label="Search" type="text" />
+      </>,
+      { ...initialState(true, true), paletteOpen: true },
+    );
+    const box = screen.getByRole("textbox", { name: "Search" });
+    const typed = new KeyboardEvent("keydown", {
+      key: "z",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    box.dispatchEvent(typed);
+    expect(typed.defaultPrevented).toBe(false);
+    // Anywhere else behind the palette, the undo is still held back and nothing happens unseen.
+    const elsewhere = new KeyboardEvent("keydown", {
+      key: "z",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.body.dispatchEvent(elsewhere);
+    expect(elsewhere.defaultPrevented).toBe(true);
+  });
+
+  it("Home on a resize edge or a panel button never closes the panel (UI-8)", async () => {
+    const user = userEvent.setup();
+    renderIn(
+      <>
+        <Shortcuts />
+        {/* biome-ignore lint/a11y/useSemanticElements: the handle's own markup */}
+        <div role="separator" tabIndex={0} aria-label="edge" aria-valuenow={0} />
+        <aside data-reading-panel="">
+          <button type="button">Edit</button>
+        </aside>
+      </>,
+      { ...initialState(true, true), selectedMemoryId: "m1" },
+    );
+    screen.getByRole("separator", { name: "edge" }).focus();
+    await user.keyboard("{Home}");
+    expect(shown().selectedMemoryId).toBe("m1");
+    screen.getByRole("button", { name: "Edit" }).focus();
+    await user.keyboard("{Home}");
+    expect(shown().selectedMemoryId).toBe("m1");
+    expect(shown().nav.seq).toBe(0);
   });
 });
 

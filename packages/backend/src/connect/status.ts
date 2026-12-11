@@ -1,9 +1,9 @@
 // Is Kepler wired into Claude Code and Claude Desktop, read from their config files without writing.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
-import { claudeHome, desktopConfigCandidates } from "../claude-paths.js";
+import { claudeHome, claudeJsonFile, desktopConfigCandidates } from "../claude-paths.js";
 import { isPlainObject, type JsonObject, readJsonObject } from "./apply.js";
-import { claudeJsonPathOf, KEPLER_HOOK_MARK, readKeplerMcpEntry } from "./claude-code.js";
+import { KEPLER_HOOK_MARK, readKeplerMcpEntry } from "./claude-code.js";
 import { readInstalledPlugin } from "./claude-plugin.js";
 import { codexConfigPath, codexKeplerScript, codexPluginEnabled } from "./codex.js";
 
@@ -107,7 +107,7 @@ export function claudeCodeState(
 ): ConnectionState {
   const home = claudeHome(env);
   const settings = readOrEmpty(join(home, "settings.json")) ?? {};
-  const entry = readKeplerMcpEntry(claudeJsonPathOf({ claudeHome: home }));
+  const entry = readKeplerMcpEntry(claudeJsonFile(env));
   const legacy = [
     hookScript(settings, "SessionStart"),
     hookScript(settings, "SessionEnd"),

@@ -22,8 +22,11 @@
   transition-delay: 120ms;
 }
 
+/* Keyboard focus is the app's ring, inside the 8px edge (an outline, so forced colours keep it),
+   and the line turns bright as well. */
 .handle:focus-visible {
-  outline: none;
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 
 .handle:focus-visible::after,

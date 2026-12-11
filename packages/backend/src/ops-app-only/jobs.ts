@@ -25,6 +25,11 @@ export interface JobStatus {
   running: number;
   /** Jobs that ran out of attempts. */
   failed: number;
+  /**
+   * Why they failed (G-17): the latest distinct reasons, newest first, at most three, each a
+   * first line cut to 200 characters, with how many failed jobs gave it. Always set by the host.
+   */
+  failedReasons?: { reason: string; count: number }[];
   /** Summaries queued while `claude` is not ready (not found, signed out, usage limit). */
   waitingForClaude: number;
   paused: boolean;
@@ -54,6 +59,59 @@ interface Counts {
   status: string;
   kind: string;
   n: number;
+}
+
+export const CMD_REASON =
+  "Kepler can't run Claude Code installed as a .cmd file: show Kepler where claude.exe is.";
+export const UNKNOWN_REASON =
+  "Something went wrong that Kepler can't describe: the full error is in worker.log in the logs folder.";
+
+/**
+ * What Settings → Background work shows for a failed job (G-17): one plain sentence per kind of
+ * failure, never the raw error (which can hold paths and error codes). The worker writes the raw
+ * text to worker.log.
+ */
+const REASONS: [RegExp, string][] = [
+  [/\.(cmd|bat)\b/i, CMD_REASON],
+  [/timed out/i, "Claude took too long to write the summary and was stopped."],
+  [/no JSON|not a result object/i, "Claude stopped without writing a summary."],
+  [/saved nothing/i, "Claude finished but saved no summary."],
+  [
+    /could not start claude|claude was not found|KEPLER_CLAUDE_BIN/i,
+    "Kepler couldn't start Claude Code.",
+  ],
+  [
+    /transcript (not found|is empty|has no readable lines)|could not read the transcript/i,
+    "The session's transcript is missing, empty or can't be read, so there is nothing to work from.",
+  ],
+  [
+    /ENOTFOUND|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|fetch failed|network/i,
+    "Claude couldn't be reached: check the internet connection.",
+  ],
+  [/SQLITE_FULL|ENOSPC|disk is full/i, "The disk is full: free some space."],
+  [
+    // The search model's own files and runtime only: Claude's errors also say "model".
+    /\.onnx\b|onnxruntime|model_quantized|tokenizer\.json|search model|embedding model/i,
+    "The search model is missing or damaged: download it again under Search model.",
+  ],
+  [/has no sessionId|no kepler script/i, "Kepler made this job without what it needs to run."],
+];
+
+export function plainReason(error: string | null): string {
+  const text = error ?? "";
+  return REASONS.find(([pattern]) => pattern.test(text))?.[1] ?? UNKNOWN_REASON;
+}
+
+function failedReasons(db: Store["db"]): { reason: string; count: number }[] {
+  const rows = db
+    .prepare("select last_error from job where status = 'failed' order by updated_at desc")
+    .all() as { last_error: string | null }[];
+  const reasons = new Map<string, number>();
+  for (const row of rows) {
+    const reason = plainReason(row.last_error);
+    reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+  }
+  return [...reasons].slice(0, 3).map(([reason, count]) => ({ reason, count }));
 }
 
 export function jobStatus(store: Store, options: JobStatusOptions = {}): JobStatus {
@@ -91,6 +149,7 @@ export function jobStatus(store: Store, options: JobStatusOptions = {}): JobStat
     waiting: count("queued") - blockedJobs + (count("running") - running),
     running,
     failed: count("failed"),
+    failedReasons: failedReasons(db),
     waitingForClaude,
     paused: summariesPaused(db),
     claudeCode: claudeCodeState(store.dataDir, env, options.installedKeplerJs),

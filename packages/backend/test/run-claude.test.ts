@@ -263,19 +263,34 @@ describe("runClaude command line and files", () => {
     }
   });
 
-  it("refuses a .cmd shim instead of letting cmd /c truncate the system prompt", async () => {
+  it("never runs a .cmd shim through cmd /c: one it can't read is not installed", async () => {
     const shim = join(freshDataDir(), "claude.cmd");
     writeFileSync(shim, "@echo off\r\n");
     const s = setup("noop", { KEPLER_CLAUDE_BIN: shim });
     const out = await run(s);
+    expect(out.kind).toBe("not_installed");
+    expect(logLines(s)).toEqual([]);
+    expect(existsSync(join(s.dataDir, "summarizer"))).toBe(false);
+  });
+
+  it("refuses a .cmd that an injected resolver hands it, without naming config.json", async () => {
+    const shim = join(freshDataDir(), "claude.cmd");
+    writeFileSync(shim, "@echo off\r\n");
+    const s = setup("noop");
+    const out = await runClaude({
+      store: s.store,
+      sessionId: "s1",
+      stdin: "x",
+      config: CONFIG,
+      env: s.env,
+      keplerScript: "kepler.js",
+      resolveBin: () => ({ command: "cmd.exe", prefixArgs: ["/c", shim] }),
+    });
     expect(out).toEqual({
       kind: "error",
-      message:
-        "claude is installed as a .cmd shim; set summarizer.claudePath in config.json to claude.exe",
+      message: "Claude Code can't be started from its .cmd file. Choose claude.exe in Settings.",
     });
-    expect(logLines(s)).toEqual([]);
     expect(readFileSync(join(s.dataDir, "logs", "summarizer.log"), "utf8")).toMatch(/cmd shim/);
-    expect(existsSync(join(s.dataDir, "summarizer"))).toBe(false);
   });
 
   it("needs a keplerScript", async () => {
@@ -452,17 +467,18 @@ describe("classifyOutput", () => {
     ).toBe("error");
   });
 
-  it("a network error mentioning ECONNRESET is an error, not a usage limit", () => {
-    for (const result of [
-      "API Error: read ECONNRESET",
-      "socket hang up (connection reset by peer)",
-      "Request failed, resets the stream",
-    ]) {
-      expect(
-        classifyOutput({ exitCode: 1, stdout: json({ is_error: true, result }), stderr: "", now })
-          .kind,
-      ).toBe("error");
-    }
+  it("a network error is a wait (offline), never a usage limit; other text stays an error (G-5)", () => {
+    const kind = (result: string) =>
+      classifyOutput({ exitCode: 1, stdout: json({ is_error: true, result }), stderr: "", now })
+        .kind;
+    expect(kind("API Error: read ECONNRESET")).toBe("offline");
+    expect(kind("API Error: Connection error.")).toBe("offline");
+    expect(kind("getaddrinfo ENOTFOUND api.anthropic.com")).toBe("offline");
+    expect(kind("socket hang up (connection reset by peer)")).toBe("error");
+    expect(kind("Request failed, resets the stream")).toBe("error");
+    expect(
+      classifyOutput({ exitCode: 1, stdout: "", stderr: "TypeError: fetch failed", now }).kind,
+    ).toBe("offline");
   });
 
   it("reads the reset time after 'limit reached|<epoch>'", () => {

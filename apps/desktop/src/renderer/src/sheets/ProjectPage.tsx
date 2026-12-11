@@ -1,10 +1,20 @@
 import type {
   Memory,
+  MemoryListRow,
   ProjectOverview,
   ProjectRamp,
+  SessionRowView,
   UpdateProjectInput,
 } from "@kepler/backend/protocol";
-import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import controls from "../components/controls.module.css";
 import { BackIcon, PinIcon } from "../components/icons";
 import {
@@ -14,19 +24,35 @@ import {
   useUpdateMemory,
   useUpdateProject,
 } from "../data/mutations";
-import { useProject, useProjects, useRefreshProjects, useSessions } from "../data/queries";
-import { formatDay } from "../panel/labels";
+import {
+  useMemories,
+  useProject,
+  useProjects,
+  useRefreshProjects,
+  useSessions,
+} from "../data/queries";
+import { useBackStep } from "../shell/back-steps";
 import { useAppState } from "../state/app-state";
+import { ABOUT_ME } from "./BulkBar";
 import { PlanetSwatch } from "./PlanetSwatch";
 import styles from "./ProjectPage.module.css";
+import { MemoriesTab } from "./project/MemoriesTab";
+import { OverviewTab } from "./project/OverviewTab";
+import { SessionsTab } from "./project/SessionsTab";
 import { sessionsLabel } from "./projects-model";
 import { RampPicker } from "./RampPicker";
 
-/** Recent sessions shown on the page; the Sessions sheet has them all. */
-const RECENT_SESSIONS = 5;
+type Tab = "overview" | "memories" | "sessions" | "settings";
 
-/** Documents shown on the page; the Documents view has them all. */
-const RECENT_DOCS = 5;
+const TABS: readonly { id: Tab; label: string }[] = [
+  { id: "overview", label: "Overview" },
+  { id: "memories", label: "Memories" },
+  { id: "sessions", label: "Sessions" },
+  { id: "settings", label: "Settings" },
+];
+
+/** About me is not a project: no Settings (look, briefing scope, folders, archive) apply. */
+const ABOUT_TABS = TABS.filter((t) => t.id !== "settings");
 
 /** The surfaces a planet can be given by hand. Milestone 4 adds the set; until then only Automatic. */
 const SURFACES: readonly string[] = [];
@@ -36,9 +62,11 @@ type Fields = Omit<UpdateProjectInput, "project">;
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
- * One project: its name and description (click to edit), the planet's ramp and surface, which
- * other projects its briefing draws on, its linked folders, pinned memories, recent sessions,
- * and Archive. `id` may be a project's id; `onBack` returns to the tiles.
+ * One project: its name and description (click to edit) over four tabs. Overview (totals, the
+ * memories-added chart by agent, the agents, kinds and recent activity), Memories (filter by kind,
+ * agent and words; a row opens the reading panel), Sessions (a timeline by day) and Settings (look,
+ * briefing scope, pinned memories, linked folders, Archive). `id` is a project's id, or ABOUT_ME
+ * for About me (the memories in no project, without Settings); `onBack` returns to the rows.
  */
 export function ProjectPage({
   id,
@@ -50,8 +78,10 @@ export function ProjectPage({
   /** Opens the project's Documents view, at a document or with none picked. */
   onOpenDocs(path: string | null): void;
 }) {
-  const overview = useProject(id);
+  const about = id === ABOUT_ME;
+  const overview = useProject(about ? null : id);
   const [{ webgl }, dispatch] = useAppState();
+  useBackStep(onBack);
   return (
     <div className={styles.page}>
       <div className={styles.top}>
@@ -59,18 +89,25 @@ export function ProjectPage({
           <BackIcon />
           All projects
         </button>
-        {webgl && overview.data && (
-          // Closes the sheet and glides to the planet (the reducer does both).
+        {webgl && (about || overview.data) && (
+          // Closes the sheet and glides to the planet or the sun.
           <button
             type="button"
             className={controls.button}
-            onClick={() => dispatch({ type: "focusProject", id })}
+            onClick={() => {
+              if (about) {
+                dispatch({ type: "closeSheet" });
+                dispatch({ type: "focusSun" });
+              } else dispatch({ type: "focusProject", id });
+            }}
           >
             Show in space
           </button>
         )}
       </div>
-      {overview.isError ? (
+      {about ? (
+        <AboutMe />
+      ) : overview.isError ? (
         <p className={styles.empty} role="alert">
           {`Couldn't open this project. ${overview.error.message}`}
         </p>
@@ -96,6 +133,8 @@ function Loaded({
   const refresh = useRefreshProjects();
   const update = useUpdateProject();
   const archive = useArchiveProject();
+  const memories = useMemories({ project: project.id });
+  const sessions = useSessions({ project: project.id });
   const [error, setError] = useState<string | null>(null);
 
   /** Saves some fields of the project; the failure is said in the page. */
@@ -134,55 +173,207 @@ function Loaded({
             onSave={(description) => saveAsync(update, project.id, { description }, refresh)}
           />
         </div>
+        <button type="button" className={controls.primary} onClick={() => onOpenDocs(null)}>
+          {documents.length > 0 ? `Open documents (${documents.length})` : "Open documents"}
+        </button>
       </header>
       {error && (
         <p className={`${controls.error} ${styles.error}`} role="alert">
           {error}
         </p>
       )}
+      <ProjectTabs
+        tabs={TABS}
+        memories={memories}
+        sessions={sessions}
+        documents={documents}
+        onOpenDoc={onOpenDocs}
+        settings={
+          <div className={styles.settings}>
+            <section className={styles.group} aria-label="Project settings">
+              <Look
+                color={project.color}
+                surface={project.surface}
+                onRamp={(color) => save({ color })}
+                onSurface={(surface) => save({ surface })}
+              />
+              <BriefingScope
+                projectId={project.id}
+                briefWith={project.briefWith}
+                onChange={(brief_with) =>
+                  saveAsync(update, project.id, { brief_with }, refresh).catch((e: Error) => {
+                    setError(`Couldn't save it. ${e.message}`);
+                    // BriefingScope unticks the box again only when the save fails (C-M1).
+                    throw e;
+                  })
+                }
+              />
+              <PinnedMemories memories={pinned} onChanged={refresh} />
+              <LinkedFolders projectId={project.id} paths={paths} onChanged={refresh} />
+            </section>
+            <section className={styles.group} aria-label="Archive">
+              <Row
+                title="Archive"
+                help="Hides the project and its memories from the space and from briefings. Nothing is deleted, and its linked folders stop matching."
+              >
+                <div className={styles.end}>
+                  <button
+                    type="button"
+                    className={controls.secondary}
+                    disabled={archive.isPending}
+                    onClick={() => archive.mutate({ project: project.id }, { onSuccess: onBack })}
+                  >
+                    Archive project
+                  </button>
+                </div>
+                {archive.isError && (
+                  <p className={controls.error} role="alert">
+                    {`Couldn't archive it. ${archive.error.message}`}
+                  </p>
+                )}
+              </Row>
+            </section>
+            <p className={styles.saves}>Changes save as you make them.</p>
+          </div>
+        }
+      />
+    </>
+  );
+}
 
-      <div className={styles.columns}>
-        <div className={styles.column}>
-          <PinnedMemories memories={pinned} onChanged={refresh} />
-          <Documents documents={documents} onOpen={onOpenDocs} />
-          <RecentSessions projectId={project.id} />
+/** About me's page: the memories and sessions that belong to no project, without a project's settings. */
+function AboutMe() {
+  // The host filters by project id only, so About me is the rows with none.
+  const all = useMemories();
+  const allSessions = useSessions();
+  const memories = useNoProject(all);
+  const sessions = useNoProject(allSessions);
+  return (
+    <>
+      <header className={styles.identity}>
+        <PlanetSwatch ramp="sun" size={72} />
+        <div className={styles.words}>
+          <h2 className={styles.name}>About me</h2>
+          <p className={styles.fixed}>What Claude knows about you, whichever project you're in.</p>
         </div>
-        <div className={styles.column}>
-          <section className={styles.section}>
-            <Look
-              color={project.color}
-              surface={project.surface}
-              onRamp={(color) => save({ color })}
-              onSurface={(surface) => save({ surface })}
-            />
-          </section>
-          <BriefingScope
-            projectId={project.id}
-            briefWith={project.briefWith}
-            onChange={(brief_with) => save({ brief_with })}
+      </header>
+      <ProjectTabs tabs={ABOUT_TABS} memories={memories} sessions={sessions} />
+    </>
+  );
+}
+
+/** A query's rows that belong to no project, keeping its loading and error state. */
+function useNoProject<T extends { projectId: string | null }>(query: Rows<T>): Rows<T> {
+  const data = useMemo(() => query.data?.filter((row) => row.projectId === null), [query.data]);
+  return { data, isError: query.isError, isPending: query.isPending, error: query.error };
+}
+
+interface Rows<T> {
+  data?: T[];
+  isError: boolean;
+  isPending: boolean;
+  error: Error | null;
+}
+
+/**
+ * The tab bar and the open tab: Overview, Memories, Sessions, and Settings when `settings` is
+ * given. Arrow keys move along the tabs (the WAI tabs pattern).
+ */
+function ProjectTabs({
+  tabs,
+  memories,
+  sessions,
+  documents,
+  onOpenDoc,
+  settings,
+}: {
+  tabs: readonly { id: Tab; label: string }[];
+  memories: Rows<MemoryListRow>;
+  sessions: Rows<SessionRowView>;
+  documents?: ProjectOverview["documents"];
+  onOpenDoc?(path: string | null): void;
+  settings?: ReactNode;
+}) {
+  const [tab, setTab] = useState<Tab>("overview");
+  const [kind, setKind] = useState<Memory["kind"] | null>(null);
+  const tabsId = useId();
+
+  /** Arrow keys move along the tabs, Home and End go to the ends. */
+  const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const at = tabs.findIndex((t) => t.id === tab);
+    const next =
+      event.key === "ArrowRight"
+        ? (at + 1) % tabs.length
+        : event.key === "ArrowLeft"
+          ? (at - 1 + tabs.length) % tabs.length
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? tabs.length - 1
+              : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    const id = tabs[next]?.id ?? "overview";
+    setTab(id);
+    document.getElementById(`${tabsId}-${id}`)?.focus();
+  };
+
+  const rows = memories.data ?? [];
+  const sessionRows = sessions.data ?? [];
+  const failed = memories.isError || sessions.isError;
+  const loading = !failed && (memories.isPending || sessions.isPending);
+
+  return (
+    <>
+      <div className={styles.tabs} role="tablist" aria-label="Project" onKeyDown={onTabKey}>
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            id={`${tabsId}-${t.id}`}
+            type="button"
+            role="tab"
+            className={styles.tab}
+            aria-selected={tab === t.id}
+            aria-controls={`${tabsId}-panel`}
+            tabIndex={tab === t.id ? 0 : -1}
+            onClick={() => setTab(t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div
+        key={tab}
+        id={`${tabsId}-panel`}
+        role="tabpanel"
+        aria-labelledby={`${tabsId}-${tab}`}
+        className={styles.panel}
+      >
+        {tab === "settings" ? (
+          settings
+        ) : failed ? (
+          <p className={styles.empty} role="alert">
+            {`Couldn't load these memories and sessions. ${(memories.error ?? sessions.error)?.message ?? ""}`}
+          </p>
+        ) : loading ? (
+          <p className={styles.empty}>Loading…</p>
+        ) : tab === "overview" ? (
+          <OverviewTab
+            memories={rows}
+            sessions={sessionRows}
+            documents={documents}
+            onOpenDoc={onOpenDoc}
+            onPickKind={(k) => {
+              setKind(k);
+              setTab("memories");
+            }}
           />
-          <LinkedFolders projectId={project.id} paths={paths} onChanged={refresh} />
-          <section className={styles.section}>
-            <h3 className={styles.heading}>Archive</h3>
-            <p className={styles.help}>
-              Hides the project and its memories from the space and from briefings. Nothing is
-              deleted, and its linked folders stop matching.
-            </p>
-            <button
-              type="button"
-              className={controls.secondary}
-              disabled={archive.isPending}
-              onClick={() => archive.mutate({ project: project.id }, { onSuccess: onBack })}
-            >
-              Archive project
-            </button>
-            {archive.isError && (
-              <p className={controls.error} role="alert">
-                {`Couldn't archive it. ${archive.error.message}`}
-              </p>
-            )}
-          </section>
-        </div>
+        ) : tab === "memories" ? (
+          <MemoriesTab memories={rows} sessions={sessionRows} kind={kind} onKind={setKind} />
+        ) : (
+          <SessionsTab sessions={sessionRows} memories={rows} />
+        )}
       </div>
     </>
   );
@@ -196,6 +387,54 @@ function saveAsync(
   refresh: () => void,
 ): Promise<void> {
   return update.mutateAsync({ project, ...fields }).then(refresh);
+}
+
+/**
+ * One setting: its name and what it does on the left, the control on the right (stacked when the
+ * sheet is narrow). `group` makes it a fieldset, so its controls are named by the title;
+ * `labelFor` makes the title the label of one control.
+ */
+function Row({
+  title,
+  help,
+  group = false,
+  labelFor,
+  children,
+}: {
+  title: string;
+  help?: ReactNode;
+  group?: boolean;
+  labelFor?: string;
+  children: ReactNode;
+}) {
+  const words = help ? <p className={styles.rowHelp}>{help}</p> : null;
+  if (group) {
+    return (
+      <fieldset className={styles.row}>
+        <legend className={styles.srOnly}>{title}</legend>
+        <div className={styles.rowWords} aria-hidden="true">
+          <span className={styles.rowTitle}>{title}</span>
+          {words}
+        </div>
+        <div className={styles.rowControl}>{children}</div>
+      </fieldset>
+    );
+  }
+  return (
+    <div className={styles.row}>
+      <div className={styles.rowWords}>
+        {labelFor ? (
+          <label htmlFor={labelFor} className={styles.rowTitle}>
+            {title}
+          </label>
+        ) : (
+          <h3 className={styles.rowTitle}>{title}</h3>
+        )}
+        {words}
+      </div>
+      <div className={styles.rowControl}>{children}</div>
+    </div>
+  );
 }
 
 // ---- Name and description ----
@@ -226,10 +465,19 @@ function InlineText({
   const [saved, setSaved] = useState<{ from: string; text: string } | null>(null);
   const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const finished = useRef(false);
+  // A save is on its way: Enter then a blur (or a second Enter) doesn't save again (UI-45).
+  const saving = useRef(false);
+  const latest = useRef(value);
+  latest.current = value;
 
   useEffect(() => {
     if (editing) field.current?.focus();
   }, [editing]);
+
+  // The refreshed project has arrived, with this text or another (an Undo): it is what shows now.
+  useEffect(() => {
+    setSaved((was) => (was && was.from !== value ? null : was));
+  }, [value]);
 
   const shown = saved && saved.from === value ? saved.text : value;
   const begin = () => {
@@ -239,20 +487,24 @@ function InlineText({
     setEditing(true);
   };
   const commit = async () => {
-    if (finished.current) return;
+    if (finished.current || saving.current) return;
     const next = draft.trim();
     if (next === shown || (required && next === "")) {
       finished.current = true;
       setEditing(false);
       return;
     }
+    saving.current = true;
     try {
       await onSave(next);
       finished.current = true;
-      setSaved({ from: value, text: next });
+      // Only while the old text is still what the project says: refreshed already, it shows itself.
+      if (latest.current === value) setSaved({ from: value, text: next });
       setEditing(false);
     } catch (error) {
       setFailure(`Couldn't save it. ${message(error)}`);
+    } finally {
+      saving.current = false;
     }
   };
   const onKeyDown = (event: KeyboardEvent) => {
@@ -322,13 +574,20 @@ function Look({
   const names = surface !== null && !SURFACES.includes(surface) ? [...SURFACES, surface] : SURFACES;
   return (
     <>
-      <h3 className={styles.heading}>Look</h3>
-      <RampPicker value={color} onChange={onRamp} />
-      <div className={styles.surface}>
-        <label htmlFor={surfaceId}>Surface</label>
+      <Row
+        title="Colour"
+        help="The planet's colours in the space, and this project's colour across Kepler."
+      >
+        <RampPicker value={color} onChange={onRamp} />
+      </Row>
+      <Row
+        title="Surface"
+        labelFor={surfaceId}
+        help="Automatic picks a surface from the project, so no two look alike."
+      >
         <select
           id={surfaceId}
-          className={controls.select}
+          className={`${controls.select} ${styles.select}`}
           value={surface ?? ""}
           onChange={(event) => onSurface(event.target.value === "" ? null : event.target.value)}
         >
@@ -339,10 +598,7 @@ function Look({
             </option>
           ))}
         </select>
-      </div>
-      <p className={styles.help}>
-        Automatic picks a surface from the project, so no two look alike.
-      </p>
+      </Row>
     </>
   );
 }
@@ -356,39 +612,67 @@ function BriefingScope({
 }: {
   projectId: string;
   briefWith: string[];
-  onChange(ids: string[]): void;
+  onChange(ids: string[]): Promise<void>;
 }) {
   const projects = useProjects();
   const others = (projects.data ?? []).filter((p) => p.id !== projectId);
-  const toggle = (id: string, on: boolean) =>
-    onChange(on ? [...briefWith, id] : briefWith.filter((other) => other !== id));
+  // Ticks show at once and are saved one after another, each the whole set as ticked then: a
+  // second tick before the first is saved no longer loses the first (UI-29).
+  const [ticked, setTicked] = useState<string[] | null>(null);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const waiting = useRef(0);
+  const failed = useRef(false);
+  const current = ticked ?? briefWith;
+  const toggle = (id: string, on: boolean) => {
+    const next = on ? [...current, id] : current.filter((other) => other !== id);
+    setTicked(next);
+    waiting.current += 1;
+    queue.current = queue.current
+      .then(() => onChange(next))
+      .catch(() => {
+        failed.current = true;
+      })
+      .finally(() => {
+        waiting.current -= 1;
+        // A failed save shows the project's own list again (the page says why).
+        if (waiting.current === 0 && failed.current) {
+          failed.current = false;
+          setTicked(null);
+        }
+      });
+  };
+  // Once the refreshed project arrives with nothing left to save, its own list is what shows.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new briefWith is the trigger
+  useEffect(() => {
+    if (waiting.current === 0) setTicked(null);
+  }, [briefWith]);
   return (
-    <fieldset className={styles.section}>
-      <legend className={styles.heading}>Briefing scope</legend>
-      <p className={styles.help}>
-        A session in this project is briefed on its own pinned memories and on the pinned memories
-        of the projects you tick.
-      </p>
+    <Row
+      title="Briefing scope"
+      group
+      help="A session here is briefed on this project's pinned memories, and on those of the projects you tick."
+    >
       {others.length === 0 ? (
-        <p className={styles.help}>There are no other projects yet.</p>
+        <p className={styles.quiet}>There are no other projects yet.</p>
       ) : (
-        <ul className={styles.plain}>
+        <ul className={styles.box}>
           {others.map((p) => (
             <li key={p.id}>
               <label className={styles.check}>
+                <PlanetSwatch ramp={p.color} size={16} />
+                <span className={styles.grow}>{p.name}</span>
                 <input
                   type="checkbox"
-                  checked={briefWith.includes(p.id)}
+                  className={styles.tick}
+                  checked={current.includes(p.id)}
                   onChange={(event) => toggle(p.id, event.target.checked)}
                 />
-                <PlanetSwatch ramp={p.color} size={14} />
-                {p.name}
               </label>
             </li>
           ))}
         </ul>
       )}
-    </fieldset>
+    </Row>
   );
 }
 
@@ -442,21 +726,22 @@ function LinkedFolders({
   };
 
   return (
-    <section className={styles.section}>
-      <h3 className={styles.heading}>Linked folders</h3>
-      <p className={styles.help}>
-        A Claude Code session started in one of these is filed under this project.
-      </p>
+    <Row
+      title="Linked folders"
+      help="A Claude Code session started in one of these folders is filed under this project."
+    >
       {paths.length > 0 && (
-        <ul className={styles.plain}>
+        <ul className={styles.box}>
           {paths.map((path) => (
-            <li key={path} className={styles.folder}>
-              <span className={styles.path}>{path}</span>
+            <li key={path} className={styles.item}>
+              <span className={styles.path} title={path}>
+                {path}
+              </span>
               <span className={styles.actions}>
-                <button type="button" className={controls.button} onClick={() => void open(path)}>
+                <button type="button" className={styles.small} onClick={() => void open(path)}>
                   Open in Explorer
                 </button>
-                <button type="button" className={controls.button} onClick={() => remove(path)}>
+                <button type="button" className={styles.small} onClick={() => remove(path)}>
                   Unlink
                 </button>
               </span>
@@ -474,7 +759,7 @@ function LinkedFolders({
           {note.text}
         </p>
       )}
-    </section>
+    </Row>
   );
 }
 
@@ -483,16 +768,18 @@ function LinkedFolders({
 function PinnedMemories({ memories, onChanged }: { memories: Memory[]; onChanged(): void }) {
   const [, dispatch] = useAppState();
   const update = useUpdateMemory();
+  const [error, setError] = useState<string | null>(null);
   return (
-    <section className={styles.section}>
-      <h3 className={styles.heading}>Pinned memories</h3>
-      <p className={styles.help}>What goes into the briefing for this project.</p>
+    <Row
+      title="Pinned memories"
+      help="Every briefing for this project starts with these. Pin a memory from its page or the Memories tab."
+    >
       {memories.length === 0 ? (
-        <p className={styles.help}>Nothing is pinned. Pin a memory to put it in every briefing.</p>
+        <p className={styles.quiet}>Nothing is pinned yet.</p>
       ) : (
-        <ul className={styles.plain}>
+        <ul className={styles.box}>
           {memories.map((m) => (
-            <li key={m.id} className={styles.pinned}>
+            <li key={m.id} className={styles.item}>
               <button
                 type="button"
                 className={styles.memory}
@@ -503,9 +790,19 @@ function PinnedMemories({ memories, onChanged }: { memories: Memory[]; onChanged
               </button>
               <button
                 type="button"
-                className={controls.button}
+                className={styles.small}
                 aria-label={`Unpin “${m.title}”`}
-                onClick={() => update.mutate({ id: m.id, pinned: false }, { onSuccess: onChanged })}
+                disabled={update.isPending}
+                onClick={() => {
+                  setError(null);
+                  update.mutate(
+                    { id: m.id, pinned: false },
+                    {
+                      onSuccess: onChanged,
+                      onError: (err) => setError(`Couldn't unpin it. ${err.message}`),
+                    },
+                  );
+                }}
               >
                 Unpin
               </button>
@@ -513,75 +810,11 @@ function PinnedMemories({ memories, onChanged }: { memories: Memory[]; onChanged
           ))}
         </ul>
       )}
-    </section>
-  );
-}
-
-/** The most recently changed documents, and the way into the Documents view. */
-function Documents({
-  documents,
-  onOpen,
-}: {
-  documents: ProjectOverview["documents"];
-  onOpen(path: string | null): void;
-}) {
-  const recent = useMemo(
-    () =>
-      [...documents].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, RECENT_DOCS),
-    [documents],
-  );
-  return (
-    <section className={styles.section}>
-      <h3 className={styles.heading}>Documents</h3>
-      {documents.length === 0 ? (
-        <p className={styles.help}>
-          No documents yet. Plans, specs and notes for this project are kept as Markdown files that
-          you and Claude both read and write.
+      {error && (
+        <p className={controls.error} role="alert">
+          {error}
         </p>
-      ) : (
-        <ul className={styles.plain}>
-          {recent.map((d) => (
-            <li key={d.path} className={styles.session}>
-              <button type="button" className={styles.memory} onClick={() => onOpen(d.path)}>
-                <span className={styles.memoryTitle}>{d.title}</span>
-              </button>
-              <span className={styles.when}>{formatDay(d.updatedAt)}</span>
-            </li>
-          ))}
-        </ul>
       )}
-      <button type="button" className={controls.secondary} onClick={() => onOpen(null)}>
-        {documents.length > RECENT_DOCS ? `All ${documents.length} documents` : "Open documents"}
-      </button>
-    </section>
-  );
-}
-
-function RecentSessions({ projectId }: { projectId: string }) {
-  const sessions = useSessions();
-  const recent = useMemo(
-    () =>
-      (sessions.data ?? [])
-        .filter((s) => s.projectId === projectId)
-        .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
-        .slice(0, RECENT_SESSIONS),
-    [sessions.data, projectId],
-  );
-  return (
-    <section className={styles.section}>
-      <h3 className={styles.heading}>Recent sessions</h3>
-      {recent.length === 0 ? (
-        <p className={styles.help}>No sessions in this project yet.</p>
-      ) : (
-        <ul className={styles.plain}>
-          {recent.map((s) => (
-            <li key={s.id} className={styles.session}>
-              <span className={styles.sessionTitle}>{s.title}</span>
-              <span className={styles.when}>{formatDay(s.startedAt)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    </Row>
   );
 }

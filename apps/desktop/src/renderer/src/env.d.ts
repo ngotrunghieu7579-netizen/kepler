@@ -26,5 +26,18 @@ interface Window {
     openFolder(path: string): Promise<void>;
     /** Opens a project document in the system's editor for Markdown. Rejects, with a sentence to show, for anything else. */
     openDocument(path: string): Promise<void>;
+    /** Opens one of Claude's settings files (claude_desktop_config.json, settings.json, .claude.json). Rejects, with a sentence to show, for anything else. */
+    openConfigFile?(path: string): Promise<void>;
+    /** The back end's state (main/host.ts HostState). */
+    hostState?(): Promise<import("./recovery/host-state").HostState>;
+    onHostState?(listener: (state: import("./recovery/host-state").HostState) => void): () => void;
+    retryHost?(): Promise<void>;
+    copyDiagnostics?(extra?: string): Promise<void>;
+    reloadWindow?(): Promise<void>;
   };
+}
+
+interface ImportMetaEnv {
+  /** Dev only: where scripts/dev-bridge.mjs listens, when the renderer runs in a plain browser tab. */
+  readonly VITE_KEPLER_BRIDGE?: string;
 }

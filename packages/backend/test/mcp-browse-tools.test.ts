@@ -180,6 +180,7 @@ describe("memory_stats (keplerStats)", () => {
       archived: 1,
       pinned: 1,
       general: 1,
+      inArchivedProjects: 0,
       byKind: { decision: 1, fact: 1 },
       bySource: { "claude-code": 2 },
     });

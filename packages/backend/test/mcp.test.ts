@@ -290,22 +290,22 @@ describe("registerTools error and output handling", () => {
     return client.callTool({ name: "t_tool", arguments: {} });
   }
 
-  it("formats a ZodError as Invalid input with paths", async () => {
+  it("turns a ZodError from an op into one sentence about its first issue, with its path", async () => {
     const schema = z.object({ a: z.object({ b: z.string() }), c: z.number() });
     const r = await callCustom(() => schema.parse({ a: {}, c: "x" }));
     expect(r.isError).toBe(true);
-    expect(text(r)).toMatch(/^Invalid input: a\.b: .+; c: .+/);
+    expect(text(r)).toBe("a.b is missing: pass text.");
   });
 
-  it("omits the colon for an empty path and survives symbol paths", async () => {
+  it("words an issue with no path, and survives symbol paths", async () => {
     const r1 = await callCustom(() => {
       throw new z.ZodError([{ code: "custom", path: [], message: "bad" }]);
     });
-    expect(text(r1)).toBe("Invalid input: bad");
+    expect(text(r1)).toBe("bad.");
     const r2 = await callCustom(() => {
       throw new z.ZodError([{ code: "custom", path: [Symbol("k")], message: "bad" }]);
     });
-    expect(text(r2)).toBe("Invalid input: Symbol(k): bad");
+    expect(text(r2)).toBe("Symbol(k) is not valid: bad.");
   });
 
   it("returns OK for an op with no result", async () => {

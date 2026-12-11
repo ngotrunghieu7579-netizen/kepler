@@ -172,6 +172,20 @@ describe("kick check", () => {
     expect(hasRunnableJobs(store.db, [], new Date(0))).toBe(false);
     store.close();
   });
+
+  it("counts a job left 'running' by a worker that died, until a live worker holds the lease (G-6)", () => {
+    const store = freshStore();
+    enqueue(store.db, "summarize_session", { sessionId: "s" });
+    store.db.prepare("update job set status = 'running'").run();
+    expect(hasRunnableJobs(store.db)).toBe(true);
+    expect(hasRunnableJobs(store.db, ["summarize_session"])).toBe(false);
+    const later = new Date(Date.now() + 60_000).toISOString();
+    store.db
+      .prepare("insert into lease (name, holder, expires_at) values ('worker', 'w', ?)")
+      .run(later);
+    expect(hasRunnableJobs(store.db)).toBe(false);
+    store.close();
+  });
 });
 
 describe("model presence", () => {

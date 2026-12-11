@@ -51,6 +51,7 @@ export const keys = {
   summaryModel: () => ["summaryModel"] as const,
   claudeStatus: () => ["claudeStatus"] as const,
   modelStatus: () => ["modelStatus"] as const,
+  modelDownloadProgress: () => ["modelDownloadProgress"] as const,
   desktopInstructions: () => ["desktopInstructions"] as const,
   search: (query: string, options: SearchOptions) => ["search", query, options] as const,
   spaceScene: () => ["spaceScene"] as const,
@@ -78,8 +79,15 @@ const AFFECTED: Record<string, { byId: string[]; always: string[] }> = {
     byId: ["memory", "memoryHistory"],
     always: ["memories", "counts", "projects", "project", "session", "search", "spaceScene"],
   },
-  session: { byId: ["session"], always: ["sessions", "counts", "search", "importStatus"] },
-  project: { byId: ["project"], always: ["projects", "counts", "spaceScene"] },
+  // A memory's panel names its session and project, so their changes refresh the memories too.
+  session: {
+    byId: ["session"],
+    always: ["sessions", "counts", "search", "importStatus", "memory"],
+  },
+  project: {
+    byId: ["project"],
+    always: ["projects", "counts", "spaceScene", "memory", "search"],
+  },
   project_path: { byId: ["project"], always: ["projects"] },
   document: { byId: [], always: ["project", "search", "docs", "doc", "docHistory"] },
   // Links between projects draw arcs in the space.
@@ -106,6 +114,30 @@ export async function invalidateFor(client: QueryClient, changes: Change[]): Pro
   );
 }
 
+/** Holds on live updates per client: while any is held, changes wait and refresh once at the end. */
+const holds = new WeakMap<QueryClient, { count: number; waiting: (() => void)[] }>();
+
+/**
+ * Holds the refresh that changes cause until the returned function is called: a bulk of a
+ * thousand writes refetches the list once, at its end, not every 250 ms meanwhile (UI-20).
+ */
+export function holdLiveUpdates(client: QueryClient): () => void {
+  let hold = holds.get(client);
+  if (!hold) {
+    hold = { count: 0, waiting: [] };
+    holds.set(client, hold);
+  }
+  const held = hold;
+  held.count += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    held.count -= 1;
+    if (held.count === 0) for (const flush of held.waiting.splice(0)) flush();
+  };
+}
+
 /**
  * Wires the host to the cache. Changes refresh what they touch, gathered over a short window: a
  * burst of writes (an import, the summarizer) refetches each query once. The window starts at the
@@ -124,12 +156,18 @@ export function connectLiveUpdates(
     timer = undefined;
     pending = [];
   };
+  const flush = () => {
+    const batch = pending;
+    cancel();
+    if (batch.length > 0) void invalidateFor(client, batch);
+  };
   const stopChanges = source.onChanges((changes) => {
     pending.push(...changes);
     timer ??= setTimeout(() => {
-      const batch = pending;
-      cancel();
-      void invalidateFor(client, batch);
+      // A bulk is running: what it changed is refreshed once, when it ends.
+      const hold = holds.get(client);
+      if (hold && hold.count > 0) hold.waiting.push(flush);
+      else flush();
     }, LIVE_UPDATE_WINDOW_MS);
   });
   const stopReconnect = source.onReconnect(() => {
@@ -321,16 +359,21 @@ function useDebounced<T>(value: T, ms: number): T {
 /**
  * Keyword and meaning search across everything. Asks 120 ms after the last keystroke, and not
  * at all for an empty box. While the next answer loads, the previous one stays
- * (`isPlaceholderData`), so the palette doesn't flicker.
+ * (`isPlaceholderData`), so the palette doesn't flicker. `stale`: what `data` holds answers an
+ * earlier query (the box changed since, or the answer for it hasn't come): show it as such, and
+ * never open it with Enter (UI-12).
  */
 export function useSearch(query: string, options: SearchOptions = {}) {
-  const text = useDebounced(query.trim(), SEARCH_DEBOUNCE_MS);
-  return useQuery({
+  const typed = query.trim();
+  const text = useDebounced(typed, SEARCH_DEBOUNCE_MS);
+  const result = useQuery({
     queryKey: keys.search(text, options),
     queryFn: () => rpc.call("search", { query: text, ...options }),
     enabled: text !== "",
     placeholderData: text === "" ? undefined : keepPreviousData,
   });
+  const stale = typed !== "" && (typed !== text || result.isPlaceholderData);
+  return { ...result, stale };
 }
 
 // ---- The dock's counts ----
@@ -422,6 +465,20 @@ export function useModelStatus() {
   });
 }
 
+/**
+ * How far the host's model download is. Asked every half second while one runs, so a page opened
+ * again mid-download shows it (G-18), and once on opening otherwise.
+ */
+export function useModelDownloadProgress(watch: boolean) {
+  return useQuery({
+    queryKey: keys.modelDownloadProgress(),
+    queryFn: () => rpc.call("modelDownloadProgress", {}),
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchInterval: (query) => (watch || query.state.data?.running ? 500 : false),
+  });
+}
+
 /** The paragraph for Claude Desktop's personal preferences. */
 export function useDesktopInstructions() {
   return useQuery({
@@ -439,7 +496,8 @@ type SettingsQuery =
   | "outbound"
   | "summaryModel"
   | "claudeStatus"
-  | "modelStatus";
+  | "modelStatus"
+  | "modelDownloadProgress";
 
 /** Refetches the named Settings queries now, after a write the change log doesn't report. */
 export function useRefreshSettings(): (...names: SettingsQuery[]) => void {

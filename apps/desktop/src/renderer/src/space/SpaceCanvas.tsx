@@ -6,15 +6,23 @@
 // The quality tier sets the pixel ratio, and Auto steps it down from the frames that were drawn.
 import type { SpaceScene } from "@kepler/backend/protocol";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { type Dispatch, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PerspectiveCamera } from "three";
+import { useConnect } from "../data/connect";
 import { useSpaceScene } from "../data/queries";
-import { focusedProjectId, type Nav, type SpaceFocus, useAppState } from "../state/app-state";
+import {
+  type Action,
+  focusedProjectId,
+  type Nav,
+  panelOpen,
+  type SpaceFocus,
+  useAppState,
+} from "../state/app-state";
 import { bodyScale, boostCap, overviewBoost } from "./body-scale";
 import { PANEL } from "./camera";
 import { devHook } from "./dev-hook";
 import { gestureActions } from "./gesture-actions";
-import { HomeOverlay } from "./HomeOverlay";
+import { HomeOverlay, useLegendFits } from "./HomeOverlay";
 import { HoverCard } from "./HoverCard";
 import { clearHover, useHoveredBody } from "./hover-store";
 import { LabelDriver } from "./LabelDriver";
@@ -22,23 +30,28 @@ import { Labels } from "./Labels";
 import { createLabelRegistry, shownLabels, useShownLabels } from "./label-registry";
 import { Moons } from "./Moons";
 import { frameDelta, useReducedMotion } from "./motion";
-import { planetsBySize, refocusFor } from "./nav-view";
+import { planetsBySize } from "./nav-view";
 import { orbitClock } from "./orbit-motion";
 import { Planets } from "./Planets";
-import type { MoonGesture } from "./picking";
-import { createFrameMeter, pickTier, TIERS } from "./quality";
+import { createDragTracker, type MoonGesture } from "./picking";
+import { autoMeasures, createFrameMeter, isSoftwareRenderer, pickTier, TIERS } from "./quality";
 import { type QualityState, quality, useEffectiveTier } from "./quality-store";
 import { Rings } from "./Rings";
+import { useRefocusOnOpen } from "./refocus";
 import styles from "./SpaceCanvas.module.css";
+import { SpaceStatus, spaceStatus } from "./SpaceStatus";
 import { Sun } from "./Sun";
 import { sceneColor, useSceneTheme } from "./scene-theme";
 import {
   type CameraFocus,
   type CameraState,
   cameraPosition,
+  cutsToGoal,
   dragTurn,
+  farPlane,
   freshHands,
   goalFor,
+  homeTurn,
   nearestTurn,
   stepCamera,
   VIEW,
@@ -46,6 +59,8 @@ import {
   wheelZoom,
   zeroVelocity,
 } from "./spring-camera";
+import { rendererName } from "./webgl";
+import { wheelScrollsList } from "./wheel";
 
 /**
  * `dimmed`: a sheet, the palette or a dialog is over the space. The space then takes no input
@@ -53,17 +68,34 @@ import {
  * paint --dim over this canvas, so it is painted once, the same with or without WebGL; the
  * palette leaves the space undimmed so its matches can light up in it.
  */
-export function SpaceCanvas({ dimmed }: { dimmed: boolean }) {
+export function SpaceCanvas({
+  dimmed,
+  stopped = false,
+}: {
+  dimmed: boolean;
+  /** The WebGL context was lost: the canvas stays, hidden, to hear it come back (SP-2). */
+  stopped?: boolean;
+}) {
   const [app, dispatch] = useAppState();
   const theme = useSceneTheme();
   const reducedMotion = useReducedMotion();
   const background = useMemo(() => sceneColor(theme.void), [theme.void]);
   const tier = useEffectiveTier();
   const scene = useSpaceScene();
+  // The empty space asks to connect only while no client is (final wave 13).
+  const connection = useConnect();
   const planets = scene.data?.planets ?? NO_PLANETS;
   const moons = scene.data?.moons ?? NO_MOONS;
   const visibleLabels = useShownLabels();
   const registry = useMemo(createLabelRegistry, []);
+  // The hover card keeps clear of the top bar and of the list or panel on the right.
+  const sidePanel = app.focus.kind !== "system" || panelOpen(app);
+  registry.cardInsets = {
+    top: TOP_BAR,
+    right: sidePanel ? PANEL.width + PANEL.margin : 0,
+    bottom: 0,
+    left: 0,
+  };
   const lit = useMemo(() => new Set(app.searchLit), [app.searchLit]);
   const focusedProject = focusedProjectId(app);
   const highlights = useMemo(
@@ -88,17 +120,8 @@ export function SpaceCanvas({ dimmed }: { dimmed: boolean }) {
     void selectedMemoryId;
     clearHover();
   }, [focusKey, selectedMemoryId]);
-  // A memory of another body opened in a planet view: that body's view, so Back goes to its list.
-  const focus = app.focus;
-  useEffect(() => {
-    if (!selectedMemoryId || !sceneData) return;
-    const next = refocusFor(
-      focus,
-      sceneData.moons.find((m) => m.id === selectedMemoryId),
-    );
-    if (next?.kind === "sun") dispatch({ type: "focusSun" });
-    else if (next?.kind === "planet") dispatch({ type: "focusProject", id: next.projectId });
-  }, [focus, selectedMemoryId, sceneData, dispatch]);
+  // A memory of another body opened in a planet view: that body's view, once, so Back goes to its list.
+  useRefocusOnOpen(app.nav, app.focus, sceneData?.moons, dispatch);
   useEffect(() => {
     if (sceneData) dispatch({ type: "setPlanetOrder", ids: planetsBySize(sceneData.planets) });
   }, [sceneData, dispatch]);
@@ -119,83 +142,161 @@ export function SpaceCanvas({ dimmed }: { dimmed: boolean }) {
   }, []);
   // The next canvas starts with no labels placed.
   useEffect(() => () => shownLabels.set(new Set()), []);
+  // Each time the space comes back after a lost context it is built afresh: a new canvas, a new
+  // context, every texture and buffer made again.
+  const [generation, setGeneration] = useState(0);
+  // The legend shows over the whole system when the window is wide enough; it then lists every
+  // body, so the names over the scene leave the Tab order to it (SP-17).
+  const legendFits = useLegendFits();
+  const homeHidden =
+    dimmed || cameraFocus(scene.data ?? null, app.focus, app.selectedMemoryId).key !== "system";
+  const wasStopped = useRef(stopped);
+  useEffect(() => {
+    if (wasStopped.current && !stopped) setGeneration((g) => g + 1);
+    if (stopped) clearHover();
+    wasStopped.current = stopped;
+  }, [stopped]);
 
   return (
-    <div className={styles.space} data-dimmed={dimmed ? "" : undefined}>
-      {/* The picture is not for assistive technology; the labels over it are. */}
-      <div className={styles.canvas} aria-hidden="true">
-        <Canvas
-          frameloop="demand"
-          // No tone mapping: the scene shows the tokens' colors as they are.
-          flat
-          dpr={TIERS[tier].dpr}
-          camera={{ fov: VIEW.fov, near: 0.04, far: 400 }}
-          gl={{ antialias: true, powerPreference: "high-performance" }}
-          // Under a sheet, the palette or a dialog the space takes no input. Fiber sets its own
-          // inline pointer-events on this element, so the rule has to come through here.
-          style={{ pointerEvents: dimmed ? "none" : "auto" }}
-        >
-          <color attach="background" args={[background]} />
-          <Sun theme={theme} />
-          <Rings color={theme.ring} onColor={theme.ringOn} radii={orbits} on={litOrbits} />
-          <Planets planets={planets} theme={theme} />
-          <Moons
-            planets={planets}
-            moons={moons}
-            theme={theme}
-            textureSize={TIERS[tier].textureSize}
-            highlights={highlights}
-            enabled={!dimmed}
-            onGesture={onGesture}
+    <>
+      <div
+        className={styles.space}
+        data-space=""
+        data-dimmed={dimmed ? "" : undefined}
+        data-stopped={stopped ? "" : undefined}
+        inert={stopped}
+      >
+        {/* The picture is not for assistive technology; the labels over it are. */}
+        <div className={styles.canvas} aria-hidden="true">
+          <Canvas
+            key={generation}
+            frameloop="demand"
+            // No tone mapping: the scene shows the tokens' colors as they are.
+            flat
+            dpr={TIERS[tier].dpr}
+            camera={{ fov: VIEW.fov, near: 0.04, far: 400 }}
+            gl={{ antialias: true, powerPreference: "high-performance" }}
+            // Under a sheet, the palette or a dialog the space takes no input. Fiber sets its own
+            // inline pointer-events on this element, so the rule has to come through here.
+            style={{ pointerEvents: dimmed ? "none" : "auto" }}
+          >
+            <color attach="background" args={[background]} />
+            <Sun theme={theme} />
+            <Rings color={theme.ring} onColor={theme.ringOn} radii={orbits} on={litOrbits} />
+            <Planets planets={planets} theme={theme} />
+            <Moons
+              planets={planets}
+              moons={moons}
+              theme={theme}
+              textureSize={TIERS[tier].textureSize}
+              highlights={highlights}
+              enabled={!dimmed}
+              onGesture={onGesture}
+            />
+            <CameraRig
+              dimmed={dimmed}
+              reducedMotion={reducedMotion}
+              scene={scene.data ?? null}
+              nav={app.nav}
+              focus={app.focus}
+              selectedMemoryId={app.selectedMemoryId}
+            />
+            {scene.data && <LabelDriver scene={scene.data} registry={registry} />}
+            <QualityMeter />
+            <ContextWatch dispatch={dispatch} />
+          </Canvas>
+        </div>
+        {scene.data && (
+          <Labels
+            scene={scene.data}
+            visible={visibleLabels}
+            registry={registry}
+            inert={dimmed}
+            inView={app.focus.kind === "system" ? null : (focusedProject ?? "sun")}
+            tabbable={!(legendFits && !homeHidden)}
+            onFocusProject={(id) => dispatch({ type: "focusProject", id })}
+            onFocusSun={() => dispatch({ type: "focusSun" })}
           />
-          <CameraRig
-            dimmed={dimmed}
-            reducedMotion={reducedMotion}
-            scene={scene.data ?? null}
-            nav={app.nav}
-            focus={app.focus}
-            selectedMemoryId={app.selectedMemoryId}
-          />
-          {scene.data && <LabelDriver scene={scene.data} registry={registry} />}
-          <QualityMeter />
-        </Canvas>
+        )}
+        {scene.data && <HomeOverlay scene={scene.data} hidden={homeHidden} />}
+        {scene.data && <HoverCard scene={scene.data} registry={registry} hidden={dimmed} />}
+        <SpaceStatus
+          kind={spaceStatus(scene, connection.status)}
+          hidden={dimmed}
+          retrying={scene.isFetching}
+          onRetry={() => void scene.refetch()}
+          onConnect={() => dispatch({ type: "openSheet", sheet: "settings", target: "claude" })}
+        />
       </div>
-      {scene.data && (
-        <Labels
-          scene={scene.data}
-          visible={visibleLabels}
-          registry={registry}
-          inert={dimmed}
-          inView={app.focus.kind === "system" ? null : (focusedProject ?? "sun")}
-          onFocusProject={(id) => dispatch({ type: "focusProject", id })}
-          onFocusSun={() => dispatch({ type: "focusSun" })}
-        />
+      {stopped && (
+        <div className={styles.stopped} role="status">
+          <span>The 3D view stopped. Your memories are safe.</span>
+          <button
+            type="button"
+            className={styles.again}
+            onClick={() => dispatch({ type: "spaceRestored", show: true })}
+          >
+            Show the space again
+          </button>
+        </div>
       )}
-      {scene.data && (
-        <HomeOverlay
-          scene={scene.data}
-          hidden={
-            dimmed || cameraFocus(scene.data, app.focus, app.selectedMemoryId).key !== "system"
-          }
-        />
-      )}
-      {scene.data && <HoverCard scene={scene.data} registry={registry} hidden={dimmed} />}
-    </div>
+    </>
   );
 }
 
+/**
+ * Hears the canvas lose its WebGL context after a good start (sleep, a driver reset, a GPU
+ * switch) and get it back. Preventing the loss's default is what lets the browser restore it.
+ * The listeners go with the canvas, before fiber forces its own loss on unmount.
+ */
+function ContextWatch({ dispatch }: { dispatch: Dispatch<Action> }) {
+  const gl = useThree((state) => state.gl);
+  useEffect(() => {
+    const el = gl.domElement;
+    const lost = (event: Event) => {
+      event.preventDefault();
+      console.warn("[space] the WebGL context was lost; Kepler shows the List until it is back.");
+      dispatch({ type: "spaceStopped" });
+    };
+    const restored = () => dispatch({ type: "spaceRestored", show: false });
+    el.addEventListener("webglcontextlost", lost);
+    el.addEventListener("webglcontextrestored", restored);
+    return () => {
+      el.removeEventListener("webglcontextlost", lost);
+      el.removeEventListener("webglcontextrestored", restored);
+    };
+  }, [gl, dispatch]);
+  return null;
+}
+
 const NO_PLANETS: [] = [];
+/** The top bar's height (TopBar.module.css). */
+const TOP_BAR = 64;
 const NO_MOONS: [] = [];
+
+/**
+ * Whether the frame being drawn asked for the next one at once: CameraRig sets it at priority -2
+ * while the space moves, and QualityMeter reads it later in the same frame (SP-14).
+ */
+const frameChain = { asked: false };
 
 /**
  * Auto's eyes: times the frames the canvas draws anyway (the opening, a glide, input) and steps
  * the tier down when they run slow. It never asks for a frame, so an idle window still draws
- * nothing. Only while the setting is Auto and has been read; any change of setting starts the
- * count again.
+ * nothing. Only while the setting is Auto, or could not be read; any change of setting starts
+ * the count again. A software renderer starts Auto on Low.
  */
 function QualityMeter() {
   const meter = useMemo(createFrameMeter, []);
   const counted = useRef<QualityState["setting"]>(null);
+  const gl = useThree((state) => state.gl);
+  useEffect(() => {
+    const name = rendererName(gl.getContext());
+    if (isSoftwareRenderer(name)) {
+      console.warn(`[space] software WebGL (${name}): Auto starts on Low.`);
+      quality.setPicked("low");
+    }
+  }, [gl]);
 
   // Priority 0: a positive one would switch fiber's own rendering off.
   useFrame((_state, delta) => {
@@ -204,8 +305,8 @@ function QualityMeter() {
       counted.current = setting;
       meter.reset();
     }
-    if (setting !== "auto") return;
-    const window = meter.push(delta * 1000);
+    if (!autoMeasures(setting)) return;
+    const window = meter.push(delta * 1000, frameChain.asked);
     if (window) quality.setPicked(pickTier(window, picked));
   });
   return null;
@@ -293,19 +394,23 @@ function CameraRig({
   const lastSeq = useRef(nav.seq);
   useEffect(() => {
     if (target.key === lastKey.current && nav.seq === lastSeq.current) return;
+    const errand = nav.seq !== lastSeq.current;
     lastKey.current = target.key;
     lastSeq.current = nav.seq;
     hands.current.zoom = 1;
     hands.current.focusTurn = VIEW.focusTurn;
+    // Home also turns the system back to the home angle (SP-25).
+    if (errand && nav.home) hands.current.homeAz = homeTurn(hands.current.homeAz);
     placed.current = null;
     invalidate();
-  }, [target.key, nav.seq, invalidate]);
+  }, [target.key, nav.seq, nav.home, invalidate]);
 
   const animating = !dimmed && !reducedMotion;
   const live = useRef({ animating, reducedMotion, target, size, turning: false });
   live.current = {
     animating,
-    reducedMotion,
+    // Under a sheet a glide doesn't go on: the camera cuts to where it was going (SP-28).
+    reducedMotion: cutsToGoal(dimmed, reducedMotion),
     target,
     size,
     turning: animating && target.key === "system",
@@ -316,35 +421,45 @@ function CameraRig({
     invalidate();
   }, [animating, target, size.width, size.height, invalidate]);
 
+  // The far plane reaches past the whole system from the farthest the camera can stand.
+  const extent = scene?.extent ?? 0;
+  useEffect(() => {
+    camera.far = farPlane(extent, size.width, size.height);
+    camera.updateProjectionMatrix();
+    invalidate();
+  }, [camera, extent, size.width, size.height, invalidate]);
+
   // The hands: a drag turns the view, the wheel zooms. Not under a sheet.
   useEffect(() => {
     if (dimmed) return;
     const el = gl.domElement;
-    let down: { x: number; moved: boolean } | null = null;
-    const onDown = (event: PointerEvent) => {
-      down = { x: event.clientX, moved: false };
+    // A drag starts past the click threshold in any direction (SP-22) and ends on a release, a
+    // cancelled pointer, the window losing focus, or a move with no button held (SP-21).
+    const drag = createDragTracker();
+    const onDown = (event: PointerEvent) => drag.down(event.clientX, event.clientY);
+    const onUp = () => {
+      drag.end();
+      dragging.current = false;
+      el.style.cursor = "";
     };
     const onMove = (event: PointerEvent) => {
-      if (!down) return;
-      const dx = event.clientX - down.x;
-      if (!down.moved && Math.abs(dx) > 4) {
-        down.moved = true;
+      const step = drag.move(event.clientX, event.clientY, event.buttons);
+      if (step === "none") {
+        if (dragging.current) onUp();
+        return;
+      }
+      if (step === "start") {
         dragging.current = true;
         placed.current = null;
       }
-      if (!down.moved) return;
       const turn = dragTurn(event.movementX);
       if (live.current.target.key.startsWith("planet:")) hands.current.focusTurn += turn;
       else hands.current.homeAz += turn;
       el.style.cursor = "grabbing";
       invalidate();
     };
-    const onUp = () => {
-      down = null;
-      dragging.current = false;
-      el.style.cursor = "";
-    };
     const onWheel = (event: WheelEvent) => {
+      if (wheelScrollsList(event.target)) return;
       event.preventDefault();
       placed.current = null;
       hands.current.zoom = wheelZoom(hands.current.zoom, event.deltaY);
@@ -353,13 +468,20 @@ function CameraRig({
     el.addEventListener("pointerdown", onDown);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
-    el.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("pointercancel", onUp);
+    window.addEventListener("blur", onUp);
+    // On the whole space, not the canvas only: the names and the legend over it zoom it too.
+    const space = el.closest<HTMLElement>("[data-space]") ?? el;
+    space.addEventListener("wheel", onWheel, { passive: false });
     return () => {
       el.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
-      el.removeEventListener("wheel", onWheel);
+      window.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("blur", onUp);
+      space.removeEventListener("wheel", onWheel);
       dragging.current = false;
+      el.style.cursor = "";
     };
   }, [dimmed, gl, invalidate]);
 
@@ -410,7 +532,8 @@ function CameraRig({
       shift.current = off;
       camera.setViewOffset(s.width, s.height, off, 0, s.width, s.height);
     }
-    if (moving || springing) invalidate();
+    frameChain.asked = moving || springing;
+    if (frameChain.asked) invalidate();
   }, -2);
 
   // The overview boost, from where the camera now is (before the bodies read it at 0).

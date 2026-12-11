@@ -35,6 +35,11 @@ export interface KeplerStats {
     pinned: number;
     /** Active memories in no project. */
     general: number;
+    /**
+     * Active memories in an archived project: projects[] leaves those projects out, so
+     * active = general + the projects' memories + this (B-21).
+     */
+    inArchivedProjects: number;
     byKind: Record<string, number>;
     /** Who saved the active memories. */
     bySource: Record<string, number>;
@@ -86,6 +91,10 @@ export function keplerStats(
       ),
       general: n(
         `select count(*) as n from memory where archived = 0 and project_id is null and ${notSummary}`,
+      ),
+      inArchivedProjects: n(
+        `select count(*) as n from memory m join project p on p.id = m.project_id
+         where m.archived = 0 and p.archived = 1 and m.${notSummary}`,
       ),
       byKind: tally(
         `select kind as k, count(*) as n from memory where archived = 0 and ${notSummary} group by kind order by kind`,

@@ -18,8 +18,8 @@ export function OutboundSection() {
           session's summary, so that session's transcript goes to Claude.
         </li>
         <li>
-          <strong>The search model.</strong> It is downloaded once, when you run kepler model
-          download. Searching never leaves this PC.
+          <strong>The search model.</strong> It is downloaded once, from Hugging Face, when you
+          choose Download model in Search model. Searching never leaves this PC.
         </li>
       </ul>
       <h3 className={styles.subheading}>Recent</h3>

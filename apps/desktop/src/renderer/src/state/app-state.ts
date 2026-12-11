@@ -1,6 +1,6 @@
 // The one place that says what is open on screen. Esc walks this state from the top.
 import { createContext, type Dispatch, useContext } from "react";
-import { nextStep, type SetupStep } from "../first-run/steps";
+import { nextStep, previousStep, type SetupStep } from "../first-run/steps";
 
 export type Sheet = "list" | "sessions" | "projects" | "settings";
 
@@ -25,10 +25,15 @@ export interface Nav {
   home: boolean;
 }
 
-/** First-run setup is showing, at this step. `importStep`: whether this run has the Import history step. */
+/**
+ * First-run setup is showing, at this step. `importStep`: the import hasn't run (decided when setup
+ * starts). `claudeCode`: Claude Code is on this PC, null until the connect status says; the Import
+ * step needs both (first-run/steps.ts).
+ */
 export interface FirstRunState {
   step: SetupStep;
   importStep: boolean;
+  claudeCode: boolean | null;
 }
 
 export interface AppState {
@@ -37,10 +42,17 @@ export interface AppState {
    * into an empty void (space spec §11).
    */
   webgl: boolean;
+  /**
+   * The space's WebGL context was lost after a good start (sleep, a driver reset): the app runs
+   * as without WebGL, and the space comes back when the context does or when asked to.
+   */
+  spaceStopped?: boolean;
   /** The flat sheet over the space, or null when the space itself is showing. */
   sheet: Sheet | null;
   /** Where inside the sheet to land, e.g. the Settings section "claude-code". */
   sheetTarget?: string;
+  /** Counts every openSheet, so asking for the same target again still goes there (UI-14). */
+  sheetSeq?: number;
   paletteOpen: boolean;
   /** The Activity popover over the status chip: what background work is doing. */
   activityOpen: boolean;
@@ -61,6 +73,8 @@ export interface AppState {
   afterDiscard?: DiscardingAction;
   /** First-run setup is over everything. While it shows, nothing else opens (see `appReducer`). */
   firstRun: FirstRunState | null;
+  /** Counts each end of first-run setup: the top bar's search takes focus when it changes. */
+  focusSearch?: number;
   /** The right-click menu of a moon, at the pointer. */
   moonMenu: { id: string; x: number; y: number } | null;
   /** Link to… was chosen on this memory: the panel opens its Links picker (and says so with `linkPickerShown`). */
@@ -82,6 +96,8 @@ export type Action =
   | { type: "closePalette" }
   | { type: "toggleActivity" }
   | { type: "closeActivity" }
+  /** Focus the top bar's search (a focused control in the top bar went away). */
+  | { type: "focusSearch" }
   | { type: "selectMemory"; id: string | null; intent?: MemoryIntent }
   | { type: "openMoonMenu"; id: string; x: number; y: number }
   | { type: "closeMoonMenu" }
@@ -90,10 +106,17 @@ export type Action =
   | { type: "newMemory" }
   /** The reading panel's memory goes into edit mode (E, or a click on its text). */
   | { type: "editMemory" }
+  /** Cancel or Esc in the editor: leaves edit mode, asking first if the text changed. */
+  | { type: "cancelEdit" }
   /** Back to reading: saved, or the edit cancelled. */
   | { type: "stopEditing" }
   /** Without WebGL there is no planet to focus: the project's page opens instead. */
-  | { type: "focusProject"; id: string | null }
+  | {
+      type: "focusProject";
+      id: string | null;
+      /** The space follows a memory opened from a sheet: the sheet stays open. */
+      keepSheet?: boolean;
+    }
   | { type: "focusSun" }
   /** The whole system again, turned back to the home angles. The panel closes. */
   | { type: "home" }
@@ -108,15 +131,29 @@ export type Action =
   | { type: "escape" }
   /** The first launch: show setup from its first step. */
   | { type: "startFirstRun"; importStep: boolean }
-  /** Go on to the next step: Skip, Next, Esc. After the last step this does nothing. */
+  /** Go on to the next step: Skip, Next. After the last step this does nothing. */
   | { type: "firstRunNext" }
-  /** Setup is over (Done, Skip setup, or closed after a failed save). The List is what's left showing. */
+  /** Back to the step before. On the first step this does nothing. */
+  | { type: "firstRunBack" }
+  /**
+   * The connect status says whether Claude Code is on this PC. Taken only before the Import step,
+   * so no step comes or goes under the person.
+   */
+  | { type: "firstRunClaudeCode"; present: boolean }
+  /**
+   * Setup is over (Done, Skip setup, or closed after a failed save): the space shows (without WebGL
+   * the List, at All memories), and the top bar's search takes focus.
+   */
   | { type: "endFirstRun" }
   /**
    * The space failed after the WebGL check passed (no context after all, a bad token, its code
    * didn't load): from now on the app behaves as it does without WebGL.
    */
-  | { type: "webglLost" };
+  | { type: "webglLost" }
+  /** The space's WebGL context was lost: as without WebGL until it is back. */
+  | { type: "spaceStopped" }
+  /** The context is back, or the person asked for the space (`show`: the List gives way to it). */
+  | { type: "spaceRestored"; show: boolean };
 
 /**
  * Until milestone 4 the space has nothing to show, and without WebGL it cannot be drawn:
@@ -189,18 +226,30 @@ const closePanel = (s: AppState): AppState =>
     afterDiscard: undefined,
   });
 
-/** A new memory with text is never thrown away without asking. */
-const asksFirst = (s: AppState) => s.editing === "new" && s.draftDirty;
+/** Text that was typed and isn't saved (a new memory, or an edit that changed the text) is never thrown away without asking. */
+const asksFirst = (s: AppState) => s.editing !== "none" && s.draftDirty;
+
+/** Esc would close the sheet now: nothing above it is open. A page inside it may step back first. */
+export const escapeClosesSheet = (s: AppState) =>
+  !s.firstRun &&
+  !s.moonMenu &&
+  !s.confirmDiscard &&
+  !s.paletteOpen &&
+  !s.activityOpen &&
+  !panelOpen(s) &&
+  s.sheet !== null;
 
 /** Esc closes one thing: the discard question, palette, Activity, panel, sheet, focused planet, search lighting. */
 function closeTopmost(s: AppState): AppState {
-  // Esc skips the step; on the last one it does nothing, because Done is what records setup as done.
-  if (s.firstRun) return appReducer(s, { type: "firstRunNext" });
+  // Esc does nothing during setup (CF-10): it would skip a step silently, or lose a result.
+  if (s.firstRun) return s;
   if (s.moonMenu) return { ...s, moonMenu: null };
   if (s.confirmDiscard) return { ...s, confirmDiscard: false, afterDiscard: undefined };
   if (s.paletteOpen) return { ...s, paletteOpen: false };
   if (s.activityOpen) return { ...s, activityOpen: false };
   if (panelOpen(s)) {
+    // Esc leaves edit mode first; the panel closes on the next Esc (UI-26).
+    if (s.editing === "existing") return appReducer(s, { type: "cancelEdit" });
     if (s.editing === "new" && s.draftDirty) return { ...s, confirmDiscard: true };
     return closePanel(s);
   }
@@ -234,6 +283,7 @@ export function appReducer(state: AppState, action: Action): AppState {
         ...state,
         sheet: action.sheet,
         sheetTarget: action.target,
+        sheetSeq: (state.sheetSeq ?? 0) + 1,
         paletteOpen: false,
         activityOpen: false,
         moonMenu: null,
@@ -248,7 +298,12 @@ export function appReducer(state: AppState, action: Action): AppState {
       return { ...state, activityOpen: !state.activityOpen, paletteOpen: false, moonMenu: null };
     case "closeActivity":
       return state.activityOpen ? { ...state, activityOpen: false } : state;
+    case "focusSearch":
+      // Setup covers the window: its own focus rules hold there.
+      return state.firstRun ? state : { ...state, focusSearch: (state.focusSearch ?? 0) + 1 };
     case "selectMemory":
+      // The memory being edited again (its own moon, say) is no reason to ask or to leave.
+      if (state.editing === "existing" && action.id === state.selectedMemoryId) return state;
       if (asksFirst(state)) return { ...state, confirmDiscard: true, afterDiscard: action };
       return opened(
         {
@@ -286,6 +341,11 @@ export function appReducer(state: AppState, action: Action): AppState {
       return state.selectedMemoryId !== null && state.editing === "none"
         ? { ...state, editing: "existing" }
         : state;
+    case "cancelEdit":
+      if (state.editing !== "existing") return state;
+      return state.draftDirty
+        ? { ...state, confirmDiscard: true, afterDiscard: undefined }
+        : { ...state, editing: "none", draftDirty: false };
     case "stopEditing":
       return state.editing === "existing"
         ? { ...state, editing: "none", draftDirty: false }
@@ -296,7 +356,8 @@ export function appReducer(state: AppState, action: Action): AppState {
         return appReducer(state, { type: "openSheet", sheet: "projects", target: action.id });
       const focus: SpaceFocus = { kind: "planet", projectId: action.id };
       // A sheet over the space would hide the planet this asks to show.
-      return navTo({ ...sheetClosed(state), focus, moonMenu: null }, focus);
+      const base = action.keepSheet ? state : sheetClosed(state);
+      return navTo({ ...base, focus, moonMenu: null }, focus);
     }
     case "focusSun":
       return state.webgl
@@ -333,7 +394,17 @@ export function appReducer(state: AppState, action: Action): AppState {
     case "setDraftDirty":
       return state.draftDirty === action.dirty ? state : { ...state, draftDirty: action.dirty };
     case "confirmDiscard": {
-      const closed = closePanel(state);
+      // A changed edit that is thrown away stays in the panel, reading; a new memory goes.
+      const closed =
+        state.editing === "existing"
+          ? {
+              ...state,
+              editing: "none" as const,
+              draftDirty: false,
+              confirmDiscard: false,
+              afterDiscard: undefined,
+            }
+          : closePanel(state);
       return state.afterDiscard ? appReducer(closed, state.afterDiscard) : closed;
     }
     case "cancelDiscard":
@@ -343,21 +414,56 @@ export function appReducer(state: AppState, action: Action): AppState {
     case "startFirstRun":
       return {
         ...state,
-        firstRun: { step: "welcome", importStep: action.importStep },
+        firstRun: { step: "claude", importStep: action.importStep, claudeCode: null },
         paletteOpen: false,
         activityOpen: false,
       };
     case "firstRunNext": {
       if (!state.firstRun) return state;
-      const step = nextStep(state.firstRun.step, state.firstRun.importStep);
+      const step = nextStep(state.firstRun.step, state.firstRun);
       return step ? { ...state, firstRun: { ...state.firstRun, step } } : state;
     }
+    case "firstRunBack": {
+      if (!state.firstRun) return state;
+      const step = previousStep(state.firstRun.step, state.firstRun);
+      return step ? { ...state, firstRun: { ...state.firstRun, step } } : state;
+    }
+    case "firstRunClaudeCode": {
+      const run = state.firstRun;
+      if (!run || run.claudeCode === action.present) return state;
+      if (run.step === "import" || run.step === "done") return state;
+      return { ...state, firstRun: { ...run, claudeCode: action.present } };
+    }
     case "endFirstRun":
-      return { ...state, firstRun: null, sheet: "list", sheetTarget: undefined };
+      return {
+        ...state,
+        firstRun: null,
+        sheet: state.webgl ? null : "list",
+        sheetTarget: state.webgl ? undefined : "all",
+        sheetSeq: state.webgl ? state.sheetSeq : (state.sheetSeq ?? 0) + 1,
+        focusSearch: (state.focusSearch ?? 0) + 1,
+      };
     case "webglLost":
-      return state.sheet === null
-        ? { ...state, webgl: false, sheet: "list", sheetTarget: undefined }
-        : { ...state, webgl: false };
+    case "spaceStopped": {
+      // Nothing of the scene stays behind over the List: no focus, no lit search, no moon menu.
+      const flat: AppState = {
+        ...state,
+        webgl: false,
+        spaceStopped: action.type === "spaceStopped",
+        focus: SYSTEM,
+        searchLit: [],
+        moonMenu: null,
+      };
+      return state.sheet === null ? { ...flat, sheet: "list", sheetTarget: undefined } : flat;
+    }
+    case "spaceRestored":
+      if (!state.spaceStopped) return state;
+      return {
+        ...state,
+        webgl: true,
+        spaceStopped: false,
+        ...(action.show && state.sheet === "list" ? { sheet: null, sheetTarget: undefined } : {}),
+      };
   }
 }
 

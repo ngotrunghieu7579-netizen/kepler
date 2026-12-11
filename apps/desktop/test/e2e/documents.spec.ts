@@ -90,7 +90,7 @@ test("documents: adopted from disk, read, edited with history, changed outside, 
 
   // The reader: rendered Markdown, the tree open at the document.
   const pane = page.getByRole("article", { name: "Plans/Launch.md" });
-  await expect(pane.getByRole("heading", { name: "Launch plan", level: 1 })).toBeVisible();
+  await expect(pane.getByRole("heading", { name: "Launch plan", level: 2 })).toBeVisible();
   await expect(pane.getByRole("table")).toBeVisible();
   await expect(pane.getByText("Last edited by an outside editor")).toBeVisible();
   await shot("2-reader");

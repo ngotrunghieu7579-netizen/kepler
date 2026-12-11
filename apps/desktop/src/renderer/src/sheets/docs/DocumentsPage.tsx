@@ -23,8 +23,10 @@ import {
 } from "../../data/mutations";
 import { useDocs, useProject } from "../../data/queries";
 import { formatDay } from "../../panel/labels";
+import { useBackStep } from "../../shell/back-steps";
 import { DocPane } from "./DocPane";
 import styles from "./DocumentsPage.module.css";
+import { flushDocEditors, moveDocDrafts } from "./doc-drafts";
 import {
   baseName,
   buildTree,
@@ -73,7 +75,12 @@ export function DocumentsPage({
 }) {
   const project = useProject(projectId);
   const docs = useDocs(projectId);
-  const [storedTreeWidth, setTreeWidth, resetTreeWidth] = useStoredSize("documents.tree");
+  // Esc goes back to the project page; an open editor saves as it closes (DocEditor).
+  useBackStep(onBack);
+  const [storedTreeWidth, setTreeWidth, resetTreeWidth] = useStoredSize("documents.tree", {
+    min: TREE_MIN,
+    max: TREE_MAX,
+  });
   const treeWidth = storedTreeWidth ?? TREE_WIDTH;
   const treePane = useRef<HTMLElement>(null);
   const write = useWriteDoc();
@@ -133,7 +140,13 @@ export function DocumentsPage({
     if (from === to) return;
     setError(null);
     try {
+      // Whatever is typed in an editor on what moves is saved first, and what can't be saved
+      // (a conflict) goes with it; an open editor opens again at the new place.
+      const editing = await flushDocEditors(projectId, from);
       await move.mutateAsync({ project: projectId, from, to });
+      moveDocDrafts(projectId, from, to);
+      const reopen = editing.find((path) => selected?.type === "doc" && path === selected.path);
+      if (reopen) setJustMade(to + reopen.slice(from.length));
       setSelected((was) =>
         was && isWithin(was.path, from) ? { ...was, path: to + was.path.slice(from.length) } : was,
       );
@@ -271,6 +284,7 @@ export function DocumentsPage({
   );
 
   const selectedFolder = selected?.type === "folder" ? findFolder(tree, selected.path) : null;
+  const folderMoveId = useId();
 
   return (
     <div className={styles.page}>
@@ -386,6 +400,35 @@ export function DocumentsPage({
                 >
                   Rename
                 </button>
+                <label className={styles.move} htmlFor={folderMoveId}>
+                  <span className={controls.hidden}>Move to</span>
+                  <select
+                    id={folderMoveId}
+                    className={controls.select}
+                    value={parentOf(selectedFolder.path)}
+                    onChange={(event) => {
+                      const from = selectedFolder.path;
+                      const to = joinPath(event.target.value, selectedFolder.name);
+                      if (pathTaken(all, to) || pending.includes(to)) {
+                        setError("A folder or document with that name is already there.");
+                      } else if (selectedFolder.pending) {
+                        // Not on disk yet: only the tree's own note of it moves.
+                        setPending((was) => was.map((p) => (p === from ? to : p)));
+                        setSelected({ type: "folder", path: to });
+                      } else {
+                        void moveTo("folder", from, to);
+                      }
+                    }}
+                  >
+                    {folders
+                      .filter((f) => !isWithin(f, selectedFolder.path))
+                      .map((f) => (
+                        <option key={f} value={f}>
+                          {f === "" ? "Top of the project" : f}
+                        </option>
+                      ))}
+                  </select>
+                </label>
               </div>
             </div>
           ) : selected?.type === "doc" && docs.data && docs.isFetching ? (

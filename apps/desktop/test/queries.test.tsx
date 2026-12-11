@@ -21,6 +21,7 @@ import {
 import {
   connectLiveUpdates,
   createQueryClient,
+  holdLiveUpdates,
   invalidateFor,
   keys,
   LIVE_UPDATE_WINDOW_MS,
@@ -116,8 +117,6 @@ const memory = (id: string, over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const version = (n: number) => ({ version: n });
-
 let client: QueryClient;
 let stopLive: () => void;
 
@@ -186,14 +185,14 @@ describe("invalidateFor", () => {
     expect(stale(keys.search("x", {}))).toBe(true);
   });
 
-  it("a session change invalidates sessions and that session, not memories", async () => {
+  it("a session change invalidates sessions and that session and the open memories (their panel names it), not the memory list", async () => {
     const k = seed();
     await invalidateFor(client, [{ tbl: "session", rowId: "s1", op: "update" }]);
     expect(stale(k.sessions)).toBe(true);
     expect(stale(k.sessionDetail)).toBe(true);
     expect(stale(k.counts)).toBe(true);
     expect(stale(k.list)).toBe(false);
-    expect(stale(k.memory)).toBe(false);
+    expect(stale(k.memory)).toBe(true);
   });
 
   it("a project change invalidates projects", async () => {
@@ -254,6 +253,15 @@ describe("invalidateFor", () => {
     for (const tbl of ["memory", "project", "link"]) expect(touches(tbl), tbl).toBe(true);
     for (const tbl of ["session", "project_path", "document"])
       expect(touches(tbl), tbl).toBe(false);
+  });
+
+  it("a renamed project or session refreshes the memories that show its name, and search (UI-40)", () => {
+    const touched = (tbl: string) =>
+      queryKeysFor([{ tbl, rowId: "x", op: "update" }]).map((key) => JSON.stringify(key));
+    expect(touched("project")).toEqual(
+      expect.arrayContaining([JSON.stringify(["memory"]), JSON.stringify(["search"])]),
+    );
+    expect(touched("session")).toContain(JSON.stringify(["memory"]));
   });
 
   it("ignores tables it doesn't know", async () => {
@@ -354,6 +362,26 @@ describe("live updates", () => {
     expect(host.count("countAll")).toBeGreaterThanOrEqual(2);
   });
 
+  it("while a bulk holds them, changes wait and refresh once at its end (UI-20)", async () => {
+    stopLive();
+    const manual = manualSource();
+    stopLive = connectLiveUpdates(manual.source, client);
+    const host = startHost({ countAll: () => counts });
+    renderHook(() => useDockCounts(), { wrapper });
+    await waitFor(() => expect(host.count("countAll")).toBe(1));
+
+    const release = holdLiveUpdates(client);
+    for (let i = 0; i < 5; i++) {
+      manual.emit([{ tbl: "memory", rowId: `m${i}`, op: "update" }]);
+      await settle();
+    }
+    expect(host.count("countAll")).toBe(1);
+    release();
+    await waitFor(() => expect(host.count("countAll")).toBe(2));
+    await settle();
+    expect(host.count("countAll")).toBe(2);
+  });
+
   it("stopping drops changes still waiting for their window", async () => {
     stopLive();
     const manual = manualSource();
@@ -431,25 +459,33 @@ describe("mutations", () => {
 });
 
 describe("undo", () => {
-  /** A host that keeps one memory's version history, like the real one. */
-  function memoryHost() {
-    let latest = 3;
-    return startHost({
-      memoryHistory: () => [version(1), version(2), version(latest)],
-      updateMemory: (p: { body?: string }) => {
-        if (p.body !== undefined) latest += 1;
-        return memory("m1");
+  /** A host that keeps one memory, like the real one: an update changes only what it names. */
+  function memoryHost(failReads = false) {
+    let stored = memory("m1", { title: "Same" });
+    const update = (p: Record<string, unknown>) => {
+      const next = { ...stored };
+      for (const field of ["title", "body", "kind", "pinned"] as const) {
+        if (p[field] !== undefined) Object.assign(next, { [field]: p[field] });
+      }
+      if (p.project !== undefined) next.projectId = p.project as null;
+      stored = next;
+      return stored;
+    };
+    const host = startHost({
+      getMemory: () => {
+        if (failReads) throw new HostFailure("The back end is restarting.", "unavailable");
+        return { memory: stored, project: null, session: null, links: [] };
       },
-      restoreMemoryVersion: () => {
-        latest += 1;
-        return memory("m1");
-      },
+      updateMemory: update,
       archiveMemory: () => memory("m1", { archived: true }),
       restoreMemory: () => memory("m1"),
     });
+    /** Claude's own write, between the app's edit and its undo. */
+    const claudeWrites = (p: Record<string, unknown>) => update(p);
+    return { ...host, claudeWrites };
   }
 
-  it("Ctrl+Z after an edit restores the previous version as a new version", async () => {
+  it("Ctrl+Z after an edit puts back the field it changed, as a new version", async () => {
     const host = memoryHost();
     const { result } = renderHook(() => ({ edit: useUpdateMemory(), undo: useUndo() }), {
       wrapper,
@@ -462,21 +498,46 @@ describe("undo", () => {
     render(<Keys />, { wrapper: shortcutsWrapper });
     await userEvent.setup().keyboard("{Control>}z{/Control}");
 
-    await waitFor(() => expect(host.count("restoreMemoryVersion")).toBe(1));
-    const restore = host.calls.find((c) => c.method === "restoreMemoryVersion");
-    // Version 3 was current before the edit made version 4.
-    expect(restore?.params).toMatchObject({ id: "m1", version: 3 });
+    await waitFor(() => expect(host.count("updateMemory")).toBe(2));
+    const undo = host.calls.filter((c) => c.method === "updateMemory")[1];
+    expect(undo?.params).toEqual({ id: "m1", reason: "undo", body: "Body" });
     await waitFor(() => expect(result.current.undo.lastLabel).toBeNull());
   });
 
+  it("undoing a pin leaves the text Claude wrote since alone (UI-18)", async () => {
+    const host = memoryHost();
+    const { result } = renderHook(() => ({ edit: useUpdateMemory(), undo: useUndo() }), {
+      wrapper,
+    });
+    await act(async () => {
+      await result.current.edit.mutateAsync({ id: "m1", pinned: true });
+    });
+    host.claudeWrites({ body: "Claude's text" });
+    await act(async () => {
+      await result.current.undo.undoLast();
+    });
+    const undo = host.calls.filter((c) => c.method === "updateMemory")[1];
+    expect(undo?.params).toEqual({ id: "m1", reason: "undo", pinned: false });
+    expect(result.current.undo.error).toBeNull();
+  });
+
+  it("an edit whose memory can't be read first is saved, and says it has no Undo (UI-43)", async () => {
+    const host = memoryHost(true);
+    const { result } = renderHook(() => ({ edit: useUpdateMemory(), undo: useUndo() }), {
+      wrapper,
+    });
+    await act(async () => {
+      await result.current.edit.mutateAsync({ id: "m1", body: "New text" });
+    });
+    expect(host.count("updateMemory")).toBe(1);
+    expect(result.current.undo.lastLabel).toBeNull();
+    expect(result.current.undo.notice).toMatch(/can't be undone/);
+  });
+
   it("labels a pin as a pin, even when the other fields are passed as undefined", async () => {
-    let latest = 1;
     startHost({
-      memoryHistory: () => [version(latest)],
-      updateMemory: () => {
-        latest += 1;
-        return memory("m1");
-      },
+      getMemory: () => ({ memory: memory("m1"), project: null, session: null, links: [] }),
+      updateMemory: () => memory("m1", { pinned: true }),
     });
     const { result } = renderHook(() => ({ edit: useUpdateMemory(), undo: useUndo() }), {
       wrapper,

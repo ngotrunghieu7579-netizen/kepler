@@ -6,8 +6,9 @@ import { NewerSchemaError, openStore, type Store, writeTx } from "../db/open.js"
 import { resolveDataDir } from "../db/paths.js";
 import { embedHandlers, requeueIfModelChanged } from "../embed/handlers.js";
 import { appendLog } from "../logs.js";
+import { backupIfDue } from "../ops-app-only/backup.js";
 import { summarizeHandler } from "../summarize/handler.js";
-import { acquireLease, releaseLease, renewLease } from "./lease.js";
+import { acquireLease, holderAlive, readLease, releaseLease, renewLease } from "./lease.js";
 import type { JobKind } from "./queue.js";
 import { summariesPaused } from "./state.js";
 
@@ -37,6 +38,8 @@ export interface DrainOptions {
   lingerMs?: number;
   /** Replaceable for tests. */
   sleep?: (ms: number) => Promise<void>;
+  /** Runs once the lease is held, before any job (the daily backup). Its failure never stops the drain. */
+  afterLease?: () => Promise<void>;
 }
 
 export interface DrainResult {
@@ -49,6 +52,13 @@ export interface DrainResult {
 const LEASE_NAME = "worker";
 const LEASE_TTL_MS = 60_000;
 const HEARTBEAT_MS = 20_000;
+/**
+ * A lease that ran out while its holder's process still lives (a PC that slept mid-job) is watched
+ * this many times, TAKEOVER_STEP_MS apart, before it is taken: the holder renews it on its next
+ * heartbeat after waking. Counted in looks, not wall clock, so a sleep during the watch counts once.
+ */
+const TAKEOVER_LOOKS = 9;
+const TAKEOVER_STEP_MS = 5_000; // 9 x 5 s = 45 s, more than two heartbeats
 const MAX_ATTEMPTS = 5;
 const BACKOFF_BASE_MS = 60_000;
 /** `kepler worker --drain` stays alive this long for a job that is about to come due. */
@@ -101,6 +111,30 @@ function nextDue(store: Store, kinds: string[], until: Date, after?: Date): Date
   return row.at ? new Date(row.at) : undefined;
 }
 
+/**
+ * Takes the worker lease. An expired lease whose holder's process is still running is not taken at
+ * once: that worker may only have been asleep with its job still running (G-19). It is watched for a
+ * renewal first, and taken only if it stays untouched.
+ */
+async function takeWorkerLease(
+  store: Store,
+  holder: string,
+  now: () => Date,
+  sleep: (ms: number) => Promise<void>,
+): Promise<boolean> {
+  const seen = readLease(store, LEASE_NAME);
+  if (seen && seen.holder !== holder && holderAlive(seen.holder) === true) {
+    if (seen.expiresAt > now().toISOString()) return false; // held: the usual case
+    for (let look = 0; look < TAKEOVER_LOOKS; look++) {
+      await sleep(TAKEOVER_STEP_MS);
+      const current = readLease(store, LEASE_NAME);
+      if (!current) break; // released: free to take
+      if (current.holder !== seen.holder || current.expiresAt !== seen.expiresAt) return false;
+    }
+  }
+  return acquireLease(store, LEASE_NAME, holder, LEASE_TTL_MS, now());
+}
+
 /** Runs queued jobs through `handlers` until none is runnable. Returns at once if another worker holds the lease. */
 export async function drain(options: DrainOptions): Promise<DrainResult> {
   const { store, handlers } = options;
@@ -110,7 +144,7 @@ export async function drain(options: DrainOptions): Promise<DrainResult> {
   const heartbeatMs = options.heartbeatMs ?? HEARTBEAT_MS;
   const result: DrainResult = { claimed: 0, done: 0, failed: 0, waiting: 0 };
 
-  if (!acquireLease(store, LEASE_NAME, holder, LEASE_TTL_MS, now())) return result;
+  if (!(await takeWorkerLease(store, holder, now, sleep))) return result;
   try {
     // A worker that crashed mid-job leaves 'running' rows that nothing else would pick up.
     writeTx(store, () => {
@@ -118,6 +152,11 @@ export async function drain(options: DrainOptions): Promise<DrainResult> {
         .prepare("update job set status = 'queued', updated_at = ? where status = 'running'")
         .run(now().toISOString());
     });
+    try {
+      await options.afterLease?.();
+    } catch {
+      // The caller logs it; jobs still run.
+    }
 
     const waitingKinds = new Set<string>();
     while (true) {
@@ -179,7 +218,13 @@ export async function drain(options: DrainOptions): Promise<DrainResult> {
         outcome = "wait";
       }
       const stamp = at.toISOString();
-      writeTx(store, () => {
+      // A worker that lost the lease (taken over after it stopped renewing) no longer owns its job:
+      // the new holder put it back in the queue, and may be running it now. Write nothing.
+      const owned = writeTx(store, () => {
+        const held = store.db
+          .prepare("select 1 from lease where name = ? and holder = ?")
+          .get(LEASE_NAME, holder);
+        if (!held) return false;
         if (outcome === "done") {
           store.db
             .prepare("update job set status = 'done', updated_at = ? where id = ?")
@@ -215,9 +260,17 @@ export async function drain(options: DrainOptions): Promise<DrainResult> {
               job.id,
             );
         }
+        return true;
       });
+      if (!owned) break;
       if (outcome === "done") result.done++;
       else if (outcome instanceof Error) {
+        // The full text goes to worker.log; Settings shows a plain sentence for it (G-17).
+        appendLog(
+          store.dataDir,
+          "worker.log",
+          `${job.kind} job ${job.id} failed (try ${job.attempts + 1} of ${MAX_ATTEMPTS}): ${outcome.message}`,
+        );
         if (job.attempts + 1 >= MAX_ATTEMPTS) result.failed++;
       } else {
         result.waiting++;
@@ -269,6 +322,14 @@ export async function runWorkerCli(options: { keplerScript: string }): Promise<D
         summarize_session: summarizeHandler({ keplerScript: options.keplerScript }),
       },
       lingerMs: lingerMsFromEnv(),
+      // The daily backup happens with the window closed too: every worker checks it, under the lease.
+      afterLease: async () => {
+        try {
+          await backupIfDue(store);
+        } catch (error) {
+          appendLog(store.dataDir, "worker.log", `daily backup failed: ${String(error)}`);
+        }
+      },
     });
   } finally {
     store.close();

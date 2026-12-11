@@ -7,7 +7,7 @@ export const SAVE_GUIDANCE = `Save to Kepler what will still matter in a later s
 
 Do not save chit-chat, temporary details, or anything already in the repo.
 
-Before you save, search first with memory_search. If a memory on the topic exists, update it with memory_update instead of saving a second copy. If you notice duplicates, merge them into one memory and archive the others.
+Before you save, search first with memory_search. If a memory on the topic exists, update it with memory_update instead of saving a second copy. If you notice duplicates, merge them with memory_merge: it keeps one and archives the other.
 
 Keep one idea per memory. Write it so it makes sense on its own later, without this conversation.`;
 

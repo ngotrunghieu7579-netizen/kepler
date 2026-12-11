@@ -1,14 +1,31 @@
 // Electron's main process: a thin shell. Window, back-end host, settings the app owns.
 // No database access here (blueprint §8).
+import { mkdirSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, session, shell } from "electron";
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeTheme,
+  session,
+  shell,
+} from "electron";
 import appIcon from "../../build/icon.png?asset";
+import { openConfigFile } from "./config-files";
 import { contentSecurityPolicy } from "./csp";
+import { instanceProfileDir } from "./data-dir";
 import { runDevChecks } from "./dev-checks";
+import { diagnosticsText, LOG_LINES } from "./diagnostics";
 import { openDocument } from "./documents";
 import { isFolderPurpose, openFolder, pickClaudeExe, pickFolder } from "./folders";
+import { applyAppMenu, denyPermissions, refuseWebviews } from "./hardening";
 import { type HostSupervisor, superviseHost } from "./host";
 import { moveLegacyData } from "./legacy-data";
+import { createLog } from "./log";
 import { type AppPaths, resolvePaths } from "./paths";
 import {
   isGraphicsQuality,
@@ -17,6 +34,7 @@ import {
   writeFirstRunDone,
   writeGraphicsQuality,
 } from "./settings";
+import { guardWindow } from "./window-guards";
 
 const dev = !app.isPackaged;
 let paths: AppPaths;
@@ -28,11 +46,52 @@ try {
   throw error;
 }
 process.env.KEPLER_DATA_DIR = paths.dataDir;
-// Keep Electron's own profile (cache, local storage) out of AppData during development.
-if (dev) app.setPath("userData", join(paths.dataDir, "electron"));
+// Electron's own profile (cache, local storage), which also keys the lock below: global for the
+// installed app on its real folder; per data folder in a development build and for an installed
+// app on another KEPLER_DATA_DIR (A-M4).
+const profile = instanceProfileDir({ packaged: !dev, dataDir: paths.dataDir, home: homedir() });
+if (profile) app.setPath("userData", profile);
+
+// One Kepler per data folder: a second launch on the same folder hands off to the open window;
+// one on another folder never does (it would show the other folder's data).
+const firstInstance = app.requestSingleInstanceLock();
+if (!firstInstance) app.exit(0);
+app.on("second-instance", () => {
+  const win = BrowserWindow.getAllWindows()[0];
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+});
+
+const log = createLog(paths.dataDir);
+process.on("uncaughtException", (error) => log.write(`[main] ${error.stack ?? error.message}`));
+process.on("unhandledRejection", (reason) => log.write(`[main] unhandled: ${String(reason)}`));
 
 // Matches --void in tokens.css, so the window doesn't flash before the page paints.
 const WINDOW_BACKGROUND = "#08090A";
+
+let host: HostSupervisor | null = null;
+
+function loadApp(win: BrowserWindow, hash?: string): void {
+  const devUrl = process.env.ELECTRON_RENDERER_URL;
+  if (dev && devUrl) void win.loadURL(hash ? `${devUrl}#${hash}` : devUrl);
+  else void win.loadFile(join(__dirname, "../renderer/index.html"), hash ? { hash } : {});
+}
+
+/** Copy diagnostics (Settings → About, the recovery and crash screens): see diagnostics.ts. */
+function copyDiagnostics(extra?: string): void {
+  clipboard.writeText(
+    diagnosticsText({
+      version: app.getVersion(),
+      packaged: app.isPackaged,
+      host: host?.state() ?? { status: "starting" },
+      extra,
+      logLines: log.tail(LOG_LINES),
+      dataDir: paths.dataDir,
+    }),
+  );
+}
 
 function createWindow(host: HostSupervisor): BrowserWindow {
   const win = new BrowserWindow({
@@ -56,6 +115,7 @@ function createWindow(host: HostSupervisor): BrowserWindow {
   win.once("ready-to-show", () => win.show());
   win.webContents.on("did-finish-load", () => {
     host.connect(win);
+    win.webContents.send("kepler:host-state", host.state());
     void runDevChecks(win);
   });
 
@@ -65,14 +125,16 @@ function createWindow(host: HostSupervisor): BrowserWindow {
     return { action: "deny" };
   });
   win.webContents.on("will-navigate", (event) => event.preventDefault());
+  refuseWebviews(win.webContents);
+  // A page whose process dies, hangs or can't load is never left blank.
+  guardWindow(win, { log, load: (hash) => loadApp(win, hash), copyDiagnostics });
 
-  const devUrl = process.env.ELECTRON_RENDERER_URL;
-  if (dev && devUrl) void win.loadURL(devUrl);
-  else void win.loadFile(join(__dirname, "../renderer/index.html"));
+  loadApp(win);
   return win;
 }
 
 app.whenReady().then(async () => {
+  if (!firstInstance) return;
   // Data from before the app's rename is moved over first, before anything reads or creates files in the data folder.
   try {
     await moveLegacyData(paths.hostEntry, paths.dataDir);
@@ -84,6 +146,9 @@ app.whenReady().then(async () => {
 
   // Dark only (Agreed 2026-12-04): the title bar, menus and scrollbars follow, whatever Windows uses.
   nativeTheme.themeSource = "dark";
+  // No Electron menu when installed (no DevTools, no Reload); no permissions; see hardening.ts.
+  applyAppMenu(Menu, app.isPackaged);
+  denyPermissions(session.defaultSession);
 
   // The packaged page carries the strict policy in a meta tag; the dev server gets it as a header.
   const csp = contentSecurityPolicy({ dev });
@@ -102,12 +167,16 @@ app.whenReady().then(async () => {
   ipcMain.handle("kepler:first-run:get", () => readFirstRunDone(paths.dataDir));
   ipcMain.handle("kepler:first-run:set", () => writeFirstRunDone(paths.dataDir));
 
-  // What Settings shows: the version (package.json) and where things are on disk.
-  ipcMain.handle("kepler:app:info", () => ({
-    version: app.getVersion(),
-    dataDir: paths.dataDir,
-    logsDir: join(paths.dataDir, "logs"),
-  }));
+  // What Settings shows: the version (package.json) and where things are on disk. The logs folder
+  // is made here, so Open log folder works before anything was logged.
+  ipcMain.handle("kepler:app:info", () => {
+    try {
+      mkdirSync(log.dir, { recursive: true });
+    } catch {
+      // Open log folder then says the folder isn't there.
+    }
+    return { version: app.getVersion(), dataDir: paths.dataDir, logsDir: log.dir };
+  });
 
   ipcMain.handle("kepler:folder:pick", (event, purpose: unknown) =>
     pickFolder(
@@ -122,13 +191,35 @@ app.whenReady().then(async () => {
   ipcMain.handle("kepler:document:open", (_event, path: unknown) =>
     openDocument(path, paths.dataDir),
   );
+  // Open the file, for one of Claude's settings files that can't be read (area 1).
+  ipcMain.handle("kepler:config-file:open", (_event, path: unknown) => openConfigFile(path));
 
-  const host = superviseHost(paths.hostEntry, paths.dataDir);
-  createWindow(host);
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow(host);
+  // The back end's state for the recovery screen, its Try again, and Copy diagnostics.
+  ipcMain.handle("kepler:host:state", () => host?.state() ?? { status: "starting" });
+  ipcMain.handle("kepler:host:retry", () => host?.retry());
+  ipcMain.handle("kepler:diagnostics:copy", (_event, extra: unknown) =>
+    copyDiagnostics(typeof extra === "string" ? extra.slice(0, 4000) : undefined),
+  );
+  // The crash screen's Reload: main loads the app's page again (the page can't navigate itself).
+  ipcMain.handle("kepler:window:reload", (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win) loadApp(win);
   });
-  app.on("will-quit", () => host.stop());
+
+  log.write(`[main] Kepler ${app.getVersion()} starting`);
+  const supervisor = superviseHost(paths.hostEntry, paths.dataDir, {
+    log,
+    onState: (state) => {
+      for (const win of BrowserWindow.getAllWindows())
+        win.webContents.send("kepler:host-state", state);
+    },
+  });
+  host = supervisor;
+  createWindow(supervisor);
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow(supervisor);
+  });
+  app.on("will-quit", () => supervisor.stop());
 });
 
 app.on("window-all-closed", () => app.quit());

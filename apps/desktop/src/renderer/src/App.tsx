@@ -1,5 +1,7 @@
 import { Component, lazy, type ReactNode, Suspense, useState } from "react";
 import { FirstRunGate } from "./first-run/FirstRun";
+import { useHostState } from "./recovery/host-state";
+import { RecoveryScreen } from "./recovery/RecoveryScreen";
 import { Shell } from "./shell/Shell";
 import { isWebGLAvailable } from "./space/webgl";
 import { AppStateProvider } from "./state/AppStateProvider";
@@ -16,6 +18,9 @@ const SpaceCanvas = lazy(() =>
 export function App() {
   // Asked once per launch: the answer doesn't change while the window is open.
   const [webgl] = useState(isWebGLAvailable);
+  // The back end can't serve the app (its data can't be opened, or it keeps stopping): say so.
+  const host = useHostState();
+  if (host.status === "failed") return <RecoveryScreen problem={host.problem} />;
   return (
     <AppStateProvider initial={initialState(webgl, MILESTONE_4)}>
       <FirstRunGate />
@@ -26,11 +31,12 @@ export function App() {
 
 function Space() {
   const [state, dispatch] = useAppState();
-  if (!state.webgl) return null;
+  // A lost context keeps the canvas mounted (hidden) so it hears the context come back.
+  if (!state.webgl && !state.spaceStopped) return null;
   return (
     <SpaceBoundary onFail={() => dispatch({ type: "webglLost" })}>
       <Suspense fallback={null}>
-        <SpaceCanvas dimmed={spaceDimmed(state)} />
+        <SpaceCanvas dimmed={spaceDimmed(state)} stopped={state.spaceStopped === true} />
       </Suspense>
     </SpaceBoundary>
   );

@@ -3,6 +3,7 @@
 // saves at the bottom left. Both hide while a body is focused (the planet view has its own list)
 // and under a sheet. Flat DOM over the canvas; the scene itself stays the picture.
 import type { SpaceScene } from "@kepler/backend/protocol";
+import { useEffect, useState } from "react";
 import { sinceLabel } from "../sheets/projects-model";
 import { useAppState } from "../state/app-state";
 import styles from "./HomeOverlay.module.css";
@@ -78,6 +79,26 @@ const shortAgo = (iso: string, now: number) => {
   return hours < 24 ? `${hours}h` : `${Math.round(hours / 24)}d`;
 };
 
+/** The complement of the CSS rule that hides the legend in a narrow window. */
+const LEGEND_FITS = "not all and (max-width: 760px)";
+
+/**
+ * Whether the window is wide enough for the legend (HomeOverlay.module.css). Follows resizes.
+ * While the legend shows, it is the keyboard's way to every body (SP-17).
+ */
+export function useLegendFits(): boolean {
+  const [fits, setFits] = useState(() => window.matchMedia?.(LEGEND_FITS).matches ?? true);
+  useEffect(() => {
+    const query = window.matchMedia?.(LEGEND_FITS);
+    if (!query) return;
+    const changed = () => setFits(query.matches);
+    changed();
+    query.addEventListener("change", changed);
+    return () => query.removeEventListener("change", changed);
+  }, []);
+  return fits;
+}
+
 export function HomeOverlay({ scene, hidden }: { scene: SpaceScene; hidden: boolean }) {
   const [, dispatch] = useAppState();
   const now = Date.now();
@@ -88,68 +109,71 @@ export function HomeOverlay({ scene, hidden }: { scene: SpaceScene; hidden: bool
 
   return (
     <div className={styles.overlay} data-hidden={hidden ? "" : undefined} inert={hidden}>
-      <nav className={styles.legend} aria-labelledby="home-legend">
-        <h2 id="home-legend" className={styles.heading}>
-          In the space
-        </h2>
-        <ul className={styles.rows}>
-          {rows.map((r) => (
-            <li key={r.id}>
-              <button
-                type="button"
-                className={styles.row}
-                onClick={() =>
-                  dispatch(
-                    r.kind === "sun" ? { type: "focusSun" } : { type: "focusProject", id: r.id },
-                  )
-                }
-              >
-                <span className={styles.swatch} style={swatchStyle(r.ramp)} aria-hidden="true" />
-                <span className={styles.name}>{r.name}</span>
-                <span className={styles.count}>{r.memories.toLocaleString()}</span>
-                <span className={styles.sub}>
-                  {r.newToday > 0
-                    ? `${r.newToday} new today`
-                    : r.lastActiveAt
-                      ? `Last save ${sinceLabel(r.lastActiveAt, now)}`
-                      : "Nothing saved yet"}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        <p className={styles.total}>
-          <span>Memories</span>
-          <span className={styles.count}>{total.toLocaleString()}</span>
-        </p>
-      </nav>
-
-      {latest.length > 0 && (
-        <section className={styles.latest} aria-labelledby="home-latest">
-          <h2 id="home-latest" className={styles.heading}>
-            Since yesterday, {latest.length} new
+      {/* One column between the top bar and the dock: the legend takes what the latest saves leave. */}
+      <div className={styles.side}>
+        <nav className={styles.legend} aria-labelledby="home-legend">
+          <h2 id="home-legend" className={styles.heading}>
+            In the space
           </h2>
-          <ul className={styles.rows}>
-            {latest.slice(0, LATEST).map((m) => (
-              <li key={m.id}>
+          <ul className={`${styles.rows} ${styles.scroll}`} data-scrolls="">
+            {rows.map((r) => (
+              <li key={r.id}>
                 <button
                   type="button"
-                  className={styles.save}
-                  onClick={() => dispatch({ type: "selectMemory", id: m.id })}
+                  className={styles.row}
+                  onClick={() =>
+                    dispatch(
+                      r.kind === "sun" ? { type: "focusSun" } : { type: "focusProject", id: r.id },
+                    )
+                  }
                 >
-                  <span
-                    className={styles.dot}
-                    style={swatchStyle(m.projectId ? (rampOf.get(m.projectId) ?? null) : null)}
-                    aria-hidden="true"
-                  />
-                  <span className={styles.title}>{m.title}</span>
-                  <span className={styles.when}>{shortAgo(m.createdAt, now)}</span>
+                  <span className={styles.swatch} style={swatchStyle(r.ramp)} aria-hidden="true" />
+                  <span className={styles.name}>{r.name}</span>
+                  <span className={styles.count}>{r.memories.toLocaleString()}</span>
+                  <span className={styles.sub}>
+                    {r.newToday > 0
+                      ? `${r.newToday} new today`
+                      : r.lastActiveAt
+                        ? `Last save ${sinceLabel(r.lastActiveAt, now)}`
+                        : "Nothing saved yet"}
+                  </span>
                 </button>
               </li>
             ))}
           </ul>
-        </section>
-      )}
+          <p className={styles.total}>
+            <span>Memories</span>
+            <span className={styles.count}>{total.toLocaleString()}</span>
+          </p>
+        </nav>
+
+        {latest.length > 0 && (
+          <section className={styles.latest} aria-labelledby="home-latest">
+            <h2 id="home-latest" className={styles.heading}>
+              Since yesterday, {latest.length} new
+            </h2>
+            <ul className={styles.rows}>
+              {latest.slice(0, LATEST).map((m) => (
+                <li key={m.id}>
+                  <button
+                    type="button"
+                    className={styles.save}
+                    onClick={() => dispatch({ type: "selectMemory", id: m.id })}
+                  >
+                    <span
+                      className={styles.dot}
+                      style={swatchStyle(m.projectId ? (rampOf.get(m.projectId) ?? null) : null)}
+                      aria-hidden="true"
+                    />
+                    <span className={styles.title}>{m.title}</span>
+                    <span className={styles.when}>{shortAgo(m.createdAt, now)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
     </div>
   );
 }

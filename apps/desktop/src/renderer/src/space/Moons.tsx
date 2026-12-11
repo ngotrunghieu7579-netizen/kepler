@@ -32,11 +32,13 @@ import { type MoonInstances, moonInstances } from "./moon-data";
 import { createMoonMaterial, setMoonDetail } from "./moon-material";
 import { orbitClock } from "./orbit-motion";
 import {
+  type BodyHit,
   createClickTracker,
+  createHoverWriter,
   type MoonGesture,
   moonGesture,
   type PickBody,
-  pickBody,
+  pickBodyAt,
   pickMoon,
 } from "./picking";
 import { type SceneTheme, sceneColor } from "./scene-theme";
@@ -46,6 +48,8 @@ import { SurfaceCache } from "./textures";
 const SUN_RADIUS = 1;
 /** A moon with less fade than this can't be picked: it is, to the eye, not there. */
 const PICKABLE = 0.05;
+/** A still pointer is picked again every this many drawn frames (SP-20): a tenth of a second or so. */
+export const REPICK_FRAMES = 6;
 /** The mesh's capacity grows in steps, so a memory arriving doesn't rebuild it every time. */
 const MIN_CAPACITY = 64;
 
@@ -166,10 +170,15 @@ export function Moons({
     writtenAt.current = orbitClock.time();
     invalidate();
   }, [mesh, instances, invalidate]);
+  // A pointer resting on the space: picked again every few drawn frames, after the places moved.
+  const repick = useRef<(() => void) | null>(null);
+  const frames = useRef(0);
   useFrame(() => {
-    if (writtenAt.current === orbitClock.time()) return;
-    writePlaces(mesh, instances);
-    writtenAt.current = orbitClock.time();
+    if (writtenAt.current !== orbitClock.time()) {
+      writePlaces(mesh, instances);
+      writtenAt.current = orbitClock.time();
+    }
+    if (++frames.current % REPICK_FRAMES === 0) repick.current?.();
   });
 
   // Colours and "always shown": when the scene, the theme or a highlight changes.
@@ -199,7 +208,7 @@ export function Moons({
     const tracker = createClickTracker();
     const centre = new Vector2();
     /** The ray under the pointer, or null before the canvas has a size. */
-    const rayAt = (event: PointerEvent): Raycaster | null => {
+    const rayAt = (event: { clientX: number; clientY: number }): Raycaster | null => {
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return null;
       ndc.set(
@@ -210,35 +219,56 @@ export function Moons({
       raycaster.setFromCamera(ndc, camera);
       return raycaster;
     };
+    /**
+     * The moon or else the body under the ray. A moon in front of a body wins over it; a moon
+     * behind the body's surface is hidden by it and is not picked (SP-10).
+     */
+    const pickAt = (ray: Raycaster | null): { moon: string | null; body: BodyHit | null } => {
+      if (!ray) return { moon: null, body: null };
+      const body = pickBodyAt(ray, bodiesNow(), bodyScale.get());
+      const moon = pickMoon(ray, mesh, undefined, shown(mesh, camera), body?.distance);
+      return { moon, body: moon === null ? (body?.hit ?? null) : null };
+    };
+    /** Where the pointer rests over the canvas, with no button held: picked again as things move. */
+    let resting: { clientX: number; clientY: number } | null = null;
+    const hover = createHoverWriter((moon, body) => {
+      hoverStore.set(moon);
+      bodyHoverStore.set(body);
+    });
     const onMove = (event: PointerEvent) => {
       // A drag turns the camera: nothing is hovered under it.
       if (event.buttons !== 0) {
+        resting = null;
+        hover.forget();
         hoverStore.set(null);
         bodyHoverStore.set(null);
         return;
       }
-      const ray = rayAt(event);
-      const moon = ray && pickMoon(ray, mesh, undefined, shown(mesh, camera));
-      hoverStore.set(moon ?? null);
-      // A moon in the way wins: the sun or a planet is looked for only without one.
-      const body = ray && moon === null ? pickBody(ray, bodiesNow(), bodyScale.get()) : null;
-      bodyHoverStore.set(body);
+      resting = { clientX: event.clientX, clientY: event.clientY };
+      const { moon, body } = pickAt(rayAt(resting));
+      hover.moved(moon, body);
+    };
+    // The bodies go round under a still pointer: what is under it is looked for again (SP-20),
+    // and written only when it changed.
+    repick.current = () => {
+      if (!resting) return;
+      const { moon, body } = pickAt(rayAt(resting));
+      hover.repicked(moon, body);
     };
     const onDown = (event: PointerEvent) =>
       tracker.down(event.button, event.clientX, event.clientY, event.timeStamp);
     const onUp = (event: PointerEvent) => {
       if (!tracker.up(event.button, event.clientX, event.clientY, event.timeStamp)) return;
       centre.set(event.clientX, event.clientY);
-      const ray = rayAt(event);
-      const moon = ray && pickMoon(ray, mesh, undefined, shown(mesh, camera));
-      // A moon in the way wins: the planet is looked for only without one.
-      const body =
-        ray && moon === null && event.button === 0
-          ? pickBody(ray, bodiesNow(), bodyScale.get())
-          : null;
-      gesture.current(moonGesture(moon ?? null, event.button, body), { x: centre.x, y: centre.y });
+      const { moon, body } = pickAt(rayAt(event));
+      gesture.current(moonGesture(moon, event.button, event.button === 0 ? body : null), {
+        x: centre.x,
+        y: centre.y,
+      });
     };
     const onLeave = (event: PointerEvent) => {
+      resting = null;
+      hover.forget();
       if (!clearsHoverOnLeave(event.relatedTarget)) return;
       hoverStore.set(null);
       bodyHoverStore.set(null);
@@ -251,6 +281,7 @@ export function Moons({
     el.addEventListener("pointerleave", onLeave);
     el.addEventListener("contextmenu", onContext);
     return () => {
+      repick.current = null;
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerdown", onDown);
       el.removeEventListener("pointerup", onUp);
@@ -271,8 +302,15 @@ export function Moons({
 }
 
 const matrix = new Matrix4();
+/** Reused for every moon in every frame (SP-8): the frame loop makes no garbage. */
+const at = { x: 0, z: 0 };
+const c = { x: 0, z: 0 };
 
-/** Matrices, planet centres and ids, where the orbits have carried them now. */
+/**
+ * Matrices, planet centres and ids, where the orbits have carried them now. No bounding sphere:
+ * the mesh is never culled and picks with its own code, so walking every instance for one was
+ * wasted work in each frame (SP-8).
+ */
 function writePlaces(mesh: InstancedMesh, set: MoonInstances): void {
   const n = set.ids.length;
   const centres = mesh.geometry.getAttribute("aCentre") as InstancedBufferAttribute;
@@ -280,18 +318,15 @@ function writePlaces(mesh: InstancedMesh, set: MoonInstances): void {
   for (let i = 0; i < n; i++) {
     const r = set.radii[i] as number;
     const project = set.projects[i] ?? null;
-    const at = orbitClock.at(
+    orbitClock.into(
+      at,
       project,
       set.positions[i * 3] as number,
       set.positions[i * 3 + 2] as number,
     );
     matrix.makeScale(r, r, r).setPosition(at.x, set.positions[i * 3 + 1] as number, at.z);
     mesh.setMatrixAt(i, matrix);
-    const c = orbitClock.at(
-      project,
-      set.centres[i * 3] as number,
-      set.centres[i * 3 + 2] as number,
-    );
+    orbitClock.into(c, project, set.centres[i * 3] as number, set.centres[i * 3 + 2] as number);
     centreArray[i * 3] = c.x;
     centreArray[i * 3 + 1] = set.centres[i * 3 + 1] as number;
     centreArray[i * 3 + 2] = c.z;
@@ -300,7 +335,6 @@ function writePlaces(mesh: InstancedMesh, set: MoonInstances): void {
   mesh.userData.moonIds = set.ids;
   mesh.count = n;
   mesh.instanceMatrix.needsUpdate = true;
-  mesh.computeBoundingSphere();
 }
 
 interface MoonPalette {

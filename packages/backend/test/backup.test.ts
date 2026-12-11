@@ -219,6 +219,8 @@ describe("restoreBackup", () => {
     raw.pragma("user_version = 99");
     raw.close();
     await expect(restoreBackup(store, { path })).rejects.toThrow(/newer Kepler/);
+    // Said plainly: no schema numbers (review, fix round 1).
+    await expect(restoreBackup(store, { path })).rejects.toThrow(/^[^\d]*$/);
     expect(titles(store)).toEqual(["Keep me"]);
   });
 
@@ -285,6 +287,17 @@ describe("exportEverything", () => {
 
   it("refuses a relative folder", () => {
     expect(() => exportEverything(freshStore(), { dir: "out" })).toThrow(/full folder path/);
+  });
+
+  it("refuses a network folder, as the picker does (G-27)", () => {
+    const store = freshStore();
+    for (const dir of [
+      String.raw`\\server\share\kepler`,
+      "//server/share/kepler",
+      String.raw`\\?\C:\x`,
+    ]) {
+      expect(() => exportEverything(store, { dir })).toThrow(/not a network folder/);
+    }
   });
 
   it("fileSlug is never empty and strips marks and đ", () => {

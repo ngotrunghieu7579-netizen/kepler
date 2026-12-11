@@ -1,0 +1,57 @@
+/* One quiet line on the void, just above the dock: no box, so the scene stays the picture. Anchored
+   to the bottom, not the middle, so it never crosses the sun (its size follows the window). */
+.line {
+  position: absolute;
+  bottom: 104px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 64px);
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-align: center;
+  transform: translateX(-50%);
+}
+
+.guide,
+.action {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+}
+
+.guide:hover {
+  color: var(--text);
+}
+
+.action {
+  flex: none;
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.action:hover {
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.guide:focus-visible,
+.action:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+/* Windows' contrast themes remove box-shadow, so the edges and the selected states drawn with one
+   are drawn again as outlines, in system colours. Focus rings stay the app's own outline. */
+@media (forced-colors: active) {
+  .action:not(:focus-visible) {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+}

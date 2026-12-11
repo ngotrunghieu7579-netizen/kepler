@@ -171,15 +171,52 @@ describe("escape", () => {
     expect(gone).toMatchObject({ editing: "none", draftDirty: false, confirmDiscard: false });
   });
 
-  it("does not ask when an existing memory is being edited", () => {
-    const state = run(
+  it("Esc while editing a memory leaves edit mode first, and closes the panel on the next Esc (UI-26)", () => {
+    const editing = {
+      ...initialState(true, true),
+      selectedMemoryId: "m1",
+      editing: "existing",
+    } as const;
+    const left = run(editing, { type: "escape" });
+    expect(left).toMatchObject({ editing: "none", selectedMemoryId: "m1", confirmDiscard: false });
+    expect(run(left, { type: "escape" })).toMatchObject({ selectedMemoryId: null });
+  });
+
+  it("asks the discard question when the edit changed the text, and Discard stays in the panel (UI-26, UI-46)", () => {
+    const dirty = run(
       { ...initialState(true, true), selectedMemoryId: "m1", editing: "existing" },
       { type: "setDraftDirty", dirty: true },
-      { type: "escape" },
     );
-    expect(state.confirmDiscard).toBe(false);
-    expect(state.editing).toBe("none");
-    expect(state.selectedMemoryId).toBeNull();
+    for (const leave of [{ type: "escape" }, { type: "cancelEdit" }] as Action[]) {
+      const asked = run(dirty, leave);
+      expect(asked).toMatchObject({ editing: "existing", confirmDiscard: true });
+      expect(run(asked, { type: "cancelDiscard" })).toMatchObject({
+        editing: "existing",
+        draftDirty: true,
+        confirmDiscard: false,
+      });
+      expect(run(asked, { type: "confirmDiscard" })).toMatchObject({
+        editing: "none",
+        selectedMemoryId: "m1",
+        draftDirty: false,
+        confirmDiscard: false,
+      });
+    }
+  });
+
+  it("opening another memory from a changed edit asks first, and goes there on Discard", () => {
+    const dirty = run(
+      { ...initialState(true, true), selectedMemoryId: "m1", editing: "existing" },
+      { type: "setDraftDirty", dirty: true },
+    );
+    const asked = run(dirty, { type: "selectMemory", id: "m2" });
+    expect(asked).toMatchObject({ selectedMemoryId: "m1", confirmDiscard: true });
+    expect(run(asked, { type: "confirmDiscard" })).toMatchObject({
+      selectedMemoryId: "m2",
+      editing: "none",
+    });
+    // The same memory again (its own moon, say) is no reason to ask.
+    expect(run(dirty, { type: "selectMemory", id: "m1" })).toBe(dirty);
   });
 });
 
@@ -309,34 +346,57 @@ describe("other actions", () => {
 describe("first-run setup", () => {
   const started = run(initialState(true, false), { type: "startFirstRun", importStep: true });
 
-  it("starts on the Welcome step, over the dimmed window, and the List stays under it", () => {
-    expect(started.firstRun).toEqual({ step: "welcome", importStep: true });
+  it("starts on the Connect step, over the dimmed window, and the List stays under it", () => {
+    expect(started.firstRun).toEqual({ step: "claude", importStep: true, claudeCode: null });
     expect(started.sheet).toBe("list");
     expect(spaceDimmed(started)).toBe(true);
   });
 
-  it("goes through the steps in order, leaving out Import history when the run has none", () => {
-    const steps = (importStep: boolean) => {
+  const walk = (s: AppState, type: "firstRunNext" | "firstRunBack") => {
+    const seen = [s.firstRun?.step];
+    for (let i = 0; i < 6; i++) {
+      s = run(s, { type });
+      seen.push(s.firstRun?.step);
+    }
+    return { seen: [...new Set(seen)], last: s };
+  };
+
+  it("has four steps; Import only when the import hasn't run and Claude Code is on this PC", () => {
+    const steps = (importStep: boolean, present: boolean | null) => {
       let s = run(initialState(true, false), { type: "startFirstRun", importStep });
-      const seen = [s.firstRun?.step];
-      for (let i = 0; i < 8; i++) {
-        s = run(s, { type: "firstRunNext" });
-        seen.push(s.firstRun?.step);
-      }
-      return [...new Set(seen)];
+      if (present !== null) s = run(s, { type: "firstRunClaudeCode", present });
+      return walk(s, "firstRunNext").seen;
     };
-    expect(steps(true)).toEqual(["welcome", "summaries", "search", "claude", "import", "done"]);
-    expect(steps(false)).toEqual(["welcome", "summaries", "search", "claude", "done"]);
+    expect(steps(true, true)).toEqual(["claude", "search", "import", "done"]);
+    // Not known yet (the status read failed or hasn't answered): Import stays.
+    expect(steps(true, null)).toEqual(["claude", "search", "import", "done"]);
+    expect(steps(true, false)).toEqual(["claude", "search", "done"]);
+    expect(steps(false, true)).toEqual(["claude", "search", "done"]);
   });
 
-  it("Esc skips a step, and does nothing on the last one", () => {
-    const skipped = run(started, { type: "escape" });
-    expect(skipped.firstRun?.step).toBe("summaries");
-    const last = run(
-      started,
-      ...Array.from({ length: 6 }, () => ({ type: "firstRunNext" }) as const),
-    );
+  it("Back goes to the step before, and does nothing on the first", () => {
+    const { last } = walk(started, "firstRunNext");
     expect(last.firstRun?.step).toBe("done");
+    expect(walk(last, "firstRunBack").seen).toEqual(["done", "import", "search", "claude"]);
+    expect(run(started, { type: "firstRunBack" })).toBe(started);
+  });
+
+  it("learns whether Claude Code is here only before the Import step, so no step comes or goes under the person", () => {
+    // Found by Locate on the Connect step: Import comes in.
+    const missing = run(started, { type: "firstRunClaudeCode", present: false });
+    const found = run(missing, { type: "firstRunClaudeCode", present: true });
+    expect(found.firstRun?.claudeCode).toBe(true);
+    // On the Import step (or after it) a later status read changes nothing.
+    const atImport = run(found, { type: "firstRunNext" }, { type: "firstRunNext" });
+    expect(atImport.firstRun?.step).toBe("import");
+    expect(run(atImport, { type: "firstRunClaudeCode", present: false })).toBe(atImport);
+    // The same answer again is no change.
+    expect(run(found, { type: "firstRunClaudeCode", present: true })).toBe(found);
+  });
+
+  it("Esc does nothing while setup shows (CF-10)", () => {
+    expect(run(started, { type: "escape" })).toBe(started);
+    const { last } = walk(started, "firstRunNext");
     expect(run(last, { type: "escape" })).toBe(last);
   });
 
@@ -354,13 +414,24 @@ describe("first-run setup", () => {
     expect(run(started, { type: "webglLost" }).firstRun).toEqual(started.firstRun);
   });
 
-  it("ends on the List, even when the space is what was under it", () => {
+  it("ends on the space, and asks the top bar's search to take focus (CF-34, UI-28)", () => {
     const withSpace = run(initialState(true, true), { type: "startFirstRun", importStep: false });
-    expect(withSpace.sheet).toBeNull();
     const ended = run(withSpace, { type: "endFirstRun" });
     expect(ended.firstRun).toBeNull();
-    expect(ended.sheet).toBe("list");
-    expect(spaceDimmed(run(started, { type: "endFirstRun" }))).toBe(true); // the List is a sheet
+    expect(ended.sheet).toBeNull();
+    expect(spaceDimmed(ended)).toBe(false);
+    expect(ended.focusSearch).toBe(1);
+    // A List left open under setup closes too: the space is the main screen.
+    const fromList = run(started, { type: "endFirstRun" });
+    expect(fromList.sheet).toBeNull();
+  });
+
+  it("without WebGL ends on the List at All memories", () => {
+    const flat = run(initialState(false, true), { type: "startFirstRun", importStep: false });
+    const ended = run(flat, { type: "endFirstRun" });
+    expect(ended).toMatchObject({ firstRun: null, sheet: "list", sheetTarget: "all" });
+    expect(ended.sheetSeq).toBe(1);
+    expect(ended.focusSearch).toBe(1);
   });
 });
 

@@ -1,6 +1,6 @@
 import type { HostMethod } from "@kepler/backend/protocol";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -21,7 +21,8 @@ vi.mock("../src/renderer/src/host", () => ({
 }));
 
 import { createQueryClient } from "../src/renderer/src/data/queries";
-import { MoonMenu } from "../src/renderer/src/space/MoonMenu";
+import { Toast } from "../src/renderer/src/shell/Toast";
+import { failureText, MoonMenu } from "../src/renderer/src/space/MoonMenu";
 import { AppStateProvider } from "../src/renderer/src/state/AppStateProvider";
 import { type AppState, initialState, useAppState } from "../src/renderer/src/state/app-state";
 
@@ -88,6 +89,7 @@ const open = (pinned = false) => {
         initial={{ ...initialState(true, true), moonMenu: { id: "m1", x: 100, y: 100 } }}
       >
         <MoonMenu />
+        <Toast />
         <Probe />
       </AppStateProvider>
     </QueryClientProvider>,
@@ -158,5 +160,73 @@ describe("<MoonMenu>", () => {
     await screen.findByRole("menu");
     await userEvent.click(document.body);
     expect(shown().moonMenu).toBeNull();
+  });
+});
+
+describe("<MoonMenu> when an action fails (SP-18)", () => {
+  it("Archive says so in the toast, with the reason", async () => {
+    open();
+    host.handlers.archiveMemory = () => {
+      throw new Error("The memory changed since it was read");
+    };
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
+    expect(
+      await screen.findByText(
+        "Couldn't archive “Tomatoes need staking”. The memory changed since it was read.",
+      ),
+    ).toBeTruthy();
+    // Nothing to undo: it didn't happen.
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("Pin says so too", async () => {
+    open();
+    host.handlers.updateMemory = () => {
+      throw new Error("Kepler is busy. Try again in a moment.");
+    };
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Pin" }));
+    expect(
+      await screen.findByText(
+        "Couldn't pin “Tomatoes need staking”. Kepler is busy. Try again in a moment.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("words the line as one sentence, with or without a reason", () => {
+    expect(failureText("unpin", "A", new Error("Gone"))).toBe("Couldn't unpin “A”. Gone.");
+    expect(failureText("archive", "A", new Error(""))).toBe("Couldn't archive “A”.");
+    expect(failureText("archive", "A", "busy!")).toBe("Couldn't archive “A”. busy!");
+  });
+});
+
+describe("<MoonMenu> while the space moves, and its focus (SP-26, SP-27)", () => {
+  it("closes on a wheel, a resize or the window losing focus", async () => {
+    for (const fire of [
+      () => fireEvent.wheel(document.body, { deltaY: 100 }),
+      () => window.dispatchEvent(new Event("resize")),
+      () => window.dispatchEvent(new Event("blur")),
+    ]) {
+      const { unmount } = open();
+      await screen.findByRole("menu");
+      act(fire);
+      expect(shown().moonMenu).toBeNull();
+      expect(screen.queryByRole("menu")).toBeNull();
+      unmount();
+    }
+  });
+
+  it("gives focus back to where it was when it closes", async () => {
+    const before = document.createElement("button");
+    before.textContent = "Before";
+    document.body.append(before);
+    before.focus();
+    open();
+    await screen.findByRole("menu");
+    expect(document.activeElement?.textContent).toBe("Open");
+    // Closed from the keyboard with no focus move of its own (as Esc does).
+    fireEvent.keyDown(document.activeElement as Element, { key: "Tab" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(before);
+    before.remove();
   });
 });

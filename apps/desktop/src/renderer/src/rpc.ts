@@ -2,6 +2,7 @@
 // Types come from @kepler/backend as types only: no back-end code is loaded here.
 import type {
   Change,
+  ConnectRun,
   HostApi,
   HostMessage,
   HostMethod,
@@ -29,6 +30,8 @@ export interface RpcClient {
   call<M extends HostMethod>(method: M, params: HostParams<M>): Promise<HostResult<M>>;
   /** Called with every batch of changes from any process. Returns an unsubscribe function. */
   onChanges(listener: (changes: Change[]) => void): () => void;
+  /** Called with the whole run each time the one-tap connect (or a repair) moves on. Returns an unsubscribe function. */
+  onConnectRun(listener: (run: ConnectRun) => void): () => void;
   /**
    * Called when a new port replaces one already in use (the back end restarted). Changes made
    * meanwhile were never pushed. Not called for the first port. Returns an unsubscribe function.
@@ -57,6 +60,8 @@ const LONG_CALLS: ReadonlySet<HostMethod> = new Set<HostMethod>([
   "applyConnection",
   "scanNow",
   "downloadModel",
+  "repairConnections",
+  "restartClaudeDesktop",
 ]);
 
 /** How long a LONG_CALLS call may take: 10 minutes. */
@@ -65,6 +70,23 @@ export const LONG_CALL_TIMEOUT_MS = 10 * 60_000;
 /** A long call the host hasn't answered within its limit. It may still be running; it didn't fail. */
 export function isStillRunning(error: unknown): boolean {
   return error instanceof RpcError && error.code === "still_running";
+}
+
+/** What the window says for an error it has no sentence for. The host logs the details. */
+export const GENERIC_ERROR = "Something went wrong. The details are in Kepler's log.";
+
+/** Node's and SQLite's own text: an errno code first, or a stack. Never shown to a person. */
+const RAW_TEXT = /^(E[A-Z]{2,}|SQLITE_[A-Z_]+)\b|\berrno\b|\n\s+at /;
+
+/**
+ * The sentence to show for an error (A-I3, B-M3). The host sends every failure with a code and
+ * a plain sentence; one without a code, or text that reads like a raw system error, shows
+ * GENERIC_ERROR instead. Kepler's own sentences (rpc's timeouts, main's) pass through.
+ */
+export function errorSentence(error: unknown): string {
+  if (error instanceof RpcError) return error.code && error.message ? error.message : GENERIC_ERROR;
+  const text = error instanceof Error ? error.message : String(error ?? "");
+  return text.trim() === "" || RAW_TEXT.test(text) ? GENERIC_ERROR : text;
 }
 
 interface Waiting {
@@ -83,6 +105,7 @@ export function createRpcClient({
   const queued: HostRequest[] = [];
   const listeners = new Set<(changes: Change[]) => void>();
   const reconnectListeners = new Set<() => void>();
+  const runListeners = new Set<(run: ConnectRun) => void>();
 
   function settle(id: number): Waiting | undefined {
     const call = waiting.get(id);
@@ -94,7 +117,9 @@ export function createRpcClient({
 
   function receive(message: HostMessage): void {
     if ("event" in message) {
-      for (const listener of listeners) listener(message.changes);
+      if (message.event === "changes") for (const listener of listeners) listener(message.changes);
+      else if (message.event === "connectRun")
+        for (const listener of runListeners) listener(message.run);
       return;
     }
     const call = settle(message.id);
@@ -144,6 +169,10 @@ export function createRpcClient({
     onChanges(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    onConnectRun(listener) {
+      runListeners.add(listener);
+      return () => runListeners.delete(listener);
     },
     onReconnect(listener) {
       reconnectListeners.add(listener);

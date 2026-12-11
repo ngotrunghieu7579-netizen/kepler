@@ -164,14 +164,22 @@ describe("tokens.css", () => {
     expect(steps[2]).toBeGreaterThan(steps[1] ?? 1);
   });
 
-  it("only the ramps, the sun, the accent, Connected and a failed job have a hue (greys may lean slightly blue)", () => {
-    const hued = /^(ramp-|sun|failure|accent|link|success|about-me|no-project)/;
+  it("only the ramps, the sun, the accent, Connected, a failed job and the agents have a hue (greys may lean slightly blue)", () => {
+    // agent-*: the project page's agent colours, the one exception to warmth in the sun alone (decisions, 2026-12-11).
+    const hued = /^(ramp-|sun|failure|accent|link|success|about-me|no-project|agent-)/;
     for (const [name, value] of Object.entries(base)) {
       if (hued.test(name) || !/^#[0-9a-f]{6}$/i.test(value)) continue;
       const [r, g, b] = rgb(value);
       expect(Math.max(r, g, b) - Math.min(r, g, b), `${name} ${value}`).toBeLessThanOrEqual(8);
     }
     expect(Object.keys(base).filter((n) => /amber/.test(n))).toEqual([]);
+    // The exception stays narrow: exactly these four agents.
+    expect(Object.keys(base).filter((n) => n.startsWith("agent-"))).toEqual([
+      "agent-claude-code",
+      "agent-claude-desktop",
+      "agent-codex",
+      "agent-you",
+    ]);
   });
 
   it("has one accent hue, cool and opposite the sun", () => {

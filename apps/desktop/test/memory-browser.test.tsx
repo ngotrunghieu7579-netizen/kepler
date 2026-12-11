@@ -59,6 +59,7 @@ function serve(active: MemoryListRow[], archived: MemoryListRow[] = []) {
     listMemoryRows: (p) => (p.archived ? archived : active),
     listProjects: () => PROJECTS,
     updateMemory: (p) => row(p.id as string),
+    updateSession: (p) => ({ session: { id: p.id, title: "A session", projectId: p.project } }),
     archiveMemory: (p) => row(p.id as string, { archived: true }),
     restoreMemory: (p) => row(p.id as string),
     mergeMemories: (p) => row(p.keep as string),
@@ -77,6 +78,18 @@ function serve(active: MemoryListRow[], archived: MemoryListRow[] = []) {
 function Probe() {
   const [state] = useAppState();
   return <output data-testid="state">{JSON.stringify(state)}</output>;
+}
+/** Asks for the Archived place from outside the sheet, as the palette's command does. */
+function Again() {
+  const [, dispatch] = useAppState();
+  return (
+    <button
+      type="button"
+      onClick={() => dispatch({ type: "openSheet", sheet: "list", target: "archived" })}
+    >
+      Show archived
+    </button>
+  );
 }
 const called = (method: string) => host.calls.filter((c) => c.method === method);
 const shown = (): AppState => JSON.parse(screen.getByTestId("state").textContent ?? "{}");
@@ -139,6 +152,32 @@ describe("the memory browser (List sheet)", () => {
     expect(within(list).queryByText("Chapter two outline")).toBeNull();
     await user.click(await screen.findByRole("button", { name: "Edit" }));
     expect(shown().selectedMemoryId).toBe("c");
+    // Edit opens the editor, not the reading view (UI-24).
+    expect(shown().editing).toBe("existing");
+  });
+
+  it("the reader writes a month's name with its capital, and says when it can't open a memory (UI-33, UI-34)", async () => {
+    serve(ROWS);
+    const old = new Date(Date.now() - 60 * 86_400_000).toISOString();
+    const base = host.handlers.getMemory;
+    host.handlers.getMemory = (p) => {
+      if (p.id === "b") throw new Error("gone");
+      const detail = base?.(p) as { memory: Record<string, unknown> };
+      return { ...detail, memory: { ...detail.memory, createdAt: old, updatedAt: old } };
+    };
+    const user = userEvent.setup();
+    renderBrowser({ sheetTarget: "all" });
+    const reader = screen.getByRole("article", { name: "Memory" });
+    const saved = (await within(reader).findByText("Saved by")).nextElementSibling;
+    expect(saved?.textContent).toMatch(/, [A-Z][a-z]+ \d+$/);
+    await user.click(await screen.findByRole("option", { name: /Chapter two outline/ }));
+    expect(await within(reader).findByText(/Couldn't open this memory/)).toBeTruthy();
+  });
+
+  it("names a place whose project is gone instead of leaving the heading blank (UI-35)", async () => {
+    serve(ROWS);
+    renderBrowser({ sheetTarget: "no-such-project" });
+    expect(await screen.findByRole("heading", { name: "This project" })).toBeTruthy();
   });
 
   it("search filters every memory by its words", async () => {
@@ -149,6 +188,50 @@ describe("the memory browser (List sheet)", () => {
     const results = await screen.findByRole("listbox", { name: "Search results" });
     expect(within(results).getByText("Chapter two outline")).toBeTruthy();
     expect(within(results).queryByText("Allergic to peanuts")).toBeNull();
+  });
+
+  it("searches memories only, and in Archived finds archived ones by their words (UI-13)", async () => {
+    serve(
+      [row("a", { title: "Kiwi jam", pinned: true })],
+      [row("z", { title: "Kiwi farm", archived: true })],
+    );
+    // The host ranks an active memory first; Archived must not lose its own to it.
+    host.handlers.search = () => [{ type: "memory", id: "a", title: "Kiwi jam", score: 1 }];
+    const user = userEvent.setup();
+    renderBrowser({ sheetTarget: "archived" });
+    await screen.findByRole("option", { name: /Kiwi farm/ });
+    await user.type(screen.getByRole("searchbox", { name: "Search memories" }), "kiwi");
+    const results = await screen.findByRole("listbox", { name: "Search results" });
+    expect(within(results).getByRole("option", { name: /Kiwi farm/ })).toBeTruthy();
+    expect(called("search")).toHaveLength(0);
+
+    const places = await screen.findByRole("listbox", { name: "Places" });
+    await user.click(within(places).getByRole("option", { name: /All memories/ }));
+    const field = screen.getByRole("searchbox", { name: "Search memories" });
+    await user.clear(field);
+    await user.type(field, "kiwi");
+    await waitFor(() => expect(called("search").length).toBeGreaterThan(0));
+    expect(called("search").at(-1)?.params).toMatchObject({ query: "kiwi", limit: 50 });
+    expect(called("search").at(-1)?.params.kinds).toBeDefined();
+  });
+
+  it("opening the same place again from outside goes there (UI-14)", async () => {
+    serve(ROWS, [row("z", { title: "Old", archived: true })]);
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={client}>
+        <AppStateProvider initial={{ ...initialState(true, false), sheetTarget: "archived" }}>
+          <MemoryBrowser />
+          <Again />
+        </AppStateProvider>
+      </QueryClientProvider>,
+    );
+    await screen.findByRole("listbox", { name: "Archived" });
+    const places = screen.getByRole("listbox", { name: "Places" });
+    await user.click(within(places).getByRole("option", { name: /All memories/ }));
+    await screen.findByRole("listbox", { name: "All memories" });
+    await user.click(screen.getByRole("button", { name: "Show archived" }));
+    expect(await screen.findByRole("listbox", { name: "Archived" })).toBeTruthy();
   });
 
   it("Esc clears the search field first and only then closes the sheet", async () => {
@@ -170,14 +253,43 @@ describe("the memory browser (List sheet)", () => {
     const room = () => document.documentElement.style.getPropertyValue("--panel-room");
     renderBrowser({ sheet: "list", selectedMemoryId: "a" }, true);
     await screen.findByRole("option", { name: /Latte/ });
-    // The panel's width (never more than the window less its margins), its margin and a gap.
-    expect(room()).toBe("calc(min(420px, 100vw - 32px) + 28px)");
+    // The panel's width (fitted to leave a whole sheet beside it), its margin and a gap.
+    expect(room()).toBe("448px");
     act(() => {
       fireEvent.keyDown(window, { key: "Escape" });
     });
     expect(room()).toBe("");
     const css = readFileSync(resolve("src/renderer/src/shell/Stage.module.css"), "utf8");
     expect(css).toMatch(/\.area\[data-open\] \{[^}]*var\(--panel-room/s);
+  });
+
+  it("ArrowRight never moves the keys to a reader that isn't shown (UI-15)", async () => {
+    serve(["a", "b", "c"].map((id) => row(id, { title: `T ${id}`, pinned: true })));
+    const user = userEvent.setup();
+    // The panel is open: the List has places and memories, no reader.
+    renderBrowser({ sheet: "list", selectedMemoryId: "a" });
+    const list = await screen.findByRole("listbox", { name: "In every briefing" });
+    await within(list).findByRole("option", { name: /T a/ });
+    list.focus();
+    await user.keyboard("{ArrowRight}{ArrowDown}");
+    expect(within(list).getByRole("option", { name: /T b/ }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+  });
+
+  it("the panel takes the focus as it opens and gives it back when it closes (UI-27)", async () => {
+    serve([row("a", { title: "Latte", pinned: true })]);
+    const user = userEvent.setup();
+    renderBrowser({ sheet: "list" }, true);
+    await screen.findByRole("option", { name: /Latte/ });
+    const list = screen.getByRole("listbox", { name: "In every briefing" });
+    list.focus();
+    await user.keyboard("{Enter}");
+    const panel = await screen.findByRole("complementary", { name: "Memory" });
+    expect(panel.contains(document.activeElement)).toBe(true);
+    await user.keyboard("{Escape}");
+    expect(shown().selectedMemoryId).toBeNull();
+    expect(document.activeElement).toBe(list);
   });
 
   it("a click chooses a memory; a double click opens it in the reading panel", async () => {
@@ -191,6 +303,63 @@ describe("the memory browser (List sheet)", () => {
     await user.dblClick(mocha);
     expect(shown().selectedMemoryId).toBe("b");
     expect((await screen.findAllByText("The body")).length).toBeGreaterThan(0);
+  });
+
+  describe("the listboxes name their active option (C-I1)", () => {
+    const active = (box: HTMLElement) => {
+      const id = box.getAttribute("aria-activedescendant");
+      return id ? document.getElementById(id) : null;
+    };
+
+    it("the arrows move aria-activedescendant with the selection, in both listboxes", async () => {
+      serve([
+        row("a", { title: "Latte", pinned: true }),
+        row("b", { title: "Mocha", pinned: true }),
+        row("c", { title: "Flat white", pinned: true }),
+      ]);
+      const user = userEvent.setup();
+      renderBrowser({ sheet: "list" }, true);
+      const list = await screen.findByRole("listbox", { name: "In every briefing" });
+      await within(list).findByRole("option", { name: /Mocha/ });
+      list.focus();
+      await waitFor(() => expect(active(list)?.textContent).toMatch(/Latte/));
+      await user.keyboard("{ArrowDown}");
+      expect(active(list)?.textContent).toMatch(/Mocha/);
+      expect(active(list)?.getAttribute("aria-selected")).toBe("true");
+
+      const places = screen.getByRole("listbox", { name: "Places" });
+      places.focus();
+      expect(active(places)?.textContent).toMatch(/In every briefing/);
+      await user.keyboard("{ArrowDown}");
+      expect(active(places)?.getAttribute("aria-selected")).toBe("true");
+      expect(active(places)?.textContent).not.toMatch(/In every briefing/);
+    });
+
+    it("a click on an option focuses its listbox, so click then arrows keeps one row marked", async () => {
+      serve([
+        row("a", { title: "Latte", pinned: true }),
+        row("b", { title: "Mocha", pinned: true }),
+        row("c", { title: "Flat white", pinned: true }),
+      ]);
+      const user = userEvent.setup();
+      renderBrowser({ sheet: "list" }, true);
+      const list = await screen.findByRole("listbox", { name: "In every briefing" });
+      const latte = await within(list).findByRole("option", { name: /Latte/ });
+      await user.click(latte);
+      expect(document.activeElement).toBe(list);
+      await user.keyboard("{ArrowDown}{ArrowDown}");
+      // DOM focus stays on the listbox; the selected row is the one it names.
+      expect(document.activeElement).toBe(list);
+      const selected = within(list)
+        .getAllByRole("option")
+        .filter((o) => o.getAttribute("aria-selected") === "true");
+      expect(selected.map((o) => o.textContent)).toEqual([expect.stringMatching(/Flat white/)]);
+      expect(active(list)).toBe(selected[0]);
+
+      const places = screen.getByRole("listbox", { name: "Places" });
+      await user.click(within(places).getByRole("option", { name: /All memories/ }));
+      expect(document.activeElement).toBe(places);
+    });
   });
 
   describe("ticking several and acting on them", () => {
@@ -229,6 +398,37 @@ describe("the memory browser (List sheet)", () => {
       expect(screen.queryByRole("region", { name: "Bulk actions" })).toBeNull();
     });
 
+    it("a long bulk says how far it is and can't be started twice (UI-20)", async () => {
+      serve(["a", "b", "c"].map((id) => row(id, { title: `T ${id}` })));
+      let open: () => void = () => {};
+      const gate = new Promise<void>((r) => {
+        open = r;
+      });
+      host.handlers.archiveMemory = async (p) => {
+        await gate;
+        return row(p.id as string, { archived: true });
+      };
+      const user = userEvent.setup();
+      renderBrowser({ sheet: "list", sheetTarget: "all" });
+      await screen.findByRole("option", { name: /T a/ });
+      screen.getByRole("listbox", { name: "All memories" }).focus();
+      await user.keyboard("{Control>}a{/Control}");
+      const bar = screen.getByRole("region", { name: "Bulk actions" });
+      const archive = within(bar).getByRole("button", { name: "Archive" });
+      fireEvent.click(archive);
+      fireEvent.click(archive);
+      expect(await screen.findByText("Archiving 0 of 3…")).toBeTruthy();
+      act(() => open());
+      await waitFor(() => expect(called("archiveMemory")).toHaveLength(3));
+      await waitFor(() =>
+        expect(screen.getByRole("status", { name: "Undo" }).textContent).toContain(
+          "Archived 3 memories",
+        ),
+      );
+      // The second click started nothing.
+      expect(called("archiveMemory")).toHaveLength(3);
+    });
+
     it("Shift-click ticks a range; Esc lets the ticks go before anything else", async () => {
       serve(["a", "b", "c", "d"].map((id) => row(id, { title: `T ${id}` })));
       const user = userEvent.setup();
@@ -261,6 +461,100 @@ describe("the memory browser (List sheet)", () => {
       expect(screen.getByText("3 selected")).toBeTruthy();
     });
 
+    it("Move to project moves a session summary through its session, never as the summary alone (UI-51)", async () => {
+      serve([
+        row("a", { title: "Latte" }),
+        row("s", { title: "Planning the café", kind: "session_summary", sessionId: "s1" }),
+      ]);
+      const user = userEvent.setup();
+      host.handlers.getSession = () => ({
+        session: { id: "s1", title: "Planning the café", projectId: null },
+        summary: { id: "s", projectId: null },
+        memories: [],
+      });
+      renderBrowser({ sheet: "list", sheetTarget: "all" });
+      await ctrlClick(user, /Latte/);
+      await ctrlClick(user, /Planning the café/);
+      const bar = screen.getByRole("region", { name: "Bulk actions" });
+      await user.selectOptions(within(bar).getByLabelText("Move to project"), "p1");
+      await waitFor(() => expect(called("updateSession")).toHaveLength(1));
+      expect(called("updateSession")[0]?.params).toEqual({ id: "s1", project: "p1" });
+      expect(called("updateMemory").map((c) => c.params)).toEqual([{ id: "a", project: "p1" }]);
+      // The undo puts the session back the same way.
+      const toast = await screen.findByRole("status", { name: "Undo" });
+      await user.click(within(toast).getByRole("button", { name: "Undo" }));
+      await waitFor(() => expect(called("updateSession")).toHaveLength(2));
+      expect(called("updateSession")[1]?.params).toEqual({ id: "s1", project: null });
+      expect(called("updateMemory").every((c) => c.params.id === "a")).toBe(true);
+    });
+
+    it("a session summary's move says what else moved, and its undo puts each memory back where it was (UI-51)", async () => {
+      // Session s1 sits in no project; x came from it but lives in Quán, y and the summary follow
+      // the session, and `m` is selected as well as the summary and lives in Quán too.
+      const where: Record<string, string | null> = { s: null, x: "p2", y: null, m: "p2" };
+      const memory = (id: string) => ({ id, projectId: where[id] ?? null });
+      serve([
+        row("m", { title: "Mocha", sessionId: "s1", projectId: "p2" }),
+        row("s", { title: "Planning the café", kind: "session_summary", sessionId: "s1" }),
+      ]);
+      host.handlers.getSession = () => ({
+        session: { id: "s1", title: "Planning the café", projectId: where.s },
+        summary: memory("s"),
+        memories: [memory("x"), memory("y"), memory("m")],
+      });
+      host.handlers.updateMemory = (p) => {
+        where[p.id as string] = p.project as string | null;
+        return row(p.id as string);
+      };
+      host.handlers.updateSession = (p) => {
+        for (const id of ["s", "x", "y", "m"]) where[id] = p.project as string | null;
+        return { session: { id: p.id, title: "Planning the café", projectId: p.project } };
+      };
+      const user = userEvent.setup();
+      renderBrowser({ sheet: "list", sheetTarget: "all" });
+      await ctrlClick(user, /Mocha/);
+      await ctrlClick(user, /Planning the café/);
+      const bar = screen.getByRole("region", { name: "Bulk actions" });
+      await user.selectOptions(within(bar).getByLabelText("Move to project"), "p1");
+      // x and y moved too, though they were not selected: the toast says so.
+      const toast = await screen.findByRole("status", { name: "Undo" });
+      expect(
+        within(toast).getByText(/Moved 2 memories to “Thesis”, and 2 more from the same session/),
+      ).toBeTruthy();
+      expect(where).toEqual({ s: "p1", x: "p1", y: "p1", m: "p1" });
+      await user.click(within(toast).getByRole("button", { name: "Undo" }));
+      await waitFor(() => expect(where).toEqual({ s: null, x: "p2", y: null, m: "p2" }));
+    });
+
+    it("an undone move of a summary leaves a memory that was already in the target where it was", async () => {
+      const where: Record<string, string | null> = { s: null, z: "p1" };
+      const memory = (id: string) => ({ id, projectId: where[id] ?? null });
+      serve([row("s", { title: "Planning the café", kind: "session_summary", sessionId: "s1" })]);
+      host.handlers.getSession = () => ({
+        session: { id: "s1", title: "Planning the café", projectId: where.s },
+        summary: memory("s"),
+        memories: [memory("z")],
+      });
+      host.handlers.updateMemory = (p) => {
+        where[p.id as string] = p.project as string | null;
+        return row(p.id as string);
+      };
+      host.handlers.updateSession = (p) => {
+        for (const id of ["s", "z"]) where[id] = p.project as string | null;
+        return { session: { id: p.id, title: "Planning the café", projectId: p.project } };
+      };
+      const user = userEvent.setup();
+      renderBrowser({ sheet: "list", sheetTarget: "all" });
+      await ctrlClick(user, /Planning the café/);
+      const bar = screen.getByRole("region", { name: "Bulk actions" });
+      await user.selectOptions(within(bar).getByLabelText("Move to project"), "p1");
+      // z was in Thesis already, so only the summary moved: nothing more is claimed.
+      const toast = await screen.findByRole("status", { name: "Undo" });
+      expect(within(toast).queryByText(/more from the same session/)).toBeNull();
+      await user.click(within(toast).getByRole("button", { name: "Undo" }));
+      await waitFor(() => expect(where).toEqual({ s: null, z: "p1" }));
+    });
+
     it("Merge is offered for exactly two, and asks which one stays", async () => {
       serve([
         row("a", { title: "Latte", updatedAt: new Date(T0).toISOString() }),
@@ -278,6 +572,12 @@ describe("the memory browser (List sheet)", () => {
           .getByRole("button", { name: /Keep “Mocha”/ })
           .getAttribute("aria-pressed"),
       ).toBe("true");
+      // A long title wraps in the button and is always whole in its tooltip (UI-22).
+      expect(
+        within(dialog)
+          .getByRole("button", { name: /Keep “Latte”/ })
+          .getAttribute("title"),
+      ).toBe("Keep “Latte”");
       await user.click(within(dialog).getByRole("button", { name: /Keep “Latte”/ }));
       await user.click(within(dialog).getByRole("button", { name: "Merge" }));
       await waitFor(() => expect(called("mergeMemories")).toHaveLength(1));

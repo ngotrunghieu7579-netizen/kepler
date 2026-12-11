@@ -2,7 +2,7 @@
 // questions it asks first (Merge, Delete forever) and the line that says what went wrong. Each
 // bulk is ONE undo entry (data/bulk.ts).
 import type { MemoryListRow, ProjectSummary } from "@kepler/backend/protocol";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import controls from "../components/controls.module.css";
 import { type BulkResult, useBulkMemories } from "../data/bulk";
@@ -32,6 +32,10 @@ export function useBulkWork({ chosen, archived, projects, clear }: Options) {
   const [{ selectedMemoryId }, dispatch] = useAppState();
   const bulk = useBulkMemories();
   const [busy, setBusy] = useState(false);
+  // Set at once, before the state shows it: a second click in the same frame starts nothing.
+  const acting = useRef(false);
+  /** What the running bulk is doing, for its "n of N" line: "Archiving", "Moving". */
+  const [doing, setDoing] = useState("Working on");
   const [feedback, setFeedback] = useState<{ text: string; failed: boolean } | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [questionError, setQuestionError] = useState<string | null>(null);
@@ -41,9 +45,17 @@ export function useBulkWork({ chosen, archived, projects, clear }: Options) {
     setQuestion({ type: "delete", rows });
   };
 
-  /** Runs a bulk; what it couldn't do is said once, in the sheet. */
-  const act = async (run: () => Promise<BulkResult>, failed: string, unchanged = "") => {
+  /** Runs a bulk; what it couldn't do is said once, in the sheet. One at a time (UI-20). */
+  const act = async (
+    run: () => Promise<BulkResult>,
+    failed: string,
+    unchanged = "",
+    doing = "Working on",
+  ) => {
+    if (acting.current) return;
+    acting.current = true;
     setBusy(true);
+    setDoing(doing);
     setFeedback(null);
     let result: BulkResult;
     try {
@@ -51,6 +63,7 @@ export function useBulkWork({ chosen, archived, projects, clear }: Options) {
     } catch (error) {
       result = { changed: 0, failed: 1, error: message(error) };
     }
+    acting.current = false;
     setBusy(false);
     if (result.failed > 0) {
       setFeedback({ text: `${failed} ${result.error ?? ""}`.trim(), failed: true });
@@ -69,6 +82,7 @@ export function useBulkWork({ chosen, archived, projects, clear }: Options) {
       () => bulk.move(chosen, target),
       "Couldn't move them all.",
       `Already in ${target.id === null ? target.name : quoted(target.name)}.`,
+      "Moving",
     );
   };
 
@@ -123,7 +137,7 @@ export function useBulkWork({ chosen, archived, projects, clear }: Options) {
   };
 
   const restore = (rows: readonly MemoryListRow[]) =>
-    void act(() => bulk.restore(rows), "Couldn't restore them all.");
+    void act(() => bulk.restore(rows), "Couldn't restore them all.", "", "Restoring");
 
   const bar: ReactNode = (
     <BulkBar
@@ -133,9 +147,16 @@ export function useBulkWork({ chosen, archived, projects, clear }: Options) {
       projects={projects}
       onMove={moveTo}
       onPin={(pinned) =>
-        void act(() => bulk.setPinned(chosen, pinned), "Couldn't change them all.")
+        void act(
+          () => bulk.setPinned(chosen, pinned),
+          "Couldn't change them all.",
+          "",
+          pinned ? "Pinning" : "Unpinning",
+        )
       }
-      onArchive={() => void act(() => bulk.archive(chosen), "Couldn't archive them all.")}
+      onArchive={() =>
+        void act(() => bulk.archive(chosen), "Couldn't archive them all.", "", "Archiving")
+      }
       onMerge={startMerge}
       onRestore={() => restore(chosen)}
       onDelete={() => askDelete([...chosen])}
@@ -143,14 +164,23 @@ export function useBulkWork({ chosen, archived, projects, clear }: Options) {
     />
   );
 
-  const note: ReactNode = feedback && (
-    <p
-      className={`${controls.error} ${styles.feedback}`}
-      role={feedback.failed ? "alert" : "status"}
-    >
-      {feedback.text}
-    </p>
-  );
+  // A long bulk says how far it is; the list refreshes once, when it ends (data/bulk.ts).
+  const progress = bulk.progress;
+  const note: ReactNode =
+    progress && progress.total > 1 ? (
+      <p className={`${controls.error} ${styles.feedback}`} role="status">
+        {`${doing} ${progress.done.toLocaleString()} of ${progress.total.toLocaleString()}…`}
+      </p>
+    ) : (
+      feedback && (
+        <p
+          className={`${controls.error} ${styles.feedback}`}
+          role={feedback.failed ? "alert" : "status"}
+        >
+          {feedback.text}
+        </p>
+      )
+    );
 
   const dialogs: ReactNode = (
     <>
@@ -189,7 +219,8 @@ export function useBulkWork({ chosen, archived, projects, clear }: Options) {
               <button
                 key={row.id}
                 type="button"
-                className={`${controls.button} ${styles.toggle}`}
+                className={`${controls.button} ${styles.toggle} ${styles.namesMemory}`}
+                title={`Keep ${quoted(row.title)}`}
                 aria-pressed={question.keep === row.id}
                 onClick={() => setQuestion({ ...question, keep: row.id })}
               >

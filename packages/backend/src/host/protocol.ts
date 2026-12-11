@@ -2,6 +2,13 @@
 // Type-only: the renderer imports this file for types and never loads back-end code.
 
 import type { BackupConfig } from "../config.js";
+import type { ConnectStep } from "../connect/apply.js";
+import type { RestartResult } from "../connect/desktop-process.js";
+import type {
+  ConnectErrorCode,
+  ConnectAction as ConnectFailureAction,
+  ConnectFailureInfo,
+} from "../connect/errors.js";
 import type { ConnectionState } from "../connect/status.js";
 import type { ModelHealth } from "../embed/model.js";
 import type {
@@ -63,9 +70,16 @@ import type {
 import type { ClaudePathInput, ClaudeStatus } from "../ops-app-only/claude.js";
 import type {
   ApplyConnectionInput,
+  ClientStatus,
+  ConnectAllInput,
   ConnectInput,
   ConnectionPlan,
   ConnectionResult,
+  ConnectionStatus,
+  ConnectNext,
+  ConnectRun,
+  ConnectRunClient,
+  ConnectWarning,
   PlannedChange,
 } from "../ops-app-only/connect.js";
 import type { DocListEntry, DocProjectInput, DocView } from "../ops-app-only/docs.js";
@@ -105,10 +119,21 @@ export type {
   BackupSettingsInput,
   ClaudePathInput,
   ClaudeStatus,
+  ClientStatus,
+  ConnectAllInput,
+  ConnectErrorCode,
+  ConnectFailureAction,
+  ConnectFailureInfo,
   ConnectInput,
   ConnectionPlan,
   ConnectionResult,
   ConnectionState,
+  ConnectionStatus,
+  ConnectNext,
+  ConnectRun,
+  ConnectRunClient,
+  ConnectStep,
+  ConnectWarning,
   Counts,
   CreateProjectInput,
   DeleteMemoryForeverInput,
@@ -153,6 +178,7 @@ export type {
   ProjectRefInput,
   ProjectSummary,
   ReadDocInput,
+  RestartResult,
   RestoreBackupInput,
   RestoreDocVersionInput,
   RestoreMemoryVersionInput,
@@ -274,11 +300,43 @@ export interface HostApi {
 
   // Connecting Claude
   /** What connecting or disconnecting a client would change, as diffs. Writes nothing. */
-  planConnection(params: ConnectInput): ConnectionPlan;
-  /** Writes a plan, all of it or none. A config file that changed since the plan answers `config_changed`. */
-  applyConnection(params: ApplyConnectionInput): ConnectionResult;
+  planConnection(params: ConnectInput): Promise<ConnectionPlan>;
+  /**
+   * Writes a plan, all of it or none. A config file that changed since the plan answers
+   * `config_changed`; a plan that is gone `not_found`. Waits for a connect already running.
+   * Every failure carries `details: ConnectFailureInfo` (code, action, path) and one plain sentence.
+   */
+  applyConnection(params: ApplyConnectionInput): Promise<ConnectionResult>;
   /** The paragraph to paste into Claude Desktop's personal preferences (Desktop does not show the MCP instructions to the model). */
   desktopInstructions(params: NoParams): string;
+  /**
+   * The one tap: connects Claude Code and Claude Desktop (each when it is on this PC; `clients`
+   * names others, such as Codex), with backups, then checks each for real. Returns at once with
+   * the run; its progress comes as `connectRun` events and from `connectRun`. While one runs, this
+   * returns that run and starts nothing.
+   */
+  connectAll(params: ConnectAllInput): Promise<ConnectRun>;
+  /** The one-tap run in progress, or the last one in this app session; null when there was none. */
+  connectRun(params: NoParams): ConnectRun | null;
+  /**
+   * Each client: on this PC, and connected only when its config is as this build writes it (or
+   * this build can't tell) and its last check in this app session, if any, passed. Plus Git Bash
+   * and whether Claude Desktop is running.
+   */
+  connectionStatus(params: NoParams): Promise<ConnectionStatus>;
+  /**
+   * After an app update: repairs, without a tap, the clients whose entries point into this install
+   * or this data folder and whose plan changes only Kepler's own entries. Null when there was nothing
+   * to repair that way (the chip then offers the tap). Never in a development build.
+   */
+  repairConnections(params: NoParams): Promise<ConnectRun | null>;
+  /** Claude Desktop is running (found by its executable's path, never by name alone). */
+  claudeDesktopRunning(params: NoParams): Promise<boolean>;
+  /**
+   * Ends exactly Claude Desktop's processes, starts it again and checks it came back. Not restarted:
+   * `reason` not_running, refused, cant_start, not_closed or not_back (see RestartResult).
+   */
+  restartClaudeDesktop(params: NoParams): Promise<RestartResult>;
 
   // Backups, export and the search model
   /** Copies the database into the backups folder (SQLite's backup API) and keeps the newest N. */
@@ -292,15 +350,24 @@ export interface HostApi {
    * database; nothing changed.
    */
   restoreBackup(params: RestoreBackupInput): Promise<{ safetyBackup: string }>;
+  /** Whether a restore is running now. Answered at once, without waiting for it (G-26). */
+  restoreRunning(params: NoParams): boolean;
   /** One Markdown file per memory plus kepler-export.json, into `dir`. Returns how many files. */
   exportEverything(params: ExportInput): { files: number };
   /** Whether the search model on disk is whole: "ok", "missing" or "corrupt" (repair: `kepler model download --force`). */
-  modelStatus(params: NoParams): ModelHealth;
+  modelStatus(params: NoParams): Promise<ModelHealth>;
   /**
    * Downloads the search model (about 130 MB, from Hugging Face; logged in network.log), replacing a
    * damaged copy, then starts the worker so waiting memories get their meaning-vectors. Returns "ok".
    */
   downloadModel(params: NoParams): Promise<ModelHealth>;
+  /**
+   * How far the running download is, in bytes of the files started so far (`total` grows as files
+   * start). `running` false: none. Survives leaving Settings: the download lives in the host.
+   */
+  modelDownloadProgress(params: NoParams): { running: boolean; loaded: number; total: number };
+  /** Stops the running download; its call then fails with "The download was cancelled." */
+  cancelModelDownload(params: NoParams): void;
   /** Daily backup on or off, and how many to keep (config.json). */
   getBackupSettings(params: NoParams): BackupConfig;
   setBackupSettings(params: BackupSettingsInput): BackupConfig;
@@ -353,4 +420,13 @@ export interface ChangesEvent {
   changes: Change[];
 }
 
-export type HostMessage = HostResponse | ChangesEvent;
+/** Pushed by the host whenever the one-tap connect (or a repair) moves on: the whole run. */
+export interface ConnectRunEvent {
+  event: "connectRun";
+  run: ConnectRun;
+}
+
+export type HostMessage = HostResponse | ChangesEvent | ConnectRunEvent;
+
+/** Why the host can't serve the app (the recovery screen). */
+export type { HostProblem, HostProblemKind } from "./recovery.js";

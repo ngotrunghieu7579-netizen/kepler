@@ -66,3 +66,27 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Windows' contrast themes remove box-shadow and replace backgrounds: the chip's edge and its
+   open state are drawn again as outlines, the ring as a border and the failed dot in the text
+   colour, so no state is lost. Focus keeps the app's own ring. */
+@media (forced-colors: active) {
+  .chip:not(:focus-visible) {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+
+  .chip[aria-expanded="true"]:not(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .mark {
+    box-sizing: border-box;
+    border: 1.5px solid CanvasText;
+  }
+
+  .failed {
+    background: CanvasText;
+  }
+}

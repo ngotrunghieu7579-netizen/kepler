@@ -129,12 +129,44 @@ const HEIGHT = { planet: 20, sun: 20, moon: 24 } as const;
 /** A moon title is cut here with an ellipsis (Labels.module.css has the same number). */
 export const MOON_TITLE_MAX = 220;
 
+/** A planet's name is cut here with an ellipsis (Labels.module.css `.name` has the same number). */
+export const NAME_MAX = 180;
+
+/** Wide scripts (CJK, Hangul, kana, full-width forms) take about a whole em per character. */
+const WIDE = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/u;
+/** Emoji and other pictographs: a little more than an em. */
+const PICTO = /\p{Extended_Pictographic}/u;
+
+/**
+ * The estimated width of `text` at `px`, by code point: an emoji or a CJK character is one
+ * character, not two, and is wider than a Latin letter (SP-11).
+ */
+export function textWidth(text: string, px: number): number {
+  let ems = 0;
+  for (const ch of text) {
+    if (ch === "‍" || (ch >= "︀" && ch <= "️")) continue; // joiners and variants
+    ems += PICTO.test(ch) ? 1.2 : WIDE.test(ch) ? 1 : AVERAGE_ADVANCE;
+  }
+  return ems * px;
+}
+
 export function labelSize(kind: LabelKind, text: string): { width: number; height: number } {
-  const width = text.length * FONT_PX[kind] * AVERAGE_ADVANCE + PADDING_X * 2;
+  const width = textWidth(text, FONT_PX[kind]) + PADDING_X * 2;
   return {
     width: Math.ceil(kind === "moon" ? Math.min(width, MOON_TITLE_MAX) : width),
     height: HEIGHT[kind],
   };
+}
+
+/** A planet's or the sun's label: its name (cut at NAME_MAX) and the count beside it. */
+export function bodyLabelSize(
+  kind: "planet" | "sun",
+  name: string,
+  tail: string,
+): { width: number; height: number } {
+  const px = FONT_PX[kind];
+  const width = Math.min(textWidth(name, px), NAME_MAX) + textWidth(tail, px) + PADDING_X * 2;
+  return { width: Math.ceil(width), height: HEIGHT[kind] };
 }
 
 // ---- Anchors ----
@@ -209,7 +241,7 @@ export function labelPin(
 export function buildAnchors(scene: SpaceScene): Map<string, LabelAnchor> {
   const anchors = new Map<string, LabelAnchor>();
   const counts = labelCounts(scene);
-  const sun = labelSize("sun", labelText("About me", counts.get("sun")));
+  const sun = bodyLabelSize("sun", "About me", labelText("", counts.get("sun")));
   anchors.set(sunLabelId, {
     id: sunLabelId,
     kind: "sun",
@@ -227,7 +259,7 @@ export function buildAnchors(scene: SpaceScene): Map<string, LabelAnchor> {
       z: p.z,
       orbit: p.projectId,
       radius: p.radius,
-      ...labelSize("planet", labelText(p.name, counts.get(p.projectId))),
+      ...bodyLabelSize("planet", p.name, labelText("", counts.get(p.projectId))),
     });
   }
   for (const m of scene.moons) {
@@ -320,4 +352,48 @@ export function cardPoint(
   const lift =
     nameSide === "above" && anchor.kind !== "moon" ? GAP[anchor.kind] + (anchor.height ?? 0) : 0;
   return { x: p.x, y: p.y - edge - lift - CARD_GAP };
+}
+
+/** Just under a body: under its drawn bottom edge, and under its name when the name sits below. */
+export function cardBelow(
+  anchor: Pick<LabelAnchor, "kind" | "radius"> & { height?: number },
+  p: Projected,
+  boost = 1,
+  nameSide: LabelSide = "below",
+): number {
+  const edge = anchor.radius * (anchor.kind === "moon" ? 1 : boost) * p.scale;
+  const name =
+    anchor.kind !== "moon" && nameSide === "below" ? GAP[anchor.kind] + (anchor.height ?? 0) : 0;
+  return p.y + edge + name;
+}
+
+/** The hover card keeps this far from the window's edges and the chrome. */
+const CARD_EDGE = 8;
+
+/**
+ * The hover card's bottom centre, kept inside the free part of the window (SP-6): `at` is where it
+ * wants to sit (cardPoint), `size` the card's own size, `insets` what the chrome covers at each
+ * edge. A card that would leave the top goes below its body instead (`below`: the y just under
+ * the body's drawn bottom edge); sideways it slides in. The card is drawn with its bottom centre
+ * on the returned point.
+ */
+export function clampCard(
+  at: { x: number; y: number },
+  size: { width: number; height: number },
+  view: { width: number; height: number },
+  insets: { top: number; right: number; bottom: number; left: number },
+  below: number,
+): { x: number; y: number } {
+  const top0 = insets.top + CARD_EDGE;
+  const bottom0 = view.height - insets.bottom - CARD_EDGE;
+  const left0 = insets.left + CARD_EDGE;
+  const right0 = view.width - insets.right - CARD_EDGE;
+  let top = at.y - size.height;
+  if (top < top0) top = Math.max(top0, below + CARD_GAP);
+  top = Math.min(top, bottom0 - size.height);
+  top = Math.max(top, top0);
+  let left = at.x - size.width / 2;
+  left = Math.min(left, right0 - size.width);
+  left = Math.max(left, left0);
+  return { x: left + size.width / 2, y: top + size.height };
 }

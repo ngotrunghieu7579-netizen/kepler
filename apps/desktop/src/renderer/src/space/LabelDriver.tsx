@@ -13,7 +13,9 @@ import { devHook } from "./dev-hook";
 import {
   anchorBox,
   buildAnchors,
+  cardBelow,
   cardPoint,
+  clampCard,
   type LabelAnchor,
   type LabelSide,
   labelPin,
@@ -42,16 +44,26 @@ export function LabelDriver({ scene, registry }: { scene: SpaceScene; registry: 
     () => new Map([...anchors].map(([id, a]) => [id, { x: a.x, z: a.z }])),
     [anchors],
   );
-  /** Moves every anchor to where its orbit has brought it. */
+  /** The planets' anchors: the only ones with a name on screen. */
+  const planetIds = useMemo(
+    () => [...anchors.values()].filter((a) => a.kind === "planet").map((a) => a.id),
+    [anchors],
+  );
+  /**
+   * Moves the anchors that are used to where their orbit has brought them: each planet's (its
+   * name), and the hovered moon's (its card). Not all of thousands of moons each frame (SP-8).
+   */
   const follow = useCallback(() => {
-    for (const [id, a] of anchors) {
+    const move = (id: string) => {
+      const a = anchors.get(id);
       const base = bases.get(id);
-      if (!base || !a.orbit) continue;
-      const at = orbitClock.at(a.orbit, base.x, base.z);
-      a.x = at.x;
-      a.z = at.z;
-    }
-  }, [anchors, bases]);
+      if (!a || !base || !a.orbit) return;
+      orbitClock.into(a, a.orbit, base.x, base.z);
+    };
+    for (const id of planetIds) move(id);
+    const card = registry.card.anchor;
+    if (card?.startsWith("moon:")) move(card);
+  }, [anchors, bases, planetIds, registry]);
   const point = useMemo(() => new Vector3(), []);
   /** The names placed away from their own spot on the last pass (off the sun's disc or another name). */
   const sides = useRef<ReadonlyMap<string, LabelSide>>(new Map());
@@ -95,11 +107,20 @@ export function LabelDriver({ scene, registry }: { scene: SpaceScene; registry: 
       const anchor = anchors.get(cardAnchor);
       const p = anchor && project(anchor.x, 0, anchor.z);
       if (anchor && p) {
-        const at = cardPoint(anchor, p, bodyScale.get(), sides.current.get(cardAnchor));
+        const side = sides.current.get(cardAnchor);
+        const boost = bodyScale.get();
+        // Kept inside the free part of the window: below the body when there's no room above.
+        const at = clampCard(
+          cardPoint(anchor, p, boost, side),
+          { width: card.offsetWidth, height: card.offsetHeight },
+          size,
+          registry.cardInsets,
+          cardBelow(anchor, p, boost, side),
+        );
         card.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
       }
     }
-  }, [camera, anchors, registry, project, follow]);
+  }, [camera, anchors, registry, project, follow, size]);
 
   useEffect(() => {
     registry.refresh = place;
@@ -152,12 +173,30 @@ export function LabelDriver({ scene, registry }: { scene: SpaceScene; registry: 
   // The latest decide, for the timer below.
   const latest = useRef(decide);
   latest.current = decide;
+  // One timer at a time: each frame only notes when it ran, and the timer waits on until the
+  // frames have stopped for SETTLE_MS (not a new timer every frame, SP-8).
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const lastFrame = useRef(0);
   const schedule = useCallback(() => {
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => latest.current(), SETTLE_MS);
+    lastFrame.current = performance.now();
+    if (timer.current !== undefined) return;
+    const wait = (ms: number) => {
+      timer.current = setTimeout(() => {
+        const quiet = performance.now() - lastFrame.current;
+        if (quiet < SETTLE_MS) return wait(SETTLE_MS - quiet);
+        timer.current = undefined;
+        latest.current();
+      }, ms);
+    };
+    wait(SETTLE_MS);
   }, []);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      timer.current = undefined;
+    },
+    [],
+  );
 
   // The scene or the window size changed: decide now (the
   // camera's own place may not be known yet: the timer decides again once frames stop).

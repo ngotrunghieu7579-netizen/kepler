@@ -71,3 +71,12 @@
   color: var(--accent-strong);
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
+
+/* Windows' contrast themes remove box-shadow, so the edges and the selected states drawn with one
+   are drawn again as outlines, in system colours. Focus rings stay the app's own outline. */
+@media (forced-colors: active) {
+  .undo:not(:focus-visible) {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+}

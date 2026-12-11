@@ -9,6 +9,8 @@ const NOT_TOOLS = new Set([
   "listMemories", // the app's list view
   "listMemoryRows", // the app's List sheet: every memory, no bodies
   "listSessionRows", // the app's Sessions timeline: every session
+  "listSessions", // session_list wraps it with a total (mcp/tools/sessions.ts); the host calls it
+  "countSessions", // session_list's total
   "countAll", // the app's dock counts
   "resolveProject", // shared helper
   "saveMemoryRow", // shared helper
