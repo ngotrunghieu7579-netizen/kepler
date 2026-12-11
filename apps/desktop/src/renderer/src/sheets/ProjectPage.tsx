@@ -24,6 +24,7 @@ import {
   useUpdateMemory,
   useUpdateProject,
 } from "../data/mutations";
+import { platformWords } from "../data/platform";
 import {
   useMemories,
   useProject,
@@ -39,6 +40,7 @@ import styles from "./ProjectPage.module.css";
 import { MemoriesTab } from "./project/MemoriesTab";
 import { OverviewTab } from "./project/OverviewTab";
 import { SessionsTab } from "./project/SessionsTab";
+import type { DaySpan } from "./project-stats";
 import { sessionsLabel } from "./projects-model";
 import { RampPicker } from "./RampPicker";
 
@@ -296,6 +298,7 @@ function ProjectTabs({
 }) {
   const [tab, setTab] = useState<Tab>("overview");
   const [kind, setKind] = useState<Memory["kind"] | null>(null);
+  const [span, setSpan] = useState<DaySpan | null>(null);
   const tabsId = useId();
 
   /** Arrow keys move along the tabs, Home and End go to the ends. */
@@ -366,11 +369,24 @@ function ProjectTabs({
             onOpenDoc={onOpenDoc}
             onPickKind={(k) => {
               setKind(k);
+              setSpan(null);
+              setTab("memories");
+            }}
+            onPickSpan={(s) => {
+              setSpan(s);
+              setKind(null);
               setTab("memories");
             }}
           />
         ) : tab === "memories" ? (
-          <MemoriesTab memories={rows} sessions={sessionRows} kind={kind} onKind={setKind} />
+          <MemoriesTab
+            memories={rows}
+            sessions={sessionRows}
+            kind={kind}
+            onKind={setKind}
+            span={span}
+            onSpan={setSpan}
+          />
         ) : (
           <SessionsTab sessions={sessionRows} memories={rows} />
         )}
@@ -739,7 +755,7 @@ function LinkedFolders({
               </span>
               <span className={styles.actions}>
                 <button type="button" className={styles.small} onClick={() => void open(path)}>
-                  Open in Explorer
+                  Open in {platformWords().fileManager}
                 </button>
                 <button type="button" className={styles.small} onClick={() => remove(path)}>
                   Unlink

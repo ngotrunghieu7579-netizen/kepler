@@ -92,19 +92,17 @@ describe("readConfig", () => {
 describe("claude home", () => {
   it("uses KEPLER_CLAUDE_HOME, else ~/.claude", () => {
     expect(claudeHome({ KEPLER_CLAUDE_HOME: FAKE_HOME })).toBe(FAKE_HOME);
-    expect(claudeHome({ USERPROFILE: FAKE_USER, HOME: FAKE_USER })).toBe(
-      join(FAKE_USER, ".claude"),
-    );
+    expect(claudeHome({}, FAKE_USER)).toBe(join(FAKE_USER, ".claude"));
     expect(claudeProjectsDir({ KEPLER_CLAUDE_HOME: FAKE_HOME })).toBe(join(FAKE_HOME, "projects"));
   });
 
   it("honours CLAUDE_CONFIG_DIR, with .claude.json inside it, below KEPLER_CLAUDE_HOME (CF-4, CF-44)", () => {
-    const user = { USERPROFILE: FAKE_USER };
+    const user = {};
     const moved = join(FAKE_USER, "claude-config");
     expect(claudeHome({ ...user, CLAUDE_CONFIG_DIR: moved })).toBe(moved);
     expect(claudeProjectsDir({ ...user, CLAUDE_CONFIG_DIR: moved })).toBe(join(moved, "projects"));
     expect(claudeJsonFile({ ...user, CLAUDE_CONFIG_DIR: moved })).toBe(join(moved, ".claude.json"));
-    expect(claudeJsonFile(user)).toBe(join(FAKE_USER, ".claude.json"));
+    expect(claudeJsonFile(user, FAKE_USER)).toBe(join(FAKE_USER, ".claude.json"));
     // A sandbox: `claude` gets KEPLER_CLAUDE_HOME as CLAUDE_CONFIG_DIR, so .claude.json is inside it too.
     expect(claudeHome({ ...user, CLAUDE_CONFIG_DIR: moved, KEPLER_CLAUDE_HOME: FAKE_HOME })).toBe(
       FAKE_HOME,
@@ -296,50 +294,67 @@ describe("knownClaudeLocations (Claude Code not on PATH)", () => {
     return file;
   };
 
-  it("finds nothing in an empty environment, so tests never see this PC", () => {
-    expect(knownClaudeLocations({})).toEqual([]);
+  it("finds nothing in an empty home and environment, so tests never see this PC", () => {
+    expect(knownClaudeLocations({}, freshDataDir())).toEqual([]);
   });
 
-  it("finds the native installer's, winget's and npm's copies, in that order", () => {
-    const root = freshDataDir();
-    const env = {
-      USERPROFILE: join(root, "user"),
-      LOCALAPPDATA: join(root, "local"),
-      APPDATA: join(root, "roaming"),
-    };
-    expect(knownClaudeLocations(env)).toEqual([]);
-    const npm = put(join(env.APPDATA, "npm", "claude.cmd"));
-    const winget = put(join(env.LOCALAPPDATA, "Microsoft", "WinGet", "Links", "claude.exe"));
-    const native = put(join(env.USERPROFILE, ".local", "bin", "claude.exe"));
-    expect(knownClaudeLocations(env)).toEqual([native, winget, npm]);
-  });
+  it.runIf(process.platform === "win32")(
+    "finds the native installer's, winget's and npm's copies, in that order",
+    () => {
+      const root = freshDataDir();
+      const home = join(root, "user");
+      const env = { LOCALAPPDATA: join(root, "local"), APPDATA: join(root, "roaming") };
+      expect(knownClaudeLocations(env, home)).toEqual([]);
+      const npm = put(join(env.APPDATA, "npm", "claude.cmd"));
+      const winget = put(join(env.LOCALAPPDATA, "Microsoft", "WinGet", "Links", "claude.exe"));
+      const native = put(join(home, ".local", "bin", "claude.exe"));
+      expect(knownClaudeLocations(env, home)).toEqual([native, winget, npm]);
+    },
+  );
 
-  it("finds the newest copy inside Claude Desktop (MSIX and classic)", () => {
-    const root = freshDataDir();
-    const env = { LOCALAPPDATA: join(root, "local"), APPDATA: join(root, "roaming") };
-    const msix = join(env.LOCALAPPDATA, "Claude-Data", "claude_abc", "claude-code");
-    put(join(msix, "2.1.99", "aaa", "claude.exe"));
-    const newest = put(join(msix, "2.1.336", "d582", "claude.exe"));
-    mkdirSync(join(msix, "2.1.400"), { recursive: true }); // an unfinished download: no exe
-    const classic = put(join(env.APPDATA, "Claude", "claude-code", "2.0.1", "claude.exe"));
-    expect(knownClaudeLocations(env)).toEqual([newest, classic]);
-  });
+  it.runIf(process.platform === "darwin")(
+    "finds the native installer's and the older local install's copies on a Mac",
+    () => {
+      const home = join(freshDataDir(), "user");
+      expect(knownClaudeLocations({}, home)).toEqual([]);
+      const local = put(join(home, ".claude", "local", "claude"));
+      const native = put(join(home, ".local", "bin", "claude"));
+      expect(knownClaudeLocations({}, home)).toEqual([native, local]);
+    },
+  );
+
+  it.runIf(process.platform === "win32")(
+    "finds the newest copy inside Claude Desktop (MSIX and classic)",
+    () => {
+      const root = freshDataDir();
+      const env = { LOCALAPPDATA: join(root, "local"), APPDATA: join(root, "roaming") };
+      const msix = join(env.LOCALAPPDATA, "Claude-Data", "claude_abc", "claude-code");
+      put(join(msix, "2.1.99", "aaa", "claude.exe"));
+      const newest = put(join(msix, "2.1.336", "d582", "claude.exe"));
+      mkdirSync(join(msix, "2.1.400"), { recursive: true }); // an unfinished download: no exe
+      const classic = put(join(env.APPDATA, "Claude", "claude-code", "2.0.1", "claude.exe"));
+      expect(knownClaudeLocations(env, freshDataDir())).toEqual([newest, classic]);
+    },
+  );
 
   it("is the last resort: after KEPLER_CLAUDE_BIN, the chosen path and `where`", () => {
     const root = freshDataDir();
-    const env = { USERPROFILE: join(root, "user") };
-    const native = put(join(env.USERPROFILE, ".local", "bin", "claude.exe"));
-    const onPath = put(join(root, "path", "claude.exe"));
-    const chosen = put(join(root, "chosen", "claude.exe"));
+    const home = join(root, "user");
+    const env = {};
+    const exe = process.platform === "win32" ? "claude.exe" : "claude";
+    const native = put(join(home, ".local", "bin", exe));
+    const onPath = put(join(root, "path", exe));
+    const chosen = put(join(root, "chosen", exe));
     const none = () => [];
-    expect(findClaudePath(env, {}, none)).toBe(native);
-    expect(findClaudePath(env, {}, () => [onPath])).toBe(onPath);
-    expect(findClaudePath(env, { claudePath: chosen }, () => [onPath])).toBe(chosen);
+    const known = (e: Record<string, string | undefined>) => knownClaudeLocations(e, home);
+    expect(findClaudePath(env, {}, none, known)).toBe(native);
+    expect(findClaudePath(env, {}, () => [onPath], known)).toBe(onPath);
+    expect(findClaudePath(env, { claudePath: chosen }, () => [onPath], known)).toBe(chosen);
     // KEPLER_CLAUDE_BIN stays authoritative: missing means none, never the installed one.
     expect(
-      findClaudePath({ ...env, KEPLER_CLAUDE_BIN: join(root, "gone.exe") }, {}, none),
+      findClaudePath({ ...env, KEPLER_CLAUDE_BIN: join(root, "gone.exe") }, {}, none, known),
     ).toBeNull();
-    expect(resolveClaudeBin(env, {}, none)?.command).toBe(native);
+    expect(resolveClaudeBin(env, {}, none, known)?.command).toBe(native);
   });
 });
 

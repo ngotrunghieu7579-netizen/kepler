@@ -75,7 +75,10 @@ describe("the words for every connect code", () => {
   it("has a sentence for every warning code the back end has, in a run and in a plan", () => {
     expect(Object.keys(WARNING_TEXT.run).sort()).toEqual([...CONNECT_WARNINGS].sort());
     expect(Object.keys(WARNING_TEXT.plan).sort()).toEqual([...CONNECT_WARNINGS].sort());
-    expect(Object.keys(WARNING_ACTIONS).sort()).toEqual([...CONNECT_WARNINGS].sort());
+    // Every warning has a button but the Mac's "move Kepler to Applications": there's nothing to click.
+    expect(Object.keys(WARNING_ACTIONS).sort()).toEqual(
+      CONNECT_WARNINGS.filter((w) => w !== "app_not_installed").sort(),
+    );
   });
 
   it("says the user's sentence when Git for Windows is missing", () => {

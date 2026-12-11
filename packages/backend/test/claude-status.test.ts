@@ -202,7 +202,7 @@ describe("setClaudePath (Locate claude.exe…)", () => {
     const store = freshStore();
     const exe = join(store.dataDir, "claude.exe");
     writeFileSync(exe, "");
-    await setClaudePath(store, { path: exe }, async () => "2.1.336 (Claude Code)\n");
+    await setClaudePath(store, { path: exe }, async () => "2.1.336 (Claude Code)\n", "win32");
     expect(readConfig(store.dataDir).summarizer.claudePath).toBe(exe);
     const run: ClaudeProbe = async () => ({ stdout: '{"loggedIn":true}', exitCode: 0 });
     expect(await claudeStatus(store, { env: {}, run, locate: undefined })).toEqual({
@@ -227,9 +227,9 @@ describe("setClaudePath (Locate claude.exe…)", () => {
     const claudeCode = async () => "2.1.336 (Claude Code)";
     for (const path of [join(store.dataDir, "gone.exe"), "claude.exe", other, cmd, store.dataDir])
       await expect(setClaudePath(store, { path }, claudeCode)).rejects.toThrow();
-    await expect(setClaudePath(store, { path: impostor }, async () => "1.0.0")).rejects.toThrow(
-      /doesn't answer as Claude Code/,
-    );
+    await expect(
+      setClaudePath(store, { path: impostor }, async () => "1.0.0", "win32"),
+    ).rejects.toThrow(/doesn't answer as Claude Code/);
     await expect(setClaudePath(store, { path: impostor }, async () => null)).rejects.toThrow();
     // An empty file isn't a program: the real probe gets no answer.
     await expect(setClaudePath(store, { path: impostor })).rejects.toThrow();

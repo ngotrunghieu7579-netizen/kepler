@@ -1,10 +1,13 @@
 // In-app updates through electron-updater, reading this repo's GitHub Releases (electron-builder.yml
-// `publish`). Only the installed app checks. It downloads in the background, then waits for the user's
-// click: nothing installs on its own while the installer is unsigned. The rules are in shared/updates.ts.
+// `publish`). Only the installed app checks. The mode comes from the OS (shared/updates.ts):
+// - Windows: it downloads in the background, then waits for the user's click (Restart): nothing
+//   installs on its own while the installer is unsigned.
+// - macOS: it reads latest-mac.yml and only says a new version is out; Download opens the release
+//   page. It never downloads: Squirrel.Mac would refuse to install an app that isn't signed.
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { app, BrowserWindow, ipcMain } from "electron";
-import { NsisUpdater } from "electron-updater";
+import { app, BrowserWindow, ipcMain, shell } from "electron";
+import { MacUpdater, NsisUpdater } from "electron-updater";
 import {
   allowsPrerelease,
   CHECK_EVERY_MS,
@@ -12,9 +15,11 @@ import {
   friendlyError,
   initialSnapshot,
   reduceUpdate,
+  releasePageUrl,
   shouldCheck,
   type UpdateEvent,
   type UpdateSnapshot,
+  updateModeFor,
 } from "../shared/updates";
 import type { HostSupervisor } from "./host";
 
@@ -38,10 +43,12 @@ function appendLog(dataDir: string, file: string, line: string): void {
 export function startUpdates(
   dataDir: string,
   host: Pick<HostSupervisor, "shutdown" | "resume">,
+  platform: NodeJS.Platform = process.platform,
 ): void {
   const checks = shouldCheck(app.isPackaged, process.env);
-  let snapshot: UpdateSnapshot = initialSnapshot(app.getVersion(), checks);
-  let updater: NsisUpdater | null = null;
+  const mode = updateModeFor(platform);
+  let snapshot: UpdateSnapshot = initialSnapshot(app.getVersion(), checks, mode);
+  let updater: NsisUpdater | MacUpdater | null = null;
   let timer: NodeJS.Timeout | undefined;
   // The first check of a run, each manual check and each download go to network.log; the later
   // background checks don't, so What leaves this PC stays readable.
@@ -90,8 +97,9 @@ export function startUpdates(
   }
 
   if (checks) {
-    updater = new NsisUpdater();
-    updater.autoDownload = true;
+    updater = mode === "notify" ? new MacUpdater() : new NsisUpdater();
+    // A Mac only hears about the new version: never download what can't be installed.
+    updater.autoDownload = mode === "install";
     // Never install on quit: the installer is unsigned, so it runs only after the user's click.
     updater.autoInstallOnAppQuit = false;
     updater.autoRunAppAfterInstall = true;
@@ -104,7 +112,8 @@ export function startUpdates(
       debug: () => {},
     };
     updater.on("update-available", (info) => {
-      appendLog(dataDir, "network.log", `update download start: Kepler ${info.version}`);
+      if (mode === "install")
+        appendLog(dataDir, "network.log", `update download start: Kepler ${info.version}`);
       apply({ type: "available", version: info.version });
     });
     updater.on("update-not-available", () =>
@@ -141,6 +150,13 @@ export function startUpdates(
     return snapshot;
   });
   ipcMain.handle("kepler:update:dismiss", () => apply({ type: "dismiss" }));
+  // `notify` mode: the release page, in the person's browser. Nothing is downloaded by Kepler.
+  ipcMain.handle("kepler:update:download", async () => {
+    if (snapshot.state.status !== "available") return;
+    const url = releasePageUrl(snapshot.state.version);
+    appendLog(dataDir, "network.log", `update page opened in the browser: ${url}`);
+    await shell.openExternal(url);
+  });
   ipcMain.handle("kepler:update:restart", async () => {
     if (!updater || snapshot.state.status !== "ready") return;
     const { version } = snapshot.state;

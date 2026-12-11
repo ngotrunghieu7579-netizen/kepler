@@ -2,8 +2,9 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { claudeHome, claudeJsonFile, desktopConfigCandidates } from "../claude-paths.js";
+import { hookScriptOf } from "../platform.js";
 import { isPlainObject, type JsonObject, readJsonObject } from "./apply.js";
-import { KEPLER_HOOK_MARK, readKeplerMcpEntry } from "./claude-code.js";
+import { isKeplerHookCommand, readKeplerMcpEntry } from "./claude-code.js";
 import { readInstalledPlugin } from "./claude-plugin.js";
 import { codexConfigPath, codexKeplerScript, codexPluginEnabled } from "./codex.js";
 
@@ -79,8 +80,8 @@ function hookScript(settings: JsonObject, event: string): string | null {
     if (!isPlainObject(group) || !Array.isArray(group.hooks)) continue;
     for (const hook of group.hooks) {
       if (!isPlainObject(hook) || typeof hook.command !== "string") continue;
-      if (!hook.command.includes(KEPLER_HOOK_MARK)) continue;
-      return /"([^"]*kepler\.js)" hook/i.exec(hook.command)?.[1] ?? "";
+      if (!isKeplerHookCommand(hook.command)) continue;
+      return hookScriptOf(hook.command) ?? "";
     }
   }
   return null;

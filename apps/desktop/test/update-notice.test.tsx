@@ -8,6 +8,7 @@ import type { UpdateSnapshot, UpdateState } from "../src/shared/updates";
 
 const snap = (state: UpdateState, dismissed: string | null = null): UpdateSnapshot => ({
   current: "0.1.0-beta.1",
+  mode: state.status === "available" ? "notify" : "install",
   state,
   dismissed,
   lastUpToDate: null,
@@ -19,6 +20,7 @@ const bridge = {
   check: vi.fn(async () => snap({ status: "up-to-date", checkedAt: "2026-12-10T10:00:00.000Z" })),
   dismiss: vi.fn(async () => {}),
   restart: vi.fn(async () => {}),
+  download: vi.fn(async () => {}),
   onChange: vi.fn((cb: (s: UpdateSnapshot) => void) => {
     push = cb;
     return () => {};
@@ -44,6 +46,19 @@ describe("the update notice", () => {
     );
     expect(screen.queryByRole("button", { name: "Restart" })).toBeNull();
     expect(screen.getByRole("button", { name: "Dismiss the update notice" })).toBeTruthy();
+  });
+
+  it("on a Mac says a new version is available, with Download and no Restart", async () => {
+    const user = userEvent.setup();
+    render(<UpdateNotice />);
+    await act(async () => {});
+    act(() => push(snap({ status: "available", version: "0.2.0" })));
+    expect(screen.getByRole("status", { name: "Update" }).textContent).toContain(
+      "Kepler 0.2.0 is available",
+    );
+    expect(screen.queryByRole("button", { name: "Restart" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Download" }));
+    expect(bridge.download).toHaveBeenCalledTimes(1);
   });
 
   it("dismissing the download still lets the ready notice come up", async () => {

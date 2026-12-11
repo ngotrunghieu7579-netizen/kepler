@@ -103,6 +103,30 @@ export function addedSeries(
   return buckets;
 }
 
+/** A run of whole local days, as one chart bar covers. */
+export interface DaySpan {
+  from: Date;
+  days: number;
+}
+
+/** Whether a memory was added inside `span`. */
+export function inSpan(createdAt: string, span: DaySpan): boolean {
+  const at = new Date(createdAt).getTime();
+  const { from } = span;
+  const end = new Date(from.getFullYear(), from.getMonth(), from.getDate() + span.days);
+  return at >= from.getTime() && at < end.getTime();
+}
+
+const spanDay = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
+
+/** "Dec 6", or "Dec 6 to Dec 11" for a week. */
+export function spanLabel(span: DaySpan): string {
+  if (span.days <= 1) return spanDay.format(span.from);
+  const { from } = span;
+  const last = new Date(from.getFullYear(), from.getMonth(), from.getDate() + span.days - 1);
+  return `${spanDay.format(from)} to ${spanDay.format(last)}`;
+}
+
 /** Memories created in the `range` days ending today (`offset` ranges back: 1 is the period before). */
 export function sumRange(rows: readonly Row[], range: Range, now: Date, offset = 0): number {
   let total = 0;

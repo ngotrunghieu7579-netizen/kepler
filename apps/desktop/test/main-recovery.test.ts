@@ -190,12 +190,31 @@ describe("the installed app's data folder (G-35)", () => {
 });
 
 describe("menu and permissions (G-16, G-34)", () => {
-  it("removes the menu only when installed", () => {
+  it("removes the menu only when installed, on Windows", () => {
     const setApplicationMenu = vi.fn();
-    applyAppMenu({ setApplicationMenu }, false);
+    const buildFromTemplate = vi.fn();
+    applyAppMenu({ setApplicationMenu, buildFromTemplate }, false, "win32");
     expect(setApplicationMenu).not.toHaveBeenCalled();
-    applyAppMenu({ setApplicationMenu }, true);
+    applyAppMenu({ setApplicationMenu, buildFromTemplate }, true, "win32");
     expect(setApplicationMenu).toHaveBeenCalledWith(null);
+    expect(buildFromTemplate).not.toHaveBeenCalled();
+  });
+
+  it("gives the installed Mac app the standard menus, so Cmd+C, V and Q work", () => {
+    const built = { menu: true };
+    const setApplicationMenu = vi.fn();
+    const buildFromTemplate = vi.fn(() => built);
+    applyAppMenu(
+      { setApplicationMenu, buildFromTemplate } as unknown as Parameters<typeof applyAppMenu>[0],
+      true,
+      "darwin",
+    );
+    expect(buildFromTemplate).toHaveBeenCalledWith([
+      { role: "appMenu" },
+      { role: "editMenu" },
+      { role: "windowMenu" },
+    ]);
+    expect(setApplicationMenu).toHaveBeenCalledWith(built);
   });
 
   it("denies every permission but writing to the clipboard", () => {

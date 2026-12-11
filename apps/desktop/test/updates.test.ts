@@ -9,13 +9,43 @@ import {
   noticeText,
   noticeVisible,
   reduceUpdate,
+  releasePageUrl,
   shouldCheck,
   type UpdateEvent,
   type UpdateSnapshot,
+  updateModeFor,
 } from "../src/shared/updates";
 
 const run = (events: UpdateEvent[], start = initialSnapshot("0.1.0-beta.1", true)) =>
   events.reduce(reduceUpdate, start);
+
+describe("the update mode follows the OS", () => {
+  it("Windows installs, a Mac only tells", () => {
+    expect(updateModeFor("win32")).toBe("install");
+    expect(updateModeFor("darwin")).toBe("notify");
+    expect(initialSnapshot("0.1.0", true).mode).toBe("install");
+  });
+
+  it("in notify mode a found version is available (not downloading), and the notice says so", () => {
+    const s = run(
+      [
+        { type: "check", manual: false },
+        { type: "available", version: "0.2.0" },
+      ],
+      initialSnapshot("0.1.0", true, "notify"),
+    );
+    expect(s.state).toEqual({ status: "available", version: "0.2.0" });
+    expect(noticeVisible(s)).toBe(true);
+    expect(describeUpdate(s)).toMatch(/^Kepler 0\.2\.0 is available\./);
+    const dismissed = reduceUpdate(s, { type: "dismiss" });
+    expect(noticeVisible(dismissed)).toBe(false);
+    // A later check can still run.
+    expect(reduceUpdate(s, { type: "check", manual: true }).state.status).toBe("checking");
+    expect(releasePageUrl("0.2.0")).toBe(
+      "https://github.com/ngotrunghieu7579-netizen/kepler/releases/tag/v0.2.0",
+    );
+  });
+});
 
 describe("which releases a build takes", () => {
   it("a pre-release build (a - suffix) takes pre-releases", () => {
@@ -222,6 +252,7 @@ const electron = vi.hoisted(() => ({
   version: "0.1.0-beta.1",
   handlers: {} as Record<string, (...args: unknown[]) => unknown>,
   sent: [] as unknown[],
+  opened: [] as string[],
 }));
 const updaterMock = vi.hoisted(() => ({
   instances: [] as Array<
@@ -256,10 +287,16 @@ vi.mock("electron", () => ({
       electron.handlers[channel] = fn;
     },
   },
+  shell: {
+    openExternal: async (url: string) => {
+      electron.opened.push(url);
+    },
+  },
 }));
 
-vi.mock("electron-updater", () => ({
-  NsisUpdater: class {
+vi.mock("electron-updater", () => {
+  class FakeUpdater {
+    kind = "nsis";
     listeners: Record<string, (...a: unknown[]) => void> = {};
     constructor() {
       updaterMock.instances.push(this as never);
@@ -276,8 +313,14 @@ vi.mock("electron-updater", () => ({
       updaterMock.calls.push(`quitAndInstall ${silent} ${forceRun}`);
       updaterMock.onInstall?.(this as never);
     }
-  },
-}));
+  }
+  return {
+    NsisUpdater: FakeUpdater,
+    MacUpdater: class extends FakeUpdater {
+      override kind = "mac";
+    },
+  };
+});
 
 describe("main's updater", () => {
   const host = {
@@ -294,6 +337,7 @@ describe("main's updater", () => {
     vi.useFakeTimers();
     electron.handlers = {};
     electron.sent = [];
+    electron.opened = [];
     updaterMock.instances = [];
     updaterMock.calls = [];
     updaterMock.checkResult = () => null;
@@ -308,10 +352,41 @@ describe("main's updater", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  async function start(dataDir: string) {
+  /** Windows unless said: the install flow, whatever OS runs the test. */
+  async function start(dataDir: string, platform: NodeJS.Platform = "win32") {
     const { startUpdates } = await import("../src/main/updates");
-    startUpdates(dataDir, host);
+    startUpdates(dataDir, host, platform);
   }
+
+  it("on a Mac: only says a new version is out, never downloads, and Download opens its release page", async () => {
+    electron.isPackaged = true;
+    await start(process.env.TEMP as string, "darwin");
+    const [updater] = updaterMock.instances;
+    expect(updater?.kind).toBe("mac");
+    expect(updater?.autoDownload).toBe(false);
+    expect(updater?.autoInstallOnAppQuit).toBe(false);
+    await electron.handlers["kepler:update:check"]?.();
+    updater?.listeners["update-available"]?.({ version: "0.2.0" });
+    const last = electron.sent.at(-1) as UpdateSnapshot;
+    expect(last.mode).toBe("notify");
+    expect(last.state).toEqual({ status: "available", version: "0.2.0" });
+    expect(noticeVisible(last)).toBe(true);
+    await electron.handlers["kepler:update:download"]?.();
+    expect(electron.opened).toEqual([
+      "https://github.com/ngotrunghieu7579-netizen/kepler/releases/tag/v0.2.0",
+    ]);
+    // Nothing to install: Restart does nothing on a Mac.
+    await electron.handlers["kepler:update:restart"]?.();
+    expect(updaterMock.calls).not.toContain("quitAndInstall true true");
+  });
+
+  it("on Windows: the full download-and-restart updater", async () => {
+    electron.isPackaged = true;
+    await start(process.env.TEMP as string, "win32");
+    const [updater] = updaterMock.instances;
+    expect(updater?.kind).toBe("nsis");
+    expect(updater?.autoDownload).toBe(true);
+  });
 
   it("in a development build: never constructs the updater, never checks, says unavailable", async () => {
     electron.isPackaged = false;

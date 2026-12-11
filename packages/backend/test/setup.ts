@@ -23,7 +23,14 @@ process.on("exit", removeRoot); // a worker stopped before afterAll ran
 // holding the database files open.
 process.env.KEPLER_WORKER_LINGER_MS = "0";
 
-// Never let a test resolve the real data folder (%USERPROFILE%\Kepler).
+// Never let a test reach the real home folder: os.homedir() reads USERPROFILE on Windows and HOME
+// elsewhere each time it is called, so this covers every default (~/Kepler, ~/.claude, Claude
+// Code's usual install places) in this process and in the children it starts.
+const fakeHome = mkdtempSync(join(root, "home-"));
+process.env.USERPROFILE = fakeHome;
+process.env.HOME = fakeHome;
+
+// Never let a test resolve the real data folder (~/Kepler).
 process.env.KEPLER_DATA_DIR = mkdtempSync(join(root, "data-"));
 
 // Never let a test, or a worker or CLI a test starts (the environment is inherited), reach the

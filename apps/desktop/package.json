@@ -18,7 +18,8 @@
     "pack:dir": "pnpm stage:backend && electron-builder --dir --publish never",
     "check:package": "node scripts/check-package.mjs",
     "icon": "electron scripts/make-icon.cjs",
-    "dist": "pnpm check:package && electron-builder --win nsis --prepackaged release/win-unpacked --publish never"
+    "dist": "pnpm check:package && electron-builder --win nsis --prepackaged release/win-unpacked --publish never",
+    "dist:mac": "pnpm check:package && electron-builder --mac dmg zip --arm64 --publish never"
   },
   "dependencies": {
     "@fontsource-variable/martian-mono": "5.3.1",

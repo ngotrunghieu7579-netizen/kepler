@@ -1,8 +1,15 @@
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { homedir } from "node:os";
 import { delimiter, dirname, extname, join, resolve, sep } from "node:path";
 import type { SummarizerConfig } from "./config.js";
+import {
+  claudeCodeLocations,
+  claudeDesktopApps,
+  claudeDesktopConfig,
+  DESKTOP_CONFIG_NAME,
+  homeDir,
+  type PlatformContext,
+} from "./platform.js";
 
 type Env = Record<string, string | undefined>;
 
@@ -10,10 +17,10 @@ type Env = Record<string, string | undefined>;
  * Where Claude Code keeps its files: KEPLER_CLAUDE_HOME (tests and sandboxes), else
  * CLAUDE_CONFIG_DIR (Claude Code's own override), else ~/.claude.
  */
-export function claudeHome(env: Env = process.env): string {
+export function claudeHome(env: Env = process.env, home: string = homeDir()): string {
   const fromEnv = env.KEPLER_CLAUDE_HOME?.trim() || env.CLAUDE_CONFIG_DIR?.trim();
   if (fromEnv) return fromEnv;
-  return join(env.USERPROFILE || env.HOME || homedir(), ".claude");
+  return join(home, ".claude");
 }
 
 /**
@@ -21,20 +28,20 @@ export function claudeHome(env: Env = process.env): string {
  * config folder whenever one is in force (KEPLER_CLAUDE_HOME, which `claude` gets as
  * CLAUDE_CONFIG_DIR, or CLAUDE_CONFIG_DIR itself), else beside ~/.claude in the user folder.
  */
-export function claudeJsonFile(env: Env = process.env): string {
+export function claudeJsonFile(env: Env = process.env, home: string = homeDir()): string {
   const configDir = env.KEPLER_CLAUDE_HOME?.trim() || env.CLAUDE_CONFIG_DIR?.trim();
   if (configDir) return join(configDir, ".claude.json");
-  return join(env.USERPROFILE || env.HOME || homedir(), ".claude.json");
+  return join(home, ".claude.json");
 }
 
 /**
  * Where Codex keeps its files: KEPLER_CODEX_HOME (tests and sandboxes), else CODEX_HOME (Codex's
  * own override), else ~/.codex.
  */
-export function codexHome(env: Env = process.env): string {
+export function codexHome(env: Env = process.env, home: string = homeDir()): string {
   const fromEnv = env.KEPLER_CODEX_HOME?.trim() || env.CODEX_HOME?.trim();
   if (fromEnv) return fromEnv;
-  return join(env.USERPROFILE || env.HOME || homedir(), ".codex");
+  return join(home, ".codex");
 }
 
 /** Where Codex keeps its live session files: `sessions/YYYY/MM/DD/rollout-<stamp>-<id>.jsonl`. */
@@ -280,47 +287,38 @@ function claudeExeIn(dir: string): string | null {
 }
 
 /**
- * Where Claude Code is installed when `where claude` can't see it: the app was started before the
- * installer added it to PATH (Windows hands a program the PATH it had at sign-in), or it was never
- * on PATH. Every path comes from `env`, so a test's empty env finds nothing on this PC. In order:
- *   %USERPROFILE%\.local\bin\claude.exe              (the native installer)
- *   %LOCALAPPDATA%\Microsoft\WinGet\Links\claude.exe   (winget, per user)
- *   %ProgramFiles%\WinGet\Links\claude.exe             (winget, machine-wide)
- *   %USERPROFILE%\.claude\local\claude.exe, then …\claude.cmd  (the older "local" install)
- *   %APPDATA%\npm\claude.cmd                          (npm install -g)
- *   %ProgramFiles%\nodejs\claude.cmd                  (npm with its prefix in Node's folder)
+ * Where Claude Code is installed when `where claude` (`which` on a Mac) can't see it: on Windows the
+ * app was started before the installer added it to PATH (Windows hands a program the PATH it had at
+ * sign-in); on a Mac an app started from the Dock has launchd's PATH, not the shell's. The usual
+ * places are in `claudeCodeLocations` (platform.ts). On Windows, after them:
  *   %LOCALAPPDATA%\Claude-Data\claude_*\claude-code\<newest>\…\claude.exe  (the copy inside Claude
  *   Desktop, MSIX), then %APPDATA%\Claude\claude-code\<newest>\…  (Claude Desktop, classic)
  * Claude Desktop's copy is the same Claude Code and reads the same ~/.claude (its marketplace list
  * matched the installed one on 2026-12-05; a full connect through it was not tried).
+ * Only files that exist are returned. Every path comes from `env` and `home`, so a test's own
+ * folders find nothing of this machine's.
  */
-export function knownClaudeLocations(env: Env): string[] {
-  if (process.platform !== "win32") return [];
-  const out: string[] = [];
-  const home = env.USERPROFILE;
-  if (home) out.push(join(home, ".local", "bin", "claude.exe"));
-  if (env.LOCALAPPDATA)
-    out.push(join(env.LOCALAPPDATA, "Microsoft", "WinGet", "Links", "claude.exe"));
-  if (env.ProgramFiles) out.push(join(env.ProgramFiles, "WinGet", "Links", "claude.exe"));
-  if (home) {
-    out.push(join(home, ".claude", "local", "claude.exe"));
-    out.push(join(home, ".claude", "local", "claude.cmd"));
-  }
-  if (env.APPDATA) out.push(join(env.APPDATA, "npm", "claude.cmd"));
-  if (env.ProgramFiles) out.push(join(env.ProgramFiles, "nodejs", "claude.cmd"));
-  const desktopCopies: string[] = [];
-  if (env.LOCALAPPDATA) {
-    const data = join(env.LOCALAPPDATA, "Claude-Data");
-    for (const name of subfolders(data, /^claude_/i))
-      desktopCopies.push(join(data, name, "claude-code"));
-  }
-  if (env.APPDATA) desktopCopies.push(join(env.APPDATA, "Claude", "claude-code"));
-  for (const root of desktopCopies) {
-    for (const version of versionFolders(root)) {
-      const exe = claudeExeIn(join(root, version));
-      if (exe) {
-        out.push(exe);
-        break;
+export function knownClaudeLocations(
+  env: Env,
+  home: string = homeDir(),
+  platform: NodeJS.Platform = process.platform,
+): string[] {
+  const out = claudeCodeLocations({ platform, env, home });
+  if (platform === "win32") {
+    const desktopCopies: string[] = [];
+    if (env.LOCALAPPDATA) {
+      const data = join(env.LOCALAPPDATA, "Claude-Data");
+      for (const name of subfolders(data, /^claude_/i))
+        desktopCopies.push(join(data, name, "claude-code"));
+    }
+    if (env.APPDATA) desktopCopies.push(join(env.APPDATA, "Claude", "claude-code"));
+    for (const root of desktopCopies) {
+      for (const version of versionFolders(root)) {
+        const exe = claudeExeIn(join(root, version));
+        if (exe) {
+          out.push(exe);
+          break;
+        }
       }
     }
   }
@@ -394,7 +392,7 @@ export interface DesktopConfigCandidate {
   mtimeMs: number | null;
 }
 
-const DESKTOP_CONFIG = "claude_desktop_config.json";
+const DESKTOP_CONFIG = DESKTOP_CONFIG_NAME;
 
 function subfolders(dir: string, prefix: RegExp): string[] {
   try {
@@ -421,10 +419,19 @@ function describeFile(path: string): DesktopConfigCandidate {
  *   %LOCALAPPDATA%\Claude-Data\claude_*\            (this PC's MSIX build)
  *   %LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude\
  *   %APPDATA%\Claude\                               (always offered)
+ * On a Mac there is one place: ~/Library/Application Support/Claude/.
  */
-export function desktopConfigCandidates(env: Env = process.env): DesktopConfigCandidate[] {
+export function desktopConfigCandidates(
+  env: Env = process.env,
+  home: string = homeDir(),
+  platform: NodeJS.Platform = process.platform,
+): DesktopConfigCandidate[] {
   const override = env.KEPLER_DESKTOP_CONFIG?.trim();
   if (override) return [describeFile(override)];
+  if (platform !== "win32") {
+    const only = claudeDesktopConfig({ platform, env, home });
+    return only ? [describeFile(only)] : [];
+  }
 
   const paths: string[] = [];
   const local = env.LOCALAPPDATA;
@@ -446,7 +453,8 @@ export function desktopConfigCandidates(env: Env = process.env): DesktopConfigCa
 /**
  * Whether Claude Desktop is on this PC, and which config file Connect writes.
  *   config: its newest existing config file (`desktopConfigCandidates`).
- *   createAt: no config yet, but Desktop is installed and the folder it reads is known: the MSIX
+ *   createAt: no config yet, but Desktop is installed and the folder it reads is known: on a Mac
+ *     ~/Library/Application Support/Claude/ (Claude.app in /Applications or ~/Applications); the MSIX
  *     build's `%LOCALAPPDATA%\Claude-Data\claude_*\` (seen on this PC, 2026-12-03), or the classic
  *     build's `%APPDATA%\Claude\` (its install, `%LOCALAPPDATA%\AnthropicClaude\`, or that folder,
  *     exists). Connect creates the file there.
@@ -461,11 +469,26 @@ export interface DesktopPresence {
   needsFirstStart: boolean;
 }
 
-export function desktopPresence(env: Env = process.env): DesktopPresence {
+export function desktopPresence(
+  env: Env = process.env,
+  home: string = homeDir(),
+  platform: NodeJS.Platform = process.platform,
+): DesktopPresence {
   const none = { config: null, createAt: null, needsFirstStart: false };
-  const live = desktopConfigCandidates(env).find((c) => c.exists);
+  const live = desktopConfigCandidates(env, home, platform).find((c) => c.exists);
   if (live) return { ...none, found: true, config: live.path };
   if (env.KEPLER_DESKTOP_CONFIG?.trim()) return { ...none, found: false };
+  if (platform !== "win32") {
+    // A Mac: Desktop installed (in either Applications folder), or its support folder there.
+    const ctx: PlatformContext = { platform, env, home };
+    const config = claudeDesktopConfig(ctx);
+    const installed =
+      claudeDesktopApps(ctx).some((app) => existsSync(app)) ||
+      (config !== null && existsSync(dirname(config)));
+    return installed && config
+      ? { ...none, found: true, createAt: config }
+      : { ...none, found: false };
+  }
   const local = env.LOCALAPPDATA;
   if (local) {
     const data = join(local, "Claude-Data");

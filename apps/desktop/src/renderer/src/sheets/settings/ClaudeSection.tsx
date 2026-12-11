@@ -8,6 +8,7 @@ import {
   useConnect,
 } from "../../data/connect";
 import {
+  ACTION_LABELS,
   CLIENT_NAMES,
   CONNECT_LABELS,
   type ConnectClient,
@@ -410,7 +411,7 @@ export function ClaudeSection({ bare }: { bare?: boolean }) {
                 className={showPrimary ? controls.secondary : controls.primary}
                 onClick={locate}
               >
-                Locate claude.exe…
+                {ACTION_LABELS.locate_claude}
               </button>
               <button
                 type="button"

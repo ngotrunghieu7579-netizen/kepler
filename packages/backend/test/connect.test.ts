@@ -84,7 +84,6 @@ function rig() {
   writeFileSync(gitBash, "");
 
   const env = {
-    USERPROFILE: root,
     KEPLER_CLAUDE_HOME: claudeHome,
     KEPLER_CLAUDE_BIN: FAKE_CLAUDE,
     FAKE_CLAUDE_LOG: log,
@@ -107,6 +106,9 @@ function rig() {
       err: (t) => void errors.push(t),
       interactive: false,
       nodeExe: "C:\\Program Files\\nodejs\\node.exe",
+      home: root,
+      // Windows' hook quoting and Git Bash warning, whatever OS runs the test.
+      platform: "win32",
       now: () => NOW,
       repoRoot: root,
       deploy,

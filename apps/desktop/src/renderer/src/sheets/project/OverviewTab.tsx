@@ -16,11 +16,13 @@ import {
   CHART_AGENTS,
   chartTop,
   clientsById,
+  type DaySpan,
   kindCounts,
   type Range,
+  spanLabel,
   sumRange,
 } from "../project-stats";
-import { memoriesNoun, sinceLabel } from "../projects-model";
+import { memoriesLabel, memoriesNoun, sinceLabel } from "../projects-model";
 import { sessionStatus } from "../timeline";
 import { AGENT_COLOR, AgentMark } from "./AgentMark";
 import styles from "./tabs.module.css";
@@ -54,6 +56,7 @@ export function OverviewTab({
   documents,
   onOpenDoc,
   onPickKind,
+  onPickSpan,
 }: {
   memories: MemoryListRow[];
   sessions: SessionRowView[];
@@ -62,6 +65,8 @@ export function OverviewTab({
   /** Opens the Documents view at a document, or with none picked. */
   onOpenDoc?(path: string | null): void;
   onPickKind(kind: Memory["kind"]): void;
+  /** A bar of the chart was clicked: show the memories added in its day or week. */
+  onPickSpan(span: DaySpan): void;
 }) {
   const [, dispatch] = useAppState();
   const now = useMemo(() => new Date(), []);
@@ -123,7 +128,7 @@ export function OverviewTab({
         )}
       </dl>
 
-      <AddedChart memories={memories} clientOf={clientOf} now={now} />
+      <AddedChart memories={memories} clientOf={clientOf} now={now} onPick={onPickSpan} />
 
       <div className={styles.pair}>
         <section className={styles.block} aria-labelledby="agents-h">
@@ -305,10 +310,12 @@ function AddedChart({
   memories,
   clientOf,
   now,
+  onPick,
 }: {
   memories: MemoryListRow[];
   clientOf: ReadonlyMap<string, SessionRowView["client"]>;
   now: Date;
+  onPick(span: DaySpan): void;
 }) {
   const [range, setRange] = useState<Range>(90);
   const [hover, setHover] = useState<number | null>(null);
@@ -352,7 +359,7 @@ function AddedChart({
                 ? "Nothing saved."
                 : CHART_AGENTS.map((a) => `${AGENT_NAME[a]} ${shown.counts[a]}`).join(", ")
               : weekly
-                ? "Point at a week for its count."
+                ? "Point at a week for its count, click it for its memories."
                 : `${total >= before ? "Up from" : "Down from"} ${before} in the ${range} days before.`}
           </p>
         </div>
@@ -386,21 +393,27 @@ function AddedChart({
           <span>{top / 2}</span>
           <span>0</span>
         </div>
-        <div
-          className={styles.plot}
-          data-range={range}
-          onMouseLeave={() => setHover(null)}
-          role="img"
-          aria-label={`Bar chart: ${total} memories added in the last ${range} days, ${weekly ? "by week" : "by day"}.`}
-        >
+        <fieldset className={styles.plot} data-range={range} onMouseLeave={() => setHover(null)}>
+          <legend className={styles.srOnly}>
+            {`Bar chart: ${total} memories added in the last ${range} days, ${weekly ? "by week" : "by day"}`}
+          </legend>
           {series.map((b, i) => (
-            // biome-ignore lint/a11y/noStaticElementInteractions: pointing at a bar is a shortcut; the chart's label and the totals give the same numbers by keyboard
-            <div
+            // A bar is a button: pointing or focusing shows its count, a click opens its memories.
+            // An empty bar has nothing to open, so it says so and does nothing.
+            <button
               // biome-ignore lint/suspicious/noArrayIndexKey: bars are positions in time, not items
               key={i}
+              type="button"
               className={styles.bar}
               data-on={hover === i ? "" : undefined}
+              aria-disabled={b.total === 0 ? "true" : undefined}
+              aria-label={`${weekly ? "Week of " : ""}${spanLabel(b)}: ${memoriesLabel(b.total)}${b.total > 0 ? ". Show them" : ""}`}
               onMouseEnter={() => setHover(i)}
+              onFocus={() => setHover(i)}
+              onBlur={() => setHover(null)}
+              onClick={() => {
+                if (b.total > 0) onPick({ from: b.from, days: b.days });
+              }}
             >
               <div className={styles.stack}>
                 {b.total === 0 ? (
@@ -418,14 +431,14 @@ function AddedChart({
                   ))
                 )}
               </div>
-            </div>
+            </button>
           ))}
           <span
             className={styles.average}
             aria-hidden="true"
             style={{ bottom: `${(average / top) * PLOT}px` }}
           />
-        </div>
+        </fieldset>
       </div>
       <div className={styles.ticks} data-range={range} aria-hidden="true">
         {series.map((_, i) => (

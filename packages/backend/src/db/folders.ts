@@ -3,9 +3,30 @@ import path from "node:path";
 import { KeplerError } from "../errors.js";
 import type { Db } from "./connection.js";
 
-/** Windows is the only supported platform for now, so paths are always compared the Windows way. */
-export function normalizeFolder(input: string): { key: string; path: string } {
-  if (!/^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/]+[\\/]+[^\\/]+)/.test(input)) {
+const WINDOWS_PATH = /^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/]+[\\/]+[^\\/]+)/;
+
+/**
+ * A folder's display path and its key for comparing. The path's own shape decides the rules: a
+ * drive letter or a UNC share is a Windows path (on any machine, so a key always describes itself);
+ * a path from `/` is a macOS path, taken everywhere but on Windows, which refuses it as before.
+ * Keys are lower case on both: NTFS and APFS (as macOS formats it) ignore case.
+ */
+export function normalizeFolder(
+  input: string,
+  platform: NodeJS.Platform = process.platform,
+): { key: string; path: string } {
+  if (platform !== "win32" && !WINDOWS_PATH.test(input)) {
+    if (!input.startsWith("/")) {
+      throw new KeplerError(
+        "invalid",
+        `"${input}" is not an absolute folder path. Start with a slash (/Users/…).`,
+      );
+    }
+    const resolved = path.posix.resolve(input);
+    const display = resolved.length > 1 ? resolved.replace(/\/+$/, "") : resolved;
+    return { key: display.toLowerCase(), path: display };
+  }
+  if (!WINDOWS_PATH.test(input)) {
     throw new KeplerError(
       "invalid",
       `"${input}" is not an absolute folder path. Start with a drive letter (C:) or a UNC share (two slashes, server, share).`,
@@ -19,10 +40,11 @@ export function normalizeFolder(input: string): { key: string; path: string } {
   return { key: display.toLowerCase(), path: display };
 }
 
-/** True when child is the same folder as parent or inside it. Both are keys. */
+/** True when child is the same folder as parent or inside it. Both are keys (either platform's). */
 export function folderContains(parentKey: string, childKey: string): boolean {
   if (childKey === parentKey) return true;
-  const prefix = parentKey.endsWith("\\") ? parentKey : `${parentKey}\\`;
+  const sep = parentKey.startsWith("/") ? "/" : "\\";
+  const prefix = parentKey.endsWith(sep) ? parentKey : `${parentKey}${sep}`;
   return childKey.startsWith(prefix);
 }
 

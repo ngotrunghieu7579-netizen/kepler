@@ -850,6 +850,46 @@ describe("new memory", () => {
     expect(host.last("saveMemory")).toMatchObject({ title: "Morning routine", force: true });
   });
 
+  it("opens as its own page, not in the reading panel", async () => {
+    seed().start();
+    renderApp({ editing: "new" });
+    expect(await screen.findByRole("heading", { name: "New memory" })).toBeTruthy();
+    expect(screen.queryByRole("complementary", { name: "Memory" })).toBeNull();
+  });
+
+  it("kind, project and links are picked on the page; Ctrl+Enter saves and makes the links", async () => {
+    const store = seed();
+    const host = store.start();
+    const user = userEvent.setup();
+    renderApp({ editing: "new" });
+    await user.type(await screen.findByRole("textbox", { name: "Title" }), "Oat milk");
+    await user.type(bodyBox(), "**Always** oat milk");
+
+    await user.click(screen.getByRole("button", { name: /^Preference/ }));
+    expect(screen.getByRole("button", { name: /^Preference/, pressed: true })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Quán" }));
+    expect(screen.getByRole("button", { name: "About me", pressed: false })).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Add a link" }));
+    await user.type(screen.getByRole("searchbox", { name: /Find a memory/ }), "coffee");
+    await user.click(await screen.findByRole("button", { name: /Coffee order/ }));
+    expect(screen.getByRole("button", { name: "Remove the link to “Coffee order”" })).toBeTruthy();
+
+    // The preview renders the Markdown.
+    await user.click(screen.getByRole("button", { name: "Preview" }));
+    expect(screen.getByText("Always").tagName).toBe("STRONG");
+
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    await waitFor(() => expect(shown().selectedMemoryId).toMatch(/^new/));
+    expect(host.last("saveMemory")).toMatchObject({
+      title: "Oat milk",
+      kind: "preference",
+      project: "p1",
+    });
+    expect(host.last("linkMemories")).toMatchObject({ to: "m3", kind: "related" });
+    expect(shown().editing).toBe("none");
+  });
+
   it("opening another memory over a written one asks first", async () => {
     seed().start();
     const user = userEvent.setup();

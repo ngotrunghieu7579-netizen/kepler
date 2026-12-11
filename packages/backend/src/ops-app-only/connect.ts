@@ -32,7 +32,7 @@ import {
   manualPluginCommands,
   readJsonObject,
 } from "../connect/apply.js";
-import { KEPLER_HOOK_MARK, keplerMcpEntry, readKeplerMcpEntry } from "../connect/claude-code.js";
+import { isKeplerHookCommand, keplerMcpEntry, readKeplerMcpEntry } from "../connect/claude-code.js";
 import { readInstalledPlugin } from "../connect/claude-plugin.js";
 import { codexConfigPath, codexKeplerScript } from "../connect/codex.js";
 import {
@@ -49,6 +49,7 @@ import {
   changeDiff,
   chooseDesktopConfig,
   currentState,
+  isTemporaryMacApp,
   planChanges,
   readSettingsEnv,
 } from "../connect/plan.js";
@@ -328,6 +329,14 @@ async function plan(opts: PlanConnectionOptions): Promise<ConnectionPlan> {
       : await locateClaude(env, readConfig(opts.dataDir).summarizer);
   const warnings: ConnectWarning[] = [];
   let settingsPath: string | null = null;
+  if (
+    opts.action === "connect" &&
+    changes.length > 0 &&
+    process.platform === "darwin" &&
+    opts.electronAsNode &&
+    isTemporaryMacApp(opts.nodeExe)
+  )
+    warnings.push("app_not_installed");
   if (opts.client === "claude-code" && opts.action === "connect" && changes.length > 0) {
     settingsPath = unreadableSettings(env);
     if (settingsPath) warnings.push("settings_unreadable");
@@ -520,8 +529,7 @@ function onlyKeplerEntries(change: Change): boolean {
               ? {
                   ...g,
                   hooks: g.hooks.filter(
-                    (h) =>
-                      !(isPlainObject(h) && String(h.command ?? "").includes(KEPLER_HOOK_MARK)),
+                    (h) => !(isPlainObject(h) && isKeplerHookCommand(String(h.command ?? ""))),
                   ),
                 }
               : g,
@@ -611,7 +619,7 @@ export function keplerEntryPaths(client: ConnectClient, env: Env): string[] {
       for (const groups of Object.values(isPlainObject(settingsHooks) ? settingsHooks : {}))
         for (const g of Array.isArray(groups) ? groups : [])
           for (const h of isPlainObject(g) && Array.isArray(g.hooks) ? g.hooks : [])
-            if (isPlainObject(h) && String(h.command ?? "").includes(KEPLER_HOOK_MARK))
+            if (isPlainObject(h) && isKeplerHookCommand(String(h.command ?? "")))
               legacy.push(...fromHook(String(h.command)));
     } catch {
       // Unreadable: a plan leaves settings.json alone (CF-9), so nothing there is rewritten.
@@ -663,7 +671,7 @@ export function keplerEntryDataDirs(client: ConnectClient, env: Env): string[] {
       for (const groups of Object.values(isPlainObject(settingsHooks) ? settingsHooks : {}))
         for (const g of Array.isArray(groups) ? groups : [])
           for (const h of isPlainObject(g) && Array.isArray(g.hooks) ? g.hooks : [])
-            if (isPlainObject(h) && String(h.command ?? "").includes(KEPLER_HOOK_MARK))
+            if (isPlainObject(h) && isKeplerHookCommand(String(h.command ?? "")))
               dirs.push(fromHook(String(h.command)));
     } catch {
       // Unreadable: a plan leaves settings.json alone (CF-9).

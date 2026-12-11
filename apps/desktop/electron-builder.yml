@@ -1,5 +1,6 @@
-# The Windows installer: unsigned NSIS, installed per user, updated in the app (electron-updater reads
-# this repo's GitHub Releases). `pnpm dist` builds it.
+# The Windows installer (unsigned NSIS, installed per user, updated in the app: electron-updater reads
+# this repo's GitHub Releases), built by `pnpm dist`; and the Mac app for Apple silicon (a .dmg and a
+# .zip, signed ad hoc, not notarized), built by `pnpm dist:mac` on a Mac.
 appId: app.kepler.desktop
 productName: Kepler
 directories:
@@ -8,8 +9,10 @@ files:
   - out/**/*
   - package.json
   - "!**/node_modules/**"
-# The back end sits outside app.asar, in <install>/resources/kepler/ (kepler.js beside host.js), so its
-# native modules are real files. `pnpm stage:backend` makes stage/kepler; scripts/after-pack.cjs copies it.
+# The back end sits outside app.asar, in the resources folder's kepler/ (kepler.js beside host.js), so its
+# native modules are real files: <install>/resources/kepler on Windows, Kepler.app/Contents/Resources/kepler
+# on a Mac. `pnpm stage:backend` makes stage/kepler; scripts/after-pack.cjs copies it, before the Mac app
+# is signed, so the signature covers it.
 afterPack: scripts/after-pack.cjs
 # Nothing is rebuilt for Electron: the native modules are N-API (architecture section 3).
 npmRebuild: false
@@ -43,3 +46,26 @@ nsis:
   # "Kepler is running" names what to close; uninstalling disconnects Claude Code, Claude Desktop and
   # Codex first, and keeps the data folder unless the person says to delete it (build/installer.nsh).
   include: build/installer.nsh
+mac:
+  icon: build/icon.png
+  category: public.app-category.productivity
+  # Apple silicon only. The zip is what electron-updater reads latest-mac.yml against; Kepler on a Mac
+  # only tells the person about an update (Squirrel.Mac would need a signed app), so nothing installs it.
+  target:
+    - target: dmg
+      arch: arm64
+    - target: zip
+      arch: arm64
+  artifactName: Kepler-${version}-mac-${arch}.${ext}
+  # "-" signs ad hoc: no certificate, but a valid signature over the whole app, which Apple silicon
+  # needs to run it. (null would skip signing altogether.) Not notarized, so Gatekeeper asks once.
+  identity: "-"
+  # The hardened runtime matters only for notarization, and with an ad-hoc signature it would refuse
+  # the back end's native modules (library validation).
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  extendInfo:
+    # Restart Claude Desktop (Settings) quits it through Apple events; macOS asks once.
+    NSAppleEventsUsageDescription: Kepler asks Claude Desktop to quit and opens it again, so it picks up a new connection.
+dmg:
+  artifactName: Kepler-${version}-mac-${arch}.${ext}

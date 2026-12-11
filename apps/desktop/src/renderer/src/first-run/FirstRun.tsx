@@ -5,8 +5,9 @@ import controls from "../components/controls.module.css";
 import { useKeepFocus } from "../components/keep-focus";
 import { Logo } from "../components/Logo";
 import { presence, useConnect } from "../data/connect";
-import { CLIENT_NAMES, type ConnectClient } from "../data/connect-copy";
+import { ACTION_LABELS, CLIENT_NAMES, type ConnectClient } from "../data/connect-copy";
 import { useHostMutation } from "../data/mutations";
+import { platformWords } from "../data/platform";
 import {
   useClaudeStatus,
   useImportStatus,
@@ -259,7 +260,8 @@ function Connect(frame: FrameProps) {
         <div className={styles.welcome}>
           <Logo size={40} />
           <p className={styles.lead}>
-            Kepler gives your Claude apps one shared memory. Everything stays on this PC.
+            Kepler gives your Claude apps one shared memory. Everything stays on{" "}
+            {platformWords().machine}.
           </p>
         </div>
         <ClaudeSection bare />
@@ -347,7 +349,7 @@ function SummariesLine() {
       </p>
       {text === SUMMARIES.notFound && (
         <button type="button" className={controls.secondary} onClick={locate}>
-          Locate claude.exe…
+          {ACTION_LABELS.locate_claude}
         </button>
       )}
       <ErrorText error={locateError} />
@@ -540,7 +542,8 @@ function connectedLine(status: ConnectionStatus | null): string {
   }
   const here = CLIENTS.filter((c) => presence(status, c));
   const connected = here.filter((c) => clientStatus(status, c).state === "connected");
-  if (here.length === 0) return "Kepler didn't find Claude Code or Claude Desktop on this PC.";
+  if (here.length === 0)
+    return `Kepler didn't find Claude Code or Claude Desktop on ${platformWords().machine}.`;
   if (connected.length === 0) return "No Claude app is connected yet.";
   return `${names(connected)} ${connected.length === 1 ? "shares" : "share"} your memory.`;
 }

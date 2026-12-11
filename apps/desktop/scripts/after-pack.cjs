@@ -1,10 +1,12 @@
-// After electron-builder packs the app:
+// After electron-builder packs the app, and before it signs the Mac app (so the signature covers this):
 // - electron-builder's copy rules always leave node_modules out of a copied folder, so the staged
-//   back end (stage/kepler, with its node_modules) is copied into resources\kepler\ here instead.
-// - resources\app-update.yml, the update feed electron-updater reads, is written here from the
-//   `publish` block. electron-builder writes it only when it packs for an NSIS target, and `pnpm dist`
+//   back end (stage/kepler, with its node_modules) is copied into the resources folder's kepler\ here.
+// - app-update.yml, the update feed electron-updater reads, is written beside it from the `publish`
+//   block. electron-builder writes it only when it packs for an installer target, and `pnpm dist`
 //   packs with `--dir` and then makes the installer `--prepackaged`, which runs no pack hooks, so
-//   without this the installer would ship with no feed.
+//   without this the Windows installer would ship with no feed.
+// The resources folder: <appOutDir>\resources on Windows, <appOutDir>/Kepler.app/Contents/Resources on
+// a Mac (the same rule as resourcesDir in packages/backend/src/platform.ts; a test keeps them equal).
 const { cpSync, existsSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
 
@@ -31,11 +33,26 @@ function updateFeed(context) {
     .join("");
 }
 
+/** The packed app's resources folder, for electron-builder's platform name ("win32", "darwin"). */
+function resourcesDirOf(platformName, appOutDir, productFilename) {
+  return platformName === "darwin" || platformName === "mas"
+    ? join(appOutDir, `${productFilename}.app`, "Contents", "Resources")
+    : join(appOutDir, "resources");
+}
+
+exports.resourcesDirOf = resourcesDirOf;
+
 exports.default = async function afterPack(context) {
   const from = join(__dirname, "..", "stage", "kepler");
   if (!existsSync(join(from, "kepler.js"))) {
     throw new Error(`${from} has no kepler.js. Run \`pnpm stage:backend\` first.`);
   }
-  cpSync(from, join(context.appOutDir, "resources", "kepler"), { recursive: true });
-  writeFileSync(join(context.appOutDir, "resources", "app-update.yml"), updateFeed(context));
+  const resources = resourcesDirOf(
+    context.electronPlatformName,
+    context.appOutDir,
+    context.packager.appInfo.productFilename,
+  );
+  // verbatimSymlinks: a link stays as it was made, never rewritten to a path on the build machine.
+  cpSync(from, join(resources, "kepler"), { recursive: true, verbatimSymlinks: true });
+  writeFileSync(join(resources, "app-update.yml"), updateFeed(context));
 };

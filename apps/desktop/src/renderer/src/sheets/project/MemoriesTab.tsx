@@ -1,9 +1,19 @@
 import type { Memory, MemoryListRow, SessionRowView } from "@kepler/backend/protocol";
 import { useId, useMemo, useState } from "react";
-import { PinIcon, SearchIcon } from "../../components/icons";
+import { ClearIcon, PinIcon, SearchIcon } from "../../components/icons";
 import { KIND } from "../../panel/labels";
 import { useAppState } from "../../state/app-state";
-import { AGENT_NAME, AGENTS, type Agent, agentOf, clientsById, kindCounts } from "../project-stats";
+import {
+  AGENT_NAME,
+  AGENTS,
+  type Agent,
+  agentOf,
+  clientsById,
+  type DaySpan,
+  inSpan,
+  kindCounts,
+  spanLabel,
+} from "../project-stats";
 import { sinceLabel } from "../projects-model";
 import { AgentMark } from "./AgentMark";
 import { KINDS_PLURAL } from "./OverviewTab";
@@ -21,11 +31,16 @@ export function MemoriesTab({
   sessions,
   kind,
   onKind,
+  span = null,
+  onSpan,
 }: {
   memories: MemoryListRow[];
   sessions: SessionRowView[];
   kind: Memory["kind"] | null;
   onKind(kind: Memory["kind"] | null): void;
+  /** The day or week picked on the Overview chart, or null for any time. */
+  span?: DaySpan | null;
+  onSpan?(span: DaySpan | null): void;
 }) {
   const [{ selectedMemoryId }, dispatch] = useAppState();
   const [query, setQuery] = useState("");
@@ -44,15 +59,16 @@ export function MemoriesTab({
       .filter(
         (m) =>
           (kind === null || m.kind === kind) &&
+          (span === null || inSpan(m.createdAt, span)) &&
           (agent === null || agentOf(m, clientOf) === agent) &&
           (words === "" || `${m.title} ${m.snippet}`.toLowerCase().includes(words)),
       )
       .sort(
         (a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt.localeCompare(a.updatedAt),
       );
-  }, [memories, kind, agent, query, clientOf]);
+  }, [memories, kind, span, agent, query, clientOf]);
 
-  const filtered = kind !== null || agent !== null || query.trim() !== "";
+  const filtered = kind !== null || span !== null || agent !== null || query.trim() !== "";
 
   return (
     <div className={styles.memories}>
@@ -101,6 +117,20 @@ export function MemoriesTab({
             }}
           />
         </div>
+        {span !== null && (
+          // The chart's day or week: named, and cleared in one click.
+          <button
+            type="button"
+            className={styles.spanChip}
+            aria-label={`Added ${spanLabel(span)}. Clear`}
+            onClick={() => onSpan?.(null)}
+          >
+            Added {spanLabel(span)}
+            <span className={styles.spanClear} aria-hidden="true">
+              <ClearIcon />
+            </span>
+          </button>
+        )}
         <fieldset className={styles.chips}>
           <legend className={styles.srOnly}>Saved by</legend>
           <Chip label="Everyone" on={agent === null} onPick={() => setAgent(null)} />
@@ -120,7 +150,9 @@ export function MemoriesTab({
         <p className={styles.emptyList}>
           {memories.length === 0
             ? "No memories in this project yet. Claude saves them here as you work."
-            : "No memories match. Clear the search or pick another kind."}
+            : span !== null
+              ? `Nothing added ${spanLabel(span)} matches. Clear the date or the search.`
+              : "No memories match. Clear the search or pick another kind."}
         </p>
       ) : (
         <ul className={styles.rows}>

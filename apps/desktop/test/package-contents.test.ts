@@ -1,14 +1,17 @@
-// What goes into the Windows installer. Two levels:
+// What goes into the Windows installer and the Mac app. Two levels:
 //
 // - Always (part of `pnpm test`, fast, no build, no network): the inputs that decide what is packed.
 //   electron-builder.yml packs only out/ and package.json and never names a font, the back end is
 //   copied to resources/kepler beside host.js, no .otf or .ttf is in the renderer's sources or in out/.
 // - Opt-in, KEPLER_PACKAGE_TEST=1 (`pnpm --filter @kepler/desktop check:package`; `pnpm dist` runs it
 //   before it makes the installer): builds everything first (`pnpm build`, then `pack:dir`), so it
-//   can never pass on a stale build, then checks the unpacked build in release/win-unpacked: kepler.js
-//   beside host.js, the Windows binaries, no proprietary font in the folders or inside app.asar (by
-//   extension, and by name and content hash against fonts/ or KEPLER_FONTS_DIR), and `kepler doctor`
-//   under Kepler.exe, and the update feed (app-update.yml) with electron-updater bundled. It takes a few minutes and about 500 MB, and needs the network on a cold run.
+//   can never pass on a stale build, then checks the unpacked build this machine makes
+//   (release/win-unpacked on Windows, release/mac-arm64/Kepler.app on a Mac): kepler.js beside
+//   host.js, this platform's native binaries, no proprietary font in the folders or inside app.asar
+//   (by extension, and by name and content hash against fonts/ or KEPLER_FONTS_DIR), `kepler doctor`
+//   under the app's own executable, the update feed (app-update.yml) with electron-updater bundled,
+//   and on a Mac a valid (ad-hoc) signature. It takes a few minutes and about 500 MB, and needs the
+//   network on a cold run.
 import { execSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
@@ -17,6 +20,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
+import { resourcesDir } from "../../../packages/backend/src/platform";
 
 const desktop = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = resolve(desktop, "..", "..");
@@ -61,12 +65,17 @@ describe("what the installer is made from (always checked)", () => {
 
   it("copies the staged back end to resources/kepler, where the app looks for host.js beside kepler.js", () => {
     expect(config).toMatch(/^afterPack: scripts\/after-pack\.cjs$/m);
-    expect(read("scripts", "after-pack.cjs")).toContain(
-      'cpSync(from, join(context.appOutDir, "resources", "kepler")',
+    expect(read("scripts", "after-pack.cjs")).toContain('cpSync(from, join(resources, "kepler")');
+    // No link inside the app may point at the build machine (a Mac's signature check fails on one).
+    expect(read("scripts", "after-pack.cjs")).toContain("verbatimSymlinks: true");
+    expect(read("scripts", "stage-backend.mjs")).toContain(
+      'join(deployDir, "node_modules", ".bin")',
     );
     // stage/kepler gets the back end's dist flat (kepler.js and host.js at its top) and its node_modules.
     const stage = read("scripts", "stage-backend.mjs");
-    expect(stage).toContain('cpSync(join(deployDir, "dist"), out, { recursive: true })');
+    expect(stage).toContain(
+      'cpSync(join(deployDir, "dist"), out, { recursive: true, verbatimSymlinks: true })',
+    );
     expect(read("src", "main", "paths.ts")).toContain(
       'join(process.resourcesPath, "kepler", "host.js")',
     );
@@ -79,7 +88,7 @@ describe("what the installer is made from (always checked)", () => {
     expect(config).toMatch(/^\s+differentialPackage: true$/m);
     // electron-builder writes the feed only when packing for NSIS; dist packs --dir, then --prepackaged.
     expect(read("scripts", "after-pack.cjs")).toContain(
-      'writeFileSync(join(context.appOutDir, "resources", "app-update.yml"), updateFeed(context))',
+      'writeFileSync(join(resources, "app-update.yml"), updateFeed(context))',
     );
     const pkg = JSON.parse(read("package.json"));
     // Bundled into out/main by electron-vite: node_modules are not packed (files: above).
@@ -91,6 +100,37 @@ describe("what the installer is made from (always checked)", () => {
     );
     expect(calls.length).toBeGreaterThan(0);
     for (const call of calls) expect(call).toContain("--publish never");
+  });
+
+  it("stages the back end where the app finds it on each platform (after-pack.cjs and platform.ts agree)", () => {
+    const { resourcesDirOf } = createRequire(import.meta.url)(
+      join(desktop, "scripts", "after-pack.cjs"),
+    ) as { resourcesDirOf: (platform: string, appOutDir: string, name: string) => string };
+    const slash = (p: string) => p.replaceAll("\\", "/");
+    expect(slash(resourcesDirOf("darwin", "/r/mac-arm64", "Kepler"))).toBe(
+      resourcesDir("darwin", "/r/mac-arm64/Kepler.app/Contents/MacOS/Kepler"),
+    );
+    expect(slash(resourcesDirOf("win32", "/r/win-unpacked", "Kepler"))).toBe(
+      slash(resourcesDir("win32", "/r/win-unpacked/Kepler.exe")),
+    );
+  });
+
+  it("builds the Mac app for Apple silicon only, signed ad hoc, as a dmg and a zip", () => {
+    const mac = config.match(/^mac:\n((?:[ \t]+.*\n)+)/m)?.[1] ?? "";
+    expect(mac).toMatch(/^\s+identity: "-"$/m);
+    expect(mac).toMatch(/^\s+hardenedRuntime: false$/m);
+    expect(mac.match(/^\s+- target: (\w+)\n\s+arch: (\w+)$/gm)).toEqual([
+      "    - target: dmg\n      arch: arm64",
+      "    - target: zip\n      arch: arm64",
+    ]);
+    // electron-builder's own placeholders, not template strings.
+    const v = (name: string) => `$\{${name}}`;
+    expect(mac).toContain(`artifactName: Kepler-${v("version")}-mac-${v("arch")}.${v("ext")}`);
+    expect(config).toContain(`artifactName: Kepler-Setup-${v("version")}.${v("ext")}`);
+    const pkg = JSON.parse(read("package.json"));
+    // The Windows installer is still made from the checked folder; the Mac build is not prepackaged.
+    expect(pkg.scripts.dist).toContain("--prepackaged release/win-unpacked");
+    expect(pkg.scripts["dist:mac"]).not.toContain("--prepackaged");
   });
 
   it("keeps the install folder fixed, so Claude's configs still point at Kepler.exe and kepler.js after an update", () => {
@@ -148,12 +188,47 @@ function localFonts(): string[] {
   return existsSync(dir) ? walk(dir).filter((f) => FONT_EXT.test(f)) : [];
 }
 
+/** Where `pack:dir` puts the app on this machine, and what native files it must carry. */
+const MAC = process.platform === "darwin";
+const LAYOUT = MAC
+  ? {
+      unpacked: join(desktop, "release", `mac-${process.arch}`),
+      exe: join(
+        desktop,
+        "release",
+        `mac-${process.arch}`,
+        "Kepler.app",
+        "Contents",
+        "MacOS",
+        "Kepler",
+      ),
+      natives: [
+        `better-sqlite3/prebuilds/darwin-${process.arch}.node`,
+        `sqlite-vec-darwin-${process.arch}/vec0.dylib`,
+        `onnxruntime-node/bin/napi-v6/darwin/${process.arch}/onnxruntime_binding.node`,
+      ],
+      keyring: `keyring-darwin-${process.arch}`,
+      updater: "MacUpdater",
+    }
+  : {
+      unpacked: join(desktop, "release", "win-unpacked"),
+      exe: join(desktop, "release", "win-unpacked", "Kepler.exe"),
+      natives: [
+        "better-sqlite3/prebuilds/win32-x64.node",
+        "sqlite-vec-windows-x64/vec0.dll",
+        "onnxruntime-node/bin/napi-v6/win32/x64/onnxruntime_binding.node",
+      ],
+      keyring: "keyring-win32-x64",
+      updater: "NsisUpdater",
+    };
+
 describe.runIf(process.env.KEPLER_PACKAGE_TEST === "1")(
-  "the unpacked installer build, freshly built (KEPLER_PACKAGE_TEST=1)",
+  "the unpacked app, freshly built (KEPLER_PACKAGE_TEST=1)",
   () => {
-    const unpacked = join(desktop, "release", "win-unpacked");
-    const backend = join(unpacked, "resources", "kepler");
-    const asar = join(unpacked, "resources", "app.asar");
+    const unpacked = LAYOUT.unpacked;
+    const resources = resourcesDir(process.platform, LAYOUT.exe);
+    const backend = join(resources, "kepler");
+    const asar = join(resources, "app.asar");
     const fonts = localFonts();
 
     beforeAll(() => {
@@ -184,16 +259,12 @@ describe.runIf(process.env.KEPLER_PACKAGE_TEST === "1")(
       expect(JSON.parse(readFileSync(join(backend, "package.json"), "utf8")).type).toBe("module");
     });
 
-    it("carries the native modules for Windows x64 as plain files, outside app.asar", () => {
+    it("carries this platform's native modules as plain files, outside app.asar", () => {
       const nm = join(backend, "node_modules");
-      for (const file of [
-        "better-sqlite3/prebuilds/win32-x64.node",
-        "sqlite-vec-windows-x64/vec0.dll",
-        "onnxruntime-node/bin/napi-v6/win32/x64/onnxruntime_binding.node",
-      ]) {
+      for (const file of LAYOUT.natives) {
         expect(existsSync(join(nm, file)), file).toBe(true);
       }
-      expect(readdirSync(join(nm, "@napi-rs")).some((d) => d.startsWith("keyring-win32-x64"))).toBe(
+      expect(readdirSync(join(nm, "@napi-rs")).some((d) => d.startsWith(LAYOUT.keyring))).toBe(
         true,
       );
       // The other platforms are left out (about 250 MB).
@@ -230,7 +301,7 @@ describe.runIf(process.env.KEPLER_PACKAGE_TEST === "1")(
     );
 
     it("has the update feed file, pointing at this repo's GitHub Releases", () => {
-      const text = readFileSync(join(unpacked, "resources", "app-update.yml"), "utf8");
+      const text = readFileSync(join(resources, "app-update.yml"), "utf8");
       // Parsed as electron-updater parses it (js-yaml), so a value YAML can't read fails here.
       const feed = loadYaml(text) as Record<string, string>;
       expect(feed).toMatchObject({
@@ -246,34 +317,39 @@ describe.runIf(process.env.KEPLER_PACKAGE_TEST === "1")(
       expect(main, "out/main/index.js in app.asar").toBeDefined();
       const text = main?.bytes().toString("utf8") ?? "";
       expect(text).not.toMatch(/require\(["']electron-updater["']\)/);
-      expect(text).toContain("NsisUpdater");
+      expect(text).toContain(LAYOUT.updater);
     });
 
-    it.skipIf(process.platform !== "win32")(
-      "runs kepler from where it is installed, under Electron's runtime (ELECTRON_RUN_AS_NODE=1 Kepler.exe kepler.js doctor)",
+    it.runIf(MAC)(
+      "is signed ad hoc, and the signature covers the back end staged before signing",
       () => {
-        const data = mkdtempSync(join(tmpdir(), "kepler-package-"));
-        try {
-          const r = spawnSync(
-            join(unpacked, "Kepler.exe"),
-            [join(backend, "kepler.js"), "doctor"],
-            {
-              env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", KEPLER_DATA_DIR: data },
-              encoding: "utf8",
-              timeout: 60_000,
-              windowsHide: true,
-            },
-          );
-          expect(r.status, `${r.stdout}${r.stderr}`).toBe(0);
-          expect(r.stdout).toContain("Electron");
-          expect(r.stdout).toMatch(/SQLite:\s+3\./);
-          expect(r.stdout).toMatch(/sqlite-vec:\s+v/);
-          expect(r.stdout).toMatch(/Embedding:\s+ok/);
-        } finally {
-          rmSync(data, { recursive: true, force: true });
-        }
+        const app = join(unpacked, "Kepler.app");
+        const verify = spawnSync("codesign", ["--verify", "--deep", "--strict", app], {
+          encoding: "utf8",
+        });
+        expect(verify.status, verify.stderr).toBe(0);
+        const info = spawnSync("codesign", ["-dv", app], { encoding: "utf8" });
+        expect(info.stderr).toMatch(/Signature=adhoc/);
       },
-      90_000,
     );
+
+    it("runs kepler from where it is installed, under Electron's runtime (ELECTRON_RUN_AS_NODE=1 <app> kepler.js doctor)", () => {
+      const data = mkdtempSync(join(tmpdir(), "kepler-package-"));
+      try {
+        const r = spawnSync(LAYOUT.exe, [join(backend, "kepler.js"), "doctor"], {
+          env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", KEPLER_DATA_DIR: data },
+          encoding: "utf8",
+          timeout: 60_000,
+          windowsHide: true,
+        });
+        expect(r.status, `${r.stdout}${r.stderr}`).toBe(0);
+        expect(r.stdout).toContain("Electron");
+        expect(r.stdout).toMatch(/SQLite:\s+3\./);
+        expect(r.stdout).toMatch(/sqlite-vec:\s+v/);
+        expect(r.stdout).toMatch(/Embedding:\s+ok/);
+      } finally {
+        rmSync(data, { recursive: true, force: true });
+      }
+    }, 90_000);
   },
 );

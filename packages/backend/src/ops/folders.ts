@@ -16,7 +16,9 @@ export const linkInput = z.object({
     .string()
     .trim()
     .min(1)
-    .describe("An absolute folder path on this PC, such as C:\\Users\\me\\repo"),
+    .describe(
+      "An absolute folder path on this computer, such as C:\\Users\\me\\repo or /Users/me/repo",
+    ),
 });
 export type LinkPathInput = z.input<typeof linkInput>;
 
@@ -25,7 +27,9 @@ export const ignoreInput = z.object({
     .string()
     .trim()
     .min(1)
-    .describe("An absolute folder path on this PC, such as C:\\Users\\me\\scratch"),
+    .describe(
+      "An absolute folder path on this computer, such as C:\\Users\\me\\scratch or /Users/me/scratch",
+    ),
 });
 /** project_list_ignored_paths takes nothing. */
 export const listIgnoredInput = z.object({});

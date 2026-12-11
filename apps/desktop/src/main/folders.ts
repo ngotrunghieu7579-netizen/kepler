@@ -69,17 +69,20 @@ export async function pickFolder(
  * chosen file, or null if cancelled. The back end checks it again before remembering it.
  */
 export async function pickClaudeExe(win: BrowserWindow | null): Promise<string | null> {
+  const mac = process.platform === "darwin";
   const options = {
-    title: "Locate Claude Code (claude.exe)",
+    title: mac ? "Locate Claude Code (claude)" : "Locate Claude Code (claude.exe)",
     defaultPath: join(homedir(), ".local", "bin"),
-    filters: [{ name: "Claude Code", extensions: ["exe"] }],
-    properties: ["openFile" as const],
+    // On a Mac the program has no extension, so there is nothing to filter by.
+    filters: mac ? [] : [{ name: "Claude Code", extensions: ["exe"] }],
+    properties: ["openFile" as const, ...(mac ? (["showHiddenFiles"] as const) : [])],
   };
   const result = win
     ? await dialog.showOpenDialog(win, options)
     : await dialog.showOpenDialog(options);
   const picked = result.canceled ? null : (result.filePaths[0] ?? null);
-  if (picked !== null && isNetworkPath(picked)) throw new Error("Choose a claude.exe on this PC.");
+  if (picked !== null && isNetworkPath(picked))
+    throw new Error(`Choose a ${mac ? "claude" : "claude.exe"} on this computer.`);
   return picked;
 }
 

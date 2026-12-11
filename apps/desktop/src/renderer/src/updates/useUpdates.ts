@@ -9,6 +9,7 @@ export function useUpdates(): {
   snapshot: UpdateSnapshot | null;
   check: () => Promise<void>;
   restart: () => Promise<void>;
+  download: () => Promise<void>;
   dismiss: () => void;
 } {
   // The notice must never take the shell down: without a whole bridge, there are no updates to show.
@@ -45,9 +46,12 @@ export function useUpdates(): {
   const restart = useCallback(async () => {
     await bridge?.restart();
   }, [bridge]);
+  const download = useCallback(async () => {
+    await bridge?.download?.();
+  }, [bridge]);
   const dismiss = useCallback(() => {
     void bridge?.dismiss();
   }, [bridge]);
 
-  return { snapshot, check, restart, dismiss };
+  return { snapshot, check, restart, download, dismiss };
 }
