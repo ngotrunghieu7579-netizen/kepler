@@ -2,6 +2,9 @@
 
 What changed in each release of Kepler, newest first. Changes that are merged but not released yet
 wait under **Unreleased**; when you make a release, give that section the new version and date.
+Sort each release under `### New`, `### Changed` and `### Fixed` (also `### Removed`, `### Known
+issues`): the release workflow copies the section into the GitHub release, and the website turns
+those headings into coloured tags. A tag with no section here makes no release.
 
 ## 0.1.0-beta.2.2 (2026-12-11)
 
@@ -24,11 +27,16 @@ wait under **Unreleased**; when you make a release, give that section the new ve
 
 A small release.
 
+### Fixed
+
 - **Opening Kepler during an update no longer ends on "Kepler's back end stopped".** The update
   installs silently and takes a minute or two. A Kepler opened during that time could start before
   all of its files were in place, give up, and show the crash screen. It now keeps trying until the
   install is done, and the installer reopening Kepler starts it again. The crash screen's details
   also name the actual error.
+
+### Changed
+
 - The Kepler website now shows a new release within seconds of it being published, instead of
   within the hour. Its download button, version and changelog all follow at once.
 
@@ -70,6 +78,8 @@ A small release.
 ## 0.1.0-beta.1 (2026-12-10)
 
 First public release, for Windows 11. The installer is not signed yet.
+
+### New
 
 - One shared, local memory for Claude Code, Claude Desktop and Codex, shown as a solar system.
 - In-app updates: Kepler finds new releases on GitHub, downloads them in the background, and
