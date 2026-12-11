@@ -8,7 +8,8 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", () => ({}));
 
-const { afterExit, MAX_FAILED_STARTS } = await import("../src/main/host");
+const { afterExit, errorLine, FRESH_INSTALL_MS, isFreshInstall, MAX_FAILED_STARTS, restartDelay } =
+  await import("../src/main/host");
 const { createLog, LOG_FILE } = await import("../src/main/log");
 const { diagnosticsText, redactPaths } = await import("../src/main/diagnostics");
 const { packagedDataDir } = await import("../src/main/data-dir");
@@ -38,6 +39,43 @@ describe("the host restart cap (G-1)", () => {
 
   it("starts counting again after a host that was up dies", () => {
     expect(afterExit(2, true)).toEqual({ failedStarts: 0, giveUp: false });
+  });
+
+  it("never gives up while an installer may still be writing the files", () => {
+    expect(afterExit(MAX_FAILED_STARTS + 5, false, true)).toEqual({
+      failedStarts: MAX_FAILED_STARTS + 6,
+      giveUp: false,
+    });
+  });
+
+  it("waits 1 s, then doubles, but never more than 5 s", () => {
+    expect([1, 2, 3, 4, 20].map(restartDelay)).toEqual([1000, 2000, 4000, 5000, 5000]);
+  });
+});
+
+describe("a Kepler opened during an update's install", () => {
+  const now = Date.parse("2026-12-11T17:15:00Z");
+
+  it("counts back-end files written in the last ten minutes as a fresh install", () => {
+    expect(isFreshInstall(now - 30_000, now)).toBe(true);
+    expect(isFreshInstall(now - FRESH_INSTALL_MS, now)).toBe(false);
+    expect(isFreshInstall(undefined, now)).toBe(false);
+  });
+
+  it("shows the error line, not the Node.js version Node prints after it", () => {
+    const stderr = [
+      "node:internal/modules/package_json_reader:331",
+      "  throw new ERR_MODULE_NOT_FOUND(packageName, fileURLToPath(base), null);",
+      "Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'sqlite-vec' imported from C:\\x\\chunk.js",
+      "    at Object.getPackageJSONURL (node:internal/modules/package_json_reader:331:9)",
+      "}",
+      "",
+      "Node.js v24.22.3",
+    ].join("\r\n");
+    expect(errorLine(stderr)).toMatch(
+      /^Error \[ERR_MODULE_NOT_FOUND\]: Cannot find package 'sqlite-vec'/,
+    );
+    expect(errorLine("Node.js v24.22.3")).toBeUndefined();
   });
 });
 

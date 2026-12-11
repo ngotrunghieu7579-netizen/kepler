@@ -1,8 +1,8 @@
 // Electron's main process: a thin shell. Window, back-end host, settings the app owns.
 // No database access here (blueprint §8).
-import { mkdirSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   app,
   BrowserWindow,
@@ -23,7 +23,7 @@ import { diagnosticsText, LOG_LINES } from "./diagnostics";
 import { openDocument } from "./documents";
 import { isFolderPurpose, openFolder, pickClaudeExe, pickFolder } from "./folders";
 import { applyAppMenu, denyPermissions, refuseWebviews } from "./hardening";
-import { type HostSupervisor, superviseHost } from "./host";
+import { type HostSupervisor, isFreshInstall, superviseHost } from "./host";
 import { moveLegacyData } from "./legacy-data";
 import { createLog } from "./log";
 import { type AppPaths, resolvePaths } from "./paths";
@@ -58,6 +58,10 @@ if (profile) app.setPath("userData", profile);
 const firstInstance = app.requestSingleInstanceLock();
 if (!firstInstance) app.exit(0);
 app.on("second-instance", () => {
+  // An update's installer opens Kepler once it has written every file. A Kepler opened while it was
+  // still writing them may have given up on a back end it couldn't load: start that again now.
+  const state = host?.state();
+  if (state?.status === "failed" && state.problem.kind === "crashed") host?.retry();
   const win = BrowserWindow.getAllWindows()[0];
   if (!win) return;
   if (win.isMinimized()) win.restore();
@@ -73,6 +77,25 @@ process.on("unhandledRejection", (reason) => log.write(`[main] unhandled: ${Stri
 const WINDOW_BACKGROUND = "#08090A";
 
 let host: HostSupervisor | null = null;
+
+/**
+ * When the installed back end's files were last written: the newest creation or change time of
+ * resources\kepler and its node_modules. Undefined in a development build, or when it can't tell.
+ */
+function backendWrittenAt(hostEntry: string): number | undefined {
+  if (!app.isPackaged) return undefined;
+  const folder = dirname(hostEntry);
+  let newest: number | undefined;
+  for (const path of [folder, join(folder, "node_modules")]) {
+    try {
+      const s = statSync(path);
+      newest = Math.max(newest ?? 0, s.birthtimeMs, s.mtimeMs);
+    } catch {
+      // Missing: an installer may be about to write it; the other path still counts.
+    }
+  }
+  return newest;
+}
 
 function loadApp(win: BrowserWindow, hash?: string): void {
   const devUrl = process.env.ELECTRON_RENDERER_URL;
@@ -210,6 +233,7 @@ app.whenReady().then(async () => {
   log.write(`[main] Kepler ${app.getVersion()} starting`);
   const supervisor = superviseHost(paths.hostEntry, paths.dataDir, {
     log,
+    stillInstalling: () => isFreshInstall(backendWrittenAt(paths.hostEntry), Date.now()),
     onState: (state) => {
       for (const win of BrowserWindow.getAllWindows())
         win.webContents.send("kepler:host-state", state);

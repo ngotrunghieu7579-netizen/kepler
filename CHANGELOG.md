@@ -7,8 +7,13 @@ wait under **Unreleased**; when you make a release, give that section the new ve
 
 ## 0.1.0-beta.2.1 (2026-12-11)
 
-A small release with no changes to the app itself.
+A small release.
 
+- **Opening Kepler during an update no longer ends on "Kepler's back end stopped".** The update
+  installs silently and takes a minute or two. A Kepler opened during that time could start before
+  all of its files were in place, give up, and show the crash screen. It now keeps trying until the
+  install is done, and the installer reopening Kepler starts it again. The crash screen's details
+  also name the actual error.
 - The Kepler website now shows a new release within seconds of it being published, instead of
   within the hour. Its download button, version and changelog all follow at once.
 

@@ -42,9 +42,9 @@ describe("the host supervisor", () => {
     vi.useFakeTimers();
   });
 
-  async function supervise() {
+  async function supervise(options = {}) {
     const { superviseHost } = await import("../src/main/host");
-    return superviseHost("host.js", "C:\\data");
+    return superviseHost("host.js", "C:\\data", options);
   }
 
   it("shutdown asks the host to stop and resolves when it exits, without restarting it", async () => {
@@ -83,5 +83,33 @@ describe("the host supervisor", () => {
     (fake.children[0] as FakeChild).emit("exit", 1);
     await vi.advanceTimersByTimeAsync(1000);
     expect(fake.children).toHaveLength(2);
+  });
+
+  it("keeps restarting a failing host while an install is still fresh, then recovers", async () => {
+    let installing = true;
+    const states: string[] = [];
+    const host = await supervise({
+      stillInstalling: () => installing,
+      onState: (state: { status: string }) => states.push(state.status),
+    });
+    for (let i = 0; i < 6; i++) {
+      (fake.children.at(-1) as FakeChild).emit("exit", 1);
+      await vi.advanceTimersByTimeAsync(5000);
+    }
+    expect(fake.children).toHaveLength(7);
+    expect(states).not.toContain("failed");
+    installing = false;
+    (fake.children.at(-1) as FakeChild).emit("message", { type: "ready", doctor: {} });
+    expect(host.state()).toEqual({ status: "ready" });
+  });
+
+  it("gives up after three failed starts when no install is under way", async () => {
+    const host = await supervise({ stillInstalling: () => false });
+    for (let i = 0; i < 3; i++) {
+      (fake.children.at(-1) as FakeChild).emit("exit", 1);
+      await vi.advanceTimersByTimeAsync(5000);
+    }
+    expect(fake.children).toHaveLength(3);
+    expect(host.state().status).toBe("failed");
   });
 });
