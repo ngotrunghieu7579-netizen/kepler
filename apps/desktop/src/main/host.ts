@@ -26,6 +26,14 @@ export type HostState =
 /** A host that dies before it is ready this many times in a row is not started again until Try again. */
 export const MAX_FAILED_STARTS = 3;
 const RESTART_DELAY_MS = 1000;
+/** The longest wait between two restarts, however many starts have failed. */
+const MAX_RESTART_DELAY_MS = 5000;
+/**
+ * How long after its back-end files were written an install still counts as fresh. An update's
+ * silent installer copies thousands of files for a minute or two; a Kepler opened meanwhile finds
+ * some of them missing (ERR_MODULE_NOT_FOUND), so while the files are this new it keeps trying.
+ */
+export const FRESH_INSTALL_MS = 10 * 60 * 1000;
 /** How long the host gets to end the worker and close the database before it is killed. */
 const SHUTDOWN_TIMEOUT_MS = 5000;
 
@@ -50,17 +58,40 @@ export interface SuperviseOptions {
   log?: AppLog;
   /** Called whenever the state changes. */
   onState?: (state: HostState) => void;
+  /** True while an installer may still be writing the back end's files: failed starts never give up then. */
+  stillInstalling?: () => boolean;
+}
+
+/** Whether files last written at `writtenAtMs` are new enough that an installer may still be at work. Pure. */
+export function isFreshInstall(writtenAtMs: number | undefined, nowMs: number): boolean {
+  if (writtenAtMs === undefined || !Number.isFinite(writtenAtMs)) return false;
+  return nowMs - writtenAtMs < FRESH_INSTALL_MS;
+}
+
+/** The wait before restart number `failedStarts`: 1 s, doubling, at most 5 s. Pure. */
+export function restartDelay(failedStarts: number): number {
+  return Math.min(RESTART_DELAY_MS * 2 ** Math.max(0, failedStarts - 1), MAX_RESTART_DELAY_MS);
+}
+
+/**
+ * The line of a host's stderr worth showing: the last `Error ...` or `TypeError: ...` line, not
+ * the "Node.js v24..." footer Node prints after it. Undefined when the text has none. Pure.
+ */
+export function errorLine(text: string): string | undefined {
+  const lines = text.split(/\r?\n/).map((line) => line.trim());
+  return lines.filter((line) => /^[A-Za-z]*Error\b/.test(line)).pop();
 }
 
 /** The failure count after a host exit, and whether to give up. Pure, for the tests. */
 export function afterExit(
   failedStarts: number,
   wasUp: boolean,
+  stillInstalling = false,
 ): { failedStarts: number; giveUp: boolean } {
   // A host that was up and then died gets a fresh count: only failed starts in a row give up.
   if (wasUp) return { failedStarts: 0, giveUp: false };
   const next = failedStarts + 1;
-  return { failedStarts: next, giveUp: next >= MAX_FAILED_STARTS };
+  return { failedStarts: next, giveUp: next >= MAX_FAILED_STARTS && !stillInstalling };
 }
 
 export function superviseHost(
@@ -99,7 +130,8 @@ export function superviseHost(
       process.stderr.write(`[host] ${d}`);
       const text = String(d).trim();
       if (text) {
-        lastError = text.split(/\r?\n/).slice(-1)[0] ?? text;
+        // Node prints its version after the error: keep the error line, never let the footer replace it.
+        lastError = errorLine(text) ?? (lastError || (text.split(/\r?\n/).slice(-1)[0] ?? text));
         log?.write(`[host] ${text}`);
       }
     });
@@ -127,7 +159,7 @@ export function superviseHost(
     proc.on("exit", (code) => {
       if (mine === generation) exited = true;
       if (stopping || mine !== generation) return;
-      const next = afterExit(failedStarts, up);
+      const next = afterExit(failedStarts, up, options.stillInstalling?.() ?? false);
       failedStarts = next.failedStarts;
       log?.write(`[host] exited with code ${code}`);
       if (next.giveUp) {
@@ -149,14 +181,11 @@ export function superviseHost(
       // The renderer's waiting calls time out and say so; new calls go to the new host.
       console.error(`[host] exited with code ${code}; restarting`);
       setState({ status: "starting" });
-      setTimeout(
-        () => {
-          if (stopping || mine !== generation) return;
-          start();
-          for (const win of BrowserWindow.getAllWindows()) supervisor.connect(win);
-        },
-        RESTART_DELAY_MS * 2 ** Math.max(0, failedStarts - 1),
-      );
+      setTimeout(() => {
+        if (stopping || mine !== generation) return;
+        start();
+        for (const win of BrowserWindow.getAllWindows()) supervisor.connect(win);
+      }, restartDelay(failedStarts));
     });
   }
 

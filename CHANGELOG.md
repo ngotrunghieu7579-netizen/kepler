@@ -5,8 +5,35 @@ wait under **Unreleased**; when you make a release, give that section the new ve
 
 ## Unreleased
 
+## 0.1.0-beta.2.1 (2026-12-11)
+
+A small release.
+
+- **Opening Kepler during an update no longer ends on "Kepler's back end stopped".** The update
+  installs silently and takes a minute or two. A Kepler opened during that time could start before
+  all of its files were in place, give up, and show the crash screen. It now keeps trying until the
+  install is done, and the installer reopening Kepler starts it again. The crash screen's details
+  also name the actual error.
+- The Kepler website now shows a new release within seconds of it being published, instead of
+  within the hour. Its download button, version and changelog all follow at once.
+
+## 0.1.0-beta.2 (2026-12-11)
+
+### New
+
+- **A new memory has its own page.** Writing a memory no longer happens in the side panel: it
+  opens a wide page with the title and text on the left (Write and Preview), and on the right the
+  kind as tiles, the project as chips, Pinned, and links to other memories. Save with the button
+  or Ctrl+Enter. Your draft is kept while you write, and closing it with text in it still asks first.
+- **Each project has its own page,** with four tabs. **Overview** shows totals, a chart of memories
+  added by each agent, and recent activity. **Memories** can be filtered by kind, agent and search.
+  **Sessions** is a day-by-day timeline. **Settings** holds the name, look, briefing, pinned
+  memories, documents and linked folders.
+
 ### Changed
 
+- Many fixes from the beta review: connecting to Claude, first run, the memory tools Claude uses,
+  keyboard and screen-reader use, the space, and Settings.
 - **Settings → Updates** is its own page, with just one button: **Check for updates**, or
   **Restart to update** once a new version has downloaded.
 - The update pop-up now appears as soon as a new version is found ("Kepler X is available.
