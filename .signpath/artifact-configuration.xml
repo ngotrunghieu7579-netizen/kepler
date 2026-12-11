@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Artifact configuration for SignPath (docs/signing.md). This file is not read by the build: paste it into
+  the SignPath project as its default artifact configuration (Project > Artifact configurations).
+  What SignPath receives is a zip with the one unsigned installer (release.yml, "Upload the unsigned
+  installer"); it signs the installer and checks that its metadata is Kepler's. Syntax:
+  https://docs.signpath.io/artifact-configuration/syntax
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <!-- release.yml passes the version from apps/desktop/package.json (the same as the tag). -->
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <!-- Product name and version are enforced, as SignPath Foundation requires. The values are what
+         electron-builder writes into the installer today (checked on Kepler-Setup-0.1.0-beta.2.1.exe). -->
+    <pe-file-set product-name="Kepler" product-version="${version}" file-version="${version}" company-name="Kepler">
+      <include path="Kepler-Setup-${version}.exe" />
+      <for-each>
+        <authenticode-sign />
+      </for-each>
+    </pe-file-set>
+  </zip-file>
+</artifact-configuration>

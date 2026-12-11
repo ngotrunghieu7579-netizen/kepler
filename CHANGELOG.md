@@ -5,6 +5,7 @@ wait under **Unreleased**; when you make a release, give that section the new ve
 
 ## Unreleased
 
+- **The Windows installer can be code signed.** The Release workflow sends the installer to SignPath (free code signing for open-source projects, certificate by SignPath Foundation) when the repository variable `SIGNPATH_SIGNING` is `true`, then rebuilds `latest.yml`, the `.blockmap` and the `.sha256` from the signed file so installed copies can still update. Until then releases stay unsigned. The new README section is the code signing policy. See `docs/signing.md`.
 - **The new-memory page follows the accessibility rules.** Its text fields and the project page's bars keep a visible focus ring, the tick is no longer drawn in the accent alone, presses and transitions use the motion tokens, and the edges show in Windows' contrast themes.
 - **Choosing another sheet from the dock while a new memory has text now asks before discarding it,** then switches. Before, the dock did nothing visible while the new-memory page was open.
 

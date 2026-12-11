@@ -21,7 +21,7 @@ Early beta.
 
 | Platform | Status |
 |---|---|
-| Windows 11 (x64) | Supported. The installer is not signed yet, so Windows SmartScreen will warn when you run it. |
+| Windows 11 (x64) | Supported. The installer is code signed (see [Code signing policy](#code-signing-policy)). Windows SmartScreen may still warn about a new app for a while: choose More info, then Run anyway. |
 | macOS (Apple silicon) | **Experimental.** Signed ad hoc, not notarized, so macOS refuses the first open (see below). Updates only notify. Not yet tested on a real Mac. |
 | macOS (Intel), Linux | Not supported yet. |
 
@@ -69,6 +69,14 @@ The [architecture](docs/architecture/README.md) explains how the pieces fit toge
 
 - `packages/backend`: everything that isn't UI. The database, search, the job queue, the MCP server and the `kepler` command.
 - `apps/desktop`: the Electron app. The main process, the preload script and the React renderer.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
+
+- **What is signed:** the Windows installer `Kepler-Setup-<version>.exe`, built from this repository's source by the [Release workflow](.github/workflows/release.yml) on GitHub-hosted runners. Nothing else is signed with this certificate. The Mac app is signed ad hoc, which has nothing to do with SignPath.
+- **Committers, reviewers and approvers:** [ngotrunghieu7579-netizen](https://github.com/ngotrunghieu7579-netizen), the owner of this repository, who writes and reviews the code and approves every signing request by hand on signpath.io. Other people's changes come in as pull requests and are reviewed by the owner before they are merged. Each release needs a new approval.
+- **Privacy:** Kepler keeps your memory on your computer and sends none of it anywhere. See [Privacy](#privacy) above for the one thing it does ask the network for: the update check, which goes to this repository's GitHub Releases and carries nothing from your memory.
 
 ## Licence
 
