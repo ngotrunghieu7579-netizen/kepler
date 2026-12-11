@@ -1,4 +1,4 @@
-# Lint, typecheck and tests on macOS (Apple silicon), on every push and pull request.
+# Lint, typecheck and tests on macOS (Apple silicon; macos-14: on 2026-12-11 the macos-15 pool gave no runner for 14 minutes), on every push and pull request.
 # Windows is checked by release.yml before each installer is built.
 name: CI
 
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   macos:
-    runs-on: macos-15
+    runs-on: macos-14
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
