@@ -139,8 +139,7 @@ describe("focus is always visible", () => {
       "sheets/MemoryBrowser.module.css: .box",
       "sheets/ProjectsSheet.module.css: .open:focus-visible",
       "sheets/SessionsSheet.module.css: .list:focus-visible",
-      // A chart bar on the project page: .bar:focus-visible .stack draws the ring round the bar
-      // itself, not round the whole column the button fills.
+      // The project page's bars: the ring is drawn round the stack inside (.bar:focus-visible .stack).
       "sheets/project/tabs.module.css: .bar:focus-visible",
     ]);
     const offenders = RULES.filter(({ body }) => /outline:\s*(none|0)\s*(;|$)/.test(body)).filter(
@@ -173,9 +172,9 @@ describe("focus is always visible", () => {
     expect(has("palette/Palette.module.css", /\.field:focus-within/)).toBe(true);
     expect(has("panel/MoreMenu.module.css", /\.item:focus-visible/)).toBe(true);
     expect(has("space/MoonMenu.module.css", /\.item:focus-visible/)).toBe(true);
+    expect(has("sheets/project/tabs.module.css", /\.bar:focus-visible \.stack/)).toBe(true);
     expect(has("shell/Dock.module.css", /\.button:focus-visible$/)).toBe(true);
     expect(has("components/ResizeHandle.module.css", /\.handle:focus-visible$/)).toBe(true);
-    expect(has("sheets/project/tabs.module.css", /\.bar:focus-visible \.stack$/)).toBe(true);
   });
 
   it("no focus ring is a box-shadow (it would vanish in forced colours)", () => {

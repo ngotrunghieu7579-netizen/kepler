@@ -572,24 +572,27 @@ describe("the session page", () => {
     expect(shown()).toMatchObject({ selectedMemoryId: "m1", editing: "existing" });
   });
 
-  // A new memory now has its own page in place of this sheet (77b0d10), so the question comes from
-  // an unsaved edit of another memory in the reading panel.
-  it("Edit summary still opens the editor after an unsaved edit's discard question (UI-44)", async () => {
+  it("a new memory's page takes over the stage, and choosing another sheet from the dock asks first, then switches (UI-44)", async () => {
     const s = session("a", { summarized: true, summaryMemoryId: "m1", summaryState: "summarized" });
     serve([s], {
       a: { session: s, summary: memory("m1", { kind: "session_summary", body: "Done." }) },
     });
     const user = userEvent.setup();
-    saveDraft("m9", { title: "Half a thought", body: "text", kind: "note" });
-    renderSheet(
-      { sheetTarget: "a", selectedMemoryId: "m9", editing: "existing", draftDirty: true },
-      true,
-    );
-    await user.click(await screen.findByRole("button", { name: "Edit summary" }));
+    saveDraft("new", { title: "Half a thought", body: "text", kind: "note" });
+    renderSheet({ sheetTarget: "a", editing: "new", draftDirty: true }, true);
+    // The new memory's own page is on the stage; the session sheet and its button are not.
+    expect(await screen.findByDisplayValue("Half a thought")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit summary" })).toBeNull();
+    // Another sheet from the dock asks about the draft, and stays put until the answer.
     await user.click(
-      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Discard" }),
+      within(screen.getByRole("navigation", { name: "Main" })).getByText("Sessions"),
     );
-    expect(shown()).toMatchObject({ selectedMemoryId: "m1", editing: "existing" });
+    const ask = await screen.findByRole("alertdialog");
+    expect(shown()).toMatchObject({ editing: "new", confirmDiscard: true });
+    await user.click(within(ask).getByRole("button", { name: "Discard" }));
+    expect(shown()).toMatchObject({ sheet: "sessions", editing: "none", confirmDiscard: false });
+    expect(shown().sheetTarget).toBeFalsy();
+    expect(await screen.findByRole("listbox")).toBeTruthy();
   });
 
   it("lists the memories from the session; click opens one, Archive hides it", async () => {

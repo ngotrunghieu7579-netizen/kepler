@@ -171,6 +171,29 @@ describe("escape", () => {
     expect(gone).toMatchObject({ editing: "none", draftDirty: false, confirmDiscard: false });
   });
 
+  it("another sheet replaces a new memory's page: it asks first when there is text, and goes when empty (UI-44)", () => {
+    const empty = run(initialState(true, true), { type: "newMemory" });
+    expect(run(empty, { type: "openSheet", sheet: "sessions" })).toMatchObject({
+      sheet: "sessions",
+      editing: "none",
+      confirmDiscard: false,
+    });
+    const typed = run(empty, { type: "setDraftDirty", dirty: true });
+    const asked = run(typed, { type: "openSheet", sheet: "projects", target: "p1" });
+    expect(asked).toMatchObject({ editing: "new", sheet: null, confirmDiscard: true });
+    expect(run(asked, { type: "cancelDiscard" })).toMatchObject({
+      editing: "new",
+      sheet: null,
+      confirmDiscard: false,
+    });
+    expect(run(asked, { type: "confirmDiscard" })).toMatchObject({
+      editing: "none",
+      sheet: "projects",
+      sheetTarget: "p1",
+      confirmDiscard: false,
+    });
+  });
+
   it("Esc while editing a memory leaves edit mode first, and closes the panel on the next Esc (UI-26)", () => {
     const editing = {
       ...initialState(true, true),

@@ -84,7 +84,8 @@ export interface AppState {
 /** The actions that close a new memory's draft, so they ask first when it has text. */
 type DiscardingAction =
   | { type: "selectMemory"; id: string | null; intent?: MemoryIntent }
-  | { type: "newMemory" };
+  | { type: "newMemory" }
+  | { type: "openSheet"; sheet: Sheet; target?: string };
 
 /** Why a memory is opened: to edit it, or to link it to another. */
 export type MemoryIntent = "edit" | "link";
@@ -285,6 +286,12 @@ export function appReducer(state: AppState, action: Action): AppState {
   if (state.firstRun && BLOCKED_BY_FIRST_RUN.has(action.type)) return state;
   switch (action.type) {
     case "openSheet":
+      // A new memory's page takes over the stage, so another sheet replaces it: with text in it,
+      // that asks first (UI-44); empty, it just goes.
+      if (state.editing === "new") {
+        if (state.draftDirty) return { ...state, confirmDiscard: true, afterDiscard: action };
+        return appReducer(closePanel(state), action);
+      }
       return {
         ...state,
         sheet: action.sheet,

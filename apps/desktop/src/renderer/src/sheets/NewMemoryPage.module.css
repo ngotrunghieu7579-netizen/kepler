@@ -54,7 +54,7 @@
 .title:focus-visible {
   border-bottom-color: var(--text-secondary);
   outline: 2px solid var(--focus);
-  outline-offset: 2px;
+  outline-offset: 4px;
 }
 
 .bodyHead {
@@ -263,7 +263,6 @@
   cursor: pointer;
 }
 
-/* Checked is white, as on the project page's tick: a selected state is never the accent. */
 .tick:checked {
   background: var(--primary);
   box-shadow: none;
@@ -460,28 +459,24 @@
    are drawn again as outlines, in system colours. Focus rings stay the app's own outline. */
 @media (forced-colors: active) {
   .modes,
-  .body,
   .preview,
-  .kind,
-  .project,
-  .link,
-  .addLink,
-  .tick {
+  .link {
     outline: 1px solid ButtonText;
   }
 
-  .mode[aria-pressed="true"],
-  .kind[aria-pressed="true"],
-  .project[aria-pressed="true"],
-  .tick:checked {
-    outline: 2px solid Highlight;
+  .body:not(:focus-visible),
+  .kind:not(:focus-visible),
+  .project:not(:focus-visible),
+  .addLink:not(:focus-visible),
+  .tick:not(:focus-visible) {
+    outline: 1px solid ButtonText;
   }
 
-  .body:focus-visible,
-  .kind:focus-visible,
-  .project:focus-visible,
-  .addLink:focus-visible,
-  .tick:focus-visible {
-    outline: 2px solid var(--focus);
+  .mode[aria-pressed="true"]:not(:focus-visible),
+  .kind[aria-pressed="true"]:not(:focus-visible),
+  .project[aria-pressed="true"]:not(:focus-visible),
+  .tick:checked:not(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }
