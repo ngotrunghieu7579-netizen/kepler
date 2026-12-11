@@ -76,6 +76,11 @@ jobs:
         # pnpm dist:mac builds from scratch, checks the unpacked app (kepler doctor under
         # Kepler.app/Contents/MacOS/Kepler, codesign --verify), then makes the dmg and zip.
         run: pnpm dist:mac
+        env:
+          # electron-builder skips all Mac signing in a pull request's build (it sees GITHUB_BASE_REF),
+          # so a fork cannot use a repo's certificates. An ad-hoc signature uses none, so it signs here
+          # as it does for a tag in release.yml.
+          CSC_FOR_PULL_REQUEST: "true"
 
       - name: Check the signature
         run: |
