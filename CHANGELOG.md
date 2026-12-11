@@ -3,7 +3,19 @@
 What changed in each release of Kepler, newest first. Changes that are merged but not released yet
 wait under **Unreleased**; when you make a release, give that section the new version and date.
 
-## Unreleased
+## 0.1.0-beta.2.2 (2026-12-11)
+
+### New
+
+- **Kepler on a Mac (experimental).** A first build for Macs with Apple silicon (M1 and later), as
+  a `.dmg` and a `.zip`. It keeps its data in `~/Kepler`, connects Claude Code and Claude Desktop as
+  on Windows, and says "Terminal" where Windows says "PowerShell". It is not signed by Apple, so
+  the first time, open it with right-click, Open (or allow it in System Settings, Privacy &
+  Security). It tells you when a new version is out and opens its page, but does not install
+  updates itself. It was built and checked automatically, but has not yet been tried on a real Mac.
+  Intel Macs and Linux are not supported yet.
+
+### Fixed
 
 - **The new-memory page follows the accessibility rules.** Its text fields and the project page's bars keep a visible focus ring, the tick is no longer drawn in the accent alone, presses and transitions use the motion tokens, and the edges show in Windows' contrast themes.
 - **Choosing another sheet from the dock while a new memory has text now asks before discarding it,** then switches. Before, the dock did nothing visible while the new-memory page was open.
