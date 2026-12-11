@@ -1,7 +1,10 @@
-# Builds the Windows installer.
-# - Pushing a tag vX.Y.Z builds and checks it, then makes a DRAFT GitHub release with
-#   Kepler-Setup-X.Y.Z.exe, its .sha256 and .blockmap, and latest.yml attached. Publish the draft by
-#   hand once you have tried the installer: installed copies see the update only once it is published.
+# Builds the Windows installer and the Mac app (Apple silicon), each on its own runner: each builds
+# its own native modules (better-sqlite3, sqlite-vec, @napi-rs/keyring), nothing is cross-built.
+# - Pushing a tag vX.Y.Z builds and checks both, then makes ONE DRAFT GitHub release with
+#   Kepler-Setup-X.Y.Z.exe, its .sha256 and .blockmap, latest.yml, and Kepler-X.Y.Z-mac-arm64.dmg and
+#   .zip with their .sha256 files, the blockmaps and latest-mac.yml attached. Publish the draft by
+#   hand once you have tried both: installed copies see the update only once it is published.
+#   The Mac app is signed ad hoc and not notarized (experimental).
 #   Use -alpha.N or -beta.N for a pre-release tag: a beta build of the app skips other suffixes.
 #   The tag must match "version" in apps/desktop/package.json; the workflow never changes it.
 # - "Run workflow" on the Actions tab builds the same installer as a downloadable artifact only.
@@ -98,8 +101,86 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  build-mac:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install pnpm
+        # The same pnpm as the packageManager field in package.json.
+        run: |
+          pm=$(node -p "require('./package.json').packageManager")
+          npm install --global "${pm%%+*}"
+          pnpm --version
+
+      - name: Check the tag matches the app version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(node -p "require('./apps/desktop/package.json').version")
+          if [[ "v$version" != "${{ github.ref_name }}" ]]; then
+            echo "::error::Tag ${{ github.ref_name }} does not match apps/desktop/package.json version $version."
+            exit 1
+          fi
+
+      - name: Install
+        # Fetches this Mac's native packages (darwin-arm64).
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build the Mac app
+        # pnpm dist:mac builds from scratch, checks the unpacked app (kepler doctor under
+        # Kepler.app/Contents/MacOS/Kepler, codesign --verify), then makes the dmg and zip.
+        run: pnpm dist:mac
+
+      - name: Check the signature
+        run: |
+          app=apps/desktop/release/mac-arm64/Kepler.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | grep -q 'Signature=adhoc' || { echo "::error::$app is not signed ad hoc."; exit 1; }
+
+      - name: Find the Mac files and the update file
+        id: mac
+        # latest-mac.yml is what an installed Mac copy reads to learn of a new version; it must name the zip.
+        run: |
+          cd apps/desktop/release
+          dmg=$(ls Kepler-*-mac-arm64.dmg 2>/dev/null | head -1)
+          zip=$(ls Kepler-*-mac-arm64.zip 2>/dev/null | head -1)
+          [[ -n "$dmg" ]] || { echo "::error::No Kepler-*-mac-arm64.dmg in apps/desktop/release."; exit 1; }
+          [[ -n "$zip" ]] || { echo "::error::No Kepler-*-mac-arm64.zip in apps/desktop/release."; exit 1; }
+          [[ -f latest-mac.yml ]] || { echo "::error::No latest-mac.yml beside the Mac files."; exit 1; }
+          grep -q "$zip" latest-mac.yml || { echo "::error::latest-mac.yml does not name $zip."; exit 1; }
+          [[ -f "$zip.blockmap" ]] || { echo "::error::No $zip.blockmap beside the zip."; exit 1; }
+          for f in "$dmg" "$zip"; do shasum -a 256 "$f" > "$f.sha256"; done
+          cat latest-mac.yml
+          ls -l
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Kepler-mac-arm64
+          path: |
+            apps/desktop/release/Kepler-*-mac-arm64.dmg
+            apps/desktop/release/Kepler-*-mac-arm64.zip
+            apps/desktop/release/Kepler-*-mac-arm64.*.sha256
+            apps/desktop/release/Kepler-*-mac-arm64.*.blockmap
+            apps/desktop/release/latest-mac.yml
+          if-no-files-found: error
+          retention-days: 14
+
   release:
-    needs: build
+    needs: [build, build-mac]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
@@ -109,9 +190,10 @@ jobs:
         # merge-multiple: the files land in dist/ itself. Without it, v8 put the one artifact's files
         # straight into dist/ while the old glob looked one folder down (dist/*/*), so the
         # v0.1.0-beta.1 run made no release.
+        # Both builds: Kepler-Setup-<version>.exe (Windows) and Kepler-mac-arm64.
         with:
           path: dist
-          pattern: Kepler-Setup-*
+          pattern: Kepler-*
           merge-multiple: true
       - name: Make a draft release
         env:
@@ -119,17 +201,34 @@ jobs:
           TAG: ${{ github.ref_name }}
         # A tag with a suffix (v0.1.0-beta.1) is a pre-release: GitHub labels it, the website shows a
         # Beta tag on its button, and only pre-release builds of the app take it as an update.
-        # dist/ holds the installer, .sha256, .blockmap and latest.yml; the website picks
-        # the asset matching ^Kepler-Setup-.+\.exe$, which is only the installer.
+        # dist/ holds the Windows installer, .sha256, .blockmap and latest.yml, and the Mac dmg and
+        # zip, their .sha256 files, the zip's .blockmap and latest-mac.yml: every one must be there.
+        # The website picks the asset matching ^Kepler-Setup-.+\.exe$, which is only the installer.
         run: |
           ls -l dist
-          for f in dist/latest.yml dist/Kepler-Setup-*.exe dist/Kepler-Setup-*.exe.sha256 dist/Kepler-Setup-*.exe.blockmap; do
-            [[ -f "$f" ]] || { echo "::error::Missing $f in the downloaded artifact."; exit 1; }
+          # Exactly one of each main file (nullglob only here: a glob that matches nothing counts 0).
+          shopt -s nullglob
+          for want in 'dist/Kepler-Setup-*.exe' 'dist/Kepler-*-mac-arm64.dmg' 'dist/Kepler-*-mac-arm64.zip'; do
+            matches=($want)
+            (( ${#matches[@]} == 1 )) || { echo "::error::Expected exactly one $want, found ${#matches[@]}."; exit 1; }
           done
+          shopt -u nullglob
+          for f in dist/latest.yml dist/Kepler-Setup-*.exe.sha256 dist/Kepler-Setup-*.exe.blockmap \
+                   dist/latest-mac.yml dist/Kepler-*-mac-arm64.dmg.sha256 \
+                   dist/Kepler-*-mac-arm64.zip.sha256 dist/Kepler-*-mac-arm64.zip.blockmap; do
+            [[ -f "$f" ]] || { echo "::error::Missing $f in the downloaded artifacts."; exit 1; }
+          done
+          cat > notes.md <<'NOTES'
+          **Windows 11:** Kepler-Setup-*.exe. It is not signed yet, so Windows SmartScreen will warn: choose More info, then Run anyway. Kepler already installed finds this version by itself once it is published (latest.yml and the .blockmap are for that).
+
+          **Mac (Apple silicon), experimental:** Kepler-*-mac-arm64.dmg. It is signed ad hoc but not notarized, so macOS refuses it the first time. Open the disk image and drag Kepler into Applications, then right-click Kepler and choose Open (or try to open it once, then System Settings > Privacy & Security > Open Anyway). Kepler on a Mac tells you when a new version is out; download it from its release page. The .zip and latest-mac.yml are for that check. Intel Macs are not supported.
+
+          Each .sha256 file holds its file's checksum.
+          NOTES
           prerelease=()
           if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi
           gh release create "$TAG" dist/* \
             --repo "${{ github.repository }}" \
             --draft "${prerelease[@]}" \
             --title "Kepler ${{ github.ref_name }}" \
-            --notes "Windows 11 installer. It is not signed yet, so Windows SmartScreen will warn: choose More info, then Run anyway. The .sha256 file holds the installer's checksum. Kepler already installed finds this version by itself once it is published; latest.yml and the .blockmap are for that."
+            --notes-file notes.md
