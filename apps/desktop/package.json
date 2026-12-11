@@ -3,7 +3,7 @@
   "productName": "Kepler",
   "description": "One shared, local memory for Claude Code and Claude Desktop.",
   "author": "Kepler",
-  "version": "0.1.0-beta.1",
+  "version": "0.1.0-beta.2",
   "private": true,
   "license": "AGPL-3.0-only",
   "main": "out/main/index.js",

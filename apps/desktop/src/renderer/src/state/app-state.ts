@@ -197,7 +197,13 @@ const leaveMoon = (s: AppState): AppState => (s.nav.to.kind === "moon" ? navTo(s
 
 /** The space is behind something that takes the input: a sheet, the palette or a dialog. */
 export function spaceDimmed(s: AppState): boolean {
-  return s.sheet !== null || s.paletteOpen || s.confirmDiscard || s.firstRun !== null;
+  return (
+    s.sheet !== null ||
+    s.editing === "new" ||
+    s.paletteOpen ||
+    s.confirmDiscard ||
+    s.firstRun !== null
+  );
 }
 
 /** A memory was picked (or let go): the camera goes to its moon, or back to the focus. */

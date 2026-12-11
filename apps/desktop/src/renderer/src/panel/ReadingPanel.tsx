@@ -10,7 +10,7 @@ import { useMemory, useProjects } from "../data/queries";
 import { RpcError } from "../rpc";
 import { MemoryBody } from "../sheets/docs/MemoryBody";
 import { useLinger } from "../shell/useLinger";
-import { focusedProjectId, useAppState } from "../state/app-state";
+import { useAppState } from "../state/app-state";
 import { loadDraft } from "./drafts";
 import { History } from "./History";
 import { Links, SupersedesNotice } from "./Links";
@@ -48,19 +48,14 @@ export function panelWidth(stored: number | null, wide: boolean, viewport: numbe
 }
 /** How long the panel takes to slide away (--dur: one step faster than it slides in). */
 const CLOSE_MS = 240;
-/** What the panel shows when it holds the new-memory editor. */
-const NEW = "new";
-
 /**
  * The reading panel: the memory detail screen, sliding in on the right when a memory is
- * selected, and the new-memory editor. Read, edit in place, history (the panel widens), links,
+ * selected. Read, edit in place, history (the panel widens), links,
  * merge, archive, delete forever. Esc is the window's (useShortcuts): it closes the panel.
- * `newKey` changes when a new memory's draft is thrown away, so the next one starts empty.
  */
-export function ReadingPanel({ newKey = 0 }: { newKey?: number }) {
+export function ReadingPanel() {
   const [state] = useAppState();
   const id = state.selectedMemoryId;
-  const isNew = state.editing === "new";
   const [view, setView] = useState<View>("memory");
   const [viewFor, setViewFor] = useState(id);
   // A different memory opens on its text, not on the last one's history. Closing keeps the view
@@ -69,8 +64,9 @@ export function ReadingPanel({ newKey = 0 }: { newKey?: number }) {
     setViewFor(id);
     setView("memory");
   }
-  const open = id !== null || isNew;
-  const wide = !isNew && view === "history";
+  // A new memory has its own page now (sheets/NewMemoryPage), not this panel.
+  const open = id !== null;
+  const wide = view === "history";
   // Reading and History keep their own widths, each dragged from the panel's left edge.
   const [stored, setStored, resetStored] = useStoredSize(wide ? "panel.history" : "panel");
   // Fitted on every render and on every window resize: a size stored on a wider screen shrinks.
@@ -78,7 +74,7 @@ export function ReadingPanel({ newKey = 0 }: { newKey?: number }) {
   const width = panelWidth(stored, wide, viewport);
   const panel = useRef<HTMLElement>(null);
   // What the panel shows: while it closes, the last memory stays (inert) and slides away with it.
-  const shown = useLinger(isNew ? NEW : id, CLOSE_MS);
+  const shown = useLinger(id, CLOSE_MS);
   const closing = !open;
 
   // A sheet behind the panel makes room for it: it ends where the panel begins (SheetFrame).
@@ -113,7 +109,7 @@ export function ReadingPanel({ newKey = 0 }: { newKey?: number }) {
       inert={closing}
       // The panel is where the focus lands when it opens (useFocusReturn); not a Tab stop.
       tabIndex={-1}
-      aria-label={shown === NEW ? "New memory" : "Memory"}
+      aria-label="Memory"
     >
       <ResizeHandle
         edge="left"
@@ -127,11 +123,7 @@ export function ReadingPanel({ newKey = 0 }: { newKey?: number }) {
           grow: -1,
         }}
       />
-      {shown === NEW ? (
-        <NewMemory key={`new-${newKey}`} />
-      ) : (
-        <ExistingMemory key={shown} id={shown} view={view} setView={setView} />
-      )}
+      {shown && <ExistingMemory key={shown} id={shown} view={view} setView={setView} />}
     </aside>
   );
 }
@@ -207,25 +199,6 @@ function CloseButton() {
     >
       {back ? <BackIcon /> : <ClearIcon />}
     </button>
-  );
-}
-
-function NewMemory() {
-  const [state] = useAppState();
-  return (
-    <>
-      <header className={styles.header}>
-        <div className={styles.meta}>
-          <h2 className={styles.panelTitle}>New memory</h2>
-        </div>
-        <div className={styles.tools}>
-          <CloseButton />
-        </div>
-      </header>
-      <div className={styles.scroll}>
-        <MemoryEditor defaultProject={focusedProjectId(state)} />
-      </div>
-    </>
   );
 }
 
