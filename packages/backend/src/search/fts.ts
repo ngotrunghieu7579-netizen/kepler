@@ -1,5 +1,6 @@
 // Full-text queries over memory_fts and doc_chunk_fts. Plain reads, no zod, no ops.
 import type { Db } from "../db/connection.js";
+import { notSuperseded } from "../db/supersedes.js";
 import type { MemoryKind } from "../types.js";
 
 const MAX_TOKENS = 12;
@@ -15,6 +16,8 @@ export function ftsQuery(text: string): { and: string; or: string } | null {
 
 export interface SearchFilter {
   includeArchived: boolean;
+  /** Also memories replaced by a live memory through a `supersedes` link (db/supersedes.ts). */
+  includeSuperseded?: boolean;
   /** Set: memories of this project or general, documents of this project only. */
   projectId?: string;
   kinds?: readonly MemoryKind[];
@@ -49,6 +52,7 @@ export function ftsMemories(db: Db, match: string, f: SearchFilter): MemoryCandi
   if (!f.includeArchived) {
     where.push("m.archived = 0", "coalesce(p.archived, 0) = 0", "coalesce(s.archived, 0) = 0");
   }
+  if (!f.includeSuperseded) where.push(notSuperseded("m"));
   if (f.projectId !== undefined) {
     where.push("(m.project_id = ? or m.project_id is null)");
     args.push(f.projectId);
@@ -138,6 +142,7 @@ export function likeMemories(
   if (!f.includeArchived) {
     where.push("m.archived = 0", "coalesce(p.archived, 0) = 0", "coalesce(s.archived, 0) = 0");
   }
+  if (!f.includeSuperseded) where.push(notSuperseded("m"));
   if (f.projectId !== undefined) {
     where.push("(m.project_id = ? or m.project_id is null)");
     args.push(f.projectId);

@@ -4,6 +4,7 @@ import type { Db } from "./connection.js";
 import { normalizeFolder } from "./folders.js";
 import { rowToMemory } from "./memory-rows.js";
 import { rowToSession } from "./session-rows.js";
+import { notSuperseded } from "./supersedes.js";
 
 type MemoryRow = Parameters<typeof rowToMemory>[0];
 type SessionRow = Parameters<typeof rowToSession>[0];
@@ -52,11 +53,12 @@ export function briefedWithPinned(db: Db, projectId: string, limit: number): Bri
   return out;
 }
 
-/** Unarchived decision memories of a project, newest first. */
+/** Unarchived decision memories of a project, newest first. Superseded ones are left out unless pinned. */
 export function projectDecisions(db: Db, projectId: string, limit: number): Memory[] {
   const rows = db
     .prepare(
-      `select * from memory where kind = 'decision' and archived = 0 and project_id = :projectId
+      `select * from memory m where kind = 'decision' and archived = 0 and project_id = :projectId
+         and ${notSuperseded("m")}
        order by updated_at desc, rowid desc limit :limit`,
     )
     .all({ projectId, limit }) as MemoryRow[];
@@ -128,7 +130,10 @@ function folderKeyOf(folder: string | null): string | null {
   }
 }
 
-/** Unarchived memories created after `since` (an ISO time), except session summaries. General ones, plus the project's. Newest first. */
+/**
+ * Unarchived memories created after `since` (an ISO time), except session summaries and superseded
+ * ones (unless pinned). General ones, plus the project's. Newest first.
+ */
 export function memoriesSince(
   db: Db,
   projectId: string | null,
@@ -137,9 +142,9 @@ export function memoriesSince(
 ): Memory[] {
   const rows = db
     .prepare(
-      `select * from memory
+      `select * from memory m
        where archived = 0 and kind != 'session_summary' and created_at > :since
-         and (project_id is null or project_id = :projectId)
+         and (project_id is null or project_id = :projectId) and ${notSuperseded("m")}
        order by created_at desc, rowid desc limit :limit`,
     )
     .all({ projectId, since, limit }) as MemoryRow[];

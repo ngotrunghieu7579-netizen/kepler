@@ -163,4 +163,9 @@ export type SearchHit = {
   pinned: boolean;
   updatedAt: string;
   score: number;
+  /**
+   * Memories and sessions only: the newest live memory that replaces this one (a `supersedes`
+   * link). Set only when a replaced memory is shown, that is pinned or include_superseded.
+   */
+  replacedBy?: { id: string; title: string };
 };

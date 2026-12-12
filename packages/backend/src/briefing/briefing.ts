@@ -12,6 +12,7 @@ import {
 import { oneLine } from "../db/fold.js";
 import type { Store } from "../db/open.js";
 import { getProjectRow } from "../db/project-rows.js";
+import { liveReplacers, type Replacer } from "../db/supersedes.js";
 import type { Memory } from "../types.js";
 import { SAVE_GUIDANCE } from "./guidance.js";
 
@@ -92,9 +93,17 @@ const safeLines = (text: string): string[] =>
     .filter((l) => l.trim() !== "")
     .map(safeLine);
 
-const memoryItem = (m: Memory): string[] => [
-  `- ${nameText(m.title)} (id ${m.id}): ${clip(firstLine(m.body), MAX_LINE)}`,
-];
+/**
+ * One memory as a list item. A pinned memory that a newer one replaces stays in the briefing (the pin
+ * is the user's word) but names its replacement, so Claude reads the newer one.
+ */
+const memoryItem =
+  (replacers: Map<string, Replacer[]>) =>
+  (m: Memory): string[] => {
+    const newest = replacers.get(m.id)?.[0];
+    const replaced = newest ? `, replaced by ${nameText(newest.title, 80)} id ${newest.id}` : "";
+    return [`- ${nameText(m.title)} (id ${m.id}${replaced}): ${clip(firstLine(m.body), MAX_LINE)}`];
+  };
 
 function renderSection(s: Section): string[] {
   const out = [`## ${s.heading}`, ""];
@@ -176,10 +185,22 @@ export function buildBriefing(
   const project = projectId ? getProjectRow(db, projectId) : undefined;
   const activeProject = project && !project.archived ? project : undefined;
 
-  const about: Block = {
-    items: pinnedMemories(db, null, ABOUT_LIMIT).map(memoryItem),
-    trimmed: false,
-  };
+  const aboutPinned = pinnedMemories(db, null, ABOUT_LIMIT);
+  const projectPinned = activeProject
+    ? pinnedMemories(db, activeProject.id, PROJECT_PINNED_LIMIT)
+    : [];
+  const briefedWith = activeProject
+    ? briefedWithPinned(db, activeProject.id, PROJECT_PINNED_LIMIT)
+    : [];
+  // Decisions skip superseded memories already; only pinned ones can be shown while replaced.
+  const item = memoryItem(
+    liveReplacers(
+      db,
+      [...aboutPinned, ...projectPinned, ...briefedWith.flatMap((b) => b.pinned)].map((m) => m.id),
+    ),
+  );
+
+  const about: Block = { items: aboutPinned.map(item), trimmed: false };
 
   const preamble: string[] = [];
   if (sessionId) preamble.push(`This session: id ${sessionId}`);
@@ -207,7 +228,7 @@ export function buildBriefing(
   const sections: Section[] = [{ heading: "About you", blocks: [about] }];
 
   if (activeProject) {
-    const pinned = pinnedMemories(db, activeProject.id, PROJECT_PINNED_LIMIT);
+    const pinned = projectPinned;
     const pinnedIds = new Set(pinned.map((m) => m.id));
     const decisions = projectDecisions(db, activeProject.id, DECISION_LIMIT + PROJECT_PINNED_LIMIT)
       .filter((m) => !pinnedIds.has(m.id))
@@ -217,17 +238,17 @@ export function buildBriefing(
       always: true,
       intro: clip(safeLines(activeProject.description).join("\n"), MAX_INTRO) || undefined,
       blocks: [
-        { heading: "Pinned:", items: pinned.map(memoryItem), trimmed: false },
-        { heading: "Recent decisions:", items: decisions.map(memoryItem), trimmed: false },
+        { heading: "Pinned:", items: pinned.map(item), trimmed: false },
+        { heading: "Recent decisions:", items: decisions.map(item), trimmed: false },
         {
           heading: "Documents:",
           items: liveDocPaths(db, activeProject.id, DOC_LIMIT).map((p) => [`- ${p}`]),
           trimmed: false,
         },
-        ...briefedWithPinned(db, activeProject.id, PROJECT_PINNED_LIMIT).map(
+        ...briefedWith.map(
           ({ projectName, pinned: briefed }): Block => ({
             heading: `Pinned in ${nameText(projectName)}:`,
-            items: briefed.map(memoryItem),
+            items: briefed.map(item),
             trimmed: false,
           }),
         ),
