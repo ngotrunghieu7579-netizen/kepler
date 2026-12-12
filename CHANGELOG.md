@@ -15,6 +15,16 @@ those headings into coloured tags. A tag with no section here makes no release.
   Windows or Mac to the Kepler website, so active installs can be counted. No ID, nothing about you
   or your memory. Each send is listed under **What leaves this PC**, and a failure is ignored.
 
+### Changed
+
+- **A memory that was replaced no longer shows up in search or the briefing.** When a newer
+  memory replaces an older one (a "supersedes" link, for example "SQLite replaces Postgres"), the
+  older one is left out of search and of the briefing Claude gets at the start of a session, so
+  Claude no longer finds the old fact next to the new one. Nothing is deleted: the old memory keeps
+  its history and still opens from the list. A pinned memory is never hidden; it shows which memory
+  replaced it. If the newer memory is archived or the link is removed, the old one comes back.
+  Claude can still ask for replaced memories when it needs them (`include_superseded`).
+
 ## 0.1.0-beta.2.2 (2026-12-11)
 
 ### New
