@@ -17,6 +17,8 @@ function linkLabel(link: LinkView): string {
       return link.direction === "out" ? "Replaces" : "Replaced by";
     case "derived_from":
       return link.direction === "out" ? "Derived from" : "Source of";
+    case "conflicts_with":
+      return "Conflicts with";
   }
 }
 

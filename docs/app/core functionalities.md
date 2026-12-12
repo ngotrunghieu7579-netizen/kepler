@@ -48,7 +48,7 @@ All tools land in milestone 1. The list is long because of the main rule; **Buil
 | Tool | What it does | Status |
 |---|---|---|
 | `memory_briefing(project?, path?)` | Returns the briefing (§2.1). Claude Desktop and Codex are told to call it at the start of a chat. With `path` (the folder Codex works in) it finds the project as Claude Code's start hook does: the linked folder, nothing for an ignored one, else a guess the user confirms. | Proposed, done (`path`: 2026-12-08) |
-| `memory_search(query, project?, kinds?, include_archived?, include_superseded?, limit?)` | Search across memories, session summaries and documents (§4). Returns snippets and ids. Memories replaced through a `supersedes` link are left out unless `include_superseded`; a replaced one that is shown carries `replacedBy` ([superseded memories](superseded-memories.md)). | Proposed, done (`include_superseded`: 2026-12-12) |
+| `memory_search(query, project?, kinds?, include_archived?, include_superseded?, limit?)` | Search across memories, session summaries and documents (§4). Returns snippets and ids. Memories replaced through a `supersedes` link are left out unless `include_superseded`; a replaced one that is shown carries `replacedBy` ([superseded memories](superseded-memories.md)). A hit in an unresolved `conflicts_with` conflict carries `conflictsWith` with the other memory's title and first line ([conflicting memories](conflicting-memories.md)). | Proposed, done (`include_superseded`: 2026-12-12) |
 | `memory_list(project?, general?, kinds?, pinned?, source?, archived?, changed_since?, changed_before?, ids?, sort?, offset?, limit?, include_body?)` | Lists memories page by page without a query (newest change first, created or title), with a total and the next offset. Snippets by default, full bodies on request (50 a page), or several memories by id. Session summaries are left out unless asked for. Answers "list all my memories". | Proposed 2026-12-08, done |
 | `memory_stats()` | Counts what Kepler holds: memories by kind and source, pinned, archived and general; sessions by client, unsummarized and unfiled; each project's memories, sessions and documents. | Proposed 2026-12-08, done |
 | `memory_get(id)` | One memory in full: body, kind, project, pinned, source, links, the session it came from. | Proposed, done |
@@ -64,7 +64,7 @@ All tools land in milestone 1. The list is long because of the main rule; **Buil
 
 | Tool | What it does | Status |
 |---|---|---|
-| `memory_link(from, to, kind)` | Connects two memories: `related`, `supersedes` or `derived_from`. With `supersedes`, the old memory drops out of search and briefings while the newer one is live ([superseded memories](superseded-memories.md)). | Proposed, done |
+| `memory_link(from, to, kind)` | Connects two memories: `related`, `supersedes`, `derived_from` or `conflicts_with`. With `supersedes`, the old memory drops out of search and briefings while the newer one is live ([superseded memories](superseded-memories.md)). `conflicts_with` is symmetric and flags two memories that disagree: search and the briefing show both, and Claude asks the user which is right ([conflicting memories](conflicting-memories.md)). | Proposed, done (`conflicts_with`: 2026-12-12) |
 | `memory_unlink(from, to)` | Removes a wrong link. | Proposed, done |
 
 ### 1.3 Projects and folders
@@ -158,7 +158,7 @@ Runs without the app open, as a separate worker process started by the hooks, MC
 |---|---|---|---|
 | Capture session | Copies a Claude Code transcript (again whenever it has grown) and updates the session row. | Proposed, done | 2 |
 | Summarize session | Writes one session summary by running headless `claude -p` on the user's subscription (`haiku` by default, `summarizer.model` in `config.json`). Backlog sessions are paced at least 2 minutes apart. | Agreed 2026-12-03, done | 2 |
-| Extract memories | Pulls new facts, preferences and decisions out of the session as separate memories, checks for duplicates, and links them to the session (`derived_from`). It only adds: a replaced memory gets a `supersedes` link, never an update or archive. | Agreed 2026-12-03, done | 2 |
+| Extract memories | Pulls new facts, preferences and decisions out of the session as separate memories, checks for duplicates, and links them to the session (`derived_from`). It only adds: a replaced memory gets a `supersedes` link, and one that only disagrees gets a `conflicts_with` link, never an update or archive. | Agreed 2026-12-03, done | 2 |
 | Embed | Gives a memory or document chunk its meaning-vector when the model is ready. | Proposed, done | 1 |
 | Re-index documents | Re-reads Markdown files changed outside the app: a new file becomes a document, an edit becomes a version by "outside editor". Runs in the app's back end when the folder watcher reports a change, once at start, and before the Documents view lists a project (not a queued job). | Proposed, done | 5 |
 | The space's layout | No job: orbits and kind rings are computed from the live data each time the scene is read (the `layout` job was removed 2026-12-05). | Agreed 2026-12-05, done | 4 |

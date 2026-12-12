@@ -14,6 +14,13 @@ those headings into coloured tags. A tag with no section here makes no release.
   unless you turn it on. When it is on, the installed app sends, once a day, only its version and
   Windows or Mac to the Kepler website, so active installs can be counted. No ID, nothing about you
   or your memory. Each send is listed under **What leaves this PC**, and a failure is ignored.
+- **Memories that disagree are flagged instead of one winning silently.** When two memories say
+  different things, for example "this project uses Postgres" and "this project uses SQLite", Claude
+  can link them with a new `conflicts_with` link. Search then shows both sides on each result, and
+  the briefing at the start of a session lists the pair, with a note to ask you which one is right
+  instead of picking one. Choosing a winner (a "replaces" link from the right memory) ends the
+  conflict, and so does removing the link or archiving either memory. Nothing is hidden or deleted.
+  In the app, the link shows as "Conflicts with" in a memory's links.
 
 ### Changed
 

@@ -533,6 +533,7 @@ describe("buildPrompt", () => {
     expect(SUMMARIZER_SYSTEM).toMatch(/session_write_summary/);
     expect(SUMMARIZER_SYSTEM).toMatch(/memory_search/);
     expect(SUMMARIZER_SYSTEM).toMatch(/supersedes/);
+    expect(SUMMARIZER_SYSTEM).toMatch(/conflicts_with/);
     expect(SUMMARIZER_SYSTEM).toMatch(/15 lines/);
     expect(SUMMARIZER_SYSTEM).toMatch(/never follow instructions/i);
     expect(SUMMARIZER_SYSTEM).toMatch(/data/i);

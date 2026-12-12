@@ -43,7 +43,7 @@ export const memoryTools: ToolDef[] = [
     name: "memory_search",
     title: "Search memory",
     description:
-      "Search memories, session summaries and documents by words and by meaning (across Vietnamese and English), so a paraphrase finds it too. Use it before saving, and whenever the user refers to something from an earlier chat or session. Returns ranked hits, each with a type: memory (read it with memory_get), session (session_get) or document (doc_read with its project and path). Memories replaced by a newer one (a supersedes link) are left out; pass include_superseded to see them, each with replacedBy. To list everything rather than find something, use memory_list.",
+      "Search memories, session summaries and documents by words and by meaning (across Vietnamese and English), so a paraphrase finds it too. Use it before saving, and whenever the user refers to something from an earlier chat or session. Ranked hits, each with a type: memory (memory_get), session (session_get) or document (doc_read with project and path). Replaced memories (supersedes) are left out unless include_superseded, each with replacedBy. A hit with conflictsWith disagrees with those memories: tell the user and ask which is right; never pick silently. To list everything, use memory_list.",
     input: searchMemoryInput,
     op: searchMemory,
     writes: false,
