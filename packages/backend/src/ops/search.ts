@@ -1,6 +1,7 @@
 // Keyword search over memories, session summaries and documents.
 import { z } from "zod";
 import type { Store } from "../db/open.js";
+import { liveReplacers } from "../db/supersedes.js";
 import { embed, embedderAvailable, embedderLoaded } from "../embed/model.js";
 import {
   type ChunkCandidate,
@@ -28,6 +29,12 @@ export const searchMemoryInput = z.object({
       "Only memories of these kinds (session_summary for session summaries). Documents are left out when kinds is given",
     ),
   include_archived: z.boolean().default(false).describe("Also search archived items"),
+  include_superseded: z
+    .boolean()
+    .default(false)
+    .describe(
+      "Also return memories that a newer memory replaces (a supersedes link). They are left out by default; each one shown says what replaced it in replacedBy",
+    ),
   limit: z
     .number()
     .int()
@@ -62,6 +69,7 @@ export async function searchMemory(
   const projectId = input.project ? resolveProject(store, input.project).id : undefined;
   const filter: SearchFilter = {
     includeArchived: input.include_archived,
+    includeSuperseded: input.include_superseded,
     projectId,
     kinds: input.kinds,
   };
@@ -119,7 +127,22 @@ export async function searchMemory(
     ...[...chunks.values()].map((c) => documentHit(c, scores, projectId, now)),
   ];
   hits.sort((a, b) => b.score - a.score || b.updatedAt.localeCompare(a.updatedAt));
-  return hits.slice(0, input.limit);
+  const top = hits.slice(0, input.limit);
+  // A replaced memory still shown (pinned, or asked for) says what replaced it.
+  const memoryIdOf = new Map(
+    [...memories.values()].map((m) => [
+      m.kind === "session_summary" && m.sessionId ? m.sessionId : m.id,
+      m.id,
+    ]),
+  );
+  const shown = top.filter((h) => h.type !== "document").map((h) => memoryIdOf.get(h.id) ?? h.id);
+  const replacers = liveReplacers(store.db, shown);
+  for (const h of top) {
+    if (h.type === "document") continue;
+    const newest = replacers.get(memoryIdOf.get(h.id) ?? h.id)?.[0];
+    if (newest) h.replacedBy = newest;
+  }
+  return top;
 }
 
 function memoryHit(

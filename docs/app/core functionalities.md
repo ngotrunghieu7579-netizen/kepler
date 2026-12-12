@@ -48,7 +48,7 @@ All tools land in milestone 1. The list is long because of the main rule; **Buil
 | Tool | What it does | Status |
 |---|---|---|
 | `memory_briefing(project?, path?)` | Returns the briefing (§2.1). Claude Desktop and Codex are told to call it at the start of a chat. With `path` (the folder Codex works in) it finds the project as Claude Code's start hook does: the linked folder, nothing for an ignored one, else a guess the user confirms. | Proposed, done (`path`: 2026-12-08) |
-| `memory_search(query, project?, kinds?, include_archived?, limit?)` | Search across memories, session summaries and documents (§4). Returns snippets and ids. | Proposed, done |
+| `memory_search(query, project?, kinds?, include_archived?, include_superseded?, limit?)` | Search across memories, session summaries and documents (§4). Returns snippets and ids. Memories replaced through a `supersedes` link are left out unless `include_superseded`; a replaced one that is shown carries `replacedBy` ([superseded memories](superseded-memories.md)). | Proposed, done (`include_superseded`: 2026-12-12) |
 | `memory_list(project?, general?, kinds?, pinned?, source?, archived?, changed_since?, changed_before?, ids?, sort?, offset?, limit?, include_body?)` | Lists memories page by page without a query (newest change first, created or title), with a total and the next offset. Snippets by default, full bodies on request (50 a page), or several memories by id. Session summaries are left out unless asked for. Answers "list all my memories". | Proposed 2026-12-08, done |
 | `memory_stats()` | Counts what Kepler holds: memories by kind and source, pinned, archived and general; sessions by client, unsummarized and unfiled; each project's memories, sessions and documents. | Proposed 2026-12-08, done |
 | `memory_get(id)` | One memory in full: body, kind, project, pinned, source, links, the session it came from. | Proposed, done |
@@ -64,7 +64,7 @@ All tools land in milestone 1. The list is long because of the main rule; **Buil
 
 | Tool | What it does | Status |
 |---|---|---|
-| `memory_link(from, to, kind)` | Connects two memories: `related`, `supersedes` or `derived_from`. | Proposed, done |
+| `memory_link(from, to, kind)` | Connects two memories: `related`, `supersedes` or `derived_from`. With `supersedes`, the old memory drops out of search and briefings while the newer one is live ([superseded memories](superseded-memories.md)). | Proposed, done |
 | `memory_unlink(from, to)` | Removes a wrong link. | Proposed, done |
 
 ### 1.3 Projects and folders

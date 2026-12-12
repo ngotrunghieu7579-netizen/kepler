@@ -2,6 +2,7 @@
 // They apply the same visibility rules as keyword search, so a vector hit never shows what a
 // keyword hit would hide. Plain reads, no zod, no ops.
 import type { Db } from "../db/connection.js";
+import { notSuperseded } from "../db/supersedes.js";
 import type { MemoryKind } from "../types.js";
 import { CANDIDATES, type ChunkCandidate, type MemoryCandidate, type SearchFilter } from "./fts.js";
 
@@ -70,6 +71,7 @@ export function vectorMemories(
   if (!f.includeArchived) {
     where.push("m.archived = 0", "coalesce(p.archived, 0) = 0", "coalesce(s.archived, 0) = 0");
   }
+  if (!f.includeSuperseded) where.push(notSuperseded("m"));
   if (f.projectId !== undefined) {
     where.push("(m.project_id = ? or m.project_id is null)");
     args.push(f.projectId);
