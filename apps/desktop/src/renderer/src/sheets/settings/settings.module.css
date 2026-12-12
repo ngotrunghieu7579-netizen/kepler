@@ -562,6 +562,11 @@
   line-height: 1.45;
 }
 
+/* Settings → Updates: the usage count's row, under the update button and its answer. */
+.usageCount {
+  margin-top: 20px;
+}
+
 .rowValue {
   color: var(--body);
   font-size: 13px;

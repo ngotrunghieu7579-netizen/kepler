@@ -98,11 +98,12 @@ Every change to a memory or a document keeps the version before it. Compare two 
 
 Everything stays on your computer, in `~/Kepler` (`%USERPROFILE%\Kepler` on Windows). Summaries are written by `claude -p` on your own Claude subscription. Kepler has no API key and sends none of your data anywhere else.
 
-Three things go out, and **Settings → What leaves this PC** lists them in the app:
+Three things go out, a fourth only if you turn it on, and **Settings → What leaves this PC** lists them in the app:
 
 - the session transcript, to Claude, when a summary is written;
 - the search model, downloaded once from Hugging Face when you choose **Download model**;
-- update checks: the installed app asks this repo's GitHub Releases for a new version at start and every 4 hours, and downloads it. That request carries nothing from your memory.
+- update checks: the installed app asks this repo's GitHub Releases for a new version at start and every 4 hours, and downloads it. That request carries nothing from your memory;
+- the usage count, **off unless you turn it on** (**Settings → Updates → Share an anonymous daily usage count**): once a day, the app version and "windows" or "mac", sent to the Kepler website so active installs can be counted. No ID, nothing about you or your memory.
 
 <br clear="right">
 

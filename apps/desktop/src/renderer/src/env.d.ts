@@ -16,6 +16,10 @@ interface Window {
     getGraphicsQuality(): Promise<GraphicsQuality>;
     /** Rejects, with a sentence to show, when config.json can't be written. */
     setGraphicsQuality(value: GraphicsQuality): Promise<void>;
+    /** Whether the anonymous daily usage count is on. Missing in tests that don't give it. */
+    getUsagePing?(): Promise<boolean>;
+    /** Rejects, with a sentence to show, when config.json can't be written. */
+    setUsagePing?(enabled: boolean): Promise<void>;
     /** Whether first-run setup was finished or skipped. */
     getFirstRunDone(): Promise<boolean>;
     /** Records that setup is over. Rejects, with a sentence to show, when config.json can't be written. */

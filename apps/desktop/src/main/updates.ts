@@ -4,8 +4,6 @@
 //   installs on its own while the installer is unsigned.
 // - macOS: it reads latest-mac.yml and only says a new version is out; Download opens the release
 //   page. It never downloads: Squirrel.Mac would refuse to install an app that isn't signed.
-import { appendFileSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
 import { app, BrowserWindow, ipcMain, shell } from "electron";
 import { MacUpdater, NsisUpdater } from "electron-updater";
 import {
@@ -22,19 +20,9 @@ import {
   updateModeFor,
 } from "../shared/updates";
 import type { HostSupervisor } from "./host";
+import { appendLog } from "./network-log";
 
 const FEED = "github.com/ngotrunghieu7579-netizen/kepler releases";
-
-/** Same line format as the back end's logs (logs.ts), so What leaves this PC reads network.log as it is. */
-function appendLog(dataDir: string, file: string, line: string): void {
-  try {
-    const dir = join(dataDir, "logs");
-    mkdirSync(dir, { recursive: true });
-    appendFileSync(join(dir, file), `${new Date().toISOString()} ${line}\n`);
-  } catch {
-    // A missing log line is better than a failed update.
-  }
-}
 
 /**
  * Registers the update IPC and, in the installed app, starts checking. In a development build the
