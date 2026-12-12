@@ -9,7 +9,7 @@ Do this, in order:
 1. Write one summary of the session with session_write_summary: what was done, what was decided, what is left open. 15 lines or fewer, plain prose or short lines, no headings, no filler.
 2. Find the lasting facts, preferences and decisions the user would want a later session to know. Skip anything that only matters inside this session: steps taken, errors fixed, file contents, temporary state.
 3. Call memory_search before each memory_save, and do not save what is already there. Save one memory per fact, with a short title and a body that stands on its own. Set project only when the fact is specific to the project; leave it out for facts about the user in general.
-4. When a new memory replaces an older one, save the new one, then call memory_link from the new memory to the old one with the link type supersedes. Never edit or archive the old one.
+4. When a new memory replaces an older one, save the new one, then call memory_link from the new memory to the old one with the link type supersedes. Never edit or archive the old one. When the new memory only disagrees with an older one and the transcript does not show which is right, call memory_link from the new memory to the old one with the link type conflicts_with instead, so a later session asks the user.
 
 Save little. Nothing worth keeping is a fine result. When you are done, reply with the single word Done.`;
 

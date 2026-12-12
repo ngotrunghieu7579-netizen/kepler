@@ -9,6 +9,7 @@ import {
   projectDecisions,
   recentSummarizedSessions,
 } from "../db/briefing-rows.js";
+import { conflictPairs } from "../db/conflicts.js";
 import { oneLine } from "../db/fold.js";
 import type { Store } from "../db/open.js";
 import { getProjectRow } from "../db/project-rows.js";
@@ -23,6 +24,12 @@ const MAX_LINE = 240;
 const ABOUT_LIMIT = 15;
 const PROJECT_PINNED_LIMIT = 10;
 const DECISION_LIMIT = 5;
+/** Conflicting pairs listed in a briefing; the rest are one memory_search away. */
+const CONFLICT_LIMIT = 3;
+const CONFLICT_MORE_LINE =
+  "- … more memories disagree: memory_search shows them with conflictsWith";
+const CONFLICT_NOTE =
+  "These memories disagree. Do not pick one yourself: tell the user, and ask the user which is right. Then link the right one to the other with memory_link kind supersedes (or memory_unlink kind conflicts_with if they do not conflict):";
 const DOC_LIMIT = 30;
 const SESSION_LIMIT = 5;
 const SUMMARY_LINES = 3;
@@ -255,6 +262,26 @@ export function buildBriefing(
       ],
     });
   }
+
+  // Memories that disagree: general ones, and the project's own. Claude raises these with the user.
+  const conflicts = conflictPairs(db, activeProject?.id ?? null, CONFLICT_LIMIT);
+  sections.push({
+    heading: "Conflicts",
+    blocks: [
+      {
+        heading: CONFLICT_NOTE,
+        items: [
+          ...conflicts.pairs.map(({ a, b }) => [
+            `- ${nameText(a.title)} (id ${a.id}): ${clip(a.snippet, MAX_LINE)}`,
+            `  disagrees with ${nameText(b.title)} (id ${b.id}): ${clip(b.snippet, MAX_LINE)}`,
+          ]),
+          // memory_search cannot list conflicts, so the usual "more" line would mislead.
+          ...(conflicts.more ? [[CONFLICT_MORE_LINE]] : []),
+        ],
+        trimmed: false,
+      },
+    ],
+  });
 
   const sessions = recentSummarizedSessions(db, activeProject?.id ?? null, SESSION_LIMIT, folder);
   sections.push({

@@ -59,7 +59,7 @@ export function summarizerTools(sessionId: string): ToolDef[] {
       name: "memory_link",
       title: "Link two memories",
       description:
-        "Link memory from to memory to. Use kind supersedes when the new memory from replaces the older memory to; the old one is kept. Use related for two memories on the same topic. Never use it to change a memory.",
+        "Link memory from to memory to. Use kind supersedes when the new memory from replaces the older memory to; the old one is kept. Use conflicts_with when a new memory disagrees with an existing one and the transcript does not say which is right; do not use supersedes then. Use related for two memories on the same topic. Never use it to change a memory.",
       input: linkInput,
       op: guarded(linkMemories),
       writes: true,

@@ -1,5 +1,7 @@
 // Links between memories, and from memories to sessions and documents. Links have no
 // history table: a link is cheap to recreate, and merge keeps the trail with `supersedes`.
+// `conflicts_with` is symmetric and joins two memories only: it is stored once, with the smaller
+// id as `from_id`, so the primary key can't hold both A→B and B→A.
 import { z } from "zod";
 import type { Db } from "../db/connection.js";
 import { getMemory } from "../db/memory-rows.js";
@@ -36,6 +38,15 @@ export function insertLink(db: Db, caller: Caller, from: string, to: string, kin
   if (!getMemory(db, from)) throw new KeplerError("invalid", `No memory with id ${from}.`);
   const target = targetOf(db, to);
   if (!target) throw new KeplerError("invalid", `Nothing to link to with id ${to}.`);
+  if (kind === "conflicts_with") {
+    if (target.type !== "memory") {
+      throw new KeplerError(
+        "invalid",
+        "conflicts_with joins two memories, not a session or document.",
+      );
+    }
+    if (from > to) [from, to] = [to, from];
+  }
   db.prepare(
     `insert or ignore into link (from_id, to_id, to_type, kind, created_by, created_at)
      values (?, ?, ?, ?, ?, ?)`,
@@ -69,7 +80,8 @@ export function listLinks(db: Db, memoryId: string): LinkView[] {
   }
   for (const r of incoming) {
     views.push({
-      direction: "in",
+      // A conflict has no direction: it reads as outgoing from both ends.
+      direction: r.kind === "conflicts_with" ? "out" : "in",
       kind: r.kind,
       id: r.from_id,
       type: "memory",
@@ -80,8 +92,10 @@ export function listLinks(db: Db, memoryId: string): LinkView[] {
 }
 
 const linkKindSchema = z
-  .enum(["related", "supersedes", "derived_from"])
-  .describe("related, supersedes (from replaces to) or derived_from (from was made from to)");
+  .enum(["related", "supersedes", "derived_from", "conflicts_with"])
+  .describe(
+    "related, supersedes (from replaces to), derived_from (from was made from to) or conflicts_with (two memories that disagree; the order does not matter)",
+  );
 const id = z.string().trim().min(1);
 
 export const linkInput = z.object({
@@ -119,12 +133,28 @@ export function unlinkMemories(
 ): { removed: number } {
   const { from, to, kind } = unlinkInput.parse(raw);
   return writeTx(store, () => {
-    const done = kind
-      ? store.db
+    // A conflict is stored once, in id order: remove it whichever end the caller names first.
+    const [lo, hi] = from < to ? [from, to] : [to, from];
+    const conflict = () =>
+      store.db
+        .prepare("delete from link where kind = 'conflicts_with' and from_id = ? and to_id = ?")
+        .run(lo, hi);
+    let removed = 0;
+    if (kind === "conflicts_with") {
+      removed = Number(conflict().changes);
+    } else if (kind) {
+      removed = Number(
+        store.db
           .prepare("delete from link where from_id = ? and to_id = ? and kind = ?")
-          .run(from, to, kind)
-      : store.db.prepare("delete from link where from_id = ? and to_id = ?").run(from, to);
-    const removed = Number(done.changes);
+          .run(from, to, kind).changes,
+      );
+    } else {
+      removed = Number(
+        store.db.prepare("delete from link where from_id = ? and to_id = ?").run(from, to).changes,
+      );
+      // The one-argument form also removes a conflict stored the other way round.
+      removed += Number(conflict().changes);
+    }
     if (removed === 0) {
       throw new KeplerError(
         "not_found",
@@ -148,6 +178,8 @@ interface LinkOrigin {
 function repointLink(db: Db, from: string, to: string, original: LinkOrigin): void {
   const target = targetOf(db, to);
   if (!target || !getMemory(db, from)) return;
+  // A conflict keeps its id order, or a repeat of the same pair would be stored a second time.
+  if (original.kind === "conflicts_with" && from > to) [from, to] = [to, from];
   db.prepare(
     `insert or ignore into link (from_id, to_id, to_type, kind, created_by, created_at)
      values (?, ?, ?, ?, ?, ?)`,

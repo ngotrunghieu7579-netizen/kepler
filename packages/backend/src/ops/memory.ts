@@ -23,8 +23,10 @@ import { insertLink, listLinks } from "./links.js";
 import { resolveProject } from "./projects.js";
 
 const linkKindSchema = z
-  .enum(["related", "supersedes", "derived_from"])
-  .describe("related, supersedes (this one replaces the other) or derived_from");
+  .enum(["related", "supersedes", "derived_from", "conflicts_with"])
+  .describe(
+    "related, supersedes (this one replaces the other), derived_from or conflicts_with (this one disagrees with the other)",
+  );
 /** The kind a memory tool may set. The enum lists session_summary too, so say why it is refused (B-20). */
 const KIND_TEXT =
   "fact, preference, decision, event or note. session_summary is written only by session_save_summary";
@@ -64,7 +66,7 @@ export const saveMemoryInput = z.object({
     )
     .optional()
     .describe(
-      "Link to other memories: to is a memory id, kind is related, supersedes or derived_from",
+      "Link to other memories: to is a memory id, kind is related, supersedes, derived_from or conflicts_with",
     ),
   reason: z
     .string()

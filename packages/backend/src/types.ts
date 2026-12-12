@@ -90,7 +90,7 @@ export interface DocEntry {
   recycled: boolean;
 }
 
-export type LinkKind = "related" | "supersedes" | "derived_from";
+export type LinkKind = "related" | "supersedes" | "derived_from" | "conflicts_with";
 
 /** One link as seen from a memory: out = this memory links to it, in = it links to this memory. */
 export type LinkView = {
@@ -168,4 +168,10 @@ export type SearchHit = {
    * link). Set only when a replaced memory is shown, that is pinned or include_superseded.
    */
   replacedBy?: { id: string; title: string };
+  /**
+   * Memories and sessions only: the live memories that disagree with this one (a `conflicts_with`
+   * link), each with its title and first line. Set only while the conflict is unresolved, whether
+   * or not the other memory matched the query.
+   */
+  conflictsWith?: { id: string; title: string; snippet: string }[];
 };

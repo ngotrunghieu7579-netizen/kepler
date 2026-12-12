@@ -1,5 +1,6 @@
 // Keyword search over memories, session summaries and documents.
 import { z } from "zod";
+import { liveConflicts } from "../db/conflicts.js";
 import type { Store } from "../db/open.js";
 import { liveReplacers } from "../db/supersedes.js";
 import { embed, embedderAvailable, embedderLoaded } from "../embed/model.js";
@@ -137,10 +138,16 @@ export async function searchMemory(
   );
   const shown = top.filter((h) => h.type !== "document").map((h) => memoryIdOf.get(h.id) ?? h.id);
   const replacers = liveReplacers(store.db, shown);
+  // Memories that disagree with a hit are named on it, matched by the query or not, so the
+  // agent sees both claims and not only whichever ranked higher.
+  const conflicts = liveConflicts(store.db, shown);
   for (const h of top) {
     if (h.type === "document") continue;
-    const newest = replacers.get(memoryIdOf.get(h.id) ?? h.id)?.[0];
+    const memoryId = memoryIdOf.get(h.id) ?? h.id;
+    const newest = replacers.get(memoryId)?.[0];
     if (newest) h.replacedBy = newest;
+    const others = conflicts.get(memoryId);
+    if (others) h.conflictsWith = others;
   }
   return top;
 }

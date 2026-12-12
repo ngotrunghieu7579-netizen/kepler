@@ -1,0 +1,54 @@
+# Conflicting memories
+
+*Decided 2026-12-12. Code: `packages/backend/src/db/conflicts.ts`, tests: `packages/backend/test/conflicts.test.ts`.*
+
+## The problem
+
+Two live memories can disagree: Claude saves "this project uses Postgres" and Codex later saves "this project uses SQLite". [Superseded memories](superseded-memories.md) cover one replacing the other, which needs someone to know which is right. Nothing covered two facts that simply conflict, so search returned whichever ranked higher and the agent never learned a second one existed.
+
+## The policy
+
+Kepler keeps both and **makes the disagreement visible**. It never decides which one is right: that is the user's call. A `conflicts_with` link joins the two memories. While the conflict is unresolved, Claude is told about it in search and in the briefing, and is told to ask the user instead of picking one.
+
+## The link
+
+- `memory_link` with `kind: "conflicts_with"`, or `links` on `memory_save`. It joins **two memories**, not a session or a document.
+- **Symmetric.** The order of the two ids does not matter. It is stored once, the smaller id as `from_id`, so the primary key cannot hold both A→B and B→A. `memory_unlink` removes it whichever memory is named first, with or without `kind`. A memory's links list it as an outgoing link from both ends.
+- No migration: `link.kind` has no CHECK constraint.
+
+## A conflict is live while
+
+Both memories exist and are not archived, neither project is archived, and **neither memory has a live replacer** (a `supersedes` link from a live memory). Nothing is stored on the memories: the state is worked out when read, like superseded memories.
+
+| What happens | Effect |
+|---|---|
+| Add `supersedes` from the right memory to the other | The conflict ends. This is how a conflict is resolved: the user or the agent picks the winner. |
+| Remove that `supersedes` link | The conflict is back. |
+| `memory_unlink` the `conflicts_with` link | Ends it, for "not really a conflict". |
+| Archive either memory, or its project | Ends it; restoring brings it back. |
+| `memory_merge` of one into the other | The link between them is dropped. A conflict with a third memory moves to the kept memory. |
+
+A pinned memory that is replaced stays in search, but the conflict still counts as resolved: the check uses "has a live replacer", not "is hidden".
+
+## Where it shows
+
+| Where | What |
+|---|---|
+| `memory_search` and the app's search | Each hit in a live conflict carries `conflictsWith: [{ id, title, snippet }]` (title and first line of the other memory), **whether or not the other memory matched the query**. Keyword, CJK and meaning search alike, because it is set once after ranking. Hits are not added, so `limit`, ranking and the project filter stay as they were. |
+| Briefing | A "Conflicts" section, at most three pairs, newest first, each as `title (id): first line` then `disagrees with …`, under a note telling Claude not to pick one and to ask the user which is right. It lists pairs where at least one memory is general or in the briefed project. More than three: one line saying more exist. Search marks them with `conflictsWith`, but cannot list them all. |
+| Tool descriptions and the summarizer prompt | `memory_link`, `memory_search`, the save `links` field, the summarizer's `memory_link` and its prompt say what to do: if you cannot tell which fact is right, link `conflicts_with`, tell the user and never pick silently. Claude Desktop does not see the MCP `instructions` field, so the rule has to live in these and in the briefing. |
+| Reading panel | The link shows as "Conflicts with". |
+
+## Alternatives rejected
+
+- **Add the other memory to the results.** It would break `limit`, change the ranking, and ignore the project filter. Annotating the hit gives the agent both claims without that.
+- **Store two rows, one per direction.** Two rows to keep in step, and an unlink that has to find both. One canonical row is simpler and cannot disagree with itself.
+- **Hide or demote one side.** Kepler cannot know which side is right.
+- **A conflict stays until someone deletes the link, even after `supersedes`.** Resolving would then take two steps and leave a stale link behind.
+
+## Follow-ups
+
+- Detecting likely conflicts when a memory is saved (same project, same topic, opposite claim) and suggesting the link. This is hard to do without false alarms, so it was left out.
+- A way to make the link and to resolve a conflict in the app (the reading panel's link picker offers only the other three kinds).
+- The since-note does not list conflicts.
+- A way to list every unresolved conflict at once (`memory_search` only marks hits it returns).
