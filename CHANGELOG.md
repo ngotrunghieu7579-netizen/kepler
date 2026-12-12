@@ -6,6 +6,15 @@ Sort each release under `### New`, `### Changed` and `### Fixed` (also `### Remo
 issues`): the release workflow copies the section into the GitHub release, and the website turns
 those headings into coloured tags. A tag with no section here makes no release.
 
+## Unreleased
+
+### New
+
+- **Share an anonymous daily usage count (opt-in).** A new checkbox in **Settings → Updates**, off
+  unless you turn it on. When it is on, the installed app sends, once a day, only its version and
+  Windows or Mac to the Kepler website, so active installs can be counted. No ID, nothing about you
+  or your memory. Each send is listed under **What leaves this PC**, and a failure is ignored.
+
 ## 0.1.0-beta.2.2 (2026-12-11)
 
 ### New

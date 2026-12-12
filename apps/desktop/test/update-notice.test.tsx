@@ -136,10 +136,11 @@ describe("useUpdates", () => {
 });
 
 describe("Settings → Updates", () => {
-  async function renderUpdates() {
+  async function renderUpdates(extra: Record<string, unknown> = {}) {
     const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
     const { UpdatesSection } = await import("../src/renderer/src/sheets/settings/UpdatesSection");
     (window as unknown as { kepler: unknown }).kepler = {
+      ...extra,
       updates: bridge,
       appInfo: async () => ({ version: "0.1.0-beta.1", dataDir: "C:\\d", logsDir: "C:\\d\\logs" }),
       openFolder: async () => {},
@@ -190,5 +191,40 @@ describe("Settings → Updates", () => {
     await renderUpdates();
     expect(screen.getByText(/doesn't check for updates/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Check for updates" })).toBeNull();
+  });
+
+  it("offers the anonymous usage count, off by default, and saves the choice", async () => {
+    const user = userEvent.setup();
+    const setUsagePing = vi.fn(async () => {});
+    await renderUpdates({ getUsagePing: async () => false, setUsagePing });
+    const box = screen.getByRole("checkbox", {
+      name: "Share an anonymous daily usage count",
+    }) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    expect(
+      screen.getByText(
+        "Once a day, sends only the app version and Windows/Mac, so we can count active users. No ID, nothing about you.",
+      ),
+    ).toBeTruthy();
+    await user.click(box);
+    expect(setUsagePing).toHaveBeenCalledWith(true);
+    expect(box.checked).toBe(true);
+  });
+
+  it("shows the usage count in a development build too, and says why a change failed", async () => {
+    const user = userEvent.setup();
+    bridge.get.mockResolvedValueOnce(snap({ status: "unavailable" }));
+    const setUsagePing = vi.fn(async () => {
+      throw new Error("config.json isn't a valid settings file.");
+    });
+    await renderUpdates({ getUsagePing: async () => true, setUsagePing });
+    const box = screen.getByRole("checkbox", {
+      name: "Share an anonymous daily usage count",
+    }) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    await user.click(box);
+    expect(setUsagePing).toHaveBeenCalledWith(false);
+    expect(box.checked).toBe(true);
+    expect(screen.getByRole("alert").textContent).toContain("isn't a valid settings file");
   });
 });

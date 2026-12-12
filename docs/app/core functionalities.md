@@ -407,8 +407,8 @@ Real Markdown files in the project's folder. Claude reads and writes them with t
 | **Data folder** | Where it is, **Open in Explorer**, **Move…** (moves the data and reconnects Claude). | Proposed, done except **Move…** | 3 (Move… deferred to the M3 follow-ups) |
 | **Backup and export** | Daily backup on or off, how many to keep. **Back up now**. **Restore from backup…** (after a confirm; the current state is backed up first). **Export everything** as Markdown and JSON. | Proposed, done | 3 |
 | ~~**Fonts**~~ | Removed 2026-12-04: the fonts are bundled (Geist since 2026-12-05), nothing to find. | Agreed (removed) | 3 |
-| **What leaves this PC** | A plain list: the Claude Code runs that write summaries (on the subscription, no key), the one-time embedding model download, and update checks (GitHub Releases). Shows the last few outbound calls with time and purpose. | Proposed, done (update checks added 2026-12-10) | 3 |
-| **Updates** | One button, **Check for updates** (**Restart to update** once a version is ready), and one line answering it in words. Nothing else on the page (the user asked, 2026-12-11). | Agreed 2026-12-11, done | — |
+| **What leaves this PC** | A plain list: the Claude Code runs that write summaries (on the subscription, no key), the one-time embedding model download, update checks (GitHub Releases), and the anonymous usage count when it is on. Shows the last few outbound calls with time and purpose. | Proposed, done (update checks added 2026-12-10, usage count 2026-12-12) | 3 |
+| **Updates** | One button, **Check for updates** (**Restart to update** once a version is ready), and one line answering it in words. Below it, since 2026-12-12, the **Share an anonymous daily usage count** checkbox (§8.2). | Agreed 2026-12-11, done | — |
 | **About** | Version, data folder, link to the log folder, and the texture credits (Solar System Scope, CC BY 4.0). | Proposed, done | 3 |
 
 ### 8.1 In-app updates *(Agreed 2026-12-10, replacing "no auto-update in v1")*
@@ -421,6 +421,15 @@ Real Markdown files in the project's folder. Claude reads and writes them with t
 | Settings → Updates | Its own page: **Check for updates**, or **Restart to update** once ready, and one line with the answer in words (checking, up to date, downloading with a percentage, ready, or what went wrong). No other text. About keeps the version. | Agreed 2026-12-11, done |
 | Restart | Stops the back end and the worker, then runs the installer silently and opens Kepler again. The installer ends Claude's `kepler mcp` processes; Claude's configs keep pointing at valid paths (the install folder never changes). Architecture §10. | Agreed, done |
 | Not verified | A real update from one published release to the next: needs two releases. | Open |
+
+### 8.2 Anonymous usage count *(2026-12-12)*
+
+| Feature | Details | Status |
+|---|---|---|
+| Setting | **Settings → Updates → Share an anonymous daily usage count**, a checkbox, **off by default** (opt-in). Stored as `usagePing` in `config.json`. Help line: "Once a day, sends only the app version and Windows/Mac, so we can count active users. No ID, nothing about you." | Done |
+| What is sent | `POST https://kepler-website.vercel.app/api/ping` with `{"version": "<app version>", "os": "windows" \| "mac"}` and nothing else: no ID, no machine details, nothing from the memory. Any other OS sends nothing. Logged in `network.log`, so it shows under What leaves this PC. | Done |
+| When | Installed app only. 30 s after start (with the first update check), then a look every hour that sends when the local calendar day has changed, and once when the setting is turned on. At most once per local day: the day sent is kept as `usagePingLastSent` (YYYY-MM-DD) in `config.json`. | Done |
+| Failures | Ignored, never shown, never slow the app (5 s timeout). Offline or unreachable: the next hourly look tries again. A timeout counts as sent for that day, since the website may have counted it. | Done |
 
 ---
 

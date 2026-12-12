@@ -31,10 +31,13 @@ import {
   isGraphicsQuality,
   readFirstRunDone,
   readGraphicsQuality,
+  readUsagePing,
   writeFirstRunDone,
   writeGraphicsQuality,
+  writeUsagePing,
 } from "./settings";
 import { startUpdates } from "./updates";
+import { startUsagePing } from "./usage-ping";
 import { guardWindow } from "./window-guards";
 
 const dev = !app.isPackaged;
@@ -242,6 +245,19 @@ app.whenReady().then(async () => {
   host = supervisor;
   // In-app updates: only the installed app checks; a development build answers "unavailable".
   startUpdates(paths.dataDir, supervisor);
+  // The anonymous daily usage count: opt-in, installed app only (usage-ping.ts).
+  const usagePing = startUsagePing({
+    dataDir: paths.dataDir,
+    version: app.getVersion(),
+    platform: process.platform,
+    packaged: app.isPackaged,
+  });
+  ipcMain.handle("kepler:usage-ping:get", () => readUsagePing(paths.dataDir).enabled);
+  ipcMain.handle("kepler:usage-ping:set", (_event, value: unknown) => {
+    if (typeof value !== "boolean") throw new Error("The usage count setting must be on or off");
+    writeUsagePing(paths.dataDir, value);
+    if (value) usagePing.nudge();
+  });
   createWindow(supervisor);
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow(supervisor);
