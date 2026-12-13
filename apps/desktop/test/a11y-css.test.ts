@@ -142,6 +142,9 @@ describe("focus is always visible", () => {
       "sheets/SessionsSheet.module.css: .list:focus-visible",
       // The project page's bars: the ring is drawn round the stack inside (.bar:focus-visible .stack).
       "sheets/project/tabs.module.css: .bar:focus-visible",
+      // Ctrl+K search box (2026-12-13): the owner wants no frame; the caret and the open palette show focus.
+      "palette/Palette.module.css: .input",
+      "palette/Palette.module.css: .input:focus-visible",
     ]);
     const offenders = RULES.filter(({ body }) => /outline:\s*(none|0)\s*(;|$)/.test(body)).filter(
       ({ file, selector, body }) => {
@@ -170,7 +173,6 @@ describe("focus is always visible", () => {
     expect(has("sheets/MemoryBrowser.module.css", /\.list:has\(\.box:focus-visible\)/)).toBe(true);
     expect(has("sheets/MemoryBrowser.module.css", /\.read:focus-visible/)).toBe(true);
     expect(has("sheets/MemoryBrowser.module.css", /\.search:focus-within/)).toBe(true);
-    expect(has("palette/Palette.module.css", /\.field:focus-within/)).toBe(true);
     expect(has("panel/MoreMenu.module.css", /\.item:focus-visible/)).toBe(true);
     expect(has("space/MoonMenu.module.css", /\.item:focus-visible/)).toBe(true);
     expect(has("sheets/project/tabs.module.css", /\.bar:focus-visible \.stack/)).toBe(true);

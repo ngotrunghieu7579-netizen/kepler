@@ -8,6 +8,12 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ## Unreleased
 
+### Fixed
+
+- **No more white line round the search box.** Opening Search everything (Ctrl+K) drew a white
+  frame and a light edge along the palette's rounded corners. The palette is now a clean dark panel;
+  the blinking cursor still shows where you type.
+
 ## 0.1.0-beta.2.3 (2026-12-12)
 
 ### New
