@@ -10,6 +10,9 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### New
 
+- **Kepler Discord.** The README now links to the Kepler Discord server, with a badge at the top and a
+  Community section, for questions, feedback and showcases.
+
 - **One memory, more than one topic.** A memory that belongs to two subjects, such as a deploy
   failure caused by a database migration, keeps its home topic and can be listed in up to three
   other topics as well, without a copy. Select memories in a topic and choose **Also list in…**;

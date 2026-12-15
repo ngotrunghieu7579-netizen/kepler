@@ -10,6 +10,7 @@
 [![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue)](LICENSE)
 [![Windows 11](https://img.shields.io/badge/Windows%2011-supported-brightgreen)](#status)
 [![macOS](https://img.shields.io/badge/macOS-experimental-orange)](#status)
+[![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/BGgQrXxQ38)
 
 [**Download**](https://github.com/ngotrunghieu7579-netizen/kepler/releases) · [Website](https://kepler-website.vercel.app/) · [Feature list](docs/app/core%20functionalities.md) · [Architecture](docs/architecture/README.md)
 
@@ -101,6 +102,10 @@ Early beta.
 **Mac first open:** download `Kepler-<version>-mac-arm64.dmg`, open it and drag Kepler into **Applications**, then open it from there: Claude's config files name that path, so don't run Kepler from the disk image. macOS says it can't check the app: right-click Kepler in Applications and choose **Open**, or try once and then choose **Open Anyway** in System Settings → Privacy & Security. Restart Claude Desktop from Kepler asks once for permission to control Claude. Kepler on a Mac tells you when a new version is out and **Download** opens its release page; install it the same way.
 
 **Updates (Windows):** Kepler checks for a new version by itself and downloads it in the background. A pop-up appears as soon as one is found, and says "Kepler X is ready. Restart to update" once it has downloaded. Nothing installs until you click **Restart**, and you can dismiss the pop-up. Settings → Updates has **Check for updates**. A beta build also takes beta releases; a stable build takes stable releases only. After an update, restart Claude Desktop, and run `/mcp` to reconnect Kepler in any Claude Code session that was open.
+
+## Community
+
+Questions, feedback or showcase: join the [Kepler Discord](https://discord.gg/BGgQrXxQ38).
 
 ## Contributing and building
 
