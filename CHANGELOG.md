@@ -8,10 +8,27 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ## Unreleased
 
+## 0.1.0-beta.3.2.3 (2026-12-16)
+
 ### New
 
-- **Personalized handoff prompts.** Copy prompt now includes a note from the previous agent about where to resume and what to verify. Edit or clear the note in the handoff editor. Successors start with a blank note. Handoffs without a note use the standard prompt.
-
+- **Pick up unfinished work in Handoffs.** Save the goal, progress, decisions, blockers and next
+  steps in a project or General. Filter by project or status and see who created the handoff,
+  who has claimed it and which tasks remain.
+- **Continue in another agent.** Choose **Copy prompt** on an open handoff and paste it into a
+  connected agent. The prompt includes the handoff ID and instructions for retrieving the latest
+  revision. The agent uses its own access and claims the work before updating it. History keeps
+  earlier revisions and links to follow-up handoffs.
+- **Personalized handoff prompts.** Copy prompt now includes a note from the previous agent about
+  where to resume and what to verify. Edit or clear the note in the handoff editor. Successors
+  start with a blank note. Handoffs without a note use the standard prompt.
+- **Keep evidence with the work.** Attach local copies or link files, URLs, memories and skills.
+  Preview supported images, documents, logs and media in Kepler. In **Handoff permissions**,
+  choose which projects each connection can access and which linked files it can read.
+- **See linked GitHub pull requests.** Open a PR from the list or reader. Status checks are on
+  by default and send the repository owner, name and PR number to GitHub without signing in,
+  even for private repository links. Kepler caches the last known status locally. Turn checks
+  off in **Handoff permissions** to keep links offline.
 - **One memory, more than one topic.** A memory that belongs to two subjects, such as a deploy
   failure caused by a database migration, keeps its home topic and can be listed in up to three
   other topics as well, without a copy. Select memories in a topic and choose **Also list in…**;
