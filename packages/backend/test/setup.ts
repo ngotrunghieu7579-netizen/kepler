@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll } from "vitest";
@@ -7,7 +7,10 @@ import { afterAll } from "vitest";
 // goes under one per-file root, which is removed when the file ends (global-setup.ts sweeps what
 // was still locked then). os.tmpdir() reads these
 // variables each time it is called, so setting them here covers helpers and child processes alike.
-const root = mkdtempSync(join(tmpdir(), `kepler-test-${process.env.KEPLER_TEST_RUN ?? "adhoc"}-`));
+// Windows runners may use an 8.3 alias in TEMP. Use the same long path as
+// native file checks without relaxing attachment grant or symlink validation.
+const base = process.platform === "win32" ? realpathSync.native(tmpdir()) : tmpdir();
+const root = mkdtempSync(join(base, `kepler-test-${process.env.KEPLER_TEST_RUN ?? "adhoc"}-`));
 for (const name of ["TEMP", "TMP", "TMPDIR"]) process.env[name] = root;
 
 const removeRoot = (): void => {
