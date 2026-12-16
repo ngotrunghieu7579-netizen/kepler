@@ -1,12 +1,12 @@
-import type { Memory, MemoryDetail } from "@kepler/backend/protocol";
+import type { Memory, MemoryDetail, MemoryTrace } from "@kepler/backend/protocol";
 
-import { type MouseEvent, useEffect, useRef, useState } from "react";
+import { type MouseEvent, useEffect, useId, useRef, useState } from "react";
 import controls from "../components/controls.module.css";
-import { BackIcon, ClearIcon, EditIcon, HistoryIcon } from "../components/icons";
+import { BackIcon, ChevronIcon, ClearIcon, EditIcon, HistoryIcon } from "../components/icons";
 import { measureOf, ResizeHandle } from "../components/ResizeHandle";
 import { fitSize, useStoredSize, useWindowWidth } from "../components/sizes";
 import { useUpdateMemory, useUpdateSession } from "../data/mutations";
-import { useMemory, useProjects, useRefreshReferences } from "../data/queries";
+import { useMemory, useMemoryTrace, useProjects, useRefreshReferences } from "../data/queries";
 import { RpcError } from "../rpc";
 import { MemoryBody } from "../sheets/docs/MemoryBody";
 import { useLinger } from "../shell/useLinger";
@@ -327,7 +327,7 @@ function ExistingMemory({
 /** Reading mode. A click on the text edits it, unless the click was selecting some of it. */
 function Reading({ detail }: { detail: MemoryDetail }) {
   const [, dispatch] = useAppState();
-  const { memory, session } = detail;
+  const { memory } = detail;
 
   const editOnClick = (event: MouseEvent) => {
     if (event.button !== 0) return;
@@ -348,20 +348,88 @@ function Reading({ detail }: { detail: MemoryDetail }) {
         <MemoryBody className={styles.body} body={memory.body} />
       </article>
       <Details detail={detail} />
-      {session && (
-        <p className={styles.from}>
-          From the session{" "}
-          <button
-            type="button"
-            className={styles.inlineLink}
-            onClick={() => dispatch({ type: "openSheet", sheet: "sessions", target: session.id })}
-          >
-            {session.title}
-          </button>
-        </p>
-      )}
+      <FromSession detail={detail} />
       <Connections detail={detail} />
     </>
+  );
+}
+
+type TracedSession = NonNullable<MemoryTrace["sessions"]>[number];
+type SkillUse = TracedSession["skills"][number];
+
+/** The session that wrote the newest of the memory's versions that has one. */
+function newestSession(trace: MemoryTrace | null | undefined): TracedSession | undefined {
+  let newest: TracedSession | undefined;
+  for (const s of trace?.sessions ?? [])
+    if (!newest || Math.max(...s.versions) > Math.max(...newest.versions)) newest = s;
+  return newest;
+}
+
+/** Each skill once, in the order the session first used it. */
+function distinctSkills(skills: SkillUse[]): SkillUse[] {
+  const seen = new Set<string>();
+  return skills.filter((s) => {
+    const key = `${s.name}\u0000${s.version ?? ""}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/**
+ * Where the memory came from: the session it was saved in (as before), or else the session that
+ * wrote its newest version. When that session used skills, a disclosure lists them, each with the
+ * version it loaded.
+ */
+function FromSession({ detail }: { detail: MemoryDetail }) {
+  const [, dispatch] = useAppState();
+  const trace = useMemoryTrace(detail.memory.id);
+  const [open, setOpen] = useState(false);
+  const listId = useId();
+  const traced = detail.session
+    ? trace.data?.sessions?.find((s) => s.id === detail.session?.id)
+    : newestSession(trace.data);
+  const session = detail.session ?? (traced && { id: traced.id, title: traced.title });
+  if (!session) return null;
+  const skills = distinctSkills(traced?.skills ?? []);
+  return (
+    <div className={styles.session}>
+      <p className={styles.from}>
+        From the session{" "}
+        <button
+          type="button"
+          className={styles.inlineLink}
+          onClick={() => dispatch({ type: "openSheet", sheet: "sessions", target: session.id })}
+        >
+          {session.title ?? "Untitled session"}
+        </button>
+      </p>
+      {skills.length > 0 && (
+        <button
+          type="button"
+          className={styles.skillsToggle}
+          aria-expanded={open}
+          aria-controls={open ? listId : undefined}
+          onClick={() => setOpen((was) => !was)}
+        >
+          <span className={styles.chevron} data-open={open ? "" : undefined}>
+            <ChevronIcon />
+          </span>
+          Skills used, <span className={styles.count}>{skills.length}</span>
+        </button>
+      )}
+      {open && skills.length > 0 && (
+        <ul id={listId} className={styles.skills} aria-label="Skills used">
+          {skills.map((s) => (
+            <li key={`${s.name}-${s.version ?? "unknown"}`}>
+              {s.version === null
+                ? `${s.name}, version unknown`
+                : `${s.name}, version ${s.version}`}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

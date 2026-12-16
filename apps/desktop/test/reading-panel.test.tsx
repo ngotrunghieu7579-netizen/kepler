@@ -6,6 +6,7 @@ import type {
   HostRequest,
   LinkView,
   Memory,
+  MemoryTrace,
   MemoryVersion,
 } from "@kepler/backend/protocol";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -103,6 +104,8 @@ class Store {
   memories = new Map<string, Memory>();
   versions = new Map<string, MemoryVersion[]>();
   links: { from: string; to: string; kind: LinkView["kind"] }[] = [];
+  /** What memoryTrace answers, by memory; none answers null, as an unknown call does. */
+  traces = new Map<string, MemoryTrace>();
   /** Where the changes go: the host the app is attached to now. */
   host: FakeHost | null = null;
 
@@ -190,6 +193,7 @@ class Store {
         };
       },
       memoryHistory: ({ id }: P) => this.versions.get(id) ?? [],
+      memoryTrace: ({ id }: P) => this.traces.get(id) ?? null,
       updateMemory: (p: P) => {
         const current = this.get(p.id);
         if (p.expected_updated_at !== undefined && p.expected_updated_at !== current.updatedAt) {
@@ -832,6 +836,101 @@ describe("kind of change", () => {
     await user.type(bodyBox(), "!");
     await user.click(screen.getByRole("radio", { name: "The answer changed" }));
     expect(loadDraft("m1")?.change).toBe("evolution");
+  });
+});
+
+describe("from the session", () => {
+  type Traced = NonNullable<MemoryTrace["sessions"]>[number];
+  const traced = (
+    id: string,
+    title: string,
+    versions: number[],
+    skills: Traced["skills"] = [],
+  ) => ({
+    id,
+    title,
+    client: "claude-code",
+    versions,
+    attribution: "explicit" as const,
+    skills,
+  });
+  const skill = (name: string, version: number | null) => ({
+    name,
+    skillId: null,
+    version,
+    invokedAt: T0,
+  });
+  const trace = (sessions: Traced[]): MemoryTrace => ({
+    id: "m2",
+    title: "Morning routine",
+    version: 1,
+    atVersion: null,
+    sessions,
+  });
+
+  it("without a saved-in session, shows the newest version’s session and the skills it used", async () => {
+    const store = seed();
+    store.traces.set(
+      "m2",
+      trace([
+        traced("s8", "Older session", [1]),
+        traced(
+          "s9",
+          "Release planning",
+          [2],
+          [skill("probe-skill", 1), skill("other-skill", null), skill("probe-skill", 1)],
+        ),
+      ]),
+    );
+    store.start();
+    const user = userEvent.setup();
+    renderApp({ selectedMemoryId: "m2" });
+    const line = await screen.findByText(/From the session/);
+    expect(line.textContent).toBe("From the session Release planning");
+    const toggle = screen.getByRole("button", { name: "Skills used, 2" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("list", { name: "Skills used" })).toBeNull();
+    await user.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const skills = screen.getByRole("list", { name: "Skills used" });
+    // Each skill once, in the order it was first used; the item says only that.
+    expect(
+      within(skills)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["probe-skill, version 1", "other-skill, version unknown"]);
+    // The session itself opens in the Sessions sheet, as before.
+    expect(screen.getByRole("button", { name: "Release planning" })).toBeTruthy();
+  });
+
+  it("the session it was saved in wins, with that session’s skills", async () => {
+    const store = seed();
+    store.traces.set("m1", {
+      ...trace([
+        traced("s1", "Planning the café", [1], [skill("brainstorm", 3)]),
+        traced("s9", "Later", [2]),
+      ]),
+      id: "m1",
+    });
+    store.start();
+    renderApp();
+    const line = await screen.findByText(/From the session/);
+    expect(line.textContent).toBe("From the session Planning the café");
+    expect(await screen.findByRole("button", { name: "Skills used, 1" })).toBeTruthy();
+  });
+
+  it("a session that used no skills has no toggle, and no session means no line", async () => {
+    const store = seed();
+    store.start();
+    renderApp();
+    expect((await screen.findByText(/From the session/)).textContent).toBe(
+      "From the session Planning the café",
+    );
+    expect(screen.queryByRole("button", { name: /Skills used/ })).toBeNull();
+    cleanup();
+    renderApp({ selectedMemoryId: "m3" });
+    await screen.findByRole("heading", { name: "Coffee order" });
+    expect(screen.queryByText(/From the session/)).toBeNull();
   });
 });
 

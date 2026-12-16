@@ -1,6 +1,7 @@
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { copyFileSync, mkdirSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, type Page } from "@playwright/test";
 import { call, connect } from "./seed";
@@ -67,6 +68,47 @@ export async function seedEnhanced(keplerJs: string, env: Record<string, string>
     return { base, dependent };
   } finally {
     await code.close();
+  }
+}
+
+export const SKILL_SESSION = "e2e-skill-session";
+
+/**
+ * A Claude Code session that used two skills, and a memory Claude Desktop saved naming it:
+ * the session row through the real session-start hook, its skills as the capture records them
+ * (probe-skill pinned to version 1, other-skill with no version matching), then "Release
+ * checklist" through `kepler mcp` as claude-ai with that session_id (explicit attribution).
+ */
+export async function seedSessionWithSkill(
+  keplerJs: string,
+  env: Record<string, string>,
+  dataDir: string,
+) {
+  execFileSync(process.execPath, [keplerJs, "hook", "session-start", "--data-dir", dataDir], {
+    env,
+    input: JSON.stringify({ session_id: SKILL_SESSION, cwd: dirname(dataDir), source: "startup" }),
+  });
+  const db = new DatabaseSync(join(dataDir, "kepler.db"));
+  try {
+    const insert = db.prepare(
+      `insert into session_skill (session_id, tool_use_id, name, skill_id, skill_version, content_hash, invoked_at)
+       values (?, ?, ?, null, ?, null, ?)`,
+    );
+    insert.run(SKILL_SESSION, "toolu_e2e_1", "probe-skill", 1, "2026-12-16T10:00:00.000Z");
+    insert.run(SKILL_SESSION, "toolu_e2e_2", "other-skill", null, "2026-12-16T10:05:00.000Z");
+  } finally {
+    db.close();
+  }
+  const desktop = await connect(keplerJs, env, "claude-ai");
+  try {
+    const saved = (await call(desktop, "memory_save", {
+      title: "Release checklist",
+      body: "Tag, build, publish the notes",
+      session_id: SKILL_SESSION,
+    })) as { memory: { id: string } };
+    return { memory: saved.memory.id, session: SKILL_SESSION };
+  } finally {
+    await desktop.close();
   }
 }
 

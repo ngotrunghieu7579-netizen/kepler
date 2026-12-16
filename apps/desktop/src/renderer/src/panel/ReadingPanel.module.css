@@ -270,9 +270,67 @@
   accent-color: var(--primary);
 }
 
+/* The session line, the skills it used beside it, and their list under both when open. */
+.session {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 12px;
+}
+
 .from {
-  margin: 12px 0 0;
+  margin: 0;
   color: var(--text-secondary);
+}
+
+.skillsToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 6px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.skillsToggle:hover {
+  background: var(--tint-2);
+  color: var(--text);
+}
+
+.chevron {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 12px;
+  color: var(--muted);
+}
+
+.chevron[data-open] {
+  transform: rotate(90deg);
+}
+
+.count {
+  font-family: var(--font-mono);
+  font-stretch: var(--mono-stretch);
+  font-size: 11px;
+}
+
+/* The skills, each with the version the session loaded: a quiet well under the line. */
+.skills {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  padding: 6px 12px;
+  list-style: none;
+  border-radius: var(--radius-card);
+  background: var(--well);
+  box-shadow: var(--recess);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.7;
 }
 
 .inlineLink {
@@ -307,6 +365,7 @@
 
   .details,
   .notice,
+  .skills,
   .scroll > button:not(:focus-visible),
   .tools > button:not(:focus-visible),
   .tools > div > button:not(:focus-visible),
