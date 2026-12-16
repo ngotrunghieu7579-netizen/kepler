@@ -1,0 +1,81 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { expect, it } from "vitest";
+import { openStore } from "../src/db/open.js";
+import { recordSessionStart } from "../src/db/session-writes.js";
+import { createMcpServer } from "../src/mcp/server.js";
+import { saveMemory } from "../src/ops/memory.js";
+import { runKepler } from "./cli.js";
+import { fastestOf, freshDataDir, freshStore, saved } from "./helpers.js";
+
+it("the session-start hook records the exact briefing and the memory versions in it", async () => {
+  const dir = freshDataDir();
+  const seed = openStore({ dataDir: dir });
+  const pinned = saved(
+    await saveMemory(
+      seed,
+      "claude-code",
+      { title: "Always use pnpm", body: "pnpm 12", pinned: true },
+      { vectorCheck: false },
+    ),
+  );
+  seed.close();
+  const run = await fastestOf(() =>
+    runKepler(["hook", "session-start"], {
+      dataDir: dir,
+      stdin: JSON.stringify({ session_id: "brief-1", source: "startup" }),
+    }),
+  );
+  expect(run.code).toBe(0);
+  const store = openStore({ dataDir: dir });
+  const row = store.db
+    .prepare(
+      "select text, memories, source from session_briefing where session_id = 'brief-1' order by id desc limit 1",
+    )
+    .get() as {
+    text: string;
+    memories: string;
+    source: string;
+  };
+  store.close();
+  expect(row.source).toBe("hook");
+  expect(row.text.trim()).toBe(run.stdout.trim());
+  expect(JSON.parse(row.memories)).toContainEqual({ id: pinned.id, version: 1 });
+});
+
+it("memory_briefing is recorded for a session Kepler resolved itself, and not otherwise", async () => {
+  const store = freshStore();
+  const pinned = saved(
+    await saveMemory(
+      store,
+      "claude-code",
+      { title: "Always use pnpm", body: "pnpm 12", pinned: true },
+      { vectorCheck: false },
+    ),
+  );
+  recordSessionStart(store, {
+    id: "s-brief",
+    cwd: null,
+    sourcePath: null,
+    projectId: null,
+    now: new Date(),
+  });
+  for (const session of ["s-brief", null]) {
+    const server = createMcpServer({
+      store,
+      env: {},
+      sessionResolver: { name: "t", resolve: () => session },
+    });
+    const [c, sv] = InMemoryTransport.createLinkedPair();
+    await server.connect(sv);
+    const client = new Client({ name: "claude-code", version: "1.0.0" });
+    await client.connect(c);
+    await client.callTool({ name: "memory_briefing", arguments: {} });
+  }
+  const rows = store.db
+    .prepare("select session_id, source, memories from session_briefing")
+    .all() as { session_id: string; source: string; memories: string }[];
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ session_id: "s-brief", source: "memory_briefing" });
+  expect(JSON.parse(rows[0]?.memories ?? "[]")).toContainEqual({ id: pinned.id, version: 1 });
+});

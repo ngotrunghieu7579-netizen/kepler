@@ -1,4 +1,6 @@
 // The short "what changed" note for a resumed session (decision 9). Database reads only.
+
+import { type BriefedMemory, memoriesIn } from "../db/briefing-record.js";
 import { memoriesSince, summariesSince } from "../db/briefing-rows.js";
 import type { Store } from "../db/open.js";
 import { nameText, safeLine } from "./briefing.js";
@@ -63,4 +65,13 @@ export function buildSinceNote(store: Store, { projectId, since }: SinceOptions)
   }
   out.push("Use memory_get and session_get to read one in full.");
   return out.join("\n");
+}
+
+/** The note, and every memory named in it with the version it showed. */
+export function buildSinceNoteWithSources(
+  store: Store,
+  opts: SinceOptions,
+): { text: string; memories: BriefedMemory[] } {
+  const text = buildSinceNote(store, opts);
+  return { text, memories: memoriesIn(store.db, text) };
 }

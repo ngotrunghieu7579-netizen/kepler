@@ -195,7 +195,7 @@ describe("migrations", () => {
         "topic_ref",
       ]),
     );
-    expect(SCHEMA_VERSION).toBe(18);
+    expect(SCHEMA_VERSION).toBe(19);
   });
 
   it("migrates a scaffold (version 1) database and keeps its memories searchable", () => {

@@ -1,6 +1,7 @@
 // The session-start briefing (spec §6.2). Database reads only: this runs on the hook's fast path,
 // so it must not import ops/, zod, the MCP SDK or the embedding model (blueprint §4).
 
+import { type BriefedMemory, memoriesIn } from "../db/briefing-record.js";
 import {
   activeProjectNames,
   briefedWithPinned,
@@ -334,4 +335,13 @@ export function buildBriefing(
   });
 
   return trimToFit(sections, preamble, usingKeplerFor(client));
+}
+
+/** The briefing, and every memory named in it with the version it showed. */
+export function buildBriefingWithSources(
+  store: Store,
+  opts: Parameters<typeof buildBriefing>[1],
+): { text: string; memories: BriefedMemory[] } {
+  const text = buildBriefing(store, opts);
+  return { text, memories: memoriesIn(store.db, text) };
 }

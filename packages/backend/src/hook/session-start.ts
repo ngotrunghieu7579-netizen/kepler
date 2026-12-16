@@ -1,9 +1,10 @@
 // `kepler hook session-start`: Claude Code adds whatever this prints to the conversation.
 // This is the hot path: no ops/, mcp/, embed/, zod or MCP SDK (blueprint §4). Whatever goes
 // wrong, it still prints a briefing (possibly a minimal one) and returns, never throws.
-import { buildBriefing } from "../briefing/briefing.js";
+import { buildBriefingWithSources } from "../briefing/briefing.js";
 import { SAVE_GUIDANCE } from "../briefing/guidance.js";
-import { buildSinceNote } from "../briefing/since.js";
+import { buildSinceNoteWithSources } from "../briefing/since.js";
+import { recordBriefing } from "../db/briefing-record.js";
 import { matchProjectForCwd, normalizeFolder } from "../db/folders.js";
 import { parsePid, writeLiveSession } from "../db/live-sessions.js";
 import { getMeta } from "../db/meta.js";
@@ -121,8 +122,14 @@ function run(input: SessionStartInput, options: SessionStartOptions): string {
     }
 
     const out = brief(store, input, { projectId, guessed, folder, sessionId, previousActivityAt });
+    if (sessionId) {
+      // What this session was told, exactly. A failure here never costs the session its briefing.
+      try {
+        recordBriefing(store, { sessionId, source: "hook", ...out, at: now });
+      } catch {}
+    }
     kickWorker(store, options, now);
-    return out;
+    return out.text;
   } finally {
     store.close();
   }
@@ -136,12 +143,19 @@ interface BriefContext {
   previousActivityAt: string | null;
 }
 
-function brief(store: Store, input: SessionStartInput, c: BriefContext): string {
+function brief(
+  store: Store,
+  input: SessionStartInput,
+  c: BriefContext,
+): { text: string; memories: { id: string; version: number }[] } {
   const resumed = input.source === "resume" || input.source === "fork";
   if (resumed && c.previousActivityAt) {
-    return buildSinceNote(store, { projectId: c.projectId, since: c.previousActivityAt });
+    return buildSinceNoteWithSources(store, {
+      projectId: c.projectId,
+      since: c.previousActivityAt,
+    });
   }
-  return buildBriefing(store, {
+  return buildBriefingWithSources(store, {
     projectId: c.projectId,
     guessed: c.guessed,
     sessionId: c.sessionId,
