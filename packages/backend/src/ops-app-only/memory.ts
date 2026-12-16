@@ -5,6 +5,7 @@ import { getMemory } from "../db/memory-rows.js";
 import { type Store, writeTx } from "../db/open.js";
 import { KeplerError } from "../errors.js";
 import { appendLog } from "../logs.js";
+import { attachmentReferenced } from "../references/referenced.js";
 import { purge, retained } from "./handoff-storage.js";
 
 export const deleteForeverInput = z.object({ id: z.string().trim().min(1) });
@@ -43,7 +44,7 @@ export function deleteMemoryForever(store: Store, raw: DeleteMemoryForeverInput)
     // summarizes it again by itself; Summarize now (retrySummary) does, when the user asks.
     db.prepare("update session set summary_memory_id = null where summary_memory_id = ?").run(id);
     db.prepare("delete from memory where id = ?").run(id);
-    const unreferenced = files.filter((f) => !referenced(store, f.id));
+    const unreferenced = files.filter((f) => !attachmentReferenced(db, f.id));
     const drop = db.prepare("delete from attachment where id = ? and kind <> 'managed'");
     for (const f of unreferenced) if (f.kind !== "managed") drop.run(f.id);
     return unreferenced.filter((f) => f.kind === "managed").map((f) => f.id);
@@ -55,23 +56,12 @@ export function deleteMemoryForever(store: Store, raw: DeleteMemoryForeverInput)
   return { id };
 }
 
-/** Whether a memory or a handoff still refers to this attachment, now or in its history. */
-function referenced(store: Store, attachmentId: string): boolean {
-  return !!store.db
-    .prepare(
-      `select 1 from link where to_type = 'attachment' and to_id = ?
-       union all select 1 from link_event where to_type = 'attachment' and to_id = ?
-       union all select 1 from handoff_attachment where attachment_id = ? limit 1`,
-    )
-    .get(attachmentId, attachmentId, attachmentId);
-}
-
 /** Purges a stored file no backup cites, then its row; a refusal is logged, never thrown. */
 function purgeNow(store: Store, attachmentId: string): void {
   try {
     purge(store, attachmentId);
     writeTx(store, () => {
-      if (!referenced(store, attachmentId))
+      if (!attachmentReferenced(store.db, attachmentId))
         store.db
           .prepare("delete from attachment where id = ? and kind = 'managed'")
           .run(attachmentId);

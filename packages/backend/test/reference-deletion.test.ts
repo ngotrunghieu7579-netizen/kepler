@@ -293,3 +293,77 @@ describe("delete forever leaves nothing it cited behind (Task 19 review)", () =>
     ).toBe(0);
   });
 });
+
+describe("deleting a handoff forever keeps what a memory cites (final review C1)", () => {
+  async function citedHandoffLinks(store: Store) {
+    const { addFile } = await import("../src/handoffs/attachments.js");
+    const { change, create, deleteArchived } = await import("../src/handoffs/core.js");
+    const c = {
+      store,
+      connection: "a",
+      client: "Test",
+      hours: 24,
+      allows: () => true,
+      grants: [],
+      desktop: true,
+    };
+    const { id } = create(c, {
+      title: "Paper",
+      objective: "Check",
+      general: true,
+      status: "draft",
+    });
+    const url = await addFile(c, {
+      id,
+      expected_version: 1,
+      kind: "url",
+      url: "https://example.test/notes",
+    });
+    const path = join(mkdtempSync(join(tmpdir(), "del-")), "notes.txt");
+    writeFileSync(path, "notes");
+    const local = await addFile(c, { id, expected_version: 2, kind: "local", path });
+    if (!("attachment_id" in url) || !("attachment_id" in local)) throw Error();
+    const remove = () => {
+      change(c, "archive", { id, expected_version: 3 });
+      deleteArchived(c, { id, expected_version: 4 });
+    };
+    return { url: url.attachment_id, local: local.attachment_id, remove };
+  }
+
+  it("a URL or path a memory links to now stays", async () => {
+    const store = freshStore();
+    const call = await caller(store);
+    const handoff = await citedHandoffLinks(store);
+    const memory = (await call("memory_save", { title: "Notes", body: "b" })).memory.id;
+    await call("memory_link", { from: memory, to: handoff.url, kind: "supports" });
+    await call("memory_link", { from: memory, to: handoff.local, kind: "related" });
+    handoff.remove();
+    expect(store.db.prepare("select kind from attachment order by kind").pluck().all()).toEqual([
+      "local",
+      "url",
+    ]);
+    const trace = await call("memory_trace", { id: memory, include: ["references"] });
+    expect(trace.references).toEqual([
+      expect.objectContaining({ type: "url", recorded: "https://example.test/notes" }),
+      expect.objectContaining({ type: "file", title: "notes.txt" }),
+    ]);
+  });
+
+  it("a URL a memory cited once, then unlinked, stays for its history", async () => {
+    const store = freshStore();
+    const call = await caller(store);
+    const handoff = await citedHandoffLinks(store);
+    const memory = (await call("memory_save", { title: "Notes", body: "b" })).memory.id;
+    await call("memory_link", { from: memory, to: handoff.url, kind: "supports" });
+    unlinkMemories(store, "claude-code", { from: memory, to: handoff.url });
+    handoff.remove();
+    expect(store.db.prepare("select kind from attachment").pluck().all()).toEqual(["url"]);
+  });
+
+  it("what no memory cites still goes", async () => {
+    const store = freshStore();
+    const handoff = await citedHandoffLinks(store);
+    handoff.remove();
+    expect(store.db.prepare("select count(*) from attachment").pluck().get()).toBe(0);
+  });
+});
