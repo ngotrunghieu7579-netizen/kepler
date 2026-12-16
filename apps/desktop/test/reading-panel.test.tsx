@@ -832,6 +832,46 @@ describe("kind of change", () => {
     expect(screen.getByPlaceholderText("Why (optional)")).toBeTruthy();
   });
 
+  it("The answer changed with the text unchanged says so instead of closing", async () => {
+    const store = seed();
+    const host = store.start();
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "Cà phê sữa đá" });
+    await user.keyboard("e");
+    await user.click(screen.getByRole("radio", { name: "The answer changed" }));
+    await user.type(screen.getByPlaceholderText("What changed (needed)"), "Switched to tea");
+    await user.click(save());
+    expect(
+      await screen.findByText(
+        "The text is the same. Change it to the new answer, or choose Better wording.",
+      ),
+    ).toBeTruthy();
+    expect(shown().editing).toBe("existing");
+    expect(host.last("updateMemory")).toBeUndefined();
+  });
+
+  it("Save over it waits for the reason too", async () => {
+    const store = seed();
+    store.start();
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "Cà phê sữa đá" });
+    await user.keyboard("e");
+    await user.clear(bodyBox());
+    await user.type(bodyBox(), "Trà đá mỗi sáng");
+    await user.click(screen.getByRole("radio", { name: "The answer changed" }));
+    const why = screen.getByPlaceholderText("What changed (needed)");
+    await user.type(why, "Switched to tea");
+    store.change("m1", { body: "Uống mỗi sáng 🍵" }, "claude-code", null, false);
+    await user.click(save());
+    const over = await screen.findByRole("button", { name: "Save over it" });
+    expect(over).toHaveProperty("disabled", false);
+    await user.clear(why);
+    expect(over).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Discard draft" })).toHaveProperty("disabled", false);
+  });
+
   it("the choice is kept with the draft", async () => {
     seed().start();
     const user = userEvent.setup();

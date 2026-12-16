@@ -129,7 +129,15 @@ export function MemoryEditor(props: Props) {
     // The kind the user chose; an evolution can't be saved without its reason (the Save button).
     params.change = draft.change ?? "revision";
     params.expected_updated_at = base;
-    if (params.title === undefined && params.body === undefined) return done();
+    if (params.title === undefined && params.body === undefined) {
+      // An evolution is a new answer: with the text unchanged there is none, and the reason the
+      // user wrote would be dropped without a word.
+      if (params.change === "evolution") {
+        setError("The text is the same. Change it to the new answer, or choose Better wording.");
+        return;
+      }
+      return done();
+    }
     try {
       await update.mutateAsync(params);
       done();
@@ -227,6 +235,7 @@ export function MemoryEditor(props: Props) {
           onSaveOver={saveOver}
           onDiscard={done}
           busy={busy}
+          unexplained={unexplained}
         />
       )}
       <label className={controls.hidden} htmlFor={`${fieldId}-title`}>
@@ -389,6 +398,8 @@ interface ConflictProps {
   onSaveOver(): void;
   onDiscard(): void;
   busy: boolean;
+  /** "The answer changed" with no reason yet: saving over waits for it, as Save does. */
+  unexplained: boolean;
 }
 
 /** Someone saved this memory while it was being edited. The draft stays until the user chooses. */
@@ -401,6 +412,7 @@ function Conflict({
   onSaveOver,
   onDiscard,
   busy,
+  unexplained,
 }: ConflictProps) {
   const history = useMemoryHistory(memoryId);
   // The newest version says who made it. "You" here is another window or the command line.
@@ -428,7 +440,12 @@ function Conflict({
         >
           Compare
         </button>
-        <button type="button" className={controls.secondary} onClick={onSaveOver} disabled={busy}>
+        <button
+          type="button"
+          className={controls.secondary}
+          onClick={onSaveOver}
+          disabled={busy || unexplained}
+        >
           Save over it
         </button>
         <button type="button" className={controls.button} onClick={onDiscard} disabled={busy}>
