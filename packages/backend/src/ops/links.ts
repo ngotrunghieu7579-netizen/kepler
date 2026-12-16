@@ -7,7 +7,7 @@
 
 import { z } from "zod";
 import type { Db } from "../db/connection.js";
-import { recordLinkEvent, recordRemovals } from "../db/link-events.js";
+import { lastAddition, recordLinkEvent, recordRemovals } from "../db/link-events.js";
 import { getMemory } from "../db/memory-rows.js";
 import { type Store, writeTx } from "../db/open.js";
 import { protectDispute, selectedModel } from "../db/reviews.js";
@@ -151,7 +151,9 @@ interface LinkOrigin {
 /**
  * Re-creates a link between new ends, keeping who made it and when. A link whose other end no
  * longer exists (a session or document deleted since) is dropped instead of failing the merge.
- * The move is logged as an `added` event by the merging caller.
+ * The move is logged as an `added` event by the merging caller. A link that keeps its target
+ * (`replaces`: the ends of the merged memory's link it stands for) keeps the stamp it was recorded
+ * with, so a pending "dependency changed" is not quietly cleared by the merge.
  */
 function repointLink(
   db: Db,
@@ -160,6 +162,7 @@ function repointLink(
   to: string,
   original: LinkOrigin,
   reason: string,
+  replaces?: { from: string; to: string },
 ): void {
   if (original.kind === "supersedes") protectDispute(db, to);
   const target = targetOf(db, to);
@@ -172,16 +175,22 @@ function repointLink(
        values (?, ?, ?, ?, ?, ?)`,
     )
     .run(from, to, target.type, original.kind, original.created_by, original.created_at).changes;
-  if (inserted > 0)
-    recordLinkEvent(db, {
-      from,
-      to,
-      toType: target.type,
-      kind: original.kind,
-      event: "added",
-      actor: caller,
-      reason,
-    });
+  if (inserted === 0) return;
+  // The same target as before the move: its recorded stamp still describes it.
+  const carried =
+    replaces && to === replaces.to
+      ? lastAddition(db, replaces.from, replaces.to, original.kind)
+      : undefined;
+  recordLinkEvent(db, {
+    from,
+    to,
+    toType: target.type,
+    kind: original.kind,
+    event: "added",
+    actor: caller,
+    reason,
+    ...(carried ? { carriedStamp: carried.stamp } : {}),
+  });
 }
 
 export const mergeInput = z.object({
@@ -271,7 +280,8 @@ export function mergeMemories(
     db.prepare("delete from link where from_id = ? or to_id = ?").run(other, other);
     const moved = `merged ${other}`;
     for (const l of outgoing) {
-      if (l.to_id !== keep) repointLink(db, caller, keep, l.to_id, l, moved);
+      if (l.to_id !== keep)
+        repointLink(db, caller, keep, l.to_id, l, moved, { from: other, to: l.to_id });
     }
     for (const l of incoming) {
       if (l.from_id !== keep) repointLink(db, caller, l.from_id, keep, l, moved);

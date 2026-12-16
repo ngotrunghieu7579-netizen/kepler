@@ -48,6 +48,12 @@ export interface LinkEventInput {
    * from-memory's version of the addition it restores, instead of the target's state now.
    */
   restores?: { stamp: string | null; memoryVersion: number | null };
+  /**
+   * For an addition that moves a link to another from-memory with the same target (a merge): the
+   * stamp it was recorded with, kept, while the event is logged against the new from-memory's
+   * newest version.
+   */
+  carriedStamp?: string | null;
 }
 
 /**
@@ -72,7 +78,13 @@ export function recordLinkEvent(db: Db, e: LinkEventInput): void {
     v?.v ?? null,
     e.actor,
     e.reason ?? null,
-    e.event !== "added" ? null : e.restores ? e.restores.stamp : stampOf(db, e.toType, e.to),
+    e.event !== "added"
+      ? null
+      : e.restores
+        ? e.restores.stamp
+        : e.carriedStamp !== undefined
+          ? e.carriedStamp
+          : stampOf(db, e.toType, e.to),
     new Date().toISOString(),
   );
 }

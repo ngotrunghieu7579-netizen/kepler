@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildBriefing } from "../src/briefing/briefing.js";
 import { dependencyChanged } from "../src/db/dependencies.js";
 import type { Store } from "../src/db/open.js";
-import { linkMemories } from "../src/ops/links.js";
+import { linkMemories, mergeMemories } from "../src/ops/links.js";
 import { saveMemory, updateMemory } from "../src/ops/memory.js";
 import { searchMemory } from "../src/ops/search.js";
 import { freshStore, saved } from "./helpers.js";
@@ -94,5 +94,53 @@ describe("search without dependencies", () => {
         "topic",
       ].sort(),
     );
+  });
+});
+
+describe("a merge moves a dependency with its stamp (final review minor 4)", () => {
+  it("keeps a pending dependency change on the kept memory", async () => {
+    const { store, base, dep } = await dependent();
+    const keep = saved(
+      await saveMemory(
+        store,
+        "claude-code",
+        { title: "Logout ends the session", body: "It clears the cookie" },
+        { vectorCheck: false },
+      ),
+    ).id;
+    evolve(store, base);
+    expect([...dependencyChanged(store.db, [dep])]).toEqual([dep]);
+    mergeMemories(store, "claude-code", { keep, other: dep });
+    expect([...dependencyChanged(store.db, [keep])]).toEqual([keep]);
+    // The moved link is logged against the kept memory's own version, with the original stamp.
+    expect(
+      store.db
+        .prepare(
+          "select memory_version, stamp from link_event where from_id = ? and to_id = ? and kind = 'depends_on' and event = 'added'",
+        )
+        .all(keep, base),
+    ).toEqual([{ memory_version: 1, stamp: JSON.stringify({ version: 1 }) }]);
+  });
+
+  it("a link into the merged memory is stamped with the kept memory's version", async () => {
+    const { store, base, dep } = await dependent();
+    const keep = saved(
+      await saveMemory(
+        store,
+        "claude-code",
+        { title: "Sessions last a month", body: "30 days" },
+        { vectorCheck: false },
+      ),
+    ).id;
+    updateMemory(store, "claude-code", { id: keep, body: "30 days, renewed" });
+    mergeMemories(store, "claude-code", { keep, other: base });
+    expect(
+      store.db
+        .prepare(
+          "select stamp from link_event where from_id = ? and to_id = ? and kind = 'depends_on' and event = 'added'",
+        )
+        .pluck()
+        .all(dep, keep),
+    ).toEqual([JSON.stringify({ version: 2 })]);
   });
 });
