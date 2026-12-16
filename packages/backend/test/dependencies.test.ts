@@ -80,7 +80,7 @@ describe("search without dependencies", () => {
       { vectorCheck: false },
     );
     const [hit] = await searchMemory(store, "claude-code", { query: "WAL" });
-    expect(Object.keys(hit).sort()).toEqual(
+    expect(Object.keys(hit ?? {}).sort()).toEqual(
       [
         "id",
         "type",
