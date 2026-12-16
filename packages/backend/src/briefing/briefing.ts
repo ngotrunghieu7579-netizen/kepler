@@ -1,5 +1,6 @@
 // The session-start briefing (spec §6.2). Database reads only: this runs on the hook's fast path,
 // so it must not import ops/, zod, the MCP SDK or the embedding model (blueprint §4).
+
 import {
   activeProjectNames,
   briefedWithPinned,
@@ -10,6 +11,7 @@ import {
   recentSummarizedSessions,
 } from "../db/briefing-rows.js";
 import { conflictPairs } from "../db/conflicts.js";
+import { dependencyChanged } from "../db/dependencies.js";
 import { oneLine } from "../db/fold.js";
 import type { Store } from "../db/open.js";
 import { getProjectRow } from "../db/project-rows.js";
@@ -106,12 +108,12 @@ const safeLines = (text: string): string[] =>
  * is the user's word) but names its replacement, so Claude reads the newer one.
  */
 const memoryItem =
-  (replacers: Map<string, Replacer[]>, disputed: Set<string>) =>
+  (replacers: Map<string, Replacer[]>, disputed: Set<string>, changed: Set<string>) =>
   (m: Memory): string[] => {
     const newest = replacers.get(m.id)?.[0];
     const replaced = newest ? `, replaced by ${nameText(newest.title, 80)} id ${newest.id}` : "";
     return [
-      `- ${nameText(m.title)} (id ${m.id}${replaced}${disputed.has(m.id) ? ", disputed — read memory_get and tell the user before relying on this" : ""}): ${clip(firstLine(m.body), MAX_LINE)}`,
+      `- ${nameText(m.title)} (id ${m.id}${replaced}${disputed.has(m.id) ? ", disputed — read memory_get and tell the user before relying on this" : ""}${changed.has(m.id) ? ", dependency changed — read memory_trace before relying on this" : ""}): ${clip(firstLine(m.body), MAX_LINE)}`,
     ];
   };
 
@@ -222,7 +224,8 @@ export function buildBriefing(
   const disputed = new Set(
     reviewWarnings(db, [...pinnedIds, ...decisions.map((m) => m.id)]).flatMap((r) => [r.a, r.b]),
   );
-  const item = memoryItem(liveReplacers(db, pinnedIds), disputed);
+  const changed = dependencyChanged(db, [...pinnedIds, ...decisions.map((m) => m.id)]);
+  const item = memoryItem(liveReplacers(db, pinnedIds), disputed, changed);
 
   const about: Block = { items: aboutPinned.map(item), trimmed: false };
 

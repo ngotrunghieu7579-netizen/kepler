@@ -209,6 +209,8 @@ export type SearchHit = {
    * or not the other memory matched the query.
    */
   conflictsWith?: { id: string; title: string; snippet: string }[];
+  /** Memories only: a memory it depends on has evolved since this one was written or linked. */
+  dependencyChanged?: true;
   /** Memory hits only: the memory's home topic, or null while it is loose (issue #29). */
   topic?: { id: string; name: string } | null;
   /** Memory hits only: the other topics it is listed in too. Left out when there are none. */
