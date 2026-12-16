@@ -547,6 +547,7 @@ export function updateMemory(
       references,
       projectRepoDir(store.db, refProject),
       refProject,
+      id,
     );
   }
   let updated: Memory;

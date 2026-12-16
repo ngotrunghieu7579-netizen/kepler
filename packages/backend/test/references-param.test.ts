@@ -209,3 +209,82 @@ describe("references, failure paths and unchanged updates", () => {
     );
   });
 });
+
+describe("references cited again (final review I5)", () => {
+  const counts = (store: Store, id: string) => ({
+    links: store.db
+      .prepare("select count(*) from link where from_id = ? and to_type = 'attachment'")
+      .pluck()
+      .get(id),
+    rows: store.db.prepare("select kind from attachment order by kind").pluck().all(),
+    stored: readdirSync(storage(store.dataDir)).length,
+  });
+
+  it("the same references twice give one link per target and one stored file", async () => {
+    const store = freshStore();
+    const call = await client(store);
+    const dir = mkdtempSync(join(tmpdir(), "again-"));
+    const file = join(dir, "bug.png");
+    writeFileSync(file, Buffer.from("89504e47", "hex"));
+    const references = [
+      { type: "file", target: file },
+      { type: "url", target: "https://example.com/notes" },
+      { type: "pr", target: "acme/app#36" },
+      { type: "commit", target: "abcdef1234567" },
+    ];
+    const id = (await call("memory_save", { title: "Bug", body: "b", references })).memory.id;
+    await call("memory_update", { id, body: "b2", references });
+    expect(counts(store, id)).toEqual({
+      links: 4,
+      rows: ["commit", "managed", "pr", "url"],
+      stored: 1,
+    });
+    // Each re-citation is logged against the new version.
+    const trace = await call("memory_trace", { id, include: ["references"] });
+    expect(trace.references.map((r: { addedInVersion: number }) => r.addedInVersion)).toEqual([
+      2, 2, 2, 2,
+    ]);
+    // A file whose bytes changed is new evidence: a new copy.
+    writeFileSync(file, Buffer.from("89504e470d0a", "hex"));
+    await call("memory_update", { id, body: "b3", references: [{ type: "file", target: file }] });
+    expect(counts(store, id)).toMatchObject({ links: 5, stored: 2 });
+  });
+
+  it("a reference given twice in one call is linked once", async () => {
+    const store = freshStore();
+    const call = await client(store);
+    const file = join(mkdtempSync(join(tmpdir(), "again-")), "bug.png");
+    writeFileSync(file, Buffer.from("89504e47", "hex"));
+    const id = (
+      await call("memory_save", {
+        title: "Bug",
+        body: "b",
+        references: [
+          { type: "url", target: "https://example.com/notes" },
+          { type: "file", target: file },
+          { type: "url", target: "https://example.com/notes" },
+          { type: "file", target: file },
+        ],
+      })
+    ).memory.id;
+    expect(counts(store, id)).toEqual({ links: 2, rows: ["managed", "url"], stored: 1 });
+  });
+
+  it("a refused update that re-cites a stored file keeps the file", async () => {
+    const store = freshStore();
+    const call = await client(store);
+    const file = join(mkdtempSync(join(tmpdir(), "again-")), "bug.png");
+    writeFileSync(file, Buffer.from("89504e47", "hex"));
+    const references = [{ type: "file", target: file }];
+    const id = (await call("memory_save", { title: "Bug", body: "b", references })).memory.id;
+    await expect(
+      call("memory_update", {
+        id,
+        body: "b2",
+        references,
+        expected_updated_at: "2000-01-01T00:00:00.000Z",
+      }),
+    ).rejects.toThrow();
+    expect(counts(store, id)).toEqual({ links: 1, rows: ["managed"], stored: 1 });
+  });
+});

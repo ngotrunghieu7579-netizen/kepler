@@ -65,14 +65,23 @@ function row(fields: Omit<AttachmentRow, "id" | "created_at">, id = randomUUID()
   return { id, created_at: new Date().toISOString(), ...fields };
 }
 
+/** A small granted file, read and hashed but not yet copied into Kepler (storeFile copies it). */
+export interface FileToStore {
+  filename: string;
+  mime: string;
+  bytes: Buffer;
+  sha256: string;
+}
+
 /**
- * A local file. Without a grant for its path the file is never opened or stat'ed: it is recorded
- * by its path alone. With one it must be a plain file (not a link or a hard-linked name); up to
- * MANAGED_MAX_BYTES it is copied into Kepler, above that it is kept where it is, with its size and
- * modification time (`recorded`, as {mtimeMs}), and hashed later by the worker. A grant covers the
- * path as written: a file reached through a junction or link on the way is treated as ungranted.
+ * A local file, without copying anything. Without a grant for its path the file is never opened
+ * or stat'ed: it is recorded by its path alone. With one it must be a plain file (not a link or a
+ * hard-linked name); above MANAGED_MAX_BYTES it is kept where it is, with its size and
+ * modification time (`recorded`, as {mtimeMs}), and hashed later by the worker; up to that it is
+ * read and hashed, for storeFile to copy into Kepler. A grant covers the path as written: a file
+ * reached through a junction or link on the way is treated as ungranted.
  */
-export function prepareFile(dataDir: string, path: string, granted: boolean): PreparedAttachment {
+export function inspectFile(path: string, granted: boolean): PreparedAttachment | FileToStore {
   if (!isLocalGrantPath(path)) invalid("Pass an absolute local path to a file.");
   const abs = resolve(path);
   const filename = basename(abs).slice(0, 255);
@@ -108,12 +117,17 @@ export function prepareFile(dataDir: string, path: string, granted: boolean): Pr
       discard: nothing,
     };
   const bytes = readFileSync(abs);
+  return { filename, mime, bytes, sha256: createHash("sha256").update(bytes).digest("hex") };
+}
+
+/** Copies a small file into Kepler as a managed attachment. */
+export function storeFile(dataDir: string, f: FileToStore): PreparedAttachment {
   const id = randomUUID();
   const root = storage(dataDir);
   const target = join(root, id);
   const tmp = `${target}.${process.pid}.tmp`;
   try {
-    writeFileSync(tmp, bytes, { flag: "wx" });
+    writeFileSync(tmp, f.bytes, { flag: "wx" });
     renameSync(tmp, target);
   } catch (e) {
     rmSync(tmp, { force: true });
@@ -123,10 +137,10 @@ export function prepareFile(dataDir: string, path: string, granted: boolean): Pr
     row: row(
       {
         kind: "managed",
-        filename,
-        mime,
-        size: bytes.length,
-        sha256: createHash("sha256").update(bytes).digest("hex"),
+        filename: f.filename,
+        mime: f.mime,
+        size: f.bytes.length,
+        sha256: f.sha256,
         locator: id,
         recorded: null,
       },
@@ -134,6 +148,12 @@ export function prepareFile(dataDir: string, path: string, granted: boolean): Pr
     ),
     discard: () => rmSync(target, { force: true }),
   };
+}
+
+/** A local file, copied into Kepler when it is small and granted (inspectFile, then storeFile). */
+export function prepareFile(dataDir: string, path: string, granted: boolean): PreparedAttachment {
+  const f = inspectFile(path, granted);
+  return "bytes" in f ? storeFile(dataDir, f) : f;
 }
 
 /** A web page, by its URL (http or https only). It is never fetched. */

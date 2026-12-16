@@ -10,12 +10,14 @@ import { enqueue } from "../jobs/queue.js";
 import { callScope } from "../provenance/scope.js";
 import type { Caller, LinkKind, LinkTargetType } from "../types.js";
 import {
+  type AttachmentRow,
   insertAttachment,
+  inspectFile,
   type PreparedAttachment,
   prepareCommit,
-  prepareFile,
   preparePull,
   prepareUrl,
+  storeFile,
 } from "./attachments.js";
 import { insertLink } from "./link-write.js";
 import { targetOf } from "./targets.js";
@@ -77,11 +79,45 @@ export function projectRepoDir(db: Db, projectId: string | null): string | null 
   return row?.path ?? null;
 }
 
+type AttachmentMatch = Pick<AttachmentRow, "kind" | "locator" | "size" | "sha256">;
+
+/** The same evidence: a stored file by its bytes, a local file by its path and size, else by locator. */
+function sameAttachment(a: AttachmentMatch, b: AttachmentMatch): boolean {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === "managed") return a.sha256 === b.sha256;
+  if (a.kind === "local") return a.locator === b.locator && a.size === b.size;
+  return a.locator === b.locator;
+}
+
+/**
+ * The attachment a reference cites again: one prepared earlier in this call, or one the memory
+ * links to now. Reusing it makes no new row or copy, and its link is re-stamped with the version.
+ */
+function citedAlready(
+  store: Store,
+  memoryId: string | undefined,
+  prepared: PreparedReference[],
+  m: AttachmentMatch,
+): string | undefined {
+  for (const p of prepared) if (p.attachment && sameAttachment(p.attachment.row, m)) return p.to;
+  if (!memoryId) return undefined;
+  const linked = store.db
+    .prepare(
+      `select a.id, a.kind, a.locator, a.size, a.sha256 from link l join attachment a on a.id = l.to_id
+        where l.from_id = ? and l.to_type = 'attachment' and a.kind = ?
+        order by l.created_at, a.id`,
+    )
+    .all(memoryId, m.kind) as (AttachmentMatch & { id: string })[];
+  return linked.find((a) => sameAttachment(a, m))?.id;
+}
+
 function prepareOne(
   store: Store,
   ref: ReferenceInput,
   repoDir: string | null,
   projectId: string | null,
+  memoryId: string | undefined,
+  prepared: PreparedReference[],
 ): PreparedReference {
   const kind: LinkKind = ref.kind ?? "supports";
   if (kind === "depends_on" && ref.type !== "memory")
@@ -98,13 +134,18 @@ function prepareOne(
   }
   let attachment: PreparedAttachment;
   switch (ref.type) {
-    case "file":
-      attachment = prepareFile(
-        store.dataDir,
-        ref.target,
-        callScope().localAccess(projectId, ref.target),
-      );
-      break;
+    case "file": {
+      const f = inspectFile(ref.target, callScope().localAccess(projectId, ref.target));
+      // A small file is matched by its bytes, hashed before anything is copied.
+      const match: AttachmentMatch =
+        "bytes" in f
+          ? { kind: "managed", locator: "", size: f.bytes.length, sha256: f.sha256 }
+          : f.row;
+      const again = citedAlready(store, memoryId, prepared, match);
+      if (again) return { toType: "attachment", to: again, kind };
+      attachment = "bytes" in f ? storeFile(store.dataDir, f) : f;
+      return { toType: "attachment", to: attachment.row.id, kind, attachment };
+    }
     case "url":
       attachment = prepareUrl(ref.target);
       break;
@@ -114,22 +155,30 @@ function prepareOne(
     default:
       attachment = prepareCommit(ref.target, repoDir);
   }
+  const again = citedAlready(store, memoryId, prepared, attachment.row);
+  if (again) return { toType: "attachment", to: again, kind };
   return { toType: "attachment", to: attachment.row.id, kind, attachment };
 }
 
 /**
  * Checks every reference and prepares its attachment (a small granted file is copied now). Any
  * refusal discards what was already prepared, so a refused save leaves no copied file behind.
+ * With `memoryId` (an update), evidence the memory already cites is reused, not stored again; a
+ * reference given twice in one call is linked once.
  */
 export function prepareReferences(
   store: Store,
   refs: ReferenceInput[] | undefined,
   repoDir: string | null,
   projectId: string | null,
+  memoryId?: string,
 ): PreparedReference[] {
   const prepared: PreparedReference[] = [];
   try {
-    for (const ref of refs ?? []) prepared.push(prepareOne(store, ref, repoDir, projectId));
+    for (const ref of refs ?? []) {
+      const p = prepareOne(store, ref, repoDir, projectId, memoryId, prepared);
+      if (!prepared.some((q) => q.to === p.to && q.kind === p.kind)) prepared.push(p);
+    }
   } catch (e) {
     discardReferences(prepared);
     throw e;
