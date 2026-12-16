@@ -214,6 +214,7 @@ export function Editor({ project, original: d, successor, saved, cancel }: Props
         ...extras(data, d),
         ...links,
         title,
+        continuation_prompt: String(data.get("continuation_prompt") ?? "").trim() || undefined,
         objective: objective.trim() || undefined,
         description: description || undefined,
         summary: summary || undefined,
@@ -234,7 +235,7 @@ export function Editor({ project, original: d, successor, saved, cancel }: Props
               id: d.id,
               expected_version: d.revision,
               claim_token: claims.get(d.id),
-              patch: work,
+              patch: { ...work, continuation_prompt: work.continuation_prompt ?? null },
             })
           : await request("create", {
               ...work,
@@ -327,6 +328,18 @@ export function Editor({ project, original: d, successor, saved, cancel }: Props
           name="summary"
           defaultValue={d?.summary}
           placeholder="What changed, how does it work, and what did you check? Mention relevant files or commands."
+        />
+      </label>
+      <label className={s.field}>
+        <span>
+          <HandoffIcon />
+          Note for the next agent
+        </span>
+        <textarea
+          name="continuation_prompt"
+          maxLength={1200}
+          defaultValue={successor ? "" : d?.continuation_prompt}
+          placeholder="Copy prompt includes this note. Leave blank to use the standard prompt."
         />
       </label>
       <div className={s.between}>

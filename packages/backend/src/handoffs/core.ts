@@ -388,6 +388,8 @@ export function change(
       if (d.status !== "draft" && d.status !== "in_progress")
         invalid("Edit a draft or claim open work first.");
       Object.assign(d, i.patch);
+      // Only update inputs allow null. Store cleared notes as absent in the revision.
+      if (d.continuation_prompt === null) delete d.continuation_prompt;
       if ("publish" in i && i.publish) {
         if (d.status !== "draft") invalid("Only drafts can be published.");
         publish(c, d, by, i);

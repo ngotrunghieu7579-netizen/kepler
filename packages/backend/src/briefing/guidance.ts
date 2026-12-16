@@ -2,7 +2,7 @@
 
 // Also reaches clients that only read the briefing or tool descriptions.
 export const HANDOFF_TRIGGER =
-  "When another session will finish meaningful work, save it before replying, even if today's part is done. Check handoff_list in scope, then handoff_update the match or handoff_create open work. On a request to continue, check handoff_list and handoff_get first. Respect requests not to save.";
+  "When another session will finish meaningful work, save it before replying, even if today's part is done. Check handoff_list in scope, then handoff_update the match or handoff_create open work. Include a task-specific continuation_prompt for the next agent. On a request to continue, check handoff_list and handoff_get first. Respect requests not to save.";
 
 export const SAVE_GUIDANCE = `Save to Kepler what will still matter in a later session:
 - Facts about the user and their preferences.

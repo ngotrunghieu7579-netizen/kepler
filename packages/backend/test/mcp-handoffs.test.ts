@@ -123,6 +123,10 @@ it("describes self-contained work and preserves task instructions and checks acr
         },
       },
     });
+    for (const text of [instructions, description("create"), description("update")]) {
+      expect(text).toContain("continuation_prompt");
+      expect(text).toContain("60–100 words");
+    }
     const task = {
       text: "Check file preview focus",
       details: "Close the preview with Escape so the next file can be reached from the keyboard.",
@@ -131,9 +135,11 @@ it("describes self-contained work and preserves task instructions and checks acr
     const { id } = await call(writer, "create", {
       general: true,
       title: "Review attachments",
+      continuation_prompt: task.details,
       tasks: [task],
     });
     const item = await call(reader, "get", { id });
+    expect(item.continuation_prompt).toBe(task.details);
     expect(item.note).toContain("explicit user approval");
     const tasks = item.tasks as { id: string; done: boolean }[];
     expect(tasks).toMatchObject([{ ...task, done: false }]);
@@ -143,8 +149,9 @@ it("describes self-contained work and preserves task instructions and checks acr
       id,
       expected_version: 2,
       claim_token: claim.claim_token,
-      patch: { tasks: tasks.map((t) => ({ ...t, done: true })) },
+      patch: { continuation_prompt: task.verify, tasks: tasks.map((t) => ({ ...t, done: true })) },
     });
+    expect((await call(writer, "get", { id })).continuation_prompt).toBe(task.verify);
     expect(patch.note).toContain("handoff_release");
     expect(patch.revision).toBe(3);
     expect(await call(writer, "list", { general: true })).toMatchObject({
@@ -152,6 +159,20 @@ it("describes self-contained work and preserves task instructions and checks acr
       items: [{ id, status: "in_progress", revision: 3 }],
     });
     expect(await call(reader, "get", { id })).toMatchObject({ tasks: [{ ...task, done: true }] });
+    const owner = { id, claim_token: claim.claim_token };
+    await call(reader, "update", { ...owner, expected_version: 3, patch: { summary: "Checked" } });
+    expect((await call(writer, "get", { id })).continuation_prompt).toBe(task.verify);
+    expect(
+      await call(reader, "update", {
+        ...owner,
+        expected_version: 4,
+        patch: { continuation_prompt: null },
+      }),
+    ).toMatchObject({ revision: 5 });
+    expect(await call(writer, "get", { id })).not.toHaveProperty("continuation_prompt");
+    expect(await call(writer, "history", { id, revision: 4 })).toMatchObject({
+      snapshot: { continuation_prompt: task.verify },
+    });
     expect(await call(writer, "history", { id, revision: 1 })).toMatchObject({
       snapshot: { tasks: [{ ...task, done: false }] },
     });

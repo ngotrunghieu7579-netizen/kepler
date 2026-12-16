@@ -54,6 +54,46 @@ const active = {
   total: 0,
   ownsClaim: true,
 };
+it.each([
+  ["Edit", "New note", "New note"],
+  ["Edit", "  ", null],
+  ["Create successor", "", undefined],
+  ["Create successor", "Next phase", "Next phase"],
+] as const)(
+  "saves the correct continuation note for %s with input '%s'",
+  async (action, value, expected) => {
+    const successor = action === "Create successor";
+    const item = {
+      ...active,
+      objective: "Plant seeds",
+      continuation_prompt: "Old note",
+      status: successor ? "in_progress" : "draft",
+      ownsClaim: successor,
+    };
+    if (successor) claims.set(item.id, "held");
+    host.mockImplementation((p) =>
+      p.action === "list" ? { items: [item], total: 1, next_offset: null } : item,
+    );
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: action }));
+    const note = screen.getByLabelText<HTMLTextAreaElement>("Note for the next agent");
+    expect(note.value).toBe(successor ? "" : "Old note");
+    fireEvent.change(note, { target: { value } });
+    fireEvent.click(
+      screen.getByRole("button", { name: successor ? "Publish successor" : "Save changes" }),
+    );
+    await waitFor(() => {
+      const write = host.mock.calls.find(
+        ([p]) => p.action === (successor ? "create" : "update"),
+      )?.[0];
+      if (write?.action === "create") expect(write.input.continuation_prompt).toBe(expected);
+      else if (write?.action === "update")
+        expect(write.input.patch.continuation_prompt).toBe(expected);
+      else throw Error("Waiting for save");
+    });
+  },
+);
+
 it.each(["Edit", "Create successor"])(
   "keeps unsaved changes after a list reorder during %s",
   async (action) => {

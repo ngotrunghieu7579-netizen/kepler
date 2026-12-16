@@ -9,6 +9,15 @@ export const fields = z.strictObject({
   title: z.string().trim().min(1).max(240),
   description: note.optional(),
   objective: note.optional(),
+  continuation_prompt: z
+    .string()
+    .trim()
+    .min(1)
+    .max(1200)
+    .optional()
+    .describe(
+      "Clipboard-ready context for the next agent, about 60–100 words. Kepler adds the ID and MCP steps. Omit secrets and private details.",
+    ),
   requirements: notes.optional(),
   summary: note.optional(),
   tasks: z
@@ -106,7 +115,12 @@ export const schemas = {
   history: target.extend({ ...pagination, revision: version.optional() }),
   claim: edit.extend({ takeover: z.boolean().optional() }),
   update: edit.extend({
-    patch: fields.partial().extend({ tasks: fields.shape.tasks.removeDefault().optional() }),
+    patch: fields.partial().extend({
+      tasks: fields.shape.tasks.removeDefault().optional(),
+      continuation_prompt: fields.shape.continuation_prompt
+        .nullable()
+        .describe("Replace the next agent's note, pass null to clear it, or omit to preserve it."),
+    }),
     publish: z.boolean().optional(),
     parent_expected_version: version.optional(),
   }),

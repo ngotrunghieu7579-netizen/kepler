@@ -1,17 +1,16 @@
-import type { HandoffDetail } from "@kepler/backend/protocol";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import controls from "../../components/controls.module.css";
 import { ChosenIcon, CopiesIcon } from "../../components/icons";
 import s from "./Continuation.module.css";
-import { continuationPrompt } from "./continuation-prompt";
+import { continuationPrompt, type PromptSource } from "./continuation-prompt";
 
 const label = "Copy continuation prompt";
 
-export function Continuation({ d }: { d: Pick<HandoffDetail, "id" | "status"> }) {
+export function Continuation({ d }: { d: PromptSource }) {
   if (d.status === "completed" || d.status === "archived") return null;
   const prompt = continuationPrompt(d);
-  if (prompt) return <CopyPrompt key={d.id} prompt={prompt} />;
+  if (prompt) return <CopyPrompt key={prompt} prompt={prompt} />;
   const reason =
     d.status === "draft"
       ? "Publish this draft before copying a continuation prompt."

@@ -161,6 +161,7 @@ function Content({
           <TaskList d={d} edit={edit} viewAll={navigate && (() => navigate("Tasks"))} />
         )}
         <Text title="Work so far" value={d.summary} />
+        <Text title="Note for the next agent" value={d.continuation_prompt} />
         {navigate && !!d.attachment_ids?.length && (
           <OverviewFiles d={d} viewAll={() => navigate("Attachments")} />
         )}
