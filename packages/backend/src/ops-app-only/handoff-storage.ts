@@ -15,16 +15,32 @@ export type Retained = {
   backups: number;
 };
 type Entry = Retained & { current: number };
+const hasTable = (db: Database.Database, name: string) =>
+  !!db.prepare("select 1 from sqlite_master where type='table' and name=?").get(name);
 // Read the finished snapshots themselves as manifests. A damaged backup must never authorize cleanup.
+// A memory's reference counts like a handoff's: its link_event rows are history, a live link is
+// current. Older backups have no link_event (or no attachment links), so each count is optional.
 function entries(db: Database.Database) {
-  if (!db.prepare("select 1 from sqlite_master where type='table' and name='attachment'").get())
-    return [];
+  if (!hasTable(db, "attachment")) return [];
+  const events = hasTable(db, "link_event")
+    ? "+(select count(*) from link_event e where e.to_type='attachment' and e.to_id=a.id)"
+    : "";
+  const links = hasTable(db, "link")
+    ? "+(select count(*) from link k where k.to_type='attachment' and k.to_id=a.id)"
+    : "";
   return db
-    .prepare(`select a.id,a.filename,a.size,count(l.attachment_id) history,
- count(case when l.attachment_id is not null and l.removed is null then 1 end) current
- from attachment a left join handoff_attachment l on a.id=l.attachment_id
- where a.kind='managed' group by a.id`)
+    .prepare(`select a.id,a.filename,a.size,
+ (select count(*) from handoff_attachment l where l.attachment_id=a.id)${events} history,
+ (select count(*) from handoff_attachment l where l.attachment_id=a.id and l.removed is null)${links} current
+ from attachment a where a.kind='managed'`)
     .all() as Entry[];
+}
+/** Whether a memory still links this attachment, or ever did (its history pins the bytes). */
+function memoryReferences(store: Store, id: string) {
+  return !!store.db
+    .prepare(`select 1 from link where to_type='attachment' and to_id=?
+     union all select 1 from link_event where to_type='attachment' and to_id=? limit 1`)
+    .get(id, id);
 }
 export function retained(store: Store): Retained[] {
   const root = storage(store.dataDir);
@@ -57,6 +73,8 @@ export function purge(store: Store, id: string) {
         .get(key)
     )
       invalid("Detach this file first.");
+    if (store.db.prepare("select 1 from link where to_type='attachment' and to_id=?").get(key))
+      invalid("Remove it from its memory first.");
     const marker = join(root, `${key}.purged`);
     if (!existsSync(marker)) writeFileSync(marker, "purged", { flag: "wx", flush: true });
     rmSync(join(root, key), { force: true });
@@ -80,6 +98,7 @@ export function reclaim(store: Store) {
     for (const e of candidates) {
       if (store.db.prepare("select 1 from handoff_attachment where attachment_id=?").get(e.id))
         continue;
+      if (memoryReferences(store, e.id)) continue;
       rmSync(join(root, e.id), { force: true });
       store.db.prepare("delete from attachment where id=?").run(e.id);
     }
