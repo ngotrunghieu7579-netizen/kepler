@@ -36,12 +36,12 @@ begin
 end;
 
 -- Links made before this log existed: one 'added' event each, with no stamp (never recorded).
--- Re-runnable: it skips when the log already has events.
+-- Re-runnable: it skips every link that already has an event.
 insert into link_event (from_id, to_id, to_type, kind, event, memory_version, actor, reason, stamp, created_at)
 select l.from_id, l.to_id, l.to_type, l.kind, 'added',
        coalesce((select max(v.version) from memory_version v
                  where v.memory_id = l.from_id and v.created_at <= l.created_at), 1),
        l.created_by, null, null, l.created_at
 from link l
-where not exists (select 1 from link_event)
+where not exists (select 1 from link_event e where e.from_id = l.from_id and e.to_id = l.to_id and e.kind = l.kind)
 order by l.created_at, l.rowid;

@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
-import { type Db, openConnection } from "../src/db/connection.js";
+import { openConnection } from "../src/db/connection.js";
 import { SCHEMA_VERSION } from "../src/db/migrate.js";
 import m0001 from "../src/db/migrations/0001_init.sql";
 import m0002 from "../src/db/migrations/0002_core.sql";
