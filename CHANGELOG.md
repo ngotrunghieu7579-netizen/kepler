@@ -10,11 +10,34 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### New
 
+- **Memories remember how they changed.** Each edit is a revision (better wording) or an
+  evolution (the answer changed, with a reason). History shows evolutions as a timeline with the
+  small revisions folded between them, and you pick the kind when you edit.
+- **Evidence stays with the memory.** Agents can attach PRs, commits, files, links, documents,
+  skills, handoffs and other memories. The reading panel's **Connections** shows each one with its
+  state when it was recorded and now. Small files are copied into Kepler, large ones are
+  referenced where they are, and links are never fetched: a web link asks before it opens.
+- **Sessions and skills behind a memory.** Each version records the session it came from when
+  Kepler can tell for certain. **From the session** lists the skills that session used, with the
+  exact version when the text matches.
+- **Dependencies.** A memory can depend on another. When that one's answer changes, briefings and
+  search say "dependency changed" and the space rings the memory.
+- **What a session did and was told.** Sessions record the commits and PRs they made (Claude Code
+  and Codex) and the exact briefing they received.
 - **One memory, more than one topic.** A memory that belongs to two subjects, such as a deploy
   failure caused by a database migration, keeps its home topic and can be listed in up to three
   other topics as well, without a copy. Select memories in a topic and choose **Also list in…**;
   each topic shows them under **Also in this topic**, with Remove. Agents can do the same with
   `topic_edit add_secondary` or `memory_save` `also_topics`, only for topics that already exist.
+
+### Changed
+
+- **For MCP clients:** a new tool, `memory_trace`, shows how a memory came to be, now or at an
+  earlier version. `memory_update` takes optional `change`, `session_id` and `references`;
+  `memory_save` takes optional `session_id` and `references`; `memory_history` takes
+  `change`, `offset` and `limit`; `session_get` takes `include_briefings`; links gain the
+  kinds `depends_on` and `supports`; `memory_get` may add one `note` line. Calls made the old
+  way answer as before.
 
 ## 0.1.0-beta.3.1.1 (2026-12-15)
 
