@@ -16,12 +16,14 @@ import { readConfig } from "../config.js";
 import { getMeta } from "../db/meta.js";
 import { type Store, writeTx } from "../db/open.js";
 import { isValidSessionId, resolveInside, resolveInsideDataDir } from "../db/safe-ids.js";
+import { recordSessionCommits } from "../db/session-commits.js";
 import { recordSessionSkills } from "../db/session-skills.js";
 import { upsertCapturedSession } from "../db/session-writes.js";
 import { enqueue } from "../jobs/queue.js";
 import type { JobHandler } from "../jobs/worker.js";
 import { appendLog } from "../logs.js";
 import { confirmAutomaticSessions } from "../provenance/confirm.js";
+import { type SessionCommit, sessionCommits } from "../transcripts/commits.js";
 import { readTranscriptFile, readTranscriptMeta, scanEntries } from "../transcripts/read.js";
 import { type SkillCall, skillCalls } from "../transcripts/skills.js";
 import { toolUseIds } from "../transcripts/tool-calls.js";
@@ -179,10 +181,12 @@ export function captureSession(
   // next to the source, which Kepler doesn't copy.
   const scan = !codex && !copyIsCurrent;
   let skills: SkillCall[] = [];
+  let commits: SessionCommit[] = [];
   let callIds = new Set<string>();
   if (scan) {
     const entries = scanEntries(readTranscriptFile(dest)).entries;
     skills = skillCalls(entries);
+    commits = sessionCommits(entries);
     callIds = withSubagentCalls(toolUseIds(entries), join(dirname(source), sessionId, "subagents"));
   }
 
@@ -210,6 +214,7 @@ export function captureSession(
     });
     if (scan) {
       recordSessionSkills(db, sessionId, skills);
+      recordSessionCommits(db, sessionId, commits);
       corrected = confirmAutomaticSessions(db, sessionId, callIds, (s) =>
         sessionEvidence(store, sourceDir, s),
       );
@@ -273,7 +278,7 @@ function withSubagentCalls(ids: Set<string>, folder: string): Set<string> {
 }
 
 /**
- * The `scan_session` job: a session captured before session skills existed gets them from
+ * The `scan_session` job: a session captured before session skills and commits existed gets them from
  * Kepler's own copy of its transcript. Never reads Claude's file, never re-copies or re-summarizes.
  */
 export function scanStoredSession(store: Store, sessionId: string): void {
@@ -284,8 +289,13 @@ export function scanStoredSession(store: Store, sessionId: string): void {
   if (!row || row.client !== "claude-code" || row.transcript_path === null) return;
   const copy = resolveInsideDataDir(store.dataDir, row.transcript_path);
   if (!copy || !existsSync(copy)) return;
-  const skills = skillCalls(scanEntries(readTranscriptFile(copy)).entries);
-  writeTx(store, () => recordSessionSkills(store.db, sessionId, skills));
+  const entries = scanEntries(readTranscriptFile(copy)).entries;
+  const skills = skillCalls(entries);
+  const commits = sessionCommits(entries);
+  writeTx(store, () => {
+    recordSessionSkills(store.db, sessionId, skills);
+    recordSessionCommits(store.db, sessionId, commits);
+  });
 }
 
 export const scanSessionHandler: JobHandler = async (store, payload) => {

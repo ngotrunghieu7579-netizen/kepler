@@ -66,7 +66,8 @@ function toolArgSummary(input: unknown): string {
 }
 
 /** The text of a tool result: a string, or the `text` blocks of an array (other blocks are skipped). */
-function toolResultText(content: unknown): string {
+/** The text of a tool_result `content`: a string, or the text blocks of an array. */
+export function toolResultText(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
   const parts: string[] = [];
