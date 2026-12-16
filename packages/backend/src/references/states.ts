@@ -1,0 +1,320 @@
+// Every reference's state when the memory recorded it, and now (spec decision 11, the user's
+// request: "when recorded" first, "now" beside it). Read-only and without the network: a PR's
+// "now" comes from the shared cache, a commit's from local checkouts, a local file's only under
+// the connection's grants. A URL has no "now": it is never fetched.
+import { createHash } from "node:crypto";
+import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
+import type { Db } from "../db/connection.js";
+import type { LinkTargetType } from "../types.js";
+import { commitState } from "./commits.js";
+import { cachedPull } from "./pull-cache.js";
+import { targetOf } from "./targets.js";
+
+export type RefState = "current" | "changed" | "missing" | "unavailable";
+
+export interface ReferenceRef {
+  toType: LinkTargetType;
+  to: string;
+  stamp: string | null;
+  projectId: string | null;
+}
+
+export type ReferenceType =
+  | "memory"
+  | "document"
+  | "session"
+  | "skill"
+  | "handoff"
+  | "file"
+  | "url"
+  | "pr"
+  | "commit";
+
+export interface ReferenceState {
+  type: ReferenceType;
+  title: string;
+  recorded: string;
+  now: { state: RefState; text: string } | null;
+}
+
+type LocalAccess = (projectId: string | null, path: string) => boolean;
+
+/** Bytes under 1 KB, then KB, MB or GB with one decimal (a whole number drops the ".0"). */
+export function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} bytes`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let n = bytes / 1024;
+  let u = 0;
+  while (n >= 1024 && u < units.length - 1) {
+    n /= 1024;
+    u++;
+  }
+  const r = Math.round(n * 10) / 10;
+  return `${Number.isInteger(r) ? r.toFixed(0) : r.toFixed(1)} ${units[u]}`;
+}
+
+const short = (sha: string) => sha.slice(0, 7);
+const now = (state: RefState, text: string) => ({ state, text });
+
+function parse<T>(json: string | null): Partial<T> {
+  try {
+    return (json ? JSON.parse(json) : {}) as Partial<T>;
+  } catch {
+    return {};
+  }
+}
+
+function maxVersion(db: Db, table: "memory_version" | "doc_version", id: string): number | null {
+  const col = table === "memory_version" ? "memory_id" : "doc_id";
+  const r = db.prepare(`select max(version) as v from ${table} where ${col} = ?`).get(id) as {
+    v: number | null;
+  };
+  return r.v;
+}
+
+function versioned(db: Db, ref: ReferenceRef, type: "memory" | "document"): ReferenceState {
+  const title = targetOf(db, ref.to)?.title ?? "";
+  const recordedV = parse<{ version: number }>(ref.stamp).version;
+  const recorded =
+    typeof recordedV === "number"
+      ? `Version ${recordedV}, when recorded`
+      : "Recorded before stamps";
+  const table = type === "memory" ? "memory_version" : "doc_version";
+  const exists = db
+    .prepare(
+      type === "memory"
+        ? "select 1 from memory where id = ?"
+        : "select 1 from document where id = ?",
+    )
+    .get(ref.to);
+  const v = exists ? maxVersion(db, table, ref.to) : null;
+  if (v === null) return { type, title, recorded, now: now("missing", "Now deleted") };
+  if (typeof recordedV !== "number")
+    return { type, title, recorded, now: now("unavailable", `Now version ${v}`) };
+  return {
+    type,
+    title,
+    recorded,
+    now: v === recordedV ? now("current", "Now the same") : now("changed", `Now version ${v}`),
+  };
+}
+
+function skill(db: Db, ref: ReferenceRef): ReferenceState {
+  const row = db
+    .prepare("select name, content_hash, removed_at from skill where id = ?")
+    .get(ref.to) as { name: string; content_hash: string; removed_at: string | null } | undefined;
+  const hash = parse<{ contentHash: string }>(ref.stamp).contentHash;
+  const recorded = hash ? `Skill text ${short(hash)}, when recorded` : "Recorded before stamps";
+  const title = row?.name ?? "";
+  if (!row || row.removed_at)
+    return { type: "skill", title, recorded, now: now("missing", "Now removed") };
+  return {
+    type: "skill",
+    title,
+    recorded,
+    now: row.content_hash === hash ? now("current", "Now the same") : now("changed", "Now changed"),
+  };
+}
+
+function handoff(db: Db, ref: ReferenceRef): ReferenceState {
+  const row = db.prepare("select title, revision from handoff where id = ?").get(ref.to) as
+    | { title: string; revision: number }
+    | undefined;
+  const rev = parse<{ revision: number }>(ref.stamp).revision;
+  const recorded =
+    typeof rev === "number" ? `Revision ${rev}, when recorded` : "Recorded before stamps";
+  const title = row?.title ?? "";
+  if (!row) return { type: "handoff", title, recorded, now: now("missing", "Now deleted") };
+  return {
+    type: "handoff",
+    title,
+    recorded,
+    now:
+      row.revision === rev
+        ? now("current", "Now the same")
+        : now("changed", `Now revision ${row.revision}`),
+  };
+}
+
+function session(db: Db, ref: ReferenceRef): ReferenceState {
+  const row = db.prepare("select title from session where id = ?").get(ref.to) as
+    | { title: string }
+    | undefined;
+  return {
+    type: "session",
+    title: row?.title ?? "",
+    recorded: "Session",
+    now: row ? now("current", "Now the same") : now("missing", "Now deleted"),
+  };
+}
+
+interface AttachmentRow {
+  id: string;
+  kind: string;
+  filename: string;
+  size: number | null;
+  sha256: string | null;
+  locator: string;
+  recorded: string | null;
+}
+
+/** The sha256 of a file, read in chunks so a large file never sits in memory whole. */
+function fileSha(path: string): string {
+  const hash = createHash("sha256");
+  const fd = openSync(path, "r");
+  try {
+    const buf = Buffer.allocUnsafe(1 << 20);
+    for (;;) {
+      const n = readSync(fd, buf, 0, buf.length, null);
+      if (n === 0) break;
+      hash.update(buf.subarray(0, n));
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return hash.digest("hex");
+}
+
+function projectFolders(db: Db, projectId: string | null): string[] {
+  if (!projectId) return [];
+  return (
+    db
+      .prepare("select path from project_path where project_id = ? order by created_at, key")
+      .all(projectId) as {
+      path: string;
+    }[]
+  ).map((r) => r.path);
+}
+
+function attachment(
+  db: Db,
+  dataDir: string,
+  ref: ReferenceRef,
+  access: LocalAccess,
+): ReferenceState {
+  const a = db
+    .prepare(
+      "select id, kind, filename, size, sha256, locator, recorded from attachment where id = ?",
+    )
+    .get(ref.to) as AttachmentRow | undefined;
+  if (!a)
+    return {
+      type: "file",
+      title: "",
+      recorded: "Recorded before stamps",
+      now: now("missing", "Now deleted"),
+    };
+  switch (a.kind) {
+    case "url":
+      return { type: "url", title: a.filename, recorded: a.locator, now: null };
+    case "pr": {
+      const r = parse<{ repo: string; number: string; state: string; head: string }>(a.recorded);
+      const n = r.number ?? "";
+      const recorded = r.state
+        ? `PR #${n}, ${r.state}${r.head ? `, head ${short(r.head)}` : ""}, when recorded`
+        : `PR #${n}, state not yet checked`;
+      const cached = r.repo && r.number ? cachedPull(dataDir, r.repo, r.number) : null;
+      if (!cached)
+        return {
+          type: "pr",
+          title: a.filename,
+          recorded,
+          now: now("unavailable", "Not checked yet"),
+        };
+      const same = cached.state === r.state && (cached.head ?? null) === (r.head ?? null);
+      const text = same
+        ? "Now the same"
+        : cached.state === "merged"
+          ? "Now merged"
+          : `Now ${cached.state}${cached.head ? `, head ${short(cached.head)}` : ""}`;
+      return {
+        type: "pr",
+        title: a.filename,
+        recorded,
+        now: now(same ? "current" : "changed", text),
+      };
+    }
+    case "commit": {
+      const r = parse<{ sha: string; repo: string | null }>(a.recorded);
+      const sha = r.sha ?? a.locator;
+      const folders = projectFolders(db, ref.projectId);
+      if (typeof r.repo === "string" && isAbsolute(r.repo) && !folders.includes(r.repo))
+        folders.push(r.repo);
+      const checkouts = folders.filter((dir) => access(ref.projectId, dir));
+      const state = commitState(sha, checkouts);
+      const text =
+        state === "current"
+          ? "In the checkout"
+          : state === "missing"
+            ? "Not in the checkout"
+            : "No checkout to check";
+      return {
+        type: "commit",
+        title: a.filename,
+        recorded: `Commit ${short(sha)}, when recorded`,
+        now: now(state, text),
+      };
+    }
+    case "managed": {
+      const recorded = `${a.filename}, ${formatSize(a.size ?? 0)}, when recorded`;
+      const root = join(dataDir, "attachments");
+      const stored = existsSync(join(root, a.id)) && !existsSync(join(root, `${a.id}.purged`));
+      return {
+        type: "file",
+        title: a.filename,
+        recorded,
+        now: stored ? now("current", "Stored in Kepler") : now("missing", "Removed from Kepler"),
+      };
+    }
+    default: {
+      const parts = [a.filename];
+      if (a.size !== null) parts.push(formatSize(a.size));
+      if (a.sha256) parts.push(`sha ${short(a.sha256)}`);
+      const recorded = `${parts.join(", ")}, when recorded`;
+      if (!access(ref.projectId, a.locator))
+        return {
+          type: "file",
+          title: a.filename,
+          recorded,
+          now: now("unavailable", "Not checked: no access granted"),
+        };
+      let size: number;
+      try {
+        size = statSync(a.locator).size;
+      } catch {
+        return { type: "file", title: a.filename, recorded, now: now("missing", "Now missing") };
+      }
+      const sameSize = a.size === null || size === a.size;
+      const same = sameSize && (a.sha256 === null || fileSha(a.locator) === a.sha256);
+      return {
+        type: "file",
+        title: a.filename,
+        recorded,
+        now: same ? now("current", "Now the same") : now("changed", "Now changed"),
+      };
+    }
+  }
+}
+
+/** The recorded and current state of one reference. Never throws for a missing target. */
+export function referenceState(
+  db: Db,
+  dataDir: string,
+  ref: ReferenceRef,
+  localAccess: LocalAccess,
+): ReferenceState {
+  switch (ref.toType) {
+    case "memory":
+    case "document":
+      return versioned(db, ref, ref.toType);
+    case "skill":
+      return skill(db, ref);
+    case "handoff":
+      return handoff(db, ref);
+    case "session":
+      return session(db, ref);
+    default:
+      return attachment(db, dataDir, ref, localAccess);
+  }
+}
