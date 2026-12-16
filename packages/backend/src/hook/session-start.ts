@@ -51,6 +51,8 @@ const NOT_FOR_THE_HOOK: JobKind[] = [
   "embed_skill",
   "review_skill",
   "check_conflicts",
+  // An MCP write that queues it starts the worker itself.
+  "record_reference",
 ];
 
 const text = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v : null);

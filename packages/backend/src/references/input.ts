@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { Db } from "../db/connection.js";
 import type { Store } from "../db/open.js";
 import { KeplerError } from "../errors.js";
+import { enqueue } from "../jobs/queue.js";
 import { insertLink } from "../ops/links.js";
 import { callScope } from "../provenance/scope.js";
 import type { Caller, LinkKind, LinkTargetType } from "../types.js";
@@ -142,8 +143,26 @@ export function applyReferences(
   reason: string | null,
 ): void {
   for (const p of prepared) {
-    if (p.attachment) insertAttachment(db, p.attachment.row);
+    if (p.attachment) {
+      insertAttachment(db, p.attachment.row);
+      if (needsRecording(p.attachment.row))
+        enqueue(db, "record_reference", { attachmentId: p.attachment.row.id });
+    }
     insertLink(db, caller, memoryId, p.to, p.kind, false, { reason });
+  }
+}
+
+/**
+ * What a save leaves for the record_reference job: a PR whose state the cache did not have, and a
+ * granted large local file still to hash. An ungranted file has no size and is never read.
+ */
+function needsRecording(row: PreparedAttachment["row"]): boolean {
+  if (row.kind === "local") return row.size !== null && row.sha256 === null;
+  if (row.kind !== "pr") return false;
+  try {
+    return (JSON.parse(row.recorded ?? "{}") as { state?: unknown }).state === undefined;
+  } catch {
+    return false;
   }
 }
 
