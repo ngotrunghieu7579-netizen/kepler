@@ -26,5 +26,8 @@ export function resolverFor(
   const summarized = env.KEPLER_SUMMARIZER_SESSION;
   if (summarized) return summarizerResolver(summarized);
   if (clientName === "claude-code") return claudeCodeResolver(env, dataDir);
+  // Codex: no deterministic way yet for the MCP server to know its session, so attribution stays
+  // explicit (its clients can pass session_id). Never guessed. See docs/decisions.md, 2026-12-16.
+  if (clientName === "codex") return noResolver;
   return noResolver;
 }

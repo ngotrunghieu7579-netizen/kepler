@@ -29,6 +29,37 @@ function blocks(e: Entry): Record<string, unknown>[] {
   return Array.isArray(content) ? content.map(record).filter((b) => b !== null) : [];
 }
 
+/**
+ * The command a shell tool ran. Claude Code's Bash gives `input.command` as text. Codex's shell
+ * tools give it as an array, `[shell, "-c" | "-lc", script]` (the script is the command), or
+ * other words to join; or as `input.cmd`.
+ */
+function commandOf(input: unknown): string | null {
+  const i = record(input);
+  const raw = i?.command ?? i?.cmd;
+  if (typeof raw === "string") return raw;
+  if (!Array.isArray(raw) || !raw.every((w) => typeof w === "string")) return null;
+  const words = raw as string[];
+  if (words.length === 3 && (words[1] === "-c" || words[1] === "-lc")) return words[2] as string;
+  return words.join(" ");
+}
+
+/**
+ * The text a shell call printed. Codex may wrap it as JSON with the exit code; a non-zero exit
+ * counts as a failed call. Null for a failed call.
+ */
+function printed(text: string): string | null {
+  if (!text.startsWith("{")) return text;
+  try {
+    const o = JSON.parse(text) as { output?: unknown; metadata?: { exit_code?: unknown } };
+    if (typeof o.output !== "string") return text;
+    const code = o.metadata?.exit_code;
+    return typeof code === "number" && code !== 0 ? null : o.output;
+  } catch {
+    return text;
+  }
+}
+
 interface Call {
   id: string;
   command: string;
@@ -42,9 +73,8 @@ export function sessionCommits(entries: Entry[]): SessionCommit[] {
   for (const e of entries) {
     if (e.type === "assistant") {
       for (const b of blocks(e)) {
-        const command = record(b.input)?.command;
-        if (b.type !== "tool_use" || typeof b.id !== "string" || typeof command !== "string")
-          continue;
+        const command = b.type === "tool_use" ? commandOf(b.input) : null;
+        if (typeof b.id !== "string" || command === null) continue;
         calls.set(b.id, {
           id: b.id,
           command,
@@ -60,7 +90,8 @@ export function sessionCommits(entries: Entry[]): SessionCommit[] {
         continue;
       const call = calls.get(b.tool_use_id);
       if (!call) continue;
-      const text = toolResultText(b.content);
+      const text = printed(toolResultText(b.content));
+      if (text === null) continue;
       const commit = GIT_COMMIT.exec(call.command);
       if (commit) {
         const folder = commit[3]?.replace(/^"|"$/g, "") ?? null;

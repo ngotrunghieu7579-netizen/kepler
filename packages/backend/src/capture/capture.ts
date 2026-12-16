@@ -179,15 +179,22 @@ export function captureSession(
   // Claude Code only (Codex skills are phase 2), and only when the copy changed: the skills used,
   // and the tool calls made, read from Kepler's own copy; subagents' calls live in their own files
   // next to the source, which Kepler doesn't copy.
-  const scan = !codex && !copyIsCurrent;
+  // Codex sessions get their commits and PRs only: skills and attribution stay off until Codex
+  // shows a deterministic marker (docs/decisions.md, 2026-12-16).
+  const scan = !copyIsCurrent;
   let skills: SkillCall[] = [];
   let commits: SessionCommit[] = [];
   let callIds = new Set<string>();
   if (scan) {
     const entries = scanEntries(readTranscriptFile(dest)).entries;
-    skills = skillCalls(entries);
     commits = sessionCommits(entries);
-    callIds = withSubagentCalls(toolUseIds(entries), join(dirname(source), sessionId, "subagents"));
+    if (!codex) {
+      skills = skillCalls(entries);
+      callIds = withSubagentCalls(
+        toolUseIds(entries),
+        join(dirname(source), sessionId, "subagents"),
+      );
+    }
   }
 
   // 3 and 4. Update the row and queue a summary, in one write.
@@ -212,9 +219,9 @@ export function captureSession(
       endedAt: idle ? lastActivity : null,
       now,
     });
-    if (scan) {
+    if (scan) recordSessionCommits(db, sessionId, commits);
+    if (scan && !codex) {
       recordSessionSkills(db, sessionId, skills);
-      recordSessionCommits(db, sessionId, commits);
       corrected = confirmAutomaticSessions(db, sessionId, callIds, (s) =>
         sessionEvidence(store, sourceDir, s),
       );

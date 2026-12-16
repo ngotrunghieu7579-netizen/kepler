@@ -116,12 +116,22 @@ export function codexEntryToClaude(e: Entry, cwd?: string): Entry | null {
   if (p.type === "function_call" || p.type === "custom_tool_call") {
     const name = str(p.name);
     if (!name) return null;
+    // The call id pairs the call with its output, as Claude Code's tool_use id does.
+    const id = str(p.call_id);
     return entry("assistant", [
-      { type: "tool_use", name, input: argsOf(p.type === "function_call" ? p.arguments : p.input) },
+      {
+        type: "tool_use",
+        ...(id ? { id } : {}),
+        name,
+        input: argsOf(p.type === "function_call" ? p.arguments : p.input),
+      },
     ]);
   }
   if (p.type === "function_call_output" || p.type === "custom_tool_call_output") {
-    return entry("user", [{ type: "tool_result", content: outputOf(p.output) }]);
+    const id = str(p.call_id);
+    return entry("user", [
+      { type: "tool_result", ...(id ? { tool_use_id: id } : {}), content: outputOf(p.output) },
+    ]);
   }
   return null; // reasoning, additional_tools, agent_message between threads, and unknown items
 }
