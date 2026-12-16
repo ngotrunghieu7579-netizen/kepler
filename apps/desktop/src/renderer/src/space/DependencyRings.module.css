@@ -1,0 +1,53 @@
+/* The hollow ring of a memory whose dependency evolved since: flat DOM over the canvas, like the
+   points, never a 3D object. The galaxy's frame pass places each one on its moon's projected
+   centre, 6 px wider than its disc, so it moves with the scene and never on its own. */
+.rings {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.ring {
+  display: block;
+  position: absolute;
+  left: 0;
+  top: 0;
+  /* Off screen until the first frame places it, as the points are. */
+  transform: translate(-200%, -200%);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--text);
+  pointer-events: none;
+}
+
+.ring[hidden] {
+  display: none;
+}
+
+/* The same mark with words, where words fit: the hover card and the list rows. */
+.changed {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.changed::before {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--text);
+  content: "";
+}
+
+/* Windows' contrast themes remove box-shadow: the rings are drawn again as borders. */
+@media (forced-colors: active) {
+  .ring,
+  .changed::before {
+    box-sizing: border-box;
+    border: 1.5px solid CanvasText;
+  }
+}

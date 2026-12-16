@@ -1,6 +1,8 @@
 import { useFrame, useLoader, useThree } from "@react-three/fiber";
-import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { TextureLoader, Vector3 } from "three";
+import { placeRing } from "../DependencyRings";
+import { devHook, galaxyMoons, galaxyPoint } from "../dev-hook";
 import { TIERS } from "../quality";
 import { useEffectiveTier } from "../quality-store";
 import {
@@ -30,6 +32,10 @@ export interface API extends FrameState {
   topic: string | null | undefined;
   request: View;
   inspection: string | null;
+  /** The hollow rings (DependencyRings), by memory id: placed here with the points. */
+  rings: RefObject<Map<string, HTMLSpanElement>>;
+  /** The memories whose dependency evolved since. */
+  changed: ReadonlySet<string>;
 }
 function labelNode(
   n: Body,
@@ -91,6 +97,7 @@ export function Layer({ scene, api, lit }: { scene: Galaxy; api: API; lit: strin
   const textures = useLoader(TextureLoader, maps);
   const materialApi = useMemo(() => ({ ...api, maps: textures }), [api, textures]);
   const refresh = useThree((state) => state.invalidate);
+  const fiber = useThree((state) => state.get);
   const sceneRate = useRef(1);
 
   const [detail, showDetail] = useState<Body[]>([]);
@@ -113,6 +120,15 @@ export function Layer({ scene, api, lit }: { scene: Galaxy; api: API; lit: strin
   useLayoutEffect(() => {
     refresh();
   });
+  // The e2e tests and dev checks find bodies on the screen through window.__keplerSpace.
+  useEffect(() => {
+    const hook = devHook();
+    hook.moons = () => galaxyMoons(scene, api.changed);
+    hook.point = (x, z) => {
+      const { camera, size } = fiber();
+      return galaxyPoint(scene, camera, size, x, z);
+    };
+  }, [scene, api.changed, fiber]);
   useFrame(({ camera, invalidate, size: { width: w, height: h, left, top } }, dt) => {
     const { focus, topic, inspection, request, time, memory, reader } = api;
     // Let the reader settle into stillness. Its flight clock remains
@@ -249,6 +265,8 @@ export function Layer({ scene, api, lit }: { scene: Galaxy; api: API; lit: strin
         (!star && r < 1.38) ||
         (!star && !focus && scene.roots.length > 7 && r < 3.6);
       if (el.hidden !== skip) el.hidden = skip;
+      const ring = api.rings.current.get(n.id);
+      if (ring) placeRing(ring, skip, x, y, r);
       if (n.id === lit && api.tip.current && skip) api.tip.current.hidden = true;
       if (skip) continue;
       const endpoint = Array.isArray(api.selected) && api.selected.includes(n.id);

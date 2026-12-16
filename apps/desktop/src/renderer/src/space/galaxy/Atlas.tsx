@@ -12,6 +12,7 @@ import {
   useState,
 } from "react";
 import { useAppState } from "../../state/app-state";
+import { DependencyRings, dependencyChangedIds } from "../DependencyRings";
 import { TIERS } from "../quality";
 import { useEffectiveTier } from "../quality-store";
 import {
@@ -36,6 +37,7 @@ import type { Body, Galaxy, Star } from "./dynamics";
 import { palette } from "./Field";
 import { Layer } from "./Layer";
 import { ContextWatch, QualityMeter } from "./Runtime";
+import { HoverTip } from "./Tip";
 
 interface Drag {
   start: XY;
@@ -102,7 +104,9 @@ export function Atlas({
     drag = useRef<Drag | null>(null),
     time = useRef(0),
     buttons = useRef(new Map<string, HTMLButtonElement>()),
-    tip = useRef<HTMLDivElement>(null);
+    tip = useRef<HTMLDivElement>(null),
+    rings = useRef(new Map<string, HTMLSpanElement>());
+  const changed = useMemo(() => dependencyChangedIds(stars), [stars]);
   const goal = useRef<Goal | null>(null),
     lens = useRef<Lens | null>(null),
     bookmarks = useRef(new Map<string, View>());
@@ -144,8 +148,10 @@ export function Atlas({
       inspection,
       selected,
       paused,
+      rings,
+      changed,
     }),
-    [still, topic, focus, request, inspection, selected, paused, memory, reader],
+    [still, topic, focus, request, inspection, selected, paused, memory, reader, changed],
   );
   const level = pair
     ? "link/" + pair.join("/")
@@ -456,32 +462,15 @@ export function Atlas({
           <QualityMeter />
           <ContextWatch dispatch={dispatch} />
         </Canvas>
+        <DependencyRings scene={scene} changed={changed} rings={rings} />
         <nav aria-label="Space">{points}</nav>
         {hover && (
-          <div ref={tip} role="tooltip" className="tip">
-            <strong>{hover.title}</strong>
-            {hover.type === "star" && (
-              <>
-                <span>{hover.star.description}</span>
-                <span>Memories {hover.star.memories.length}</span>
-                <span>Sessions {hover.star.sessionCount}</span>
-              </>
-            )}
-            <span>
-              {hover.type === "star" ? hover.star.topics.length + " topics" : hover.star.name}
-              {hover.topic && hover.type === "moon" ? " / " + hover.topic.name : ""}
-              {hover.type === "topic"
-                ? " / " +
-                  hover.topic!.list.length +
-                  (hover.topic!.list.length === 1 ? " memory" : " memories")
-                : ""}
-              {hoverLinks.length ? " / " + hoverLinks.length + " linked" : ""}
-            </span>
-            <span>
-              <kbd>F</kbd> Inspect{" "}
-              {hover.core ? "memory cloud" : hover.type === "topic" ? "planet" : hover.type}
-            </span>
-          </div>
+          <HoverTip
+            tip={tip}
+            hover={hover}
+            links={hoverLinks.length}
+            changed={changed.has(hover.id)}
+          />
         )}
       </div>
       <div className="top">

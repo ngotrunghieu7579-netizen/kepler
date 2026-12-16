@@ -21,6 +21,7 @@ import { PlanetSwatch } from "../sheets/PlanetSwatch";
 import { memoriesNoun, sessionsNoun } from "../sheets/projects-model";
 import { useLinger } from "../shell/useLinger";
 import { useAppState } from "../state/app-state";
+import { DependencyChanged } from "./DependencyRings";
 import { HOVER_SOURCE, hoverStore } from "./hover-store";
 import styles from "./PlanetList.module.css";
 
@@ -198,11 +199,14 @@ export function MemoryGroups({
   pending,
   projectId,
   onOpen,
+  changed,
 }: {
   groups: ReturnType<typeof groupRows>;
   pending: boolean;
   projectId: string | null;
   onOpen: (id: string) => void;
+  /** The memories whose dependency evolved since: their rows say so. */
+  changed?: ReadonlySet<string>;
 }) {
   return (
     <div className={styles.scroll} onPointerLeave={() => hoverStore.set(null)}>
@@ -219,7 +223,7 @@ export function MemoryGroups({
               <span>{g.title}</span>
               <span className={styles.count}>{g.rows.length}</span>
             </h3>
-            <Rows rows={g.rows} onOpen={onOpen} />
+            <Rows rows={g.rows} onOpen={onOpen} changed={changed} />
           </section>
         ))
       )}
@@ -230,14 +234,22 @@ export function MemoryGroups({
 /** A section shows this many rows at first; the rest come on asking (thousands would each be a button). */
 export const ROWS_SHOWN = 200;
 
-function Rows({ rows, onOpen }: { rows: MemoryListRow[]; onOpen(id: string): void }) {
+function Rows({
+  rows,
+  onOpen,
+  changed,
+}: {
+  rows: MemoryListRow[];
+  onOpen(id: string): void;
+  changed?: ReadonlySet<string> | undefined;
+}) {
   const [all, setAll] = useState(false);
   const shown = all ? rows : rows.slice(0, ROWS_SHOWN);
   return (
     <>
       <ul className={styles.rows}>
         {shown.map((row) => (
-          <Row key={row.id} row={row} onOpen={onOpen} />
+          <Row key={row.id} row={row} onOpen={onOpen} changed={changed?.has(row.id) === true} />
         ))}
       </ul>
       {shown.length < rows.length && (
@@ -253,7 +265,15 @@ function Rows({ rows, onOpen }: { rows: MemoryListRow[]; onOpen(id: string): voi
  * One memory's row. It listens to the hover for its own id only, so a moon or row hovered
  * re-renders two rows, not the whole list.
  */
-const Row = memo(function Row({ row, onOpen }: { row: MemoryListRow; onOpen(id: string): void }) {
+const Row = memo(function Row({
+  row,
+  onOpen,
+  changed = false,
+}: {
+  row: MemoryListRow;
+  onOpen(id: string): void;
+  changed?: boolean;
+}) {
   const hovered = useSyncExternalStore(hoverStore.subscribe, () => hoverStore.get() === row.id);
   return (
     <li>
@@ -274,6 +294,7 @@ const Row = memo(function Row({ row, onOpen }: { row: MemoryListRow; onOpen(id: 
           {row.snippet !== "" && row.snippet !== row.title && (
             <span className={styles.snippet}>{row.snippet}</span>
           )}
+          {changed && <DependencyChanged />}
         </span>
         <span className={styles.date}>{formatDay(row.createdAt)}</span>
       </button>
