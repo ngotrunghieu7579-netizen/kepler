@@ -117,6 +117,9 @@ export type LinkView = {
   title: string;
 };
 
+export type ChangeTag = "revision" | "evolution";
+export type Attribution = "automatic" | "explicit";
+
 export interface MemoryVersion {
   version: number;
   title: string;
@@ -127,6 +130,9 @@ export interface MemoryVersion {
   archived: boolean;
   changedBy: Caller;
   reason: string | null;
+  change: ChangeTag;
+  sessionId: string | null;
+  attribution: Attribution | null;
   createdAt: string;
 }
 

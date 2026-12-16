@@ -1,5 +1,5 @@
 // Plain reads of the memory table. No zod, no ops: the session-start hook uses this directly.
-import type { Caller, Memory, MemoryVersion } from "../types.js";
+import type { Attribution, Caller, ChangeTag, Memory, MemoryVersion } from "../types.js";
 import type { Db } from "./connection.js";
 
 interface MemoryRow {
@@ -68,14 +68,15 @@ export function writeVersion(
   memoryId: string,
   caller: Caller,
   reason: string | null,
+  change: ChangeTag = "revision",
 ): void {
   db.prepare(
     `insert into memory_version
-       (memory_id, version, title, body, kind, scope, project_id, pinned, archived, changed_by, reason, created_at)
+       (memory_id, version, title, body, kind, scope, project_id, pinned, archived, changed_by, reason, change, session_id, attribution, created_at)
      select m.id, (select coalesce(max(version), 0) + 1 from memory_version where memory_id = m.id),
-            m.title, m.body, m.kind, m.scope, m.project_id, m.pinned, m.archived, :caller, :reason, :now
+            m.title, m.body, m.kind, m.scope, m.project_id, m.pinned, m.archived, :caller, :reason, :change, null, null, :now
      from memory m where m.id = :id`,
-  ).run({ id: memoryId, caller, reason, now: new Date().toISOString() });
+  ).run({ id: memoryId, caller, reason, change, now: new Date().toISOString() });
 }
 
 export function listVersions(db: Db, memoryId: string): MemoryVersion[] {
@@ -91,6 +92,9 @@ export function listVersions(db: Db, memoryId: string): MemoryVersion[] {
     archived: 0 | 1;
     changed_by: Caller;
     reason: string | null;
+    change: ChangeTag;
+    session_id: string | null;
+    attribution: Attribution | null;
     created_at: string;
   }[];
   return rows.map((r) => ({
@@ -103,6 +107,9 @@ export function listVersions(db: Db, memoryId: string): MemoryVersion[] {
     archived: r.archived === 1,
     changedBy: r.changed_by,
     reason: r.reason,
+    change: r.change,
+    sessionId: r.session_id,
+    attribution: r.attribution,
     createdAt: r.created_at,
   }));
 }

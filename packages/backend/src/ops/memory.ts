@@ -29,6 +29,7 @@ import { DUPLICATE_SIMILARITY, nearestMemory } from "../search/vector.js";
 import {
   CALLERS,
   type Caller,
+  type ChangeTag,
   MEMORY_KINDS,
   type Memory,
   type MemoryDetail,
@@ -349,6 +350,12 @@ export const updateMemoryInput = idInput.extend({
     .optional()
     .describe("Appears in every briefing; use for lasting facts the user wants always loaded"),
   reason: z.string().trim().max(500).optional().describe("Why it changed, kept in the history"),
+  change: z
+    .enum(["revision", "evolution"])
+    .optional()
+    .describe(
+      "revision (the default): better wording, same answer. evolution: the answer itself changed (decision, product or knowledge moved on); needs reason",
+    ),
   expected_updated_at: z
     .string()
     .optional()
@@ -379,6 +386,7 @@ export function applyMemoryUpdate(
   changes: MemoryChanges,
   reason: string | null,
   reviewed = false,
+  change: ChangeTag = "revision",
 ): Memory {
   const current = requireMemory(db, id);
 
@@ -424,7 +432,7 @@ export function applyMemoryUpdate(
     archived: next.archived ? 1 : 0,
     now: new Date().toISOString(),
   });
-  writeVersion(db, id, caller, reason);
+  writeVersion(db, id, caller, reason, change);
   if (textChanged || next.archived !== current.archived)
     enqueue(db, "embed_memory", { memoryId: id });
   return requireMemory(db, id);
@@ -451,9 +459,16 @@ function assertSummaryStays(current: Memory, changes: MemoryChanges): void {
 }
 
 export function updateMemory(store: Store, caller: Caller, raw: UpdateMemoryInput): Memory {
-  const { id, project, reason, expected_updated_at, ...rest } = updateMemoryInput.parse(raw);
+  const { id, project, reason, change, expected_updated_at, ...rest } =
+    updateMemoryInput.parse(raw);
   if (rest.title !== undefined) rest.title = oneLine(rest.title);
   assertNotSummaryKind(rest.kind);
+  if (change === "evolution" && !reason) {
+    throw new KeplerError(
+      "invalid",
+      "An evolution needs a reason: say what changed in the product, decision or knowledge.",
+    );
+  }
   return writeTx(store, () => {
     if (expected_updated_at !== undefined) {
       const expected = Date.parse(expected_updated_at);
@@ -477,8 +492,19 @@ export function updateMemory(store: Store, caller: Caller, raw: UpdateMemoryInpu
     if (project !== undefined) {
       changes.projectId = project === null ? null : resolveProject(store, project).id;
     }
-    assertSummaryStays(requireMemory(store.db, id), changes);
-    return applyMemoryUpdate(store.db, caller, id, changes, reason ?? null);
+    const current = requireMemory(store.db, id);
+    assertSummaryStays(current, changes);
+    if (
+      change === "evolution" &&
+      (changes.title ?? current.title) === current.title &&
+      (changes.body ?? current.body) === current.body
+    ) {
+      throw new KeplerError(
+        "invalid",
+        "An evolution changes the title or body. Use a revision for other changes.",
+      );
+    }
+    return applyMemoryUpdate(store.db, caller, id, changes, reason ?? null, false, change);
   });
 }
 

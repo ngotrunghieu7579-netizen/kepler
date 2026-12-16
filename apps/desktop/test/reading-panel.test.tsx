@@ -124,6 +124,9 @@ class Store {
       archived: m.archived,
       changedBy: by,
       reason,
+      change: "revision",
+      sessionId: null,
+      attribution: null,
       createdAt: m.updatedAt,
     });
     this.versions.set(m.id, list);
