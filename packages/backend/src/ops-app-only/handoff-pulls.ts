@@ -1,58 +1,36 @@
 import { join } from "node:path";
-import { z } from "zod";
+import type { z } from "zod";
 import type { Store } from "../db/open.js";
 import { readFileIfExists, writeFileAtomic } from "../docs/files.js";
 import { getPolicy } from "../handoffs/access.js";
-import type { Work } from "../handoffs/schema.js";
 import { appendLog } from "../logs.js";
+import {
+  PULL_CACHE_FILE,
+  type Pull,
+  pullCacheSnapshot,
+  pullKey,
+  validRepo,
+} from "../references/pull-cache.js";
 
-export type Pull = { repo: string; number: string; href: string; index: number };
+export type { Pull } from "../references/pull-cache.js";
+export { githubPulls } from "../references/pull-cache.js";
 export type PullStatus =
-  | { state: "open" | "merged" | "closed" | "draft"; title: string; staleAt?: number }
+  | {
+      state: "open" | "merged" | "closed" | "draft";
+      title: string;
+      /** The head commit when checked (40 lowercase hex characters), when GitHub gave one. */
+      head?: string;
+      staleAt?: number;
+    }
   | { state: "unknown" | "limited" | "off" };
 
-// Old packages can contain free-form notes. Recognise only complete GitHub
-// references. Never send a supplied URL, query, fragment or credential over the wire.
-const repoPattern = /^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9_.-]{1,100}$/i;
-function validRepo(value: string) {
-  return repoPattern.test(value) && !value.endsWith("/.") && !value.endsWith("/..");
-}
-export function githubPulls({
-  repository,
-  pull_requests,
-}: Pick<Work, "repository" | "pull_requests">) {
-  const base = repository
-    ?.replace(/^https:\/\/github\.com\//i, "")
-    .replace(/\/$/, "")
-    .replace(/\.git$/i, "");
-  const pulls: Pull[] = [];
-  for (const [index, ref] of (pull_requests ?? []).entries()) {
-    const match =
-      /^https:\/\/github\.com\/([^/?#]+\/[^/?#]+)\/pull\/([1-9]\d{0,9})(?:\/(?:files|commits|checks)?)?(?:[?#][^\s]*)?$/i.exec(
-        ref,
-      ) ?? /^(?:([^/#]+\/[^/#]+))?#([1-9]\d{0,9})$/.exec(ref);
-    if (!match) continue;
-    const repo = match[1] ?? base,
-      number = match[2];
-    if (repo && number && validRepo(repo))
-      pulls.push({ repo, number, index, href: `https://github.com/${repo}/pull/${number}` });
-  }
-  return pulls;
-}
-
-const entry = z.object({
-  key: z.string().max(160),
-  state: z.enum(["open", "merged", "closed", "draft"]),
-  title: z.string().max(256),
-  checked: z.number().nonnegative().max(8640000000000000),
-});
-const snapshot = z.object({ cooldown: z.number().nonnegative(), entries: z.array(entry).max(500) });
+const snapshot = pullCacheSnapshot;
 type Cache = z.infer<typeof snapshot> & { pending: Map<string, Promise<PullStatus>> };
 const caches = new WeakMap<Store, Cache>();
 function cacheFor(store: Store) {
   let cache = caches.get(store);
   if (cache) return cache;
-  const path = join(store.dataDir, "github-pr-cache.json");
+  const path = join(store.dataDir, PULL_CACHE_FILE);
   let data: z.infer<typeof snapshot> = { cooldown: 0, entries: [] };
   try {
     const raw = readFileIfExists(path);
@@ -66,10 +44,7 @@ function cacheFor(store: Store) {
 }
 function save(store: Store, { entries, cooldown }: Cache) {
   try {
-    writeFileAtomic(
-      join(store.dataDir, "github-pr-cache.json"),
-      JSON.stringify({ entries, cooldown }),
-    );
+    writeFileAtomic(join(store.dataDir, PULL_CACHE_FILE), JSON.stringify({ entries, cooldown }));
   } catch {
     /* The in-memory cache still works. */
   }
@@ -90,12 +65,12 @@ export async function pullStatus(
     !/^[1-9]\d{0,9}$/.test(number)
   )
     return { state: "unknown" };
-  const key = `${repo.toLowerCase()}#${number}`;
+  const key = pullKey(repo, number);
   const cache = cacheFor(store);
   const old = cache.entries.find((e) => e.key === key);
   const age = old ? Date.now() - old.checked : Infinity;
   if (old && age >= 0 && age < (old.state === "merged" ? 86400000 : 900000))
-    return { state: old.state, title: old.title };
+    return { state: old.state, title: old.title, ...(old.head ? { head: old.head } : {}) };
   const pending = cache.pending.get(key);
   if (pending) return pending;
   const task = refresh(store, input, cache)
@@ -108,7 +83,12 @@ export async function pullStatus(
         ].slice(0, 500);
         save(store, cache);
       } else if (old && result.state !== "off") {
-        return { state: old.state, title: old.title, staleAt: old.checked };
+        return {
+          state: old.state,
+          title: old.title,
+          ...(old.head ? { head: old.head } : {}),
+          staleAt: old.checked,
+        };
       }
       return result;
     })
@@ -154,6 +134,7 @@ async function refresh(
       state?: string;
       draft?: boolean;
       title?: string;
+      head?: { sha?: unknown };
     };
     if (
       typeof info.title !== "string" ||
@@ -168,7 +149,11 @@ async function refresh(
         : info.draft
           ? "draft"
           : "open";
-    return { state, title: info.title.slice(0, 256) };
+    const head =
+      typeof info.head?.sha === "string" && /^[0-9a-f]{40}$/.test(info.head.sha)
+        ? info.head.sha
+        : undefined;
+    return { state, title: info.title.slice(0, 256), ...(head ? { head } : {}) };
   } catch {
     return { state: "unknown" };
   } finally {
