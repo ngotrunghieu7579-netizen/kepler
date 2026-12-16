@@ -260,3 +260,58 @@ it("marks the dependency that evolved, as the briefing and memory_get mean it (f
   for (const r of await refs()) expect(r).not.toHaveProperty("dependencyChanged");
   expect((await call("memory_get", { id: dep })).note ?? "").not.toContain("dependency changed");
 });
+
+it("checks a session's commit under the grant of the session's project (final review minor 1)", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { createProject } = await import("../src/ops/projects.js");
+  const repo = mkdtempSync(join(tmpdir(), "trace-git-"));
+  const git = (...a: string[]) =>
+    execFileSync("git", ["-C", repo, ...a], { encoding: "utf8" }).trim();
+  git("init", "-q");
+  git(
+    "-c",
+    "user.name=t",
+    "-c",
+    "user.email=t@example.invalid",
+    "commit",
+    "-q",
+    "--allow-empty",
+    "-m",
+    "x",
+  );
+  const head = git("rev-parse", "HEAD");
+  const store = freshStore();
+  const project = createProject(store, "user", { name: "Atlas" }).id;
+  recordSessionStart(store, {
+    id: "s1",
+    cwd: repo,
+    sourcePath: null,
+    projectId: project,
+    now: new Date(),
+  });
+  recordSessionCommits(store.db, "s1", [
+    { toolUseId: "t1", kind: "commit", ref: head, repo, title: null, url: null, at: null },
+  ]);
+  // The folder is granted for the project only, as the user grants it in Settings.
+  const server = createMcpServer({
+    store,
+    env: {},
+    sessionResolver: { name: "t", resolve: () => "s1" },
+    localAccess: (projectId, path) => projectId === project && path === repo,
+  });
+  const [c, s] = InMemoryTransport.createLinkedPair();
+  await server.connect(s);
+  const cl = new Client({ name: "claude-code", version: "1.0.0" });
+  await cl.connect(c);
+  const call = async (name: string, args: Record<string, unknown>) =>
+    JSON.parse(
+      ((await cl.callTool({ name, arguments: args })) as { content: { text: string }[] }).content[0]
+        ?.text ?? "null",
+    );
+  const id = (await call("memory_save", { title: "Ships the trace", body: "b" })).memory.id;
+  const trace = await call("memory_trace", { id, include: ["sessions"] });
+  expect(trace.sessions[0].commits[0].now).toEqual({ state: "current", text: "In the checkout" });
+});

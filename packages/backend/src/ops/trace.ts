@@ -81,6 +81,7 @@ interface SessionRow {
   versions: MemoryVersion[];
   title: string | null;
   client: string | null;
+  projectId: string | null;
   commits: ReturnType<typeof sessionCommitsOf>;
 }
 
@@ -90,14 +91,17 @@ function sessionRows(store: Store, versions: MemoryVersion[]): SessionRow[] {
     if (v.sessionId === null) continue;
     bySession.set(v.sessionId, [...(bySession.get(v.sessionId) ?? []), v]);
   }
-  const row = store.db.prepare("select title, client from session where id = ?");
+  const row = store.db.prepare("select title, client, project_id from session where id = ?");
   return [...bySession].map(([id, vs]) => {
-    const s = row.get(id) as { title: string | null; client: string | null } | undefined;
+    const s = row.get(id) as
+      | { title: string | null; client: string | null; project_id: string | null }
+      | undefined;
     return {
       id,
       versions: vs,
       title: s?.title ?? null,
       client: s?.client ?? null,
+      projectId: s?.project_id ?? null,
       commits: sessionCommitsOf(store.db, id),
     };
   });
@@ -109,7 +113,7 @@ function sessions(
   rows: SessionRow[],
   access: LocalAccess,
 ): TraceSession[] {
-  return rows.map(({ id, versions: vs, title, client, commits }) => ({
+  return rows.map(({ id, versions: vs, title, client, projectId, commits }) => ({
     id,
     title,
     client,
@@ -133,7 +137,7 @@ function sessions(
       repo,
       title,
       url,
-      now: sessionCommitNow(store.dataDir, { kind, ref, repo }, access),
+      now: sessionCommitNow(store.dataDir, { kind, ref, repo }, projectId, access),
     })),
   }));
 }
@@ -206,7 +210,7 @@ export function memoryTrace(store: Store, _caller: Caller, raw: MemoryTraceInput
         ) ?? [],
     ),
     ...(rows ?? []).flatMap((row) =>
-      row.commits.flatMap((c) => sessionCommitCheck(c, access) ?? []),
+      row.commits.flatMap((c) => sessionCommitCheck(c, row.projectId, access) ?? []),
     ),
   ]);
   if (parts.has("evolutions")) trace.evolutions = evolutions(store, memory.id, shown);

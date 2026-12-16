@@ -195,26 +195,38 @@ function commitNow(sha: string, checkouts: string[]): { state: RefState; text: s
 
 type SessionCommit = { kind: "commit" | "pr"; ref: string; repo: string | null };
 
-/** A session's commit is looked up only in its own folder, under the grant. */
-function sessionCheckouts(c: SessionCommit, access: LocalAccess): string[] {
-  return c.repo && isAbsolute(c.repo) && access(null, c.repo) ? [c.repo] : [];
+/** A session's commit is looked up only in its own folder, under the grant of its project. */
+function sessionCheckouts(
+  c: SessionCommit,
+  projectId: string | null,
+  access: LocalAccess,
+): string[] {
+  return c.repo && isAbsolute(c.repo) && access(projectId, c.repo) ? [c.repo] : [];
 }
 
 /** The lookup sessionCommitNow makes for a commit, for checkCommits to ask about ahead. */
-export function sessionCommitCheck(c: SessionCommit, access: LocalAccess): CommitCheck | null {
-  return c.kind === "commit" ? { sha: c.ref, checkouts: sessionCheckouts(c, access) } : null;
+export function sessionCommitCheck(
+  c: SessionCommit,
+  projectId: string | null,
+  access: LocalAccess,
+): CommitCheck | null {
+  return c.kind === "commit"
+    ? { sha: c.ref, checkouts: sessionCheckouts(c, projectId, access) }
+    : null;
 }
 
 /**
  * The state now of a commit or PR a session made (Task 28). Nothing was recorded to compare with,
- * so a PR reads as it is now. A commit is looked up only in its own folder, under the grant.
+ * so a PR reads as it is now. A commit is looked up only in its own folder, under the grant of
+ * the session's project (as a cited commit is under the memory's).
  */
 export function sessionCommitNow(
   dataDir: string,
   c: SessionCommit,
+  projectId: string | null,
   access: LocalAccess,
 ): { state: RefState; text: string } {
-  if (c.kind === "commit") return commitNow(c.ref, sessionCheckouts(c, access));
+  if (c.kind === "commit") return commitNow(c.ref, sessionCheckouts(c, projectId, access));
   const cached = c.repo ? cachedPull(dataDir, c.repo, c.ref) : null;
   if (!cached) return now("unavailable", "Not checked yet");
   return now(
