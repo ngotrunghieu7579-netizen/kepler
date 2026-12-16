@@ -1,4 +1,5 @@
 // Shared types. Type-only: the renderer imports these without pulling in any back-end code.
+import type { ReferenceState } from "./references/states.js";
 
 /**
  * The coding agents Kepler connects through a JSON config file of their own (connect/agents.ts),
@@ -216,3 +217,46 @@ export type SearchHit = {
   /** Memory hits only: the other topics it is listed in too. Left out when there are none. */
   alsoIn?: { id: string; name: string }[];
 };
+
+export interface TraceEvolution {
+  version: number;
+  createdAt: string;
+  reason: string;
+  changedBy: Caller;
+  sessionId: string | null;
+  /** Revisions since the previous evolution, or since version 1. */
+  revisionsBefore: number;
+}
+
+export interface TraceReference extends ReferenceState {
+  id: string;
+  kind: LinkKind;
+  addedInVersion: number | null;
+  addedAt: string;
+  addedBy: string;
+}
+
+export interface TraceSession {
+  id: string;
+  title: string | null;
+  client: string | null;
+  versions: number[];
+  attribution: Attribution;
+  skills: {
+    name: string;
+    skillId: string | null;
+    version: number | null;
+    invokedAt: string | null;
+  }[];
+}
+
+export interface MemoryTrace {
+  id: string;
+  /** The title and version at atVersion, else the current ones. */
+  title: string;
+  version: number;
+  atVersion: number | null;
+  evolutions?: TraceEvolution[];
+  references?: TraceReference[];
+  sessions?: TraceSession[];
+}

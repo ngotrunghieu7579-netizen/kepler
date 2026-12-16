@@ -1,0 +1,159 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { describe, expect, it } from "vitest";
+import type { Store } from "../src/db/open.js";
+import { recordSessionSkills } from "../src/db/session-skills.js";
+import { recordSessionStart } from "../src/db/session-writes.js";
+import { createMcpServer } from "../src/mcp/server.js";
+import { unlinkMemories } from "../src/ops/links.js";
+import { memoryTrace } from "../src/ops/trace.js";
+import { freshStore } from "./helpers.js";
+
+async function caller(store: Store, session: string | null) {
+  const server = createMcpServer({
+    store,
+    env: {},
+    sessionResolver: { name: "t", resolve: () => session },
+  });
+  const [c, s] = InMemoryTransport.createLinkedPair();
+  await server.connect(s);
+  const cl = new Client({ name: "claude-code", version: "1.0.0" });
+  await cl.connect(c);
+  return async (name: string, args: Record<string, unknown>) =>
+    JSON.parse(
+      ((await cl.callTool({ name, arguments: args })) as { content: { text: string }[] }).content[0]
+        ?.text ?? "null",
+    );
+}
+
+describe("memory_trace", () => {
+  it("returns the evolution timeline with folded revisions", async () => {
+    const store = freshStore();
+    const call = await caller(store, null);
+    const id = (await call("memory_save", { title: "Deploy target", body: "Fly.io" })).memory.id;
+    await call("memory_update", { id, body: "Fly.io, ams" });
+    await call("memory_update", {
+      id,
+      body: "Render",
+      change: "evolution",
+      reason: "Moved off Fly.io",
+    });
+    const trace = memoryTrace(store, "claude-code", { id, include: ["evolutions"] });
+    expect(Object.keys(trace).sort()).toEqual([
+      "atVersion",
+      "evolutions",
+      "id",
+      "title",
+      "version",
+    ]);
+    expect(trace.evolutions).toEqual([
+      expect.objectContaining({ version: 3, reason: "Moved off Fly.io", revisionsBefore: 1 }),
+    ]);
+  });
+
+  it("rebuilds the references cited at an earlier version", async () => {
+    const store = freshStore();
+    const call = await caller(store, null);
+    const id = (
+      await call("memory_save", {
+        title: "Chose WAL",
+        body: "b",
+        references: [{ type: "url", target: "https://sqlite.org/wal.html" }],
+      })
+    ).memory.id;
+    const first = memoryTrace(store, "user", { id }).references?.[0]?.id as string;
+    await call("memory_update", { id, body: "b2" });
+    unlinkMemories(store, "claude-code", { from: id, to: first });
+    await call("memory_update", {
+      id,
+      body: "b3",
+      references: [{ type: "url", target: "https://sqlite.org/lockingv3.html" }],
+    });
+    expect(
+      memoryTrace(store, "user", { id, at_version: 1 }).references?.map((r) => r.recorded),
+    ).toEqual(["https://sqlite.org/wal.html"]);
+    expect(memoryTrace(store, "user", { id }).references?.map((r) => r.recorded)).toEqual([
+      "https://sqlite.org/lockingv3.html",
+    ]);
+    expect(() => memoryTrace(store, "user", { id, at_version: 9 })).toThrow(/no version 9/);
+  });
+
+  it("shows the session behind each version, with its skills", async () => {
+    const store = freshStore();
+    recordSessionStart(store, {
+      id: "s1",
+      cwd: null,
+      sourcePath: null,
+      projectId: null,
+      now: new Date(),
+    });
+    recordSessionSkills(store.db, "s1", [
+      { toolUseId: "t1", name: "probe-skill", at: "2026-12-16T10:00:00.000Z", text: null },
+    ]);
+    const call = await caller(store, "s1");
+    const id = (await call("memory_save", { title: "Uses pnpm", body: "pnpm 12" })).memory.id;
+    expect(memoryTrace(store, "user", { id }).sessions).toEqual([
+      expect.objectContaining({
+        id: "s1",
+        versions: [1],
+        attribution: "automatic",
+        skills: [expect.objectContaining({ name: "probe-skill", version: null })],
+      }),
+    ]);
+  });
+
+  it("is a listed MCP tool", async () => {
+    const store = freshStore();
+    const call = await caller(store, null);
+    const id = (await call("memory_save", { title: "Uses pnpm", body: "pnpm 12" })).memory.id;
+    expect(await call("memory_trace", { id })).toMatchObject({
+      id,
+      version: 1,
+      evolutions: [],
+      references: [],
+      sessions: [],
+    });
+  });
+});
+
+describe("memory_trace details", () => {
+  it("returns only the parts asked for, and the title at the version asked for", async () => {
+    const store = freshStore();
+    const call = await caller(store, null);
+    const id = (await call("memory_save", { title: "Deploy target", body: "Fly.io" })).memory.id;
+    await call("memory_update", {
+      id,
+      title: "Deploy target now",
+      body: "Render",
+      change: "evolution",
+      reason: "Moved",
+    });
+    const trace = memoryTrace(store, "user", { id, at_version: 1, include: ["sessions"] });
+    expect(trace).toEqual({ id, title: "Deploy target", version: 1, atVersion: 1, sessions: [] });
+    expect(() => memoryTrace(store, "user", { id: "nope" })).toThrow(/No memory with id nope/);
+  });
+
+  it("an agent without a grant never gets a local file's now state", async () => {
+    const { mkdtempSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const file = join(mkdtempSync(join(tmpdir(), "trace-")), "demo.mp4");
+    writeFileSync(file, "x");
+    const store = freshStore();
+    const call = await caller(store, null);
+    const id = (
+      await call("memory_save", {
+        title: "Demo recorded",
+        body: "b",
+        references: [{ type: "file", target: file }],
+      })
+    ).memory.id;
+    const trace = await call("memory_trace", { id, include: ["references"] });
+    expect(trace.references).toEqual([
+      expect.objectContaining({
+        type: "file",
+        now: { state: "unavailable", text: "Not checked: no access granted" },
+      }),
+    ]);
+  });
+});

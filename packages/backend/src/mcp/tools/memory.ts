@@ -21,6 +21,7 @@ import {
   updateMemoryInput,
 } from "../../ops/memory.js";
 import { searchMemory, searchMemoryInput } from "../../ops/search.js";
+import { memoryTrace, memoryTraceInput } from "../../ops/trace.js";
 import { defineTool, type ToolDef } from "../tools.js";
 import { archivedMemoriesNote, archivedProjectNote, notes } from "./notes.js";
 
@@ -157,6 +158,15 @@ export const memoryTools: ToolDef[] = [
       "List the earlier versions of a memory with who changed it and when. Use it to see why a memory reads as it does before changing it or restoring a version.",
     input: idInput,
     op: memoryHistory,
+    writes: false,
+  }),
+  defineTool({
+    name: "memory_trace",
+    title: "Trace a memory",
+    description:
+      "See how a memory came to be: its evolutions (versions where the answer changed, with reasons), the references it rests on with their state when recorded and now, and the sessions and skills behind its versions. Pass at_version to rebuild what it said and cited then. Use it when memory_get notes there is more, or before relying on a memory whose dependency changed.",
+    input: memoryTraceInput,
+    op: memoryTrace,
     writes: false,
   }),
   defineTool({

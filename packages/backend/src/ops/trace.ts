@@ -1,0 +1,132 @@
+// memory_trace: how a memory came to be. Read-only; assembles the version log, the link_event log
+// and the session tables, now or as they stood at one version.
+import { z } from "zod";
+import { liveReferencesAt } from "../db/link-events.js";
+import { getMemory, listVersions } from "../db/memory-rows.js";
+import type { Store } from "../db/open.js";
+import { sessionSkills } from "../db/session-skills.js";
+import { KeplerError } from "../errors.js";
+import { callScope } from "../provenance/scope.js";
+import { referenceState } from "../references/states.js";
+import type {
+  Caller,
+  LinkKind,
+  MemoryTrace,
+  MemoryVersion,
+  TraceEvolution,
+  TraceReference,
+  TraceSession,
+} from "../types.js";
+import { idInput } from "./memory.js";
+
+const PARTS = ["evolutions", "references", "sessions"] as const;
+
+export const memoryTraceInput = idInput.extend({
+  at_version: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .describe("Rebuild what it said and cited at this version"),
+  include: z
+    .array(z.enum(PARTS))
+    .min(1)
+    .optional()
+    .describe("Parts to return; leave out for all three"),
+});
+export type MemoryTraceInput = z.input<typeof memoryTraceInput>;
+
+function evolutions(versions: MemoryVersion[]): TraceEvolution[] {
+  const out: TraceEvolution[] = [];
+  let revisions = 0;
+  for (const v of versions) {
+    if (v.version === 1) continue;
+    if (v.change !== "evolution") {
+      revisions++;
+      continue;
+    }
+    out.push({
+      version: v.version,
+      createdAt: v.createdAt,
+      reason: v.reason ?? "",
+      changedBy: v.changedBy,
+      sessionId: v.sessionId,
+      revisionsBefore: revisions,
+    });
+    revisions = 0;
+  }
+  return out;
+}
+
+function sessions(store: Store, versions: MemoryVersion[]): TraceSession[] {
+  const bySession = new Map<string, MemoryVersion[]>();
+  for (const v of versions) {
+    if (v.sessionId === null) continue;
+    bySession.set(v.sessionId, [...(bySession.get(v.sessionId) ?? []), v]);
+  }
+  const row = store.db.prepare("select title, client from session where id = ?");
+  return [...bySession].map(([id, vs]) => {
+    const s = row.get(id) as { title: string | null; client: string | null } | undefined;
+    return {
+      id,
+      title: s?.title ?? null,
+      client: s?.client ?? null,
+      versions: vs.map((v) => v.version),
+      // The newest version's: a check at capture may have cleared an older one's.
+      attribution: vs[vs.length - 1]?.attribution ?? "automatic",
+      skills: sessionSkills(store.db, id).map(({ name, skillId, version, invokedAt }) => ({
+        name,
+        skillId,
+        version,
+        invokedAt,
+      })),
+    };
+  });
+}
+
+function references(
+  store: Store,
+  memoryId: string,
+  projectId: string | null,
+  at?: number,
+): TraceReference[] {
+  const access = callScope().localAccess;
+  return liveReferencesAt(store.db, memoryId, at).map((r) => ({
+    ...referenceState(
+      store.db,
+      store.dataDir,
+      { toType: r.toType, to: r.to, stamp: r.stamp, projectId },
+      access,
+    ),
+    id: r.to,
+    kind: r.kind as LinkKind,
+    addedInVersion: r.memoryVersion,
+    addedAt: r.at,
+    addedBy: r.actor,
+  }));
+}
+
+export function memoryTrace(store: Store, _caller: Caller, raw: MemoryTraceInput): MemoryTrace {
+  const input = memoryTraceInput.parse(raw);
+  const memory = getMemory(store.db, input.id);
+  if (!memory) throw new KeplerError("not_found", `No memory with id ${input.id}.`);
+  const all = listVersions(store.db, memory.id);
+  const at = input.at_version;
+  const shown = at === undefined ? all : all.filter((v) => v.version <= at);
+  const atRow = at === undefined ? undefined : all.find((v) => v.version === at);
+  if (at !== undefined && !atRow)
+    throw new KeplerError("invalid", `Memory ${memory.id} has no version ${at}.`);
+  const latest = atRow ?? all[all.length - 1];
+  const parts = new Set(input.include ?? PARTS);
+  const trace: MemoryTrace = {
+    id: memory.id,
+    title: latest?.title ?? memory.title,
+    version: latest?.version ?? 1,
+    atVersion: at ?? null,
+  };
+  if (parts.has("evolutions")) trace.evolutions = evolutions(shown);
+  if (parts.has("references"))
+    trace.references = references(store, memory.id, latest?.projectId ?? memory.projectId, at);
+  if (parts.has("sessions")) trace.sessions = sessions(store, shown);
+  return trace;
+}

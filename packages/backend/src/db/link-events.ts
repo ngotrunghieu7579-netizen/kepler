@@ -85,3 +85,57 @@ export function recordRemovals(
       reason,
     });
 }
+
+export interface LiveReference {
+  to: string;
+  toType: LinkTargetType;
+  kind: string;
+  stamp: string | null;
+  memoryVersion: number | null;
+  actor: string;
+  at: string;
+}
+
+/**
+ * The references a memory had at one of its versions (now, when left out): for each target and
+ * kind, the newest event up to that version, kept when it is an addition. In the order they were
+ * added.
+ */
+export function liveReferencesAt(db: Db, memoryId: string, atVersion?: number): LiveReference[] {
+  const rows = db
+    .prepare(
+      `select e.id, e.to_id, e.to_type, e.kind, e.event, e.stamp, e.memory_version, e.actor, e.created_at
+         from link_event e
+        where e.from_id = ? and (? is null or coalesce(e.memory_version, 0) <= ?)
+        order by e.id`,
+    )
+    .all(memoryId, atVersion ?? null, atVersion ?? null) as {
+    id: number;
+    to_id: string;
+    to_type: LinkTargetType;
+    kind: string;
+    event: string;
+    stamp: string | null;
+    memory_version: number | null;
+    actor: string;
+    created_at: string;
+  }[];
+  const newest = new Map<string, (typeof rows)[number]>();
+  for (const r of rows) {
+    const key = `${r.to_id}\u0000${r.kind}`;
+    newest.delete(key); // re-inserted, so the map keeps the order of the latest event
+    newest.set(key, r);
+  }
+  return [...newest.values()]
+    .filter((r) => r.event === "added")
+    .sort((a, b) => a.id - b.id)
+    .map((r) => ({
+      to: r.to_id,
+      toType: r.to_type,
+      kind: r.kind,
+      stamp: r.stamp,
+      memoryVersion: r.memory_version,
+      actor: r.actor,
+      at: r.created_at,
+    }));
+}
