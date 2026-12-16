@@ -180,6 +180,8 @@ export interface SessionDetail {
   /** Memories saved during the session, the summary excluded. */
   memories: Memory[];
   transcript: SessionTranscript;
+  /** Only with include_briefings: the exact briefings the session received. */
+  briefings?: import("./db/briefing-record.js").RecordedBriefing[];
 }
 
 /** One page of a session's condensed transcript, or why there is none. */
@@ -250,6 +252,8 @@ export interface TraceSession {
     version: number | null;
     invokedAt: string | null;
   }[];
+  /** The briefings the session received: this memory's version in each, null when it was not in it. */
+  briefings: { at: string; source: "hook" | "memory_briefing"; version: number | null }[];
   /** The commits and PRs the session made: shown through the session, never as references. */
   commits: {
     kind: "commit" | "pr";

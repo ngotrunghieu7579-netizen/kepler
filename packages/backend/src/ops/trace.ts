@@ -1,6 +1,7 @@
 // memory_trace: how a memory came to be. Read-only; assembles the version log, the link_event log
 // and the session tables, now or as they stood at one version.
 import { z } from "zod";
+import { briefingsOf } from "../db/briefing-record.js";
 import { liveReferencesAt } from "../db/link-events.js";
 import { getMemory, listVersions } from "../db/memory-rows.js";
 import type { Store } from "../db/open.js";
@@ -66,7 +67,7 @@ function evolutions(store: Store, memoryId: string, versions: MemoryVersion[]): 
   return out;
 }
 
-function sessions(store: Store, versions: MemoryVersion[]): TraceSession[] {
+function sessions(store: Store, memoryId: string, versions: MemoryVersion[]): TraceSession[] {
   const bySession = new Map<string, MemoryVersion[]>();
   for (const v of versions) {
     if (v.sessionId === null) continue;
@@ -88,6 +89,11 @@ function sessions(store: Store, versions: MemoryVersion[]): TraceSession[] {
         skillId,
         version,
         invokedAt,
+      })),
+      briefings: briefingsOf(store.db, id).map((b) => ({
+        at: b.at,
+        source: b.source,
+        version: b.memories.find((m) => m.id === memoryId)?.version ?? null,
       })),
       commits: sessionCommitsOf(store.db, id).map(({ kind, ref, repo, title, url }) => ({
         kind,
@@ -144,6 +150,6 @@ export function memoryTrace(store: Store, _caller: Caller, raw: MemoryTraceInput
   if (parts.has("evolutions")) trace.evolutions = evolutions(store, memory.id, shown);
   if (parts.has("references"))
     trace.references = references(store, memory.id, latest?.projectId ?? memory.projectId, at);
-  if (parts.has("sessions")) trace.sessions = sessions(store, shown);
+  if (parts.has("sessions")) trace.sessions = sessions(store, memory.id, shown);
   return trace;
 }

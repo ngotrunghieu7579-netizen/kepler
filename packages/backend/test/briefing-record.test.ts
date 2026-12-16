@@ -1,10 +1,11 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { expect, it } from "vitest";
-import { openStore } from "../src/db/open.js";
+import { openStore, type Store } from "../src/db/open.js";
 import { recordSessionStart } from "../src/db/session-writes.js";
 import { createMcpServer } from "../src/mcp/server.js";
 import { saveMemory } from "../src/ops/memory.js";
+import { memoryTrace } from "../src/ops/trace.js";
 import { runKepler } from "./cli.js";
 import { fastestOf, freshDataDir, freshStore, saved } from "./helpers.js";
 
@@ -78,4 +79,48 @@ it("memory_briefing is recorded for a session Kepler resolved itself, and not ot
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({ session_id: "s-brief", source: "memory_briefing" });
   expect(JSON.parse(rows[0]?.memories ?? "[]")).toContainEqual({ id: pinned.id, version: 1 });
+});
+
+async function caller(store: Store, session: string | null) {
+  const server = createMcpServer({
+    store,
+    env: {},
+    sessionResolver: { name: "t", resolve: () => session },
+  });
+  const [c, s] = InMemoryTransport.createLinkedPair();
+  await server.connect(s);
+  const cl = new Client({ name: "claude-code", version: "1.0.0" });
+  await cl.connect(c);
+  return async (name: string, args: Record<string, unknown>) => {
+    const r = (await cl.callTool({ name, arguments: args })) as { content: { text: string }[] };
+    const text = r.content[0]?.text ?? "null";
+    try {
+      return JSON.parse(text);
+    } catch {
+      return text; // memory_briefing answers in plain text
+    }
+  };
+}
+
+it("memory_briefing over MCP is recorded for the resolved session, and session_get returns it on request", async () => {
+  const store = freshStore();
+  recordSessionStart(store, {
+    id: "s1",
+    cwd: null,
+    sourcePath: null,
+    projectId: null,
+    now: new Date(),
+  });
+  const call = await caller(store, "s1");
+  const id = (
+    await call("memory_save", { title: "Always use pnpm", body: "pnpm 12", pinned: true })
+  ).memory.id;
+  await call("memory_briefing", {});
+  expect(memoryTrace(store, "user", { id }).sessions?.[0]?.briefings).toEqual([
+    expect.objectContaining({ source: "memory_briefing", version: 1 }),
+  ]);
+  const plain = await call("session_get", { id: "s1" });
+  expect(plain).not.toHaveProperty("briefings");
+  const withBriefings = await call("session_get", { id: "s1", include_briefings: true });
+  expect(withBriefings.briefings[0].memories).toContainEqual({ id, version: 1 });
 });

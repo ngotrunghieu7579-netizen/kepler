@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { findClaudePath } from "../claude-paths.js";
 import { readConfig } from "../config.js";
+import { briefingsOf } from "../db/briefing-record.js";
 import type { Db } from "../db/connection.js";
 import { oneLine } from "../db/fold.js";
 import { getMemory, rowToMemory } from "../db/memory-rows.js";
@@ -123,6 +124,12 @@ export const getSessionInput = idInput.extend({
     .min(1)
     .optional()
     .describe("Transcript page, from 1 (20,000 characters each). Past the end gives the last page"),
+  include_briefings: z
+    .boolean()
+    .optional()
+    .describe(
+      "Also return the exact briefings this session received, with the memory versions in each",
+    ),
 });
 export type GetSessionInput = z.input<typeof getSessionInput>;
 
@@ -396,6 +403,12 @@ function ensureSummaryQueued(store: Store, sessionId: string): boolean {
 }
 
 export function getSession(store: Store, caller: Caller, raw: GetSessionInput): SessionDetail {
+  const detail = sessionWithTranscript(store, caller, raw);
+  if (getSessionInput.parse(raw).include_briefings !== true) return detail;
+  return { ...detail, briefings: briefingsOf(store.db, detail.session.id) };
+}
+
+function sessionWithTranscript(store: Store, caller: Caller, raw: GetSessionInput): SessionDetail {
   const input = getSessionInput.parse(raw);
   const session = requireSession(store.db, input.id);
   const relPath = transcriptPathOf(store.db, session.id);

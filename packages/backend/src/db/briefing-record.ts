@@ -42,3 +42,32 @@ export function recordBriefing(
     )
     .run(r.sessionId, r.at.toISOString(), r.source, r.text, JSON.stringify(r.memories));
 }
+
+export interface RecordedBriefing {
+  at: string;
+  source: "hook" | "memory_briefing";
+  text: string;
+  memories: BriefedMemory[];
+}
+
+/** A session's recorded briefings, oldest first. */
+export function briefingsOf(db: Db, sessionId: string): RecordedBriefing[] {
+  const rows = db
+    .prepare(
+      "select at, source, text, memories from session_briefing where session_id = ? order by id",
+    )
+    .all(sessionId) as {
+    at: string;
+    source: RecordedBriefing["source"];
+    text: string;
+    memories: string;
+  }[];
+  return rows.map((row) => {
+    let memories: BriefedMemory[] = [];
+    try {
+      const parsed: unknown = JSON.parse(row.memories);
+      if (Array.isArray(parsed)) memories = parsed as BriefedMemory[];
+    } catch {}
+    return { at: row.at, source: row.source, text: row.text, memories };
+  });
+}
