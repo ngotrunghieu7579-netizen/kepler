@@ -8,6 +8,7 @@ import { createReadStream, statSync } from "node:fs";
 import type { Store } from "../db/open.js";
 import { writeTx } from "../db/open.js";
 import type { JobHandler } from "../jobs/worker.js";
+import { canonicalFile } from "../references/canonical.js";
 import { pullStatus } from "./handoff-pulls.js";
 
 const RETRY_MS = 15 * 60_000;
@@ -70,8 +71,10 @@ async function recordPull(store: Store, a: Row): Promise<"done" | { waitUntil: D
   return "done";
 }
 
+/** The file's size and modification time, or null when it is gone or reached through a link. */
 function statOf(path: string): { size: number; mtimeMs: number } | null {
   try {
+    if (!canonicalFile(path)) return null;
     const { size, mtimeMs } = statSync(path);
     return { size, mtimeMs };
   } catch {
@@ -92,8 +95,9 @@ function recordedOf(a: Row): Record<string, unknown> {
 
 async function recordFile(store: Store, a: Row): Promise<"done"> {
   if (a.sha256 !== null || a.size === null) return "done"; // hashed already, or never granted
+  // Gone, or now reached through a junction or link (outside its grant): never hashed.
   const before = statOf(a.locator);
-  if (!before) return "done"; // gone: its state will read "missing"
+  if (!before) return "done";
   // Changed since it was recorded (another size, or another modification time when the save kept
   // one): that hash would be another file's.
   const recorded = recordedOf(a);

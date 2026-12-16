@@ -9,6 +9,7 @@ import type { Db } from "../db/connection.js";
 import { KeplerError } from "../errors.js";
 import { isLocalGrantPath } from "../handoffs/access.js";
 import { storage } from "../handoffs/attachments.js";
+import { canonicalFile } from "./canonical.js";
 import { cachedPull, parsePullRef } from "./pull-cache.js";
 
 /** Spec decision 10 says "about 20 MB"; the builder fixed it at 20 MiB. */
@@ -68,29 +69,31 @@ function row(fields: Omit<AttachmentRow, "id" | "created_at">, id = randomUUID()
  * A local file. Without a grant for its path the file is never opened or stat'ed: it is recorded
  * by its path alone. With one it must be a plain file (not a link or a hard-linked name); up to
  * MANAGED_MAX_BYTES it is copied into Kepler, above that it is kept where it is, with its size and
- * modification time (`recorded`, as {mtimeMs}), and hashed later by the worker.
+ * modification time (`recorded`, as {mtimeMs}), and hashed later by the worker. A grant covers the
+ * path as written: a file reached through a junction or link on the way is treated as ungranted.
  */
 export function prepareFile(dataDir: string, path: string, granted: boolean): PreparedAttachment {
   if (!isLocalGrantPath(path)) invalid("Pass an absolute local path to a file.");
   const abs = resolve(path);
   const filename = basename(abs).slice(0, 255);
   const mime = mimeOf(abs);
-  if (!granted)
-    return {
-      row: row({
-        kind: "local",
-        filename,
-        mime,
-        size: null,
-        sha256: null,
-        locator: abs,
-        recorded: null,
-      }),
-      discard: nothing,
-    };
+  const byPathOnly = (): PreparedAttachment => ({
+    row: row({
+      kind: "local",
+      filename,
+      mime,
+      size: null,
+      sha256: null,
+      locator: abs,
+      recorded: null,
+    }),
+    discard: nothing,
+  });
+  if (!granted) return byPathOnly();
   const stat = lstatSync(abs);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1)
     invalid("Pass a regular file, not a folder or a link.");
+  if (!canonicalFile(abs)) return byPathOnly();
   if (stat.size > MANAGED_MAX_BYTES)
     return {
       row: row({
