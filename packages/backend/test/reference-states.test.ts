@@ -215,3 +215,39 @@ describe("review fixes (Task 14)", () => {
     });
   });
 });
+
+describe("a PR recorded before its state was known (final review minor 2)", () => {
+  it("reads as it is now, without the ring, once the cache has it", () => {
+    const store = freshStore();
+    const id = randomUUID();
+    store.db
+      .prepare(
+        "insert into attachment (id, kind, filename, mime, size, sha256, created_at, locator, recorded) values (?, 'pr', 'PR #36', 'x', null, null, ?, ?, ?)",
+      )
+      .run(
+        id,
+        new Date().toISOString(),
+        "https://github.com/acme/app/pull/36",
+        JSON.stringify({ repo: "acme/app", number: "36" }),
+      );
+    const ref = { toType: "attachment" as const, to: id, stamp: null, projectId: null };
+    const cache = (state: string) =>
+      writeFileSync(
+        join(store.dataDir, "github-pr-cache.json"),
+        JSON.stringify({
+          cooldown: 0,
+          entries: [{ key: "acme/app#36", state, title: "t", head: "b".repeat(40), checked: 1 }],
+        }),
+      );
+    cache("open");
+    expect(referenceState(store.db, store.dataDir, ref, yes)).toMatchObject({
+      recorded: "PR #36, state not yet checked",
+      now: { state: "current", text: "Now open, head bbbbbbb" },
+    });
+    cache("merged");
+    expect(referenceState(store.db, store.dataDir, ref, yes).now).toEqual({
+      state: "current",
+      text: "Now merged",
+    });
+  });
+});

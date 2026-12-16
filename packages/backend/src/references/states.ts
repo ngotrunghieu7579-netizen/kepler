@@ -229,12 +229,14 @@ export function sessionCommitNow(
   if (c.kind === "commit") return commitNow(c.ref, sessionCheckouts(c, projectId, access));
   const cached = c.repo ? cachedPull(dataDir, c.repo, c.ref) : null;
   if (!cached) return now("unavailable", "Not checked yet");
-  return now(
-    "current",
-    cached.state === "merged"
-      ? "Now merged"
-      : `Now ${cached.state}${cached.head ? `, head ${short(cached.head)}` : ""}`,
-  );
+  return now("current", pullNow(cached));
+}
+
+/** A PR's state now, in words: "Now merged", or "Now open, head abc1234". */
+function pullNow(cached: { state: string; head?: string }): string {
+  return cached.state === "merged"
+    ? "Now merged"
+    : `Now ${cached.state}${cached.head ? `, head ${short(cached.head)}` : ""}`;
 }
 
 /**
@@ -305,17 +307,15 @@ function attachment(
           recorded,
           now: now("unavailable", "Not checked yet"),
         };
+      // Recorded before its state was known: nothing to compare with, so it reads as it is now.
+      if (!r.state)
+        return { type: "pr", title: a.filename, recorded, now: now("current", pullNow(cached)) };
       const same = cached.state === r.state && (cached.head ?? null) === (r.head ?? null);
-      const text = same
-        ? "Now the same"
-        : cached.state === "merged"
-          ? "Now merged"
-          : `Now ${cached.state}${cached.head ? `, head ${short(cached.head)}` : ""}`;
       return {
         type: "pr",
         title: a.filename,
         recorded,
-        now: now(same ? "current" : "changed", text),
+        now: same ? now("current", "Now the same") : now("changed", pullNow(cached)),
       };
     }
     case "commit": {
