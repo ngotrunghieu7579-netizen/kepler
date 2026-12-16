@@ -4,10 +4,11 @@ import { z } from "zod";
 import { liveReferencesAt } from "../db/link-events.js";
 import { getMemory, listVersions } from "../db/memory-rows.js";
 import type { Store } from "../db/open.js";
+import { sessionCommitsOf } from "../db/session-commits.js";
 import { sessionSkills } from "../db/session-skills.js";
 import { KeplerError } from "../errors.js";
 import { callScope } from "../provenance/scope.js";
-import { referenceState } from "../references/states.js";
+import { referenceState, sessionCommitNow } from "../references/states.js";
 import type {
   Caller,
   LinkKind,
@@ -72,6 +73,7 @@ function sessions(store: Store, versions: MemoryVersion[]): TraceSession[] {
     bySession.set(v.sessionId, [...(bySession.get(v.sessionId) ?? []), v]);
   }
   const row = store.db.prepare("select title, client from session where id = ?");
+  const access = callScope().localAccess;
   return [...bySession].map(([id, vs]) => {
     const s = row.get(id) as { title: string | null; client: string | null } | undefined;
     return {
@@ -86,6 +88,14 @@ function sessions(store: Store, versions: MemoryVersion[]): TraceSession[] {
         skillId,
         version,
         invokedAt,
+      })),
+      commits: sessionCommitsOf(store.db, id).map(({ kind, ref, repo, title, url }) => ({
+        kind,
+        ref,
+        repo,
+        title,
+        url,
+        now: sessionCommitNow(store.dataDir, { kind, ref, repo }, access),
       })),
     };
   });

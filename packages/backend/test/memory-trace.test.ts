@@ -2,6 +2,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it } from "vitest";
 import type { Store } from "../src/db/open.js";
+import { recordSessionCommits } from "../src/db/session-commits.js";
 import { recordSessionSkills } from "../src/db/session-skills.js";
 import { recordSessionStart } from "../src/db/session-writes.js";
 import { createMcpServer } from "../src/mcp/server.js";
@@ -171,4 +172,36 @@ it("an evolution lists the references that arrived with it", async () => {
   });
   const trace = memoryTrace(store, "user", { id, include: ["evolutions", "references"] });
   expect(trace.evolutions?.[0]?.referencesAdded).toEqual([trace.references?.[0]?.id]);
+});
+it("shows the session's commits through the session, not as references", async () => {
+  const store = freshStore();
+  recordSessionStart(store, {
+    id: "s1",
+    cwd: null,
+    sourcePath: null,
+    projectId: null,
+    now: new Date(),
+  });
+  recordSessionCommits(store.db, "s1", [
+    {
+      toolUseId: "t1",
+      kind: "pr",
+      ref: "36",
+      repo: "acme/app",
+      title: null,
+      url: "https://github.com/acme/app/pull/36",
+      at: null,
+    },
+  ]);
+  const call = await caller(store, "s1");
+  const id = (await call("memory_save", { title: "Ship trace", body: "b" })).memory.id;
+  const trace = memoryTrace(store, "user", { id });
+  expect(trace.references).toEqual([]);
+  expect(trace.sessions?.[0]?.commits).toEqual([
+    expect.objectContaining({
+      kind: "pr",
+      ref: "36",
+      now: { state: "unavailable", text: "Not checked yet" },
+    }),
+  ]);
 });

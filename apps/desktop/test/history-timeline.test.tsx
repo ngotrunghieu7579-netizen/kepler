@@ -98,6 +98,7 @@ const TRACE: MemoryTrace = {
       versions: [3],
       attribution: "automatic",
       skills: [],
+      commits: [],
     },
   ],
 };

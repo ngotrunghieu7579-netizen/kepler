@@ -214,6 +214,41 @@ function projectFolders(db: Db, projectId: string | null): string[] {
   ).map((r) => r.path);
 }
 
+/** A commit's state now in these checkouts, in words. */
+function commitNow(sha: string, checkouts: string[]): { state: RefState; text: string } {
+  const state = commitState(sha, checkouts);
+  const text =
+    state === "current"
+      ? "In the checkout"
+      : state === "missing"
+        ? "Not in the checkout"
+        : "No checkout to check";
+  return now(state, text);
+}
+
+/**
+ * The state now of a commit or PR a session made (Task 28). Nothing was recorded to compare with,
+ * so a PR reads as it is now. A commit is looked up only in its own folder, under the grant.
+ */
+export function sessionCommitNow(
+  dataDir: string,
+  c: { kind: "commit" | "pr"; ref: string; repo: string | null },
+  access: LocalAccess,
+): { state: RefState; text: string } {
+  if (c.kind === "commit") {
+    const dir = c.repo && isAbsolute(c.repo) && access(null, c.repo) ? [c.repo] : [];
+    return commitNow(c.ref, dir);
+  }
+  const cached = c.repo ? cachedPull(dataDir, c.repo, c.ref) : null;
+  if (!cached) return now("unavailable", "Not checked yet");
+  return now(
+    "current",
+    cached.state === "merged"
+      ? "Now merged"
+      : `Now ${cached.state}${cached.head ? `, head ${short(cached.head)}` : ""}`,
+  );
+}
+
 function attachment(
   db: Db,
   dataDir: string,
@@ -269,18 +304,11 @@ function attachment(
       if (typeof r.repo === "string" && isAbsolute(r.repo) && !folders.includes(r.repo))
         folders.push(r.repo);
       const checkouts = folders.filter((dir) => access(ref.projectId, dir));
-      const state = commitState(sha, checkouts);
-      const text =
-        state === "current"
-          ? "In the checkout"
-          : state === "missing"
-            ? "Not in the checkout"
-            : "No checkout to check";
       return {
         type: "commit",
         title: a.filename,
         recorded: `Commit ${short(sha)}, when recorded`,
-        now: now(state, text),
+        now: commitNow(sha, checkouts),
       };
     }
     case "managed": {

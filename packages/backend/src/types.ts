@@ -1,5 +1,5 @@
 // Shared types. Type-only: the renderer imports these without pulling in any back-end code.
-import type { ReferenceState } from "./references/states.js";
+import type { ReferenceState, RefState } from "./references/states.js";
 
 /**
  * The coding agents Kepler connects through a JSON config file of their own (connect/agents.ts),
@@ -249,6 +249,15 @@ export interface TraceSession {
     skillId: string | null;
     version: number | null;
     invokedAt: string | null;
+  }[];
+  /** The commits and PRs the session made: shown through the session, never as references. */
+  commits: {
+    kind: "commit" | "pr";
+    ref: string;
+    repo: string | null;
+    title: string | null;
+    url: string | null;
+    now: { state: RefState; text: string };
   }[];
 }
 

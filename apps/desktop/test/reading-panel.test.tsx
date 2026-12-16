@@ -898,6 +898,7 @@ describe("from the session", () => {
     versions,
     attribution: "explicit" as const,
     skills,
+    commits: [],
   });
   const skill = (name: string, version: number | null) => ({
     name,
