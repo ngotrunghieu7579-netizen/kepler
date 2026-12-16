@@ -195,7 +195,7 @@ describe("migrations", () => {
         "topic_ref",
       ]),
     );
-    expect(SCHEMA_VERSION).toBe(16);
+    expect(SCHEMA_VERSION).toBe(17);
   });
 
   it("migrates a scaffold (version 1) database and keeps its memories searchable", () => {
@@ -241,6 +241,8 @@ describe("migrations", () => {
     expect(store.db.pragma("user_version", { simple: true })).toBe(SCHEMA_VERSION);
     expect(store.db.prepare("select kind, attempts, priority from job").all()).toEqual([
       { kind: "embed_memory", attempts: 2, priority: 10 },
+      // 0017: the captured Claude Code session is queued once for its skills.
+      { kind: "scan_session", attempts: 0, priority: 2 },
     ]);
     expect(
       store.db

@@ -5,20 +5,24 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   renameSync,
   statSync,
   unlinkSync,
 } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { claudeProjectsDir, codexSessionsDir } from "../claude-paths.js";
 import { readConfig } from "../config.js";
 import { getMeta } from "../db/meta.js";
 import { type Store, writeTx } from "../db/open.js";
 import { isValidSessionId, resolveInside, resolveInsideDataDir } from "../db/safe-ids.js";
+import { recordSessionSkills } from "../db/session-skills.js";
 import { upsertCapturedSession } from "../db/session-writes.js";
 import { enqueue } from "../jobs/queue.js";
 import type { JobHandler } from "../jobs/worker.js";
-import { readTranscriptMeta } from "../transcripts/read.js";
+import { confirmAutomaticSessions } from "../provenance/confirm.js";
+import { readTranscriptFile, readTranscriptMeta, scanEntries } from "../transcripts/read.js";
+import { type SkillCall, skillCalls, toolUseIds } from "../transcripts/skills.js";
 
 export interface CaptureOptions {
   /** Where Claude Code keeps its transcripts. Defaults to `<claude home>/projects`. */
@@ -168,6 +172,16 @@ export function captureSession(
   const meta = readTranscriptMeta(dest);
   if (meta.entries === 0) throw new Error(`Transcript has no readable lines: ${basename(source)}`);
 
+  // Claude Code only (Codex skills are phase 2): the skills used, and the tool calls made, read
+  // from Kepler's own copy; subagents' calls live in their own files next to the source.
+  let skills: SkillCall[] = [];
+  let callIds: Set<string> | null = null;
+  if (!codex) {
+    const entries = scanEntries(readTranscriptFile(dest)).entries;
+    skills = skillCalls(entries);
+    callIds = withSubagentCalls(toolUseIds(entries), join(dirname(source), sessionId, "subagents"));
+  }
+
   // 3 and 4. Update the row and queue a summary, in one write.
   const { idleHours } = readConfig(store.dataDir).summarizer;
   writeTx(store, () => {
@@ -189,6 +203,11 @@ export function captureSession(
       endedAt: idle ? lastActivity : null,
       now,
     });
+    if (!codex) {
+      recordSessionSkills(db, sessionId, skills);
+      if (callIds)
+        confirmAutomaticSessions(db, store.dataDir, sessionId, callIds, meta.lastAt ?? null);
+    }
 
     if (session.endedAt === null) return;
     if (session.transcriptBytes <= session.summarizedBytes) return;
@@ -200,6 +219,49 @@ export function captureSession(
     }
   });
 }
+
+/**
+ * Adds the tool calls of a session's subagent transcripts. Null when one can't be read: the
+ * automatic sessions are then not judged this time, rather than judged on part of the evidence.
+ */
+function withSubagentCalls(ids: Set<string>, folder: string): Set<string> | null {
+  if (!existsSync(folder)) return ids;
+  try {
+    for (const name of readdirSync(folder)) {
+      if (!name.endsWith(".jsonl")) continue;
+      for (const id of toolUseIds(scanEntries(readFileSync(join(folder, name))).entries))
+        ids.add(id);
+    }
+    return ids;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The `scan_session` job: a session captured before session skills existed gets them from
+ * Kepler's own copy of its transcript. Never reads Claude's file, never re-copies or re-summarizes.
+ */
+export function scanStoredSession(store: Store, sessionId: string): void {
+  if (!isValidSessionId(sessionId)) return;
+  const row = store.db
+    .prepare("select client, transcript_path from session where id = ?")
+    .get(sessionId) as { client: string; transcript_path: string | null } | undefined;
+  if (!row || row.client !== "claude-code" || row.transcript_path === null) return;
+  const copy = resolveInsideDataDir(store.dataDir, row.transcript_path);
+  if (!copy || !existsSync(copy)) return;
+  const skills = skillCalls(scanEntries(readTranscriptFile(copy)).entries);
+  writeTx(store, () => recordSessionSkills(store.db, sessionId, skills));
+}
+
+export const scanSessionHandler: JobHandler = async (store, payload) => {
+  const sessionId = (payload as { sessionId?: unknown } | null)?.sessionId;
+  if (typeof sessionId !== "string" || sessionId === "") {
+    throw new Error("scan_session job has no sessionId.");
+  }
+  scanStoredSession(store, sessionId);
+  return "done";
+};
 
 /** The job handler the worker registers. */
 export function captureHandler(options: CaptureOptions = {}): JobHandler {

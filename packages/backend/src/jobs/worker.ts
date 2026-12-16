@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import os from "node:os";
-import { captureHandler } from "../capture/capture.js";
+import { captureHandler, scanSessionHandler } from "../capture/capture.js";
 import { sweepIfDue } from "../capture/sweep.js";
 import { checkConflicts } from "../contradictions/handler.js";
 import { paused as detectorPaused } from "../contradictions/settings.js";
@@ -384,6 +384,7 @@ export async function runWorkerCli(options: { keplerScript: string }): Promise<D
         embed_skill: atLowPriority(skillHandlers.embed_skill),
         review_skill: atLowPriority(skillHandlers.review_skill),
         record_reference: recordReferenceHandler,
+        scan_session: atLowPriority(scanSessionHandler),
       },
       lingerMs: lingerMsFromEnv(),
       // The daily backup happens with the window closed too: every worker checks it, under the lease.

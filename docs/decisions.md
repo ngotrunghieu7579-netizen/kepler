@@ -39,3 +39,7 @@
 **Agreed, 2026-12-14.** The [Overview tab inside a project](specs/2026-12-14-projects-overview-design.md#overview-inside-a-project) uses monochrome statistics and interactive charts, including memories saved by hand. Agent logos retain their existing branding.
 
 **Builder, 2026-12-14.** [Settings → Updates](specs/2026-12-14-interface-design.md#settings-and-updates) distinguishes the browser preview from the installed updater. Builds without update checks offer the Kepler releases page.
+
+**Builder, 2026-12-16.** A session's skill is pinned to a stored version only when the text it loaded matches that version's body after line endings and outer whitespace are evened out, the same rule skill renames use (`bodyHash`). Any other difference leaves the version unknown. Nothing is ever matched by date.
+
+**Builder, 2026-12-16.** When Kepler names a Claude Code session automatically, the version keeps the tool call's id. Each capture checks that id against the session's transcript and its subagents' transcripts. If the call is missing, the automatic session is cleared and the mismatch is logged in `sessions.log`. Versions written after the transcript's last entry wait for a later capture. Explicit attributions are never checked.
