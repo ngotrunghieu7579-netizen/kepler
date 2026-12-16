@@ -13,27 +13,12 @@ import { type Store, writeTx } from "../db/open.js";
 import { protectDispute, selectedModel } from "../db/reviews.js";
 import { carryTopics } from "../db/topics.js";
 import { KeplerError } from "../errors.js";
+import { linkKindSchema } from "../references/link-kinds.js";
+import { targetOf } from "../references/targets.js";
 import type { Caller, LinkKind, LinkView, Memory } from "../types.js";
 import { applyMemoryUpdate } from "./memory.js";
 
 type LinkTarget = LinkView["type"];
-
-/** Finds what an id is: a memory, then a session, then a document. */
-function targetOf(db: Db, id: string): { type: LinkTarget; title: string } | undefined {
-  const m = db.prepare("select title from memory where id = ?").get(id) as
-    | { title: string }
-    | undefined;
-  if (m) return { type: "memory", title: m.title };
-  const s = db.prepare("select title from session where id = ?").get(id) as
-    | { title: string }
-    | undefined;
-  if (s) return { type: "session", title: s.title };
-  const d = db.prepare("select title, path from document where id = ?").get(id) as
-    | { title: string; path: string }
-    | undefined;
-  if (d) return { type: "document", title: d.title || d.path };
-  return undefined;
-}
 
 /**
  * Adds a link. Runs inside the caller's transaction. `from` must be a memory (archived or not);
@@ -61,13 +46,20 @@ export function insertLink(
   }
   const target = targetOf(db, to);
   if (!target) throw new KeplerError("invalid", `Nothing to link to with id ${to}.`);
+  if ((kind === "conflicts_with" || kind === "depends_on") && target.type !== "memory")
+    throw new KeplerError(
+      "invalid",
+      `${kind} joins two memories, not a session, document, handoff, skill or attachment.`,
+    );
+  if (
+    (kind === "supersedes" || kind === "derived_from") &&
+    (target.type === "handoff" || target.type === "skill" || target.type === "attachment")
+  )
+    throw new KeplerError(
+      "invalid",
+      "Use supports or related to point at a handoff, skill or attachment.",
+    );
   if (kind === "conflicts_with") {
-    if (target.type !== "memory") {
-      throw new KeplerError(
-        "invalid",
-        "conflicts_with joins two memories, not a session or document.",
-      );
-    }
     if (from > to) [from, to] = [to, from];
     if (
       !reviewed &&
@@ -136,16 +128,13 @@ export function listLinks(db: Db, memoryId: string): LinkView[] {
   return views;
 }
 
-const linkKindSchema = z
-  .enum(["related", "supersedes", "derived_from", "conflicts_with"])
-  .describe(
-    "related, supersedes (from replaces to), derived_from (from was made from to) or conflicts_with (two memories that disagree; the order does not matter)",
-  );
 const id = z.string().trim().min(1);
 
 export const linkInput = z.object({
   from: id.describe("The id of the memory the link starts from"),
-  to: id.describe("The id of the memory, session or document it points to"),
+  to: id.describe(
+    "The id of the memory, session, document, handoff, skill or attachment it points to",
+  ),
   kind: linkKindSchema,
 });
 export type LinkMemoriesInput = z.input<typeof linkInput>;

@@ -12,6 +12,8 @@ const KINDS: { value: LinkView["kind"]; label: string }[] = [
   { value: "related", label: "Related" },
   { value: "supersedes", label: "Replaces" },
   { value: "derived_from", label: "Derived from" },
+  { value: "depends_on", label: "Depends on" },
+  { value: "supports", label: "Supported by" },
 ];
 
 /** "Replaced by" (this one is out of date) or "Replaces" notices, for `supersedes` links. */

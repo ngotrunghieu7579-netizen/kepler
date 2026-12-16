@@ -27,6 +27,7 @@ import { enqueue } from "../jobs/queue.js";
 import { appendLog } from "../logs.js";
 import { attribute } from "../provenance/attribute.js";
 import { type VersionProvenance, withVersionProvenance } from "../provenance/scope.js";
+import { linkKindSchema } from "../references/link-kinds.js";
 import { DUPLICATE_SIMILARITY, nearestMemory } from "../search/vector.js";
 import {
   CALLERS,
@@ -41,11 +42,6 @@ import {
 import { insertLink, listLinks } from "./links.js";
 import { resolveProject } from "./projects.js";
 
-const linkKindSchema = z
-  .enum(["related", "supersedes", "derived_from", "conflicts_with"])
-  .describe(
-    "related, supersedes (this one replaces the other), derived_from or conflicts_with (this one disagrees with the other)",
-  );
 /** The kind a memory tool may set. The enum lists session_summary too, so say why it is refused (B-20). */
 const KIND_TEXT =
   "fact, preference, decision, event or note. session_summary is written only by session_save_summary";
