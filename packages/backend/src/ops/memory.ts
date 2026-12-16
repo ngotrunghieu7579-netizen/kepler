@@ -396,7 +396,9 @@ export const updateMemoryInput = idInput.extend({
     .describe("Appears in every briefing; use for lasting facts the user wants always loaded"),
   reason: z.string().trim().max(500).optional().describe("Why it changed, kept in the history"),
   session_id: z.string().trim().min(1).max(200).optional().describe(SESSION_ID_TEXT),
-  references: referencesSchema,
+  references: referencesSchema.describe(
+    `${referencesSchema.description}. Passing only references adds them to the current version without writing a new one`,
+  ),
   change: z
     .enum(["revision", "evolution"])
     .optional()

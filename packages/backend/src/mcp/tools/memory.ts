@@ -86,7 +86,7 @@ export const memoryTools: ToolDef[] = [
     name: "memory_save",
     title: "Save a memory",
     description:
-      "Save one thing worth remembering across sessions and clients: a fact about the user, a preference, a decision and why, or the outcome of a task. One idea per memory. Pass topic as a short subject hint, ideally an existing name from topic_list: Kepler files the memory under a matching topic or leaves it loose, never creates one, and says which in the result. Search first; if a near-duplicate exists the result says so, and you can pass force to save anyway.",
+      "Save one thing worth remembering across sessions and clients: a fact about the user, a preference, a decision and why, or the outcome of a task. One idea per memory. Pass topic as a short subject hint, ideally an existing name from topic_list: Kepler files the memory under a matching topic or leaves it loose, never creates one, and says which in the result. Search first; if a near-duplicate exists the result says so, and you can pass force to save anyway. Optionally pass references for evidence: memories, documents, PRs, commits, files or links.",
     input: saveMemoryInput,
     op: saveMemory,
     writes: true,
@@ -107,7 +107,7 @@ export const memoryTools: ToolDef[] = [
     name: "memory_update",
     title: "Update a memory",
     description:
-      "Change a memory's title, body, kind or project when it is out of date or wrong. Preserve conflicting claims until the user decides. Earlier versions stay in history.",
+      "Change a memory's title, body, kind or project. Same question, better wording: a revision (the default). Same question, new answer (a decision changed, the product moved on, a reversal): pass change evolution with a reason. A different question: save a new memory. Two memories answering one question: memory_merge. A newer independent memory replacing an older one: memory_link supersedes. One memory split in two: a new memory linked derived_from. Preserve conflicting claims until the user decides. Earlier versions stay in history.",
     input: updateMemoryInput,
     op: updateMemory,
     writes: true,
