@@ -6,14 +6,14 @@ import { BackIcon, ClearIcon, EditIcon, HistoryIcon } from "../components/icons"
 import { measureOf, ResizeHandle } from "../components/ResizeHandle";
 import { fitSize, useStoredSize, useWindowWidth } from "../components/sizes";
 import { useUpdateMemory, useUpdateSession } from "../data/mutations";
-import { useMemory, useProjects } from "../data/queries";
+import { useMemory, useProjects, useRefreshReferences } from "../data/queries";
 import { RpcError } from "../rpc";
 import { MemoryBody } from "../sheets/docs/MemoryBody";
 import { useLinger } from "../shell/useLinger";
 import { useAppState } from "../state/app-state";
+import { Connections, SupersedesNotice } from "./Connections";
 import { loadDraft } from "./drafts";
 import { History } from "./History";
-import { Links, SupersedesNotice } from "./Links";
 import { BY, CHOOSABLE_KINDS, formatDay, KIND } from "./labels";
 import { MemoryEditor } from "./MemoryEditor";
 import { MergeFlow, MoreMenu } from "./MoreMenu";
@@ -220,6 +220,8 @@ function ExistingMemory({
   const [state, dispatch] = useAppState();
   const query = useMemory(id);
   const editing = state.editing === "existing";
+  // Once while this memory is open, whichever view shows: its pull requests are checked again.
+  useRefreshReferences(id);
 
   // Text left unsaved last time (the panel closed, the back end restarted) opens as it was.
   useEffect(() => {
@@ -358,7 +360,7 @@ function Reading({ detail }: { detail: MemoryDetail }) {
           </button>
         </p>
       )}
-      <Links detail={detail} />
+      <Connections detail={detail} />
     </>
   );
 }

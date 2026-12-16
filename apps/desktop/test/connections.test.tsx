@@ -1,0 +1,469 @@
+import type { LinkView, Memory, MemoryDetail, MemoryTrace } from "@kepler/backend/protocol";
+import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const host = vi.hoisted(() => ({
+  calls: [] as { method: string; params: Record<string, unknown> }[],
+  handlers: {} as Record<string, (params: Record<string, unknown>) => unknown>,
+}));
+
+vi.mock("../src/renderer/src/host", () => ({
+  rpc: {
+    call: async (method: string, params: Record<string, unknown>) => {
+      host.calls.push({ method, params });
+      return host.handlers[method]?.(params) ?? null;
+    },
+    onChanges: () => () => {},
+    onReconnect: () => () => {},
+  },
+}));
+
+import {
+  createQueryClient,
+  queryKeysFor,
+  useRefreshReferences,
+} from "../src/renderer/src/data/queries";
+import { Connections } from "../src/renderer/src/panel/Connections";
+import {
+  formatSize,
+  INLINE_LIMIT,
+  ReferencePreview,
+  typeInWords,
+} from "../src/renderer/src/panel/ReferencePreview";
+import { AppStateProvider } from "../src/renderer/src/state/AppStateProvider";
+import { initialState } from "../src/renderer/src/state/app-state";
+
+type Reference = NonNullable<MemoryTrace["references"]>[number];
+
+const T0 = "2026-12-01T10:00:00.000Z";
+const MiB = 1024 * 1024;
+/** A 1x1 transparent PNG, the one the e2e seed stores. */
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+  "base64",
+);
+const IMAGE_ID = "6f9a1c2e-3b4d-4e5f-8a9b-0c1d2e3f4a5b";
+
+const memory: Memory = {
+  id: "dep",
+  title: "Logout clears the cookie",
+  body: "Logout deletes the session cookie",
+  kind: "note",
+  scope: "general",
+  projectId: null,
+  source: "claude-code",
+  sessionId: null,
+  pinned: false,
+  archived: false,
+  createdAt: T0,
+  updatedAt: T0,
+};
+
+function ref(over: Partial<Reference> & Pick<Reference, "id" | "type" | "title">): Reference {
+  return {
+    kind: "related",
+    recorded: "",
+    now: null,
+    addedInVersion: 1,
+    addedAt: T0,
+    addedBy: "claude-code",
+    ...over,
+  };
+}
+
+/** The dependent memory of the e2e seed: every kind of reference, with the back end's wording. */
+const LINKS: LinkView[] = [
+  { direction: "out", kind: "depends_on", id: "base", type: "memory", title: "Auth uses sessions" },
+  { direction: "in", kind: "related", id: "other", type: "memory", title: "Cookie policy" },
+  { direction: "out", kind: "related", id: "doc1", type: "document", title: "Auth design" },
+  { direction: "out", kind: "related", id: "s1", type: "session", title: "Planning auth" },
+  { direction: "out", kind: "related", id: "url1", type: "attachment", title: "x" },
+  { direction: "out", kind: "related", id: "pr1", type: "attachment", title: "x" },
+  { direction: "out", kind: "related", id: "c1", type: "attachment", title: "x" },
+  { direction: "out", kind: "supports", id: IMAGE_ID, type: "attachment", title: "x" },
+];
+const REFERENCES: Reference[] = [
+  ref({
+    id: "base",
+    type: "memory",
+    kind: "depends_on",
+    title: "Auth uses sessions",
+    recorded: "Version 2, when recorded",
+    now: { state: "changed", text: "Now version 3" },
+  }),
+  ref({
+    id: "doc1",
+    type: "document",
+    title: "Auth design",
+    recorded: "Version 4, when recorded",
+    now: { state: "current", text: "Now the same" },
+  }),
+  ref({
+    id: "s1",
+    type: "session",
+    title: "Planning auth",
+    recorded: "Session",
+    now: { state: "missing", text: "Now deleted" },
+  }),
+  ref({
+    id: "url1",
+    type: "url",
+    title: "example.com/auth-notes",
+    recorded: "https://example.com/auth-notes",
+  }),
+  ref({
+    id: "pr1",
+    type: "pr",
+    title: "PR #36",
+    recorded: "PR #36, state not yet checked",
+    now: { state: "unavailable", text: "Not checked yet" },
+  }),
+  ref({
+    id: "c1",
+    type: "commit",
+    title: "Commit abc1234",
+    recorded: "Commit abc1234, when recorded",
+    now: { state: "unavailable", text: "No checkout to check" },
+  }),
+  ref({
+    id: IMAGE_ID,
+    type: "file",
+    kind: "supports",
+    title: "bug.png",
+    recorded: "bug.png, 68 bytes, when recorded",
+    now: { state: "current", text: "Stored in Kepler" },
+  }),
+];
+
+/** Serves a stored file in parts, as memoryAttachmentPart does. */
+function stored(bytes: Buffer, mime: string) {
+  return (p: Record<string, unknown>) => {
+    const offset = (p.offset as number | undefined) ?? 0;
+    const length = (p.length as number | undefined) ?? MiB;
+    return {
+      mime,
+      size: bytes.length,
+      offset,
+      data: bytes.subarray(offset, offset + length).toString("base64"),
+    };
+  };
+}
+
+function blobs() {
+  const create = vi.fn(() => "blob:preview");
+  const revoke = vi.fn();
+  vi.stubGlobal(
+    "URL",
+    class extends URL {
+      static override createObjectURL = create;
+      static override revokeObjectURL = revoke;
+    },
+  );
+  return { create, revoke };
+}
+
+let client: QueryClient;
+beforeEach(() => {
+  client = createQueryClient();
+  host.calls = [];
+  host.handlers = {};
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function wrap(children: React.ReactNode) {
+  return (
+    <QueryClientProvider client={client}>
+      <AppStateProvider initial={{ ...initialState(true, true), selectedMemoryId: memory.id }}>
+        {children}
+      </AppStateProvider>
+    </QueryClientProvider>
+  );
+}
+
+const detail = (links = LINKS): MemoryDetail => ({ memory, project: null, session: null, links });
+const calls = (method: string) => host.calls.filter((c) => c.method === method);
+
+describe("Connections", () => {
+  beforeEach(() => {
+    host.handlers.memoryTrace = () => ({
+      id: memory.id,
+      title: memory.title,
+      version: 1,
+      atVersion: null,
+      references: REFERENCES,
+    });
+    host.handlers.memoryAttachmentPart = stored(PNG, "image/png");
+  });
+
+  it("groups memories first, then one group per type in order, each a list named after it", async () => {
+    blobs();
+    render(wrap(<Connections detail={detail()} />));
+    expect(screen.getByRole("heading", { name: "Connections", level: 3 })).toBeTruthy();
+    await screen.findByRole("list", { name: "Web links" });
+    expect(screen.getAllByRole("list").map((l) => l.getAttribute("aria-labelledby"))).toHaveLength(
+      7,
+    );
+    expect(screen.getAllByRole("heading", { level: 4 }).map((h) => h.textContent)).toEqual([
+      "Memories",
+      "Documents",
+      "Sessions",
+      "Pull requests",
+      "Commits",
+      "Files",
+      "Web links",
+    ]);
+  });
+
+  it("a memory it cites shows the version when recorded, then the hollow ring and the version now", async () => {
+    render(wrap(<Connections detail={detail()} />));
+    const memories = screen.getByRole("list", { name: "Memories" });
+    const base = within(memories)
+      .getAllByRole("listitem")
+      .find((li) => li.textContent?.includes("Auth uses sessions")) as HTMLElement;
+    await within(base).findByText("Now version 3");
+    expect(base.textContent).toContain("Depends on");
+    const recorded = within(base).getByText("Version 2, when recorded");
+    const now = within(base).getByText("Now version 3");
+    // Recorded first, now second.
+    expect(recorded.compareDocumentPosition(now) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(now.getAttribute("data-state")).toBe("changed");
+    expect(now.querySelector("[aria-hidden='true']")).not.toBeNull();
+    // A link in is another memory's citation: no state here. Its controls stay.
+    const other = within(memories)
+      .getAllByRole("listitem")
+      .find((li) => li.textContent?.includes("Cookie policy")) as HTMLElement;
+    expect(other.textContent).not.toContain("when recorded");
+    expect(
+      within(other).getByRole("button", { name: "Remove link to “Cookie policy”" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add link" })).toBeTruthy();
+  });
+
+  it("missing gets the ring, unavailable is quieter with no ring, current is plain", async () => {
+    render(wrap(<Connections detail={detail()} />));
+    const gone = await screen.findByText("Now deleted");
+    expect(gone.getAttribute("data-state")).toBe("missing");
+    expect(gone.querySelector("[aria-hidden='true']")).not.toBeNull();
+    const pulls = screen.getByRole("list", { name: "Pull requests" });
+    expect(pulls.textContent).toContain("PR #36, state not yet checked");
+    const unchecked = within(pulls).getByText("Not checked yet");
+    expect(unchecked.getAttribute("data-state")).toBe("unavailable");
+    expect(unchecked.querySelector("[aria-hidden='true']")).toBeNull();
+    expect(screen.getByRole("list", { name: "Commits" }).textContent).toContain(
+      "Commit abc1234, when recorded",
+    );
+    const same = within(screen.getByRole("list", { name: "Documents" })).getByText("Now the same");
+    expect(same.getAttribute("data-state")).toBe("current");
+    expect(same.querySelector("[aria-hidden='true']")).toBeNull();
+  });
+
+  it("a web link opens in the browser through the window's open handler and is never fetched", async () => {
+    render(wrap(<Connections detail={detail()} />));
+    const web = await within(await screen.findByRole("list", { name: "Web links" })).findByRole(
+      "link",
+      { name: /example\.com/ },
+    );
+    expect(web.getAttribute("href")).toBe("https://example.com/auth-notes");
+    expect(web.getAttribute("target")).toBe("_blank");
+    expect(web.getAttribute("rel")).toBe("noreferrer");
+    expect(host.calls.map((c) => c.method)).not.toContain("refreshReferences");
+  });
+
+  it("an address that isn't https is text, not a link", async () => {
+    host.handlers.memoryTrace = () => ({
+      id: memory.id,
+      title: memory.title,
+      version: 1,
+      atVersion: null,
+      references: [
+        ref({ id: "url1", type: "url", title: "intranet/wiki", recorded: "http://intranet/wiki" }),
+      ],
+    });
+    render(wrap(<Connections detail={detail([LINKS[4] as LinkView])} />));
+    const list = await screen.findByRole("list", { name: "Web links" });
+    expect(within(list).getByText("intranet/wiki")).toBeTruthy();
+    expect(within(list).queryByRole("link")).toBeNull();
+  });
+
+  it("a stored picture shows inline, named by its file name", async () => {
+    blobs();
+    render(wrap(<Connections detail={detail()} />));
+    const files = await screen.findByRole("list", { name: "Files" });
+    const img = await within(files).findByRole("img", { name: "bug.png" });
+    expect(img.getAttribute("src")).toBe("blob:preview");
+    expect(files.textContent).toContain("bug.png, 68 bytes, when recorded");
+  });
+
+  it("× on a reference removes that link, as on a memory", async () => {
+    host.handlers.unlinkMemories = () => ({ removed: 1 });
+    const user = userEvent.setup();
+    render(wrap(<Connections detail={detail()} />));
+    await screen.findByRole("list", { name: "Pull requests" });
+    await user.click(screen.getByRole("button", { name: "Remove link to “PR #36”" }));
+    await waitFor(() =>
+      expect(calls("unlinkMemories").at(-1)?.params).toEqual({ from: "dep", to: "pr1" }),
+    );
+  });
+
+  it("without a trace, memories still show with their controls, and sessions and documents by name", async () => {
+    host.handlers.memoryTrace = () => null as unknown as MemoryTrace;
+    render(wrap(<Connections detail={detail()} />));
+    await waitFor(() => expect(calls("memoryTrace")).toHaveLength(1));
+    expect(screen.getByRole("list", { name: "Memories" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Planning auth" })).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Documents" }).textContent).toContain("Auth design");
+    expect(screen.queryByText(/when recorded/)).toBeNull();
+  });
+
+  it("a memory with nothing connected says so, and can still add a link", () => {
+    render(wrap(<Connections detail={detail([])} />));
+    expect(screen.getByText("No connections yet.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add link" })).toBeTruthy();
+  });
+});
+
+describe("ReferencePreview", () => {
+  const preview = (filename = "bug.png") =>
+    render(wrap(<ReferencePreview memoryId="dep" attachmentId={IMAGE_ID} filename={filename} />));
+  const parts = () => calls("memoryAttachmentPart").map((c) => c.params);
+
+  it("reads a picture in parts of 1 MiB after a one-byte look at its type and size", async () => {
+    blobs();
+    // A PNG header that says 10 by 10, padded past two parts.
+    const big = Buffer.alloc(Math.floor(2.5 * MiB));
+    PNG.copy(big);
+    big.writeUInt32BE(10, 16);
+    big.writeUInt32BE(10, 20);
+    host.handlers.memoryAttachmentPart = stored(big, "image/png");
+    preview();
+    await screen.findByRole("img", { name: "bug.png" });
+    expect(parts()).toEqual([
+      { memoryId: "dep", attachmentId: IMAGE_ID, length: 1 },
+      { memoryId: "dep", attachmentId: IMAGE_ID, offset: 0, length: MiB },
+      { memoryId: "dep", attachmentId: IMAGE_ID, offset: MiB, length: MiB },
+      { memoryId: "dep", attachmentId: IMAGE_ID, offset: 2 * MiB, length: big.length - 2 * MiB },
+    ]);
+  });
+
+  it("a picture over 4 MiB, a video or a PDF is a card, and only its first byte is read", async () => {
+    for (const [name, mime, size, words] of [
+      ["huge.png", "image/png", INLINE_LIMIT + 1, "PNG image, 4 MB"],
+      ["demo.mp4", "video/mp4", 30 * MiB, "MP4 video, 30 MB"],
+      ["spec.pdf", "application/pdf", 2 * MiB, "PDF document, 2 MB"],
+    ] as const) {
+      host.calls = [];
+      host.handlers.memoryAttachmentPart = () => ({ mime, size, offset: 0, data: "AA==" });
+      const view = render(
+        wrap(
+          <ReferencePreview memoryId="dep" attachmentId={`${IMAGE_ID}-${name}`} filename={name} />,
+        ),
+      );
+      expect(await view.findByText(words)).toBeTruthy();
+      expect(view.getByText(name)).toBeTruthy();
+      expect(view.queryByRole("img")).toBeNull();
+      expect(parts()).toHaveLength(1);
+      expect(parts()[0]?.length).toBe(1);
+      view.unmount();
+    }
+  });
+
+  it("a file Kepler doesn't store is a card from its name alone", async () => {
+    host.handlers.memoryAttachmentPart = () => {
+      throw new Error("This file is not stored in Kepler.");
+    };
+    preview("notes.zip");
+    expect(await screen.findByText("ZIP archive")).toBeTruthy();
+    expect(screen.getByText("notes.zip")).toBeTruthy();
+  });
+
+  it("a small file that would decode into a huge picture is a card", async () => {
+    blobs();
+    const bomb = Buffer.from(PNG);
+    bomb.writeUInt32BE(20_000, 16);
+    bomb.writeUInt32BE(20_000, 20);
+    host.handlers.memoryAttachmentPart = stored(bomb, "image/png");
+    preview();
+    expect(await screen.findByText("PNG image, 68 bytes")).toBeTruthy();
+    expect(screen.queryByRole("img")).toBeNull();
+  });
+
+  it("revokes the picture's address when it goes", async () => {
+    const { revoke } = blobs();
+    host.handlers.memoryAttachmentPart = stored(PNG, "image/png");
+    const view = preview();
+    await screen.findByRole("img", { name: "bug.png" });
+    view.unmount();
+    expect(revoke).toHaveBeenCalledWith("blob:preview");
+  });
+
+  it("names types and sizes in words", () => {
+    expect(typeInWords("a.JPG")).toBe("JPEG image");
+    expect(typeInWords("a.bin", "application/octet-stream")).toBe("BIN file");
+    expect(typeInWords("README")).toBe("File");
+    expect(typeInWords("clip", "video/x-matroska")).toBe("Video");
+    expect(formatSize(70)).toBe("70 bytes");
+    expect(formatSize(1536)).toBe("1.5 KB");
+    expect(formatSize(2 * MiB)).toBe("2 MB");
+  });
+});
+
+/** The reading panel's hook, alone. */
+function Probe({ id }: { id: string }) {
+  useRefreshReferences(id);
+  return null;
+}
+
+describe("the trace on screen", () => {
+  const trace = (types: Reference["type"][]) => () => ({
+    id: "dep",
+    title: "t",
+    version: 1,
+    atVersion: null,
+    references: types.map((type, i) => ref({ id: `r${i}`, type, title: type })),
+  });
+
+  it("a memory citing a PR checks its PRs once on opening, then reads the trace again", async () => {
+    host.handlers.memoryTrace = trace(["pr", "url"]);
+    host.handlers.refreshReferences = () => ({ checked: 1 });
+    const view = render(wrap(<Probe id="dep" />));
+    await waitFor(() => expect(calls("memoryTrace")).toHaveLength(2));
+    expect(calls("refreshReferences").map((c) => c.params)).toEqual([{ id: "dep" }]);
+    view.rerender(wrap(<Probe id="dep" />));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(calls("refreshReferences")).toHaveLength(1);
+  });
+
+  it("a memory without PRs never asks, and a failed check changes nothing", async () => {
+    host.handlers.memoryTrace = trace(["url", "commit"]);
+    render(wrap(<Probe id="dep" />));
+    await waitFor(() => expect(calls("memoryTrace")).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(calls("refreshReferences")).toHaveLength(0);
+
+    cleanup();
+    host.calls = [];
+    client = createQueryClient();
+    host.handlers.memoryTrace = trace(["pr"]);
+    host.handlers.refreshReferences = () => {
+      throw new Error("offline");
+    };
+    render(wrap(<Probe id="dep" />));
+    await waitFor(() => expect(calls("refreshReferences")).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(calls("memoryTrace")).toHaveLength(1);
+  });
+
+  it("every trace is refreshed by changes to memories, links, documents, sessions, skills and handoffs", () => {
+    for (const tbl of ["memory", "link", "document", "session", "project", "skill", "handoff"]) {
+      const keys = queryKeysFor([{ tbl, rowId: "x", op: "update" }]).map((k) => JSON.stringify(k));
+      expect(keys, tbl).toContain(JSON.stringify(["memoryTrace"]));
+    }
+    const keys = queryKeysFor([{ tbl: "topic", rowId: "x", op: "update" }]);
+    expect(keys.map((k) => JSON.stringify(k))).not.toContain(JSON.stringify(["memoryTrace"]));
+  });
+});

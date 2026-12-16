@@ -16,7 +16,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { rpc } from "../host";
 import type { RpcClient } from "../rpc";
 
@@ -39,6 +39,7 @@ export const keys = {
   memories: (filter: ListMemoryRowsInput) => ["memories", filter] as const,
   memory: (id: string) => ["memory", id] as const,
   memoryHistory: (id: string) => ["memoryHistory", id] as const,
+  memoryTrace: (id: string) => ["memoryTrace", id] as const,
   projects: (includeArchived: boolean) => ["projects", includeArchived] as const,
   project: (id: string) => ["project", id] as const,
   docs: (project: string) => ["docs", project] as const,
@@ -86,28 +87,43 @@ export function createQueryClient(): QueryClient {
  * names only its `from` memory, a document only its own id.
  */
 const AFFECTED: Record<string, { byId: string[]; always: string[] }> = {
-  handoff: { always: ["handoffs"], byId: [] },
+  // A memory's trace (memoryTrace) shows what it cites as it is now: a handoff's revision, a
+  // document's version, a skill's text, another memory's version. So their changes refresh every
+  // trace, not only the changed row's own.
+  handoff: { always: ["handoffs", "memoryTrace"], byId: [] },
   // A memory is also shown inside projects (count, pinned), session detail and search results.
   memory: {
     byId: ["memory", "memoryHistory"],
-    always: ["memories", "counts", "projects", "project", "session", "search", "spaceScene"],
+    always: [
+      "memories",
+      "counts",
+      "projects",
+      "project",
+      "session",
+      "search",
+      "spaceScene",
+      "memoryTrace",
+    ],
   },
   // A memory's panel names its session and project, so their changes refresh the memories too.
   session: {
     byId: ["session"],
-    always: ["sessions", "counts", "search", "importStatus", "memory"],
+    always: ["sessions", "counts", "search", "importStatus", "memory", "memoryTrace"],
   },
   project: {
     byId: ["project"],
-    always: ["projects", "counts", "spaceScene", "memory", "search"],
+    always: ["projects", "counts", "spaceScene", "memory", "search", "memoryTrace"],
   },
   project_path: { byId: ["project"], always: ["projects"] },
-  document: { byId: [], always: ["project", "search", "docs", "doc", "docHistory"] },
+  document: {
+    byId: [],
+    always: ["project", "search", "docs", "doc", "docHistory", "memoryTrace"],
+  },
   // Links between projects draw arcs in the space.
   topic: { byId: [], always: ["spaceScene"] },
-  link: { byId: [], always: ["memory", "spaceScene"] },
+  link: { byId: [], always: ["memory", "spaceScene", "memoryTrace"] },
   // A skill's text, category or state, and where it is installed (agents, removal).
-  skill: { byId: ["skill"], always: ["skills", "skillStats", "skillSearch"] },
+  skill: { byId: ["skill"], always: ["skills", "skillStats", "skillSearch", "memoryTrace"] },
   skill_install: { byId: ["skill"], always: ["skills", "skillStats", "skillSearch"] },
 };
 
@@ -227,6 +243,38 @@ export function useMemoryHistory(id: string | null) {
     queryFn: () => rpc.call("memoryHistory", { id: id ?? "" }),
     enabled: id !== null,
   });
+}
+
+/**
+ * How a memory came to be: its evolutions, its references with their state when recorded and
+ * now, and the sessions that wrote it. Nothing is fetched for a null id.
+ */
+export function useMemoryTrace(id: string | null) {
+  return useQuery({
+    queryKey: keys.memoryTrace(id ?? ""),
+    queryFn: () => rpc.call("memoryTrace", { id: id ?? "" }),
+    enabled: id !== null,
+  });
+}
+
+/**
+ * Once per opening of a memory that cites pull requests: the host checks them again under the
+ * user's GitHub policy, then the trace is read again. The check writes only the shared PR cache,
+ * so no change is pushed for it. A failure leaves the states as they were ("Not checked yet").
+ */
+export function useRefreshReferences(id: string) {
+  const trace = useMemoryTrace(id);
+  const client = useQueryClient();
+  const asked = useRef(false);
+  const citesPulls = trace.data?.references?.some((r) => r.type === "pr") === true;
+  useEffect(() => {
+    if (!citesPulls || asked.current) return;
+    asked.current = true;
+    rpc.call("refreshReferences", { id }).then(
+      () => client.invalidateQueries({ queryKey: keys.memoryTrace(id) }),
+      () => {},
+    );
+  }, [citesPulls, id, client]);
 }
 
 // ---- The space ----
