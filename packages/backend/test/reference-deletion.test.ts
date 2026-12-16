@@ -218,3 +218,78 @@ describe("links removed by a review are logged", () => {
     expect(removal(store, a, b)).toEqual(["system"]);
   });
 });
+
+describe("delete forever leaves nothing it cited behind (Task 19 review)", () => {
+  it("drops the cited URL row and the purged file's row", async () => {
+    const store = freshStore();
+    const call = await caller(store);
+    const id = (
+      await call("memory_save", {
+        title: "Bug",
+        body: "b",
+        references: [
+          { type: "file", target: pngFile() },
+          { type: "url", target: "https://example.com/secret-path" },
+        ],
+      })
+    ).memory.id;
+    forgetMemory(store, "user", { id });
+    deleteMemoryForever(store, { id });
+    expect(store.db.prepare("select count(*) from attachment").pluck().get()).toBe(0);
+  });
+
+  it("keeps the bytes while a backup still cites the file", async () => {
+    const { backupNow } = await import("../src/ops-app-only/backup.js");
+    const store = freshStore();
+    const call = await caller(store);
+    const id = (
+      await call("memory_save", {
+        title: "Bug",
+        body: "b",
+        references: [{ type: "file", target: pngFile() }],
+      })
+    ).memory.id;
+    const att = attachmentOf(store, id);
+    await backupNow(store);
+    forgetMemory(store, "user", { id });
+    deleteMemoryForever(store, { id });
+    expect(existsSync(join(storage(store.dataDir), att))).toBe(true);
+  });
+
+  it("removes the review reasons on the conflict link whichever side is deleted", async () => {
+    const store = freshStore();
+    const c = await caller(store);
+    const one = (await c("memory_save", { title: "Deploys on Fly", body: "Fly.io" })).memory.id;
+    const two = (await c("memory_save", { title: "Deploys on Render", body: "Render" })).memory.id;
+    const [a, b] = [one, two].sort() as [string, string];
+    store.db
+      .prepare("insert or replace into meta (key, value) values ('conflict_model', 'small')")
+      .run();
+    const review = randomUUID();
+    store.db
+      .prepare(
+        "insert into conflict_review (id, a, b, av, bv, model, score, similarity, strong, state, created) values (?, ?, ?, 1, 1, 'small', 0.9, 0.9, 1, 'possible', ?)",
+      )
+      .run(review, a, b, new Date().toISOString());
+    reviewConflict(store, "user", {
+      id: review,
+      expected: "possible",
+      action: "confirm",
+      reason: "They disagree",
+    });
+    reviewConflict(store, "user", {
+      id: review,
+      expected: "confirmed",
+      action: "dismiss",
+      reason: "Render is staging only",
+    });
+    forgetMemory(store, "user", { id: b });
+    deleteMemoryForever(store, { id: b });
+    expect(
+      store.db
+        .prepare("select count(*) from link_event where kind = 'conflicts_with'")
+        .pluck()
+        .get(),
+    ).toBe(0);
+  });
+});
