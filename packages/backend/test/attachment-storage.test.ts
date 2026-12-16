@@ -43,7 +43,17 @@ it("lists a memory attachment as retained only once the memory no longer links i
   const store = freshStore();
   const { m, id } = await memoryWithManagedFile(store);
   expect(retained(store).map((r) => r.id)).not.toContain(id);
-  expect(() => purge(store, id)).toThrow();
+  expect(() => purge(store, id)).toThrow(/Remove it from its memory first/);
   unlinkMemories(store, "user", { from: m, to: id });
   expect(retained(store).map((r) => r.id)).toContain(id);
+});
+
+it("reclaim keeps the bytes after the memory unlinks them, pinned by the link history", async () => {
+  const store = freshStore();
+  const { m, id } = await memoryWithManagedFile(store);
+  unlinkMemories(store, "user", { from: m, to: id });
+  mkdirSync(backupsDir(store.dataDir), { recursive: true });
+  reclaim(store);
+  expect(store.db.prepare("select count(*) from attachment where id = ?").pluck().get(id)).toBe(1);
+  expect(existsSync(join(storage(store.dataDir), id))).toBe(true);
 });

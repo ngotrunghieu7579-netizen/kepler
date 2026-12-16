@@ -35,7 +35,10 @@ function entries(db: Database.Database) {
  from attachment a where a.kind='managed'`)
     .all() as Entry[];
 }
-/** Whether a memory still links this attachment, or ever did (its history pins the bytes). */
+/**
+ * Whether a memory still links this attachment, or ever did (its history pins the bytes). reclaim's
+ * candidates already exclude these; this re-checks inside the write, after candidates were listed.
+ */
 function memoryReferences(store: Store, id: string) {
   return !!store.db
     .prepare(`select 1 from link where to_type='attachment' and to_id=?
@@ -66,6 +69,9 @@ export function purge(store: Store, id: string) {
   const key = z.uuid().parse(id);
   const root = storage(store.dataDir);
   return writeTx(store, () => {
+    // Checked before the retained list, which leaves out anything still linked, so the message says why.
+    if (store.db.prepare("select 1 from link where to_type='attachment' and to_id=?").get(key))
+      invalid("Remove it from its memory first.");
     if (!retained(store).some((e) => e.id === key)) missing();
     if (
       store.db
@@ -73,8 +79,6 @@ export function purge(store: Store, id: string) {
         .get(key)
     )
       invalid("Detach this file first.");
-    if (store.db.prepare("select 1 from link where to_type='attachment' and to_id=?").get(key))
-      invalid("Remove it from its memory first.");
     const marker = join(root, `${key}.purged`);
     if (!existsSync(marker)) writeFileSync(marker, "purged", { flag: "wx", flush: true });
     rmSync(join(root, key), { force: true });
