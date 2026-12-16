@@ -292,6 +292,7 @@ describe("host API: every screen's calls", () => {
     restoreMemoryVersion: (f) => ({ id: f.a.id, version: 1 }),
     linkMemories: (f) => ({ from: f.a.id, to: f.b.id, kind: "related" }),
     unlinkMemories: (f) => ({ from: f.a.id, to: f.b.id }),
+    restoreLinks: (f) => ({ links: [{ from: f.a.id, to: f.b.id, kind: "related" }] }),
     mergeMemories: (f) => ({ keep: f.a.id, other: f.merged.id }),
     archiveMemory: (f) => ({ id: f.b.id }),
     restoreMemory: (f) => ({ id: f.b.id }),

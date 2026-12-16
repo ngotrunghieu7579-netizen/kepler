@@ -1,11 +1,14 @@
-// The app's side of a memory's references: the bytes of a stored file it cited, and a refresh of
-// its PRs' states. App-only: an agent reads states through memory_trace, from the shared cache.
+// The app's side of a memory's references: the bytes of a stored file it cited, a refresh of its
+// PRs' states, and the undo of a removal. App-only: an agent reads states through memory_trace, from the shared cache.
 import { closeSync, existsSync, fstatSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import type { Store } from "../db/open.js";
+import { type Store, writeTx } from "../db/open.js";
 import { KeplerError } from "../errors.js";
 import { storage } from "../handoffs/attachments.js";
+import { linkKindSchema } from "../references/link-kinds.js";
+import { insertLink } from "../references/link-write.js";
+import type { Caller } from "../types.js";
 import { pullStatus } from "./handoff-pulls.js";
 
 const PART_MAX = 1024 * 1024;
@@ -91,4 +94,29 @@ export async function refreshReferences(
     checked++;
   }
   return { checked };
+}
+
+const id = z.string().trim().min(1);
+export const restoreLinksInput = z.object({
+  links: z.array(z.object({ from: id, to: id, kind: linkKindSchema })).min(1),
+});
+export type RestoreLinksInput = z.input<typeof restoreLinksInput>;
+
+/**
+ * The app's undo of a removed link: puts each link back as it was, with the stamp and the version
+ * of its last logged addition, so a citation keeps "when recorded" and a dependency that changed
+ * since still shows it. (memory_link, by contrast, records the target's state now.) A link never
+ * logged as added gets today's stamp; one that is already there is left alone.
+ */
+export function restoreLinks(
+  store: Store,
+  caller: Caller,
+  raw: RestoreLinksInput,
+): { restored: number } {
+  const { links } = restoreLinksInput.parse(raw);
+  return writeTx(store, () => {
+    for (const l of links)
+      insertLink(store.db, caller, l.from, l.to, l.kind, false, { restore: true });
+    return { restored: links.length };
+  });
 }

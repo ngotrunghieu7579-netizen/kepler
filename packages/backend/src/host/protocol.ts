@@ -119,6 +119,7 @@ import type {
   AttachmentPart,
   MemoryAttachmentPartInput,
   RefreshReferencesInput,
+  RestoreLinksInput,
 } from "../ops-app-only/memory-references.js";
 import type { SkillRefInput, SkillResync } from "../ops-app-only/skills.js";
 import type {
@@ -296,6 +297,8 @@ export interface HostApi {
   restoreMemoryVersion(params: RestoreMemoryVersionInput): Memory;
   linkMemories(params: LinkMemoriesInput): LinkView;
   unlinkMemories(params: UnlinkMemoriesInput): { removed: number };
+  /** The undo of a removal: each link back with its last recorded stamp, not today's. App only. */
+  restoreLinks(params: RestoreLinksInput): { restored: number };
   mergeMemories(params: MergeMemoriesInput): Memory;
   reviewCounts(params: NoParams): ReturnType<typeof reviewCounts>;
   reviewPage(params: { offset: number }): ReturnType<typeof reviewPage>;

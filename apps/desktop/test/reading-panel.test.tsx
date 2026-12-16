@@ -252,6 +252,11 @@ class Store {
         linked(p.from);
         return this.linksOf(p.from).find((l) => l.id === p.to);
       },
+      restoreLinks: (p: { links: { from: string; to: string; kind: LinkView["kind"] }[] }) => {
+        for (const l of p.links) this.links.push(l);
+        for (const l of p.links) linked(l.from);
+        return { restored: p.links.length };
+      },
       unlinkMemories: (p: { from: string; to: string }) => {
         const before = this.links.length;
         this.links = this.links.filter((l) => !(l.from === p.from && l.to === p.to));
@@ -1146,7 +1151,7 @@ describe("links", () => {
     );
   });
 
-  it("removing a link has an Undo that puts it back with its kind (UI-17)", async () => {
+  it("removing a link has an Undo that puts it back with its kind and its recorded stamp (UI-17)", async () => {
     const store = seed();
     const host = store.start();
     const user = userEvent.setup();
@@ -1156,9 +1161,14 @@ describe("links", () => {
     await waitFor(() => expect(host.last("unlinkMemories")).toEqual({ from: "m1", to: "m2" }));
     const toast = await screen.findByRole("status", { name: "Undo" });
     await user.click(within(toast).getByRole("button", { name: "Undo" }));
+    // restoreLinks, not linkMemories: linking again would record the target's state now.
     await waitFor(() =>
-      expect(host.last("linkMemories")).toEqual({ from: "m1", to: "m2", kind: "related" }),
+      expect(host.last("restoreLinks")).toEqual({
+        links: [{ from: "m1", to: "m2", kind: "related" }],
+      }),
     );
+    expect(host.last("linkMemories")).toBeUndefined();
+    expect(await screen.findByRole("button", { name: "Morning routine" })).toBeTruthy();
   });
 
   it("Esc in the link picker gives the focus back to Add link (UI-41)", async () => {

@@ -114,6 +114,8 @@ export async function seedSessionWithSkill(
 
 /** Opens a memory in the reading panel through Ctrl+K. */
 export async function openMemory(page: Page, title: string) {
+  // Ctrl+K is heard only once the shell has drawn.
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
   await page.keyboard.press("Control+K");
   const palette = page.getByRole("dialog", { name: "Search everything" });
   await palette.getByRole("combobox").fill(title);

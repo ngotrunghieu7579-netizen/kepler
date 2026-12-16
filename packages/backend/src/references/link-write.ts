@@ -1,7 +1,7 @@
 // Adding a link, with its link_event (kept outside src/ops/ so the references a save brings can use
 // it without an import cycle through ops/memory). ops/links.ts re-exports it.
 import type { Db } from "../db/connection.js";
-import { recordLinkEvent } from "../db/link-events.js";
+import { lastAddition, recordLinkEvent } from "../db/link-events.js";
 import { getMemory } from "../db/memory-rows.js";
 import { protectDispute, selectedModel } from "../db/reviews.js";
 import { KeplerError } from "../errors.js";
@@ -12,6 +12,8 @@ import { targetOf } from "./targets.js";
  * Adds a link. Runs inside the caller's transaction. `from` must be a memory (archived or not);
  * `to` may be a memory, session or document. A repeated link changes nothing, except that with
  * `opts.restamp` it logs a fresh `added` event stamped with the target's current version.
+ * With `opts.restore` (the app's undo of a removal) a re-inserted link keeps the stamp and the
+ * version of its last logged addition, so it reads as it did before it was removed.
  */
 export function insertLink(
   db: Db,
@@ -20,7 +22,7 @@ export function insertLink(
   to: string,
   kind: LinkKind,
   reviewed = false,
-  opts: { reason?: string | null; restamp?: boolean } = {},
+  opts: { reason?: string | null; restamp?: boolean; restore?: boolean } = {},
 ): void {
   if (from === to) throw new KeplerError("invalid", "A memory cannot link to itself.");
   if (!getMemory(db, from)) throw new KeplerError("invalid", `No memory with id ${from}.`);
@@ -66,8 +68,10 @@ export function insertLink(
        values (?, ?, ?, ?, ?, ?)`,
     )
     .run(from, to, target.type, kind, caller, new Date().toISOString()).changes;
+  const restores = opts.restore && inserted > 0 ? lastAddition(db, from, to, kind) : undefined;
   if (inserted > 0 || opts.restamp)
     recordLinkEvent(db, {
+      ...(restores ? { restores } : {}),
       from,
       to,
       toType: target.type,

@@ -115,7 +115,11 @@ import {
   summarizeAgain,
 } from "../ops-app-only/jobs.js";
 import { deleteMemoryForever } from "../ops-app-only/memory.js";
-import { memoryAttachmentPart, refreshReferences } from "../ops-app-only/memory-references.js";
+import {
+  memoryAttachmentPart,
+  refreshReferences,
+  restoreLinks,
+} from "../ops-app-only/memory-references.js";
 import {
   archiveSkill,
   deleteSkillForever,
@@ -356,6 +360,7 @@ const methods: MethodTable = {
   restoreMemoryVersion: queuesJobs(({ store }, p) => restoreMemoryVersion(store, CALLER, p)),
   linkMemories: ({ store }, p) => linkMemories(store, CALLER, p),
   unlinkMemories: ({ store }, p) => unlinkMemories(store, CALLER, p),
+  restoreLinks: ({ store }, p) => restoreLinks(store, CALLER, p),
   detectorStatus: ({ store }) => detectorStatus(store),
   selectDetector: async ({ store, kick }, p) => {
     await selectDetector(store, p);

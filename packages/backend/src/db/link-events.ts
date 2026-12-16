@@ -43,13 +43,23 @@ export interface LinkEventInput {
   event: "added" | "removed";
   actor: Caller | "system";
   reason?: string | null;
+  /**
+   * For an addition that puts back a link removed by mistake (the app's undo): the stamp and the
+   * from-memory's version of the addition it restores, instead of the target's state now.
+   */
+  restores?: { stamp: string | null; memoryVersion: number | null };
 }
 
-/** Appends one event, against the from-memory's newest version; only an addition is stamped. */
+/**
+ * Appends one event, against the from-memory's newest version; only an addition is stamped. An
+ * addition that restores (`e.restores`) carries the restored addition's version and stamp.
+ */
 export function recordLinkEvent(db: Db, e: LinkEventInput): void {
-  const v = db
-    .prepare("select max(version) as v from memory_version where memory_id = ?")
-    .get(e.from) as { v: number | null } | undefined;
+  const v = e.restores
+    ? { v: e.restores.memoryVersion }
+    : (db.prepare("select max(version) as v from memory_version where memory_id = ?").get(e.from) as
+        | { v: number | null }
+        | undefined);
   db.prepare(
     `insert into link_event (from_id, to_id, to_type, kind, event, memory_version, actor, reason, stamp, created_at)
      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -62,9 +72,26 @@ export function recordLinkEvent(db: Db, e: LinkEventInput): void {
     v?.v ?? null,
     e.actor,
     e.reason ?? null,
-    e.event === "added" ? stampOf(db, e.toType, e.to) : null,
+    e.event !== "added" ? null : e.restores ? e.restores.stamp : stampOf(db, e.toType, e.to),
     new Date().toISOString(),
   );
+}
+
+/** The newest addition logged for one link, or undefined when it was never logged as added. */
+export function lastAddition(
+  db: Db,
+  from: string,
+  to: string,
+  kind: string,
+): { stamp: string | null; memoryVersion: number | null } | undefined {
+  const r = db
+    .prepare(
+      `select stamp, memory_version from link_event
+        where from_id = ? and to_id = ? and kind = ? and event = 'added'
+        order by id desc limit 1`,
+    )
+    .get(from, to, kind) as { stamp: string | null; memory_version: number | null } | undefined;
+  return r ? { stamp: r.stamp, memoryVersion: r.memory_version } : undefined;
 }
 
 /** Logs a removal for every link row a delete is about to remove (call it before the delete). */
