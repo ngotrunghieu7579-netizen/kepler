@@ -15,7 +15,7 @@ import { carryTopics } from "../db/topics.js";
 import { KeplerError } from "../errors.js";
 import { linkKindSchema } from "../references/link-kinds.js";
 import { insertLink } from "../references/link-write.js";
-import { targetOf } from "../references/targets.js";
+import { goneTitle, targetOf } from "../references/targets.js";
 import type { Caller, LinkKind, LinkView, Memory } from "../types.js";
 import { applyMemoryUpdate } from "./memory.js";
 
@@ -45,7 +45,7 @@ export function listLinks(db: Db, memoryId: string): LinkView[] {
       kind: r.kind,
       id: r.to_id,
       type: r.to_type,
-      title: targetOf(db, r.to_id)?.title ?? "",
+      title: targetOf(db, r.to_id)?.title ?? goneTitle(r.to_type),
     });
   }
   for (const r of incoming) {
@@ -55,7 +55,7 @@ export function listLinks(db: Db, memoryId: string): LinkView[] {
       kind: r.kind,
       id: r.from_id,
       type: "memory",
-      title: targetOf(db, r.from_id)?.title ?? "",
+      title: targetOf(db, r.from_id)?.title ?? goneTitle("memory"),
     });
   }
   return views;

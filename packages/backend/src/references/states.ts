@@ -11,7 +11,7 @@ import type { LinkTargetType } from "../types.js";
 import { canonicalFile, canonicalFolder } from "./canonical.js";
 import { type CommitCheck, commitState } from "./commits.js";
 import { cachedPull } from "./pull-cache.js";
-import { targetOf } from "./targets.js";
+import { goneTitle, targetOf } from "./targets.js";
 
 export type RefState = "current" | "changed" | "missing" | "unavailable";
 
@@ -77,7 +77,7 @@ function maxVersion(db: Db, table: "memory_version" | "doc_version", id: string)
 }
 
 function versioned(db: Db, ref: ReferenceRef, type: "memory" | "document"): ReferenceState {
-  const title = targetOf(db, ref.to)?.title ?? "";
+  const title = targetOf(db, ref.to)?.title ?? goneTitle(type);
   const recordedV = parse<{ version: number }>(ref.stamp).version;
   const recorded =
     typeof recordedV === "number"
@@ -109,7 +109,7 @@ function skill(db: Db, ref: ReferenceRef): ReferenceState {
     .get(ref.to) as { name: string; content_hash: string; removed_at: string | null } | undefined;
   const hash = parse<{ contentHash: string }>(ref.stamp).contentHash;
   const recorded = hash ? `Skill text ${short(hash)}, when recorded` : "Recorded before stamps";
-  const title = row?.name ?? "";
+  const title = row?.name ?? goneTitle("skill");
   if (!row || row.removed_at)
     return { type: "skill", title, recorded, now: now("missing", "Now removed") };
   if (!hash) return { type: "skill", title, recorded, now: now("unavailable", "Now present") };
@@ -128,7 +128,7 @@ function handoff(db: Db, ref: ReferenceRef): ReferenceState {
   const rev = parse<{ revision: number }>(ref.stamp).revision;
   const recorded =
     typeof rev === "number" ? `Revision ${rev}, when recorded` : "Recorded before stamps";
-  const title = row?.title ?? "";
+  const title = row?.title ?? goneTitle("handoff");
   if (!row) return { type: "handoff", title, recorded, now: now("missing", "Now deleted") };
   if (typeof rev !== "number")
     return {

@@ -20,3 +20,14 @@ export function targetOf(db: Db, id: string): { type: LinkTargetType; title: str
   if (a) return { type: "attachment", title: a.filename };
   return undefined;
 }
+
+/** What to call a target that no longer exists, so a stale reference never reads as an empty title. */
+export function goneTitle(
+  type: LinkTargetType | "document" | "handoff" | "skill" | "memory",
+): string {
+  if (type === "memory") return "Deleted memory";
+  if (type === "document") return "Deleted document";
+  if (type === "handoff") return "Deleted handoff";
+  if (type === "skill") return "Removed skill";
+  return "";
+}
