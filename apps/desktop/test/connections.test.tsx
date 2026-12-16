@@ -262,16 +262,55 @@ describe("Connections", () => {
     expect(same.querySelector("[aria-hidden='true']")).toBeNull();
   });
 
-  it("a web link opens in the browser through the window's open handler and is never fetched", async () => {
-    render(wrap(<Connections detail={detail()} />));
+  it("a web link opens in the browser only after a question that shows the whole address", async () => {
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    const user = userEvent.setup();
+    const long = "https://example.com/auth-notes?token=abc#section";
+    host.handlers.memoryTrace = () => ({
+      id: memory.id,
+      title: memory.title,
+      version: 1,
+      atVersion: null,
+      references: [
+        ref({ id: "url1", type: "url", title: "example.com/auth-notes", recorded: long }),
+      ],
+    });
+    render(wrap(<Connections detail={detail([LINKS[4] as LinkView])} />));
     const web = await within(await screen.findByRole("list", { name: "Web links" })).findByRole(
       "link",
-      { name: /example\.com/ },
+      { name: "example.com/auth-notes" },
     );
-    expect(web.getAttribute("href")).toBe("https://example.com/auth-notes");
-    expect(web.getAttribute("target")).toBe("_blank");
+    expect(web.getAttribute("href")).toBe(long);
     expect(web.getAttribute("rel")).toBe("noreferrer");
+
+    await user.click(web);
+    const ask = screen.getByRole("alertdialog", {
+      name: "Open example.com/auth-notes in your browser?",
+    });
+    expect(ask.textContent).toContain(long);
+    // It starts on the safe answer.
+    expect(document.activeElement).toBe(within(ask).getByRole("button", { name: "Cancel" }));
+    await user.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(open).not.toHaveBeenCalled();
+
+    await user.click(web);
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    expect(open).toHaveBeenCalledWith(long, "_blank", "noreferrer");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    open.mockRestore();
+  });
+
+  it("a web link's address is never fetched", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    render(wrap(<Connections detail={detail()} />));
+    await within(await screen.findByRole("list", { name: "Web links" })).findByRole("link", {
+      name: /example\.com/,
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(document.querySelector("img[src*='example.com'], iframe")).toBeNull();
     expect(host.calls.map((c) => c.method)).not.toContain("refreshReferences");
+    fetchSpy.mockRestore();
   });
 
   it("an address that isn't https is text, not a link", async () => {

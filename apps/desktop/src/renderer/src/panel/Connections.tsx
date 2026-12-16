@@ -1,5 +1,6 @@
 import type { LinkView, MemoryDetail, MemoryTrace } from "@kepler/backend/protocol";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import controls from "../components/controls.module.css";
 import { ClearIcon, PlusIcon } from "../components/icons";
 import { useLinkMemories, useUnlinkMemories } from "../data/mutations";
@@ -58,6 +59,53 @@ function webAddress(url: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** "example.com/auth-notes": the host and path, as the question names the address. */
+function hostAndPath(href: string): string {
+  const url = new URL(href);
+  return url.host + (url.pathname === "/" ? "" : url.pathname);
+}
+
+/**
+ * A web link opens in the browser only once the user says so. The address was written by an
+ * agent, and its query or fragment can say more than its name: the question shows all of it, and
+ * starts on Cancel. Open hands it to the window's open handler (main), which opens https only.
+ */
+function WebLink({ href, title }: { href: string; title: string }) {
+  const [asking, ask] = useState(false);
+  const stop = (event: { preventDefault(): void }) => {
+    event.preventDefault();
+    ask(true);
+  };
+  return (
+    <>
+      <a
+        className={styles.web}
+        href={href}
+        target="_blank"
+        rel="noreferrer"
+        title={href}
+        onClick={stop}
+        onAuxClick={stop}
+      >
+        {title}
+      </a>
+      {asking && (
+        <ConfirmDialog
+          title={`Open ${hostAndPath(href)} in your browser?`}
+          confirmLabel="Open"
+          onCancel={() => ask(false)}
+          onConfirm={() => {
+            ask(false);
+            window.open(href, "_blank", "noreferrer");
+          }}
+        >
+          <pre className={styles.address}>{href}</pre>
+        </ConfirmDialog>
+      )}
+    </>
+  );
 }
 
 /** "Replaced by" (this one is out of date) or "Replaces" notices, for `supersedes` links. */
@@ -246,9 +294,7 @@ export function Connections({ detail }: { detail: MemoryDetail }) {
     if (ref?.type === "url") {
       const href = webAddress(ref.recorded);
       return href ? (
-        <a className={styles.web} href={href} target="_blank" rel="noreferrer" title={href}>
-          {title}
-        </a>
+        <WebLink href={href} title={title} />
       ) : (
         <span className={styles.title} title={ref.recorded}>
           {title}
