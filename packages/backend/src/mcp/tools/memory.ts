@@ -1,4 +1,5 @@
 import { selectedModel } from "../../db/reviews.js";
+import { traceHint } from "../../db/trace-rows.js";
 import { embedderAvailable } from "../../embed/model.js";
 import { getBriefing, getBriefingInput } from "../../ops/briefing.js";
 import { keplerStats, keplerStatsInput } from "../../ops/counts.js";
@@ -77,6 +78,8 @@ export const memoryTools: ToolDef[] = [
     input: idInput,
     op: getMemoryDetail,
     writes: false,
+    // At most one line, and only when there is more than memory_get shows.
+    note: (store, input) => traceHint(store.db, input.id),
   }),
   defineTool({
     name: "memory_save",
