@@ -10,7 +10,7 @@ export const PULL_CACHE_FILE = "github-pr-cache.json";
 
 export type Pull = { repo: string; number: string; href: string; index: number };
 
-export const pullCacheEntry = z.object({
+const pullCacheEntry = z.object({
   key: z.string().max(160),
   state: z.enum(["open", "merged", "closed", "draft"]),
   title: z.string().max(256),

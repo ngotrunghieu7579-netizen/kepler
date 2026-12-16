@@ -146,13 +146,13 @@ describe("live-sessions records", () => {
       source: "startup",
       now: new Date(),
     });
-    expect(claudeCodeResolver({}, dir, process.pid).resolve()).toBe("mine");
-    expect(claudeCodeResolver({}, dir, process.ppid).resolve()).toBe("theirs");
+    expect(claudeCodeResolver(dir, process.pid).resolve()).toBe("mine");
+    expect(claudeCodeResolver(dir, process.ppid).resolve()).toBe("theirs");
   });
 
   it("a corrupt, odd or mismatched record resolves to null, never throws", () => {
     const dir = freshDataDir();
-    const resolve = () => claudeCodeResolver({}, dir, process.pid).resolve();
+    const resolve = () => claudeCodeResolver(dir, process.pid).resolve();
     expect(resolve()).toBeNull();
     const folder = join(dir, "live-sessions", String(process.pid));
     mkdirSync(folder, { recursive: true });

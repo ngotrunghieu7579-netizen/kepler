@@ -6,7 +6,6 @@ import { readLiveSession } from "../db/live-sessions.js";
 import type { SessionResolver } from "./resolver.js";
 
 export function claudeCodeResolver(
-  _env: Record<string, string | undefined>,
   dataDir: string,
   claudePid: number = process.ppid,
 ): SessionResolver {
