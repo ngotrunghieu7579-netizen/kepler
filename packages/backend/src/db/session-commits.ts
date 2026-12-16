@@ -2,11 +2,15 @@
 import type { SessionCommit } from "../transcripts/commits.js";
 import type { Db } from "./connection.js";
 
-/** Idempotent: a re-capture writes the same rows again. */
+/**
+ * Idempotent: a re-capture finds the rows already there and writes nothing, so it neither fires
+ * the change trigger (the open app refetching the session and its traces) nor rewrites a row.
+ */
 export function recordSessionCommits(db: Db, sessionId: string, commits: SessionCommit[]): void {
   const insert = db.prepare(
-    `insert or replace into session_commit (session_id, tool_use_id, kind, ref, repo, title, url, at)
-     values (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `insert into session_commit (session_id, tool_use_id, kind, ref, repo, title, url, at)
+     values (?, ?, ?, ?, ?, ?, ?, ?)
+     on conflict (session_id, tool_use_id, kind, ref) do nothing`,
   );
   for (const c of commits)
     insert.run(sessionId, c.toolUseId, c.kind, c.ref, c.repo, c.title, c.url, c.at);

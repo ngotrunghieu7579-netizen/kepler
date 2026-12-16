@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { captureSession, scanStoredSession } from "../src/capture/capture.js";
-import { sessionCommitsOf } from "../src/db/session-commits.js";
+import { recordSessionCommits, sessionCommitsOf } from "../src/db/session-commits.js";
 import { sessionCommits } from "../src/transcripts/commits.js";
 import { freshStore } from "./helpers.js";
 
@@ -164,4 +164,27 @@ describe("session commits at capture", () => {
       expect.objectContaining({ ref: "9f8e7d6", title: "Fix" }),
     ]);
   });
+});
+
+it("recording the same commits again changes nothing and refreshes no one (final review minor 6)", () => {
+  const store = freshStore();
+  const commits = [
+    {
+      toolUseId: "t1",
+      kind: "commit" as const,
+      ref: "abc1234",
+      repo: "C:\\repo",
+      title: null,
+      url: null,
+      at: null,
+    },
+  ];
+  const changes = () =>
+    store.db.prepare("select count(*) from change_log where row_id = 's1'").pluck().get();
+  recordSessionCommits(store.db, "s1", commits);
+  const once = changes();
+  expect(once).toBeGreaterThan(0);
+  recordSessionCommits(store.db, "s1", commits);
+  expect(changes()).toBe(once);
+  expect(store.db.prepare("select count(*) from session_commit").pluck().get()).toBe(1);
 });
