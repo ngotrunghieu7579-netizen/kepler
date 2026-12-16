@@ -3,6 +3,8 @@
 // written straight into memory_vec.
 import { describe, expect, it } from "vitest";
 import { type Store, writeTx } from "../src/db/open.js";
+import { linkMemories } from "../src/ops/links.js";
+import { saveMemory, updateMemory } from "../src/ops/memory.js";
 import { deleteMemoryForever } from "../src/ops-app-only/memory.js";
 import {
   memoryNeighbours,
@@ -25,7 +27,7 @@ import {
   TIER_RADII,
   tierOf,
 } from "../src/space/orbits.js";
-import { freshStore } from "./helpers.js";
+import { freshStore, saved } from "./helpers.js";
 
 const T = "2026-12-01T00:00:00.000Z";
 
@@ -598,4 +600,34 @@ describe("a store of 5,000 memories", () => {
     expect(scene.planets).toHaveLength(12);
     expect(ms).toBeLessThan(300);
   });
+});
+
+it("marks a moon whose dependency evolved", async () => {
+  const store = freshStore();
+  const base = saved(
+    await saveMemory(
+      store,
+      "claude-code",
+      { title: "Auth uses sessions", body: "a" },
+      { vectorCheck: false },
+    ),
+  ).id;
+  const dep = saved(
+    await saveMemory(
+      store,
+      "claude-code",
+      { title: "Logout clears the cookie", body: "b" },
+      { vectorCheck: false },
+    ),
+  ).id;
+  linkMemories(store, "claude-code", { from: dep, to: base, kind: "depends_on" });
+  updateMemory(store, "claude-code", {
+    id: base,
+    body: "Tokens",
+    change: "evolution",
+    reason: "Moved to tokens",
+  });
+  const moons = spaceScene(store).moons;
+  expect(moons.find((m) => m.id === dep)?.dependencyChanged).toBe(true);
+  expect(moons.find((m) => m.id === base)).not.toHaveProperty("dependencyChanged");
 });

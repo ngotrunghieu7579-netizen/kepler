@@ -3,6 +3,7 @@
 // planets sized in six tiers, moons in rings by kind. Nothing is stored and nothing waits for a job.
 
 import type { Db } from "../db/connection.js";
+import { dependencyChanged } from "../db/dependencies.js";
 import type { Store } from "../db/open.js";
 import { type Membership, type Topic, topicRows } from "../db/topics.js";
 import { KeplerError } from "../errors.js";
@@ -59,6 +60,8 @@ export interface SceneMoon {
   slots: number;
   x: number;
   z: number;
+  /** A memory it depends on has evolved since (the hollow ring). Absent otherwise. */
+  dependencyChanged?: true;
 }
 
 /** Two projects with at least 3 explicit links between their memories, `a` < `b`. */
@@ -259,6 +262,11 @@ function buildScene(store: Store): SpaceScene {
     };
   });
   moons.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const changed = dependencyChanged(
+    db,
+    moons.map((m) => m.id),
+  );
+  for (const m of moons) if (changed.has(m.id)) m.dependencyChanged = true;
 
   return {
     sun: {
