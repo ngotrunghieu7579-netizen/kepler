@@ -22,6 +22,9 @@ function cleanEnv(): Record<string, string> {
   return env;
 }
 
+/** As real Claude Code sends with each tool call; attribution needs it. */
+const TOOL_ID = { "claudecode/toolUseId": "toolu_test_call" };
+
 function hook(dir: string, event: "session-start" | "session-end", input: object) {
   const r = runKepler(["hook", event], {
     dataDir: dir,
@@ -63,13 +66,25 @@ describe("the Claude Code resolver", () => {
     hook(dir, "session-start", { session_id: "abc-1", source: "startup", cwd: dir });
     const client = await connect(dir);
     try {
-      await client.callTool({ name: "memory_save", arguments: { title: "First", body: "one" } });
+      await client.callTool({
+        name: "memory_save",
+        arguments: { title: "First", body: "one" },
+        _meta: TOOL_ID,
+      });
       // /clear: Claude Code ends the old session, then starts a new one in the same claude.exe.
       hook(dir, "session-end", { session_id: "abc-1", reason: "clear" });
       hook(dir, "session-start", { session_id: "abc-2", source: "clear", cwd: dir });
-      await client.callTool({ name: "memory_save", arguments: { title: "Second", body: "two" } });
+      await client.callTool({
+        name: "memory_save",
+        arguments: { title: "Second", body: "two" },
+        _meta: TOOL_ID,
+      });
       hook(dir, "session-end", { session_id: "abc-2", reason: "exit" });
-      await client.callTool({ name: "memory_save", arguments: { title: "Third", body: "three" } });
+      await client.callTool({
+        name: "memory_save",
+        arguments: { title: "Third", body: "three" },
+        _meta: TOOL_ID,
+      });
     } finally {
       await client.close();
     }
@@ -82,6 +97,27 @@ describe("the Claude Code resolver", () => {
       attribution: "automatic",
     });
     expect(firstVersionSession(dir, "Third")).toEqual({ session_id: null, attribution: null });
+  }, 60_000);
+
+  it("records an automatic session only when the call carries a tool id", async () => {
+    const dir = freshDataDir();
+    hook(dir, "session-start", { session_id: "abc-1", source: "startup", cwd: dir });
+    const client = await connect(dir);
+    try {
+      await client.callTool({ name: "memory_save", arguments: { title: "No id", body: "a" } });
+      await client.callTool({
+        name: "memory_save",
+        arguments: { title: "With id", body: "b" },
+        _meta: TOOL_ID,
+      });
+    } finally {
+      await client.close();
+    }
+    expect(firstVersionSession(dir, "No id")).toEqual({ session_id: null, attribution: null });
+    expect(firstVersionSession(dir, "With id")).toEqual({
+      session_id: "abc-1",
+      attribution: "automatic",
+    });
   }, 60_000);
 
   it("attributes nothing for a client that is not Claude Code", async () => {

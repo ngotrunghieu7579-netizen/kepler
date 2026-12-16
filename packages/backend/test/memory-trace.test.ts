@@ -10,6 +10,8 @@ import { unlinkMemories } from "../src/ops/links.js";
 import { memoryTrace } from "../src/ops/trace.js";
 import { freshStore } from "./helpers.js";
 
+const TOOL_ID = { "claudecode/toolUseId": "toolu_test_call" };
+
 async function caller(store: Store, session: string | null) {
   const server = createMcpServer({
     store,
@@ -22,8 +24,11 @@ async function caller(store: Store, session: string | null) {
   await cl.connect(c);
   return async (name: string, args: Record<string, unknown>) =>
     JSON.parse(
-      ((await cl.callTool({ name, arguments: args })) as { content: { text: string }[] }).content[0]
-        ?.text ?? "null",
+      (
+        (await cl.callTool({ name, arguments: args, _meta: TOOL_ID })) as {
+          content: { text: string }[];
+        }
+      ).content[0]?.text ?? "null",
     );
 }
 
@@ -308,8 +313,11 @@ it("checks a session's commit under the grant of the session's project (final re
   await cl.connect(c);
   const call = async (name: string, args: Record<string, unknown>) =>
     JSON.parse(
-      ((await cl.callTool({ name, arguments: args })) as { content: { text: string }[] }).content[0]
-        ?.text ?? "null",
+      (
+        (await cl.callTool({ name, arguments: args, _meta: TOOL_ID })) as {
+          content: { text: string }[];
+        }
+      ).content[0]?.text ?? "null",
     );
   const id = (await call("memory_save", { title: "Ships the trace", body: "b" })).memory.id;
   const trace = await call("memory_trace", { id, include: ["sessions"] });

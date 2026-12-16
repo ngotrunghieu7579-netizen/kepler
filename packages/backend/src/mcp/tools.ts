@@ -267,9 +267,14 @@ export function registerTools(
       const who = caller();
       // Only Claude Code's own calls: the summarizer's `claude -p` sends one too, but its
       // transcript is never captured, so its writes could never be confirmed.
+      const toolUseId = who === "claude-code" ? toolUseIdOf(p) : null;
+      const found = scope();
+      // A Claude Code call without a tool id gets no automatic session: only a tool id lets the
+      // capture guard check the stamp against the transcript. An explicit session_id still works.
       const callProvenance: CallScope = {
-        ...scope(),
-        toolUseId: who === "claude-code" ? toolUseIdOf(p) : null,
+        ...found,
+        automaticSession: who === "claude-code" && !toolUseId ? null : found.automaticSession,
+        toolUseId,
       };
       let result = await runInCallScope(callProvenance, () => def.op(store, who, parsed.data));
       if (def.writes) {

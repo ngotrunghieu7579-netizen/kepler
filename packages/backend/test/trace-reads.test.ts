@@ -7,6 +7,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { expect, it, vi } from "vitest";
 
+const TOOL_ID = { "claudecode/toolUseId": "toolu_test_call" };
+
 const spy = vi.hoisted(() => ({ access: 0, briefingTexts: 0 }));
 
 vi.mock("../src/handoffs/access.js", async (importOriginal) => {
@@ -55,8 +57,11 @@ it("reads the grants once per call, and no briefing text, however much a trace s
   await cl.connect(c);
   const call = async (name: string, args: Record<string, unknown>) =>
     JSON.parse(
-      ((await cl.callTool({ name, arguments: args })) as { content: { text: string }[] }).content[0]
-        ?.text ?? "null",
+      (
+        (await cl.callTool({ name, arguments: args, _meta: TOOL_ID })) as {
+          content: { text: string }[];
+        }
+      ).content[0]?.text ?? "null",
     );
 
   // A plain save reads no grants at all.

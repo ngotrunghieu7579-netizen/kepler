@@ -33,7 +33,8 @@ async function call(
   client: Client,
   name: string,
   args: Record<string, unknown>,
-  meta?: Record<string, unknown>,
+  // Real Claude Code sends a tool id with every call; pass null to send none.
+  meta: Record<string, unknown> | null = { "claudecode/toolUseId": "toolu_test_call" },
 ) {
   const r = (await client.callTool({
     name,
@@ -43,8 +44,11 @@ async function call(
   return { isError: r.isError === true, text: r.content[0]?.text ?? "" };
 }
 
-const save = (client: Client, args: Record<string, unknown>, meta?: Record<string, unknown>) =>
-  call(client, "memory_save", args, meta);
+const save = (
+  client: Client,
+  args: Record<string, unknown>,
+  meta?: Record<string, unknown> | null,
+) => call(client, "memory_save", args, meta);
 
 const session = (store: Store, id: string) =>
   recordSessionStart(store, { id, cwd: null, sourcePath: null, projectId: null, now: new Date() });
@@ -236,7 +240,7 @@ describe("tool use id", () => {
   it("stays null without _meta, or with a value that is not text", async () => {
     const store = freshStore();
     const client = await connectWith(store, fixed(null));
-    await save(client, { title: "Plain", body: "no meta" });
+    await save(client, { title: "Plain", body: "no meta" }, null);
     await save(client, { title: "Numeric", body: "a number" }, { "claudecode/toolUseId": 42 });
     expect(toolUseId(store, "Plain")).toBeNull();
     expect(toolUseId(store, "Numeric")).toBeNull();

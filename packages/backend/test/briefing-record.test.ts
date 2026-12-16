@@ -9,6 +9,8 @@ import { memoryTrace } from "../src/ops/trace.js";
 import { runKepler } from "./cli.js";
 import { fastestOf, freshDataDir, freshStore, saved } from "./helpers.js";
 
+const TOOL_ID = { "claudecode/toolUseId": "toolu_test_call" };
+
 it("the session-start hook records the exact briefing and the memory versions in it", async () => {
   const dir = freshDataDir();
   const seed = openStore({ dataDir: dir });
@@ -71,7 +73,7 @@ it("memory_briefing is recorded for a session Kepler resolved itself, and not ot
     await server.connect(sv);
     const client = new Client({ name: "claude-code", version: "1.0.0" });
     await client.connect(c);
-    await client.callTool({ name: "memory_briefing", arguments: {} });
+    await client.callTool({ name: "memory_briefing", arguments: {}, _meta: TOOL_ID });
   }
   const rows = store.db
     .prepare("select session_id, source, memories from session_briefing")
@@ -92,7 +94,9 @@ async function caller(store: Store, session: string | null) {
   const cl = new Client({ name: "claude-code", version: "1.0.0" });
   await cl.connect(c);
   return async (name: string, args: Record<string, unknown>) => {
-    const r = (await cl.callTool({ name, arguments: args })) as { content: { text: string }[] };
+    const r = (await cl.callTool({ name, arguments: args, _meta: TOOL_ID })) as {
+      content: { text: string }[];
+    };
     const text = r.content[0]?.text ?? "null";
     try {
       return JSON.parse(text);
