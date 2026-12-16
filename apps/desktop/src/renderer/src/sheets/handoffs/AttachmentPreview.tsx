@@ -11,6 +11,7 @@ import { Component, type ReactNode, useEffect, useLayoutEffect, useRef, useState
 import { createPortal } from "react-dom";
 import controls from "../../components/controls.module.css";
 import { ClearIcon, Icon } from "../../components/icons";
+import { imageSize, signature } from "../../components/image-header";
 import { Markdown } from "../docs/Markdown";
 import styles from "./AttachmentPreview.module.css";
 import { request } from "./api";
@@ -127,41 +128,11 @@ export function canPreview(file: FileInfo) {
   return file.kind !== "url" && file.state === "available" && !!format(file);
 }
 
-function signature(bytes: Uint8Array, offset: number, value: string) {
-  return [...value].every((char, i) => bytes[offset + i] === char.charCodeAt(0));
-}
-
 // Inspect dimensions before Chromium allocates a decoded surface. No SVG or HTML image sources.
 function dimensions(bytes: Uint8Array, type: string): [number, number] {
-  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-  if (
-    type === "image/png" &&
-    signature(bytes, 0, "\x89PNG\r\n\x1a\n") &&
-    signature(bytes, 12, "IHDR")
-  )
-    return [v.getUint32(16), v.getUint32(20)];
-  if (type === "image/gif" && (signature(bytes, 0, "GIF87a") || signature(bytes, 0, "GIF89a")))
-    return [v.getUint16(6, true), v.getUint16(8, true)];
-  if (type === "image/webp" && signature(bytes, 0, "RIFF") && signature(bytes, 8, "WEBP")) {
-    if (signature(bytes, 12, "VP8X"))
-      return [1 + (v.getUint32(24, true) & 0xffffff), 1 + (v.getUint32(27, true) & 0xffffff)];
-    if (signature(bytes, 12, "VP8L") && bytes[20] === 47)
-      return [1 + (v.getUint32(21, true) & 16383), 1 + ((v.getUint32(21, true) >>> 14) & 16383)];
-    if (signature(bytes, 12, "VP8 ") && signature(bytes, 23, "\x9d\x01\x2a"))
-      return [v.getUint16(26, true) & 16383, v.getUint16(28, true) & 16383];
-  }
-  if (type === "image/jpeg" && signature(bytes, 0, "\xff\xd8")) {
-    let i = 2;
-    while (bytes[i] === 255) {
-      while (bytes[i] === 255) i++;
-      const marker = v.getUint8(i++);
-      if ([192, 193, 194].includes(marker)) return [v.getUint16(i + 5), v.getUint16(i + 3)];
-      const length = v.getUint16(i);
-      if (length < 2 || marker === 218 || marker === 217) break;
-      i += length;
-    }
-  }
-  throw new PreviewError(damaged);
+  const size = imageSize(bytes, type);
+  if (!size) throw new PreviewError(damaged);
+  return size;
 }
 function matchesMedia(bytes: Uint8Array, type: string) {
   switch (type) {

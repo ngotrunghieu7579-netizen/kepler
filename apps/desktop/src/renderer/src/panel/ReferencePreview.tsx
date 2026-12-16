@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { DocIcon } from "../components/icons";
+import { imageSize } from "../components/image-header";
 import { rpc } from "../host";
 import styles from "./Connections.module.css";
 
@@ -93,50 +94,18 @@ export function formatSize(bytes: number): string {
   return `${Number.isInteger(r) ? r.toFixed(0) : r.toFixed(1)} ${units[u]}`;
 }
 
-function matches(bytes: Uint8Array, offset: number, text: string): boolean {
-  return [...text].every((char, i) => bytes[offset + i] === char.charCodeAt(0));
-}
-
 /**
  * Width times height from the file's header, before Chromium decodes it; null when the header is
- * not the type the file says it is. The same checks as the handoff previews.
+ * not the type the file says it is, or is cut short. The same checks as the handoff previews.
  */
 export function pixelsOf(bytes: Uint8Array, mime: string): number | null {
-  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
   try {
-    if (
-      mime === "image/png" &&
-      matches(bytes, 0, "\x89PNG\r\n\x1a\n") &&
-      matches(bytes, 12, "IHDR")
-    )
-      return v.getUint32(16) * v.getUint32(20);
-    if (mime === "image/gif" && (matches(bytes, 0, "GIF87a") || matches(bytes, 0, "GIF89a")))
-      return v.getUint16(6, true) * v.getUint16(8, true);
-    if (mime === "image/webp" && matches(bytes, 0, "RIFF") && matches(bytes, 8, "WEBP")) {
-      if (matches(bytes, 12, "VP8X"))
-        return (1 + (v.getUint32(24, true) & 0xffffff)) * (1 + (v.getUint32(27, true) & 0xffffff));
-      if (matches(bytes, 12, "VP8L") && bytes[20] === 47) {
-        const bits = v.getUint32(21, true);
-        return (1 + (bits & 16383)) * (1 + ((bits >>> 14) & 16383));
-      }
-      if (matches(bytes, 12, "VP8 ") && matches(bytes, 23, "\x9d\x01\x2a"))
-        return (v.getUint16(26, true) & 16383) * (v.getUint16(28, true) & 16383);
-    }
-    if (mime === "image/jpeg" && matches(bytes, 0, "\xff\xd8")) {
-      let i = 2;
-      while (bytes[i] === 255) {
-        while (bytes[i] === 255) i++;
-        const marker = v.getUint8(i++);
-        if ([192, 193, 194].includes(marker)) return v.getUint16(i + 5) * v.getUint16(i + 3);
-        const length = v.getUint16(i);
-        if (length < 2 || marker === 218 || marker === 217) break;
-        i += length;
-      }
-    }
+    const size = imageSize(bytes, mime);
+    return size ? size[0] * size[1] : null;
   } catch {
     // A header cut short reads past the end: not a picture this can show.
+    return null;
   }
-  return null;
 }
 
 /**
