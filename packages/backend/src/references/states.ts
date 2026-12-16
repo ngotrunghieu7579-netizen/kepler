@@ -169,7 +169,7 @@ interface AttachmentRow {
 }
 
 /** The sha256 of a file, read in chunks so a large file never sits in memory whole. */
-function fileSha(path: string): string {
+function hashFile(path: string): string {
   const hash = createHash("sha256");
   const fd = openSync(path, "r");
   try {
@@ -183,6 +183,24 @@ function fileSha(path: string): string {
     closeSync(fd);
   }
   return hash.digest("hex");
+}
+
+/**
+ * Hashes already read, by path, with the size and modification time they were read at. The app
+ * re-reads a trace on many changes, and a cited file may be a large recording: an unchanged file
+ * (same size, same mtime) is never read twice.
+ */
+const hashes = new Map<string, { size: number; mtimeMs: number; sha: string }>();
+const HASHES_KEPT = 512;
+
+function fileSha(path: string, stat: { size: number; mtimeMs: number }): string {
+  const hit = hashes.get(path);
+  if (hit && hit.size === stat.size && hit.mtimeMs === stat.mtimeMs) return hit.sha;
+  const sha = hashFile(path);
+  hashes.delete(path);
+  hashes.set(path, { size: stat.size, mtimeMs: stat.mtimeMs, sha });
+  if (hashes.size > HASHES_KEPT) hashes.delete(hashes.keys().next().value as string);
+  return sha;
 }
 
 function projectFolders(db: Db, projectId: string | null): string[] {
@@ -291,9 +309,9 @@ function attachment(
           recorded,
           now: now("unavailable", "Not checked: no access granted"),
         };
-      let size: number;
+      let stat: { size: number; mtimeMs: number };
       try {
-        size = statSync(a.locator).size;
+        stat = statSync(a.locator);
       } catch {
         return { type: "file", title: a.filename, recorded, now: now("missing", "Now missing") };
       }
@@ -306,8 +324,8 @@ function attachment(
           now: now("unavailable", "Now present"),
         };
       }
-      const sameSize = a.size === null || size === a.size;
-      const same = sameSize && (a.sha256 === null || fileSha(a.locator) === a.sha256);
+      const sameSize = a.size === null || stat.size === a.size;
+      const same = sameSize && (a.sha256 === null || fileSha(a.locator, stat) === a.sha256);
       return {
         type: "file",
         title: a.filename,

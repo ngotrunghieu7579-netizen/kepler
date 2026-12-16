@@ -458,12 +458,25 @@ describe("the trace on screen", () => {
     expect(calls("memoryTrace")).toHaveLength(1);
   });
 
-  it("every trace is refreshed by changes to memories, links, documents, sessions, skills and handoffs", () => {
-    for (const tbl of ["memory", "link", "document", "session", "project", "skill", "handoff"]) {
+  it("every trace is refreshed by changes to what a trace shows, and only those", () => {
+    for (const tbl of [
+      "memory",
+      "link",
+      "document",
+      "session",
+      "project_path",
+      "skill",
+      "handoff",
+    ]) {
       const keys = queryKeysFor([{ tbl, rowId: "x", op: "update" }]).map((k) => JSON.stringify(k));
       expect(keys, tbl).toContain(JSON.stringify(["memoryTrace"]));
     }
-    const keys = queryKeysFor([{ tbl: "topic", rowId: "x", op: "update" }]);
-    expect(keys.map((k) => JSON.stringify(k))).not.toContain(JSON.stringify(["memoryTrace"]));
+    for (const tbl of ["topic", "project", "skill_install"]) {
+      const keys = queryKeysFor([{ tbl, rowId: "x", op: "update" }]);
+      expect(
+        keys.map((k) => JSON.stringify(k)),
+        tbl,
+      ).not.toContain(JSON.stringify(["memoryTrace"]));
+    }
   });
 });

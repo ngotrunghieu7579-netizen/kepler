@@ -88,8 +88,9 @@ export function createQueryClient(): QueryClient {
  */
 const AFFECTED: Record<string, { byId: string[]; always: string[] }> = {
   // A memory's trace (memoryTrace) shows what it cites as it is now: a handoff's revision, a
-  // document's version, a skill's text, another memory's version. So their changes refresh every
-  // trace, not only the changed row's own.
+  // document's version, a skill's text, another memory's version, a session's title and skills, and
+  // a commit as the project's folders have it. So changes to those tables refresh every trace, not
+  // only the changed row's own; nothing else does (a project's own row is not in a trace).
   handoff: { always: ["handoffs", "memoryTrace"], byId: [] },
   // A memory is also shown inside projects (count, pinned), session detail and search results.
   memory: {
@@ -112,9 +113,9 @@ const AFFECTED: Record<string, { byId: string[]; always: string[] }> = {
   },
   project: {
     byId: ["project"],
-    always: ["projects", "counts", "spaceScene", "memory", "search", "memoryTrace"],
+    always: ["projects", "counts", "spaceScene", "memory", "search"],
   },
-  project_path: { byId: ["project"], always: ["projects"] },
+  project_path: { byId: ["project"], always: ["projects", "memoryTrace"] },
   document: {
     byId: [],
     always: ["project", "search", "docs", "doc", "docHistory", "memoryTrace"],
