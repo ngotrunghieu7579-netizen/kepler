@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { DocIcon } from "../components/icons";
-import { imageSize } from "../components/image-header";
+import { imageSize, isAnimated } from "../components/image-header";
 import { rpc } from "../host";
 import styles from "./Connections.module.css";
 
@@ -18,6 +18,8 @@ interface Preview {
   size: number;
   /** The whole picture, when it is shown inline. */
   image: Uint8Array<ArrayBuffer> | null;
+  /** An animated GIF or WebP: never played, so a card. */
+  animated?: boolean;
 }
 
 const NAMED: Record<string, string> = {
@@ -140,13 +142,15 @@ async function loadPreview(memoryId: string, attachmentId: string): Promise<Prev
     at += text.length;
   }
   if (at < size) return { mime, size, image: null };
+  // Nothing in the panel moves: an animated picture is a card, as a video is.
+  if (isAnimated(image, mime)) return { mime, size, image: null, animated: true };
   const pixels = pixelsOf(image, mime);
   return { mime, size, image: pixels !== null && pixels <= PIXEL_LIMIT ? image : null };
 }
 
 /** A file in words: its name, then its type and size. */
 function FileCard({ filename, preview }: { filename: string; preview: Preview | null }) {
-  const words = typeInWords(filename, preview?.mime);
+  const words = (preview?.animated ? "Animated " : "") + typeInWords(filename, preview?.mime);
   return (
     <div className={styles.card}>
       <DocIcon />
@@ -163,9 +167,9 @@ function FileCard({ filename, preview }: { filename: string; preview: Preview | 
 }
 
 /**
- * A file the memory cites. A stored picture (PNG, JPEG, GIF or WebP, at most 4 MiB) shows inline,
- * as wide as its column; every other file, a video included, is a card: only its first byte is
- * read, for its type and size.
+ * A file the memory cites. A stored still picture (PNG, JPEG, GIF or WebP, at most 4 MiB) shows
+ * inline, as wide as its column; every other file, a video or an animated GIF or WebP included, is
+ * a card: for anything but a picture only its first byte is read, for its type and size.
  */
 export function ReferencePreview({
   memoryId,

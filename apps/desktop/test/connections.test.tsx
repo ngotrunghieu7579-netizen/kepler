@@ -381,6 +381,32 @@ describe("ReferencePreview", () => {
     expect(screen.getByText("notes.zip")).toBeTruthy();
   });
 
+  it("an animated GIF is never played: it is a card that says so; a still one shows", async () => {
+    blobs();
+    const still = Buffer.from([
+      ...Buffer.from("GIF89a"),
+      ...[1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 255, 255, 255],
+      ...[0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 0x01, 0, 0x3b],
+    ]);
+    const loop = Buffer.concat([
+      still.subarray(0, 19),
+      Buffer.from([0x21, 0xff, 11, ...Buffer.from("NETSCAPE2.0"), 3, 1, 0, 0, 0]),
+      still.subarray(19),
+    ]);
+    host.handlers.memoryAttachmentPart = stored(loop, "image/gif");
+    const moving = preview("spinner.gif");
+    expect(await screen.findByText(`Animated GIF image, ${loop.length} bytes`)).toBeTruthy();
+    expect(screen.queryByRole("img")).toBeNull();
+    moving.unmount();
+    host.handlers.memoryAttachmentPart = stored(still, "image/gif");
+    render(
+      wrap(
+        <ReferencePreview memoryId="dep" attachmentId={`${IMAGE_ID}-still`} filename="dot.gif" />,
+      ),
+    );
+    expect(await screen.findByRole("img", { name: "dot.gif" })).toBeTruthy();
+  });
+
   it("a small file that would decode into a huge picture is a card", async () => {
     blobs();
     const bomb = Buffer.from(PNG);
