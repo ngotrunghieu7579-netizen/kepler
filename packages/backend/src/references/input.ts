@@ -7,7 +7,6 @@ import type { Db } from "../db/connection.js";
 import type { Store } from "../db/open.js";
 import { KeplerError } from "../errors.js";
 import { enqueue } from "../jobs/queue.js";
-import { insertLink } from "../ops/links.js";
 import { callScope } from "../provenance/scope.js";
 import type { Caller, LinkKind, LinkTargetType } from "../types.js";
 import {
@@ -18,6 +17,7 @@ import {
   preparePull,
   prepareUrl,
 } from "./attachments.js";
+import { insertLink } from "./link-write.js";
 import { targetOf } from "./targets.js";
 
 export const REFERENCE_TYPES = [
@@ -86,6 +86,9 @@ function prepareOne(
   const kind: LinkKind = ref.kind ?? "supports";
   if (kind === "depends_on" && ref.type !== "memory")
     throw new KeplerError("invalid", "depends_on points at a memory.");
+  // Checked here, before any file is copied, as insertLink would refuse it inside the write.
+  if (kind === "derived_from" && !["memory", "document", "session"].includes(ref.type))
+    throw new KeplerError("invalid", "derived_from points at a memory, document or session.");
   if (KEPLER_TYPES.has(ref.type)) {
     const found = targetOf(store.db, ref.target);
     if (!found) throw new KeplerError("invalid", `Nothing to link to with id ${ref.target}.`);
@@ -148,7 +151,8 @@ export function applyReferences(
       if (needsRecording(p.attachment.row))
         enqueue(db, "record_reference", { attachmentId: p.attachment.row.id });
     }
-    insertLink(db, caller, memoryId, p.to, p.kind, false, { reason });
+    // restamp: evidence cited again arrives with this version too, as memory_link re-stamps.
+    insertLink(db, caller, memoryId, p.to, p.kind, false, { reason, restamp: true });
   }
 }
 

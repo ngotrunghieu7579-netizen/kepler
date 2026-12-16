@@ -154,3 +154,58 @@ describe("references", () => {
     expect(readdirSync(storage(store.dataDir))).toEqual([]);
   });
 });
+
+describe("references, failure paths and unchanged updates", () => {
+  it("a duplicate save leaves no copied file", async () => {
+    const store = freshStore();
+    const call = await client(store);
+    await call("memory_save", { title: "Uses WAL", body: "b" });
+    const file = join(mkdtempSync(join(tmpdir(), "ref-")), "bug.png");
+    writeFileSync(file, "x");
+    const r = await call("memory_save", {
+      title: "Uses WAL",
+      body: "b",
+      references: [{ type: "file", target: file }],
+    });
+    expect(r.status).toBe("duplicate");
+    expect(readdirSync(storage(store.dataDir))).toEqual([]);
+  });
+
+  it("refuses derived_from on a file before copying it", async () => {
+    const store = freshStore();
+    const call = await client(store);
+    const file = join(mkdtempSync(join(tmpdir(), "ref-")), "bug.png");
+    writeFileSync(file, "x");
+    await expect(
+      call("memory_save", {
+        title: "T",
+        body: "b",
+        references: [{ type: "file", target: file, kind: "derived_from" }],
+      }),
+    ).rejects.toThrow(/derived_from points at a memory, document or session/);
+    expect(readdirSync(storage(store.dataDir))).toEqual([]);
+  });
+
+  it("memory_update without references answers with the same keys as before", async () => {
+    const store = freshStore();
+    const call = await client(store);
+    const id = (await call("memory_save", { title: "Uses WAL", body: "b" })).memory.id;
+    const r = await call("memory_update", { id, body: "b2" });
+    expect(Object.keys(r).sort()).toEqual(
+      [
+        "id",
+        "title",
+        "body",
+        "kind",
+        "scope",
+        "projectId",
+        "source",
+        "sessionId",
+        "pinned",
+        "archived",
+        "createdAt",
+        "updatedAt",
+      ].sort(),
+    );
+  });
+});
