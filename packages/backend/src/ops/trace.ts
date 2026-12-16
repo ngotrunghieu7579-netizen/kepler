@@ -3,14 +3,20 @@
 import { z } from "zod";
 import { briefingsOf } from "../db/briefing-record.js";
 import { changedDependencies } from "../db/dependencies.js";
-import { liveReferencesAt } from "../db/link-events.js";
+import { type LiveReference, liveReferencesAt } from "../db/link-events.js";
 import { getMemory, listVersions } from "../db/memory-rows.js";
 import type { Store } from "../db/open.js";
 import { sessionCommitsOf } from "../db/session-commits.js";
 import { sessionSkills } from "../db/session-skills.js";
 import { KeplerError } from "../errors.js";
 import { callScope } from "../provenance/scope.js";
-import { referenceState, sessionCommitNow } from "../references/states.js";
+import { checkCommits } from "../references/commits.js";
+import {
+  referenceCommitCheck,
+  referenceState,
+  sessionCommitCheck,
+  sessionCommitNow,
+} from "../references/states.js";
 import type {
   Caller,
   LinkKind,
@@ -68,60 +74,85 @@ function evolutions(store: Store, memoryId: string, versions: MemoryVersion[]): 
   return out;
 }
 
-function sessions(store: Store, memoryId: string, versions: MemoryVersion[]): TraceSession[] {
+type LocalAccess = ReturnType<typeof callScope>["localAccess"];
+
+interface SessionRow {
+  id: string;
+  versions: MemoryVersion[];
+  title: string | null;
+  client: string | null;
+  commits: ReturnType<typeof sessionCommitsOf>;
+}
+
+function sessionRows(store: Store, versions: MemoryVersion[]): SessionRow[] {
   const bySession = new Map<string, MemoryVersion[]>();
   for (const v of versions) {
     if (v.sessionId === null) continue;
     bySession.set(v.sessionId, [...(bySession.get(v.sessionId) ?? []), v]);
   }
   const row = store.db.prepare("select title, client from session where id = ?");
-  const access = callScope().localAccess;
   return [...bySession].map(([id, vs]) => {
     const s = row.get(id) as { title: string | null; client: string | null } | undefined;
     return {
       id,
+      versions: vs,
       title: s?.title ?? null,
       client: s?.client ?? null,
-      versions: vs.map((v) => v.version),
-      // The newest version's: a check at capture may have cleared an older one's.
-      attribution: vs[vs.length - 1]?.attribution ?? "automatic",
-      skills: sessionSkills(store.db, id).map(({ name, skillId, version, invokedAt }) => ({
-        name,
-        skillId,
-        version,
-        invokedAt,
-      })),
-      briefings: briefingsOf(store.db, id).map((b) => ({
-        at: b.at,
-        source: b.source,
-        version: b.memories.find((m) => m.id === memoryId)?.version ?? null,
-      })),
-      commits: sessionCommitsOf(store.db, id).map(({ kind, ref, repo, title, url }) => ({
-        kind,
-        ref,
-        repo,
-        title,
-        url,
-        now: sessionCommitNow(store.dataDir, { kind, ref, repo }, access),
-      })),
+      commits: sessionCommitsOf(store.db, id),
     };
   });
+}
+
+function sessions(
+  store: Store,
+  memoryId: string,
+  rows: SessionRow[],
+  access: LocalAccess,
+): TraceSession[] {
+  return rows.map(({ id, versions: vs, title, client, commits }) => ({
+    id,
+    title,
+    client,
+    versions: vs.map((v) => v.version),
+    // The newest version's: a check at capture may have cleared an older one's.
+    attribution: vs[vs.length - 1]?.attribution ?? "automatic",
+    skills: sessionSkills(store.db, id).map(({ name, skillId, version, invokedAt }) => ({
+      name,
+      skillId,
+      version,
+      invokedAt,
+    })),
+    briefings: briefingsOf(store.db, id).map((b) => ({
+      at: b.at,
+      source: b.source,
+      version: b.memories.find((m) => m.id === memoryId)?.version ?? null,
+    })),
+    commits: commits.map(({ kind, ref, repo, title, url }) => ({
+      kind,
+      ref,
+      repo,
+      title,
+      url,
+      now: sessionCommitNow(store.dataDir, { kind, ref, repo }, access),
+    })),
+  }));
 }
 
 function references(
   store: Store,
   memoryId: string,
   projectId: string | null,
-  at?: number,
+  live: LiveReference[],
+  at: number | undefined,
+  access: LocalAccess,
 ): TraceReference[] {
-  const access = callScope().localAccess;
   // "Dependency changed" is a state of the live links now: shown on the current trace only.
   const evolved = new Map(
     at === undefined
       ? changedDependencies(store.db, [memoryId]).map((d) => [d.target, d.version] as const)
       : [],
   );
-  return liveReferencesAt(store.db, memoryId, at).map((r) => {
+  return live.map((r) => {
     const version = r.kind === "depends_on" ? evolved.get(r.to) : undefined;
     return {
       ...referenceState(
@@ -160,9 +191,26 @@ export function memoryTrace(store: Store, _caller: Caller, raw: MemoryTraceInput
     version: latest?.version ?? 1,
     atVersion: at ?? null,
   };
+  const access = callScope().localAccess;
+  const projectId = latest?.projectId ?? memory.projectId;
+  const live = parts.has("references") ? liveReferencesAt(store.db, memory.id, at) : undefined;
+  const rows = parts.has("sessions") ? sessionRows(store, shown) : undefined;
+  // Every commit this trace shows, asked about with one git per checkout before any is read.
+  checkCommits([
+    ...(live ?? []).flatMap(
+      (r) =>
+        referenceCommitCheck(
+          store.db,
+          { toType: r.toType, to: r.to, stamp: r.stamp, projectId },
+          access,
+        ) ?? [],
+    ),
+    ...(rows ?? []).flatMap((row) =>
+      row.commits.flatMap((c) => sessionCommitCheck(c, access) ?? []),
+    ),
+  ]);
   if (parts.has("evolutions")) trace.evolutions = evolutions(store, memory.id, shown);
-  if (parts.has("references"))
-    trace.references = references(store, memory.id, latest?.projectId ?? memory.projectId, at);
-  if (parts.has("sessions")) trace.sessions = sessions(store, memory.id, shown);
+  if (live) trace.references = references(store, memory.id, projectId, live, at, access);
+  if (rows) trace.sessions = sessions(store, memory.id, rows, access);
   return trace;
 }

@@ -67,7 +67,8 @@ function row(fields: Omit<AttachmentRow, "id" | "created_at">, id = randomUUID()
 /**
  * A local file. Without a grant for its path the file is never opened or stat'ed: it is recorded
  * by its path alone. With one it must be a plain file (not a link or a hard-linked name); up to
- * MANAGED_MAX_BYTES it is copied into Kepler, above that it is kept where it is and hashed later.
+ * MANAGED_MAX_BYTES it is copied into Kepler, above that it is kept where it is, with its size and
+ * modification time (`recorded`, as {mtimeMs}), and hashed later by the worker.
  */
 export function prepareFile(dataDir: string, path: string, granted: boolean): PreparedAttachment {
   if (!isLocalGrantPath(path)) invalid("Pass an absolute local path to a file.");
@@ -99,7 +100,7 @@ export function prepareFile(dataDir: string, path: string, granted: boolean): Pr
         size: stat.size,
         sha256: null,
         locator: abs,
-        recorded: null,
+        recorded: JSON.stringify({ mtimeMs: stat.mtimeMs }),
       }),
       discard: nothing,
     };

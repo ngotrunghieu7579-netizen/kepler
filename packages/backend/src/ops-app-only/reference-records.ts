@@ -1,6 +1,7 @@
 // The record_reference job (worker only): fills in, once, what a save could not record without the
 // network or without reading a large file. A PR's recorded state comes from GitHub through
-// pullStatus (the app's own policy and cache); a large local file is hashed by streaming it.
+// pullStatus (the app's own policy and cache); a large local file is hashed by streaming it, and
+// its modification time is kept with the hash, so reading its state later never needs the bytes.
 // Nothing is ever overwritten: a second run, or a run after something else filled it, does nothing.
 import { createHash } from "node:crypto";
 import { createReadStream, statSync } from "node:fs";
@@ -69,20 +70,44 @@ async function recordPull(store: Store, a: Row): Promise<"done" | { waitUntil: D
   return "done";
 }
 
+function statOf(path: string): { size: number; mtimeMs: number } | null {
+  try {
+    const { size, mtimeMs } = statSync(path);
+    return { size, mtimeMs };
+  } catch {
+    return null;
+  }
+}
+
+function recordedOf(a: Row): Record<string, unknown> {
+  try {
+    const v: unknown = JSON.parse(a.recorded ?? "{}");
+    return v !== null && typeof v === "object" && !Array.isArray(v)
+      ? (v as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
 async function recordFile(store: Store, a: Row): Promise<"done"> {
   if (a.sha256 !== null || a.size === null) return "done"; // hashed already, or never granted
-  let size: number;
-  try {
-    size = statSync(a.locator).size;
-  } catch {
-    return "done"; // gone: its state will read "missing"
-  }
-  if (size !== a.size) return "done"; // changed since it was recorded: that hash would be another file's
+  const before = statOf(a.locator);
+  if (!before) return "done"; // gone: its state will read "missing"
+  // Changed since it was recorded (another size, or another modification time when the save kept
+  // one): that hash would be another file's.
+  const recorded = recordedOf(a);
+  if (before.size !== a.size) return "done";
+  if (typeof recorded.mtimeMs === "number" && recorded.mtimeMs !== before.mtimeMs) return "done";
   const sha = await sha256Of(a.locator);
+  const after = statOf(a.locator);
+  if (!after || after.size !== before.size || after.mtimeMs !== before.mtimeMs) return "done";
   writeTx(store, () => {
     store.db
-      .prepare("update attachment set sha256 = ? where id = ? and sha256 is null and size = ?")
-      .run(sha, a.id, a.size);
+      .prepare(
+        "update attachment set sha256 = ?, recorded = ? where id = ? and sha256 is null and size = ?",
+      )
+      .run(sha, JSON.stringify({ ...recorded, mtimeMs: before.mtimeMs }), a.id, a.size);
   });
   return "done";
 }

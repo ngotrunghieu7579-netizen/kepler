@@ -1,13 +1,14 @@
 // Every reference's state when the memory recorded it, and now (spec decision 11, the user's
 // request: "when recorded" first, "now" beside it). Read-only and without the network: a PR's
 // "now" comes from the shared cache, a commit's from local checkouts, a local file's only under
-// the connection's grants. A URL has no "now": it is never fetched.
-import { createHash } from "node:crypto";
-import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
+// the connection's grants. A URL has no "now": it is never fetched. Nothing here reads a file's
+// bytes: a local file is compared by its size and the modification time the worker recorded with
+// its hash (final review I2), so no large file ever blocks the MCP server or the app host.
+import { existsSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { Db } from "../db/connection.js";
 import type { LinkTargetType } from "../types.js";
-import { commitState } from "./commits.js";
+import { type CommitCheck, commitState } from "./commits.js";
 import { cachedPull } from "./pull-cache.js";
 import { targetOf } from "./targets.js";
 
@@ -168,41 +169,6 @@ interface AttachmentRow {
   recorded: string | null;
 }
 
-/** The sha256 of a file, read in chunks so a large file never sits in memory whole. */
-function hashFile(path: string): string {
-  const hash = createHash("sha256");
-  const fd = openSync(path, "r");
-  try {
-    const buf = Buffer.allocUnsafe(1 << 20);
-    for (;;) {
-      const n = readSync(fd, buf, 0, buf.length, null);
-      if (n === 0) break;
-      hash.update(buf.subarray(0, n));
-    }
-  } finally {
-    closeSync(fd);
-  }
-  return hash.digest("hex");
-}
-
-/**
- * Hashes already read, by path, with the size and modification time they were read at. The app
- * re-reads a trace on many changes, and a cited file may be a large recording: an unchanged file
- * (same size, same mtime) is never read twice.
- */
-const hashes = new Map<string, { size: number; mtimeMs: number; sha: string }>();
-const HASHES_KEPT = 512;
-
-function fileSha(path: string, stat: { size: number; mtimeMs: number }): string {
-  const hit = hashes.get(path);
-  if (hit && hit.size === stat.size && hit.mtimeMs === stat.mtimeMs) return hit.sha;
-  const sha = hashFile(path);
-  hashes.delete(path);
-  hashes.set(path, { size: stat.size, mtimeMs: stat.mtimeMs, sha });
-  if (hashes.size > HASHES_KEPT) hashes.delete(hashes.keys().next().value as string);
-  return sha;
-}
-
 function projectFolders(db: Db, projectId: string | null): string[] {
   if (!projectId) return [];
   return (
@@ -226,19 +192,28 @@ function commitNow(sha: string, checkouts: string[]): { state: RefState; text: s
   return now(state, text);
 }
 
+type SessionCommit = { kind: "commit" | "pr"; ref: string; repo: string | null };
+
+/** A session's commit is looked up only in its own folder, under the grant. */
+function sessionCheckouts(c: SessionCommit, access: LocalAccess): string[] {
+  return c.repo && isAbsolute(c.repo) && access(null, c.repo) ? [c.repo] : [];
+}
+
+/** The lookup sessionCommitNow makes for a commit, for checkCommits to ask about ahead. */
+export function sessionCommitCheck(c: SessionCommit, access: LocalAccess): CommitCheck | null {
+  return c.kind === "commit" ? { sha: c.ref, checkouts: sessionCheckouts(c, access) } : null;
+}
+
 /**
  * The state now of a commit or PR a session made (Task 28). Nothing was recorded to compare with,
  * so a PR reads as it is now. A commit is looked up only in its own folder, under the grant.
  */
 export function sessionCommitNow(
   dataDir: string,
-  c: { kind: "commit" | "pr"; ref: string; repo: string | null },
+  c: SessionCommit,
   access: LocalAccess,
 ): { state: RefState; text: string } {
-  if (c.kind === "commit") {
-    const dir = c.repo && isAbsolute(c.repo) && access(null, c.repo) ? [c.repo] : [];
-    return commitNow(c.ref, dir);
-  }
+  if (c.kind === "commit") return commitNow(c.ref, sessionCheckouts(c, access));
   const cached = c.repo ? cachedPull(dataDir, c.repo, c.ref) : null;
   if (!cached) return now("unavailable", "Not checked yet");
   return now(
@@ -247,6 +222,39 @@ export function sessionCommitNow(
       ? "Now merged"
       : `Now ${cached.state}${cached.head ? `, head ${short(cached.head)}` : ""}`,
   );
+}
+
+/**
+ * A cited commit is looked up in the memory's project folders and the folder it was recorded in,
+ * each under the grant.
+ */
+function commitLookup(
+  db: Db,
+  a: Pick<AttachmentRow, "locator" | "recorded">,
+  ref: ReferenceRef,
+  access: LocalAccess,
+): CommitCheck {
+  const r = parse<{ sha: string; repo: string | null }>(a.recorded);
+  const folders = projectFolders(db, ref.projectId);
+  if (typeof r.repo === "string" && isAbsolute(r.repo) && !folders.includes(r.repo))
+    folders.push(r.repo);
+  return {
+    sha: r.sha ?? a.locator,
+    checkouts: folders.filter((dir) => access(ref.projectId, dir)),
+  };
+}
+
+/** The lookup referenceState makes for a cited commit, for checkCommits to ask about ahead. */
+export function referenceCommitCheck(
+  db: Db,
+  ref: ReferenceRef,
+  access: LocalAccess,
+): CommitCheck | null {
+  if (ref.toType !== "attachment") return null;
+  const a = db
+    .prepare("select locator, recorded from attachment where id = ? and kind = 'commit'")
+    .get(ref.to) as Pick<AttachmentRow, "locator" | "recorded"> | undefined;
+  return a ? commitLookup(db, a, ref, access) : null;
 }
 
 function attachment(
@@ -298,12 +306,7 @@ function attachment(
       };
     }
     case "commit": {
-      const r = parse<{ sha: string; repo: string | null }>(a.recorded);
-      const sha = r.sha ?? a.locator;
-      const folders = projectFolders(db, ref.projectId);
-      if (typeof r.repo === "string" && isAbsolute(r.repo) && !folders.includes(r.repo))
-        folders.push(r.repo);
-      const checkouts = folders.filter((dir) => access(ref.projectId, dir));
+      const { sha, checkouts } = commitLookup(db, a, ref, access);
       return {
         type: "commit",
         title: a.filename,
@@ -352,14 +355,19 @@ function attachment(
           now: now("unavailable", "Now present"),
         };
       }
-      const sameSize = a.size === null || stat.size === a.size;
-      const same = sameSize && (a.sha256 === null || fileSha(a.locator, stat) === a.sha256);
-      return {
+      const file = (state: RefState, text: string): ReferenceState => ({
         type: "file",
         title: a.filename,
         recorded,
-        now: same ? now("current", "Now the same") : now("changed", "Now changed"),
-      };
+        now: now(state, text),
+      });
+      if (a.size !== null && stat.size !== a.size) return file("changed", "Now changed");
+      // Never hashed here: a touched file (same size, another modification time) may hold other
+      // bytes. The worker hashes; a row recorded before it kept the time compares by size alone.
+      const mtimeMs = parse<{ mtimeMs: number }>(a.recorded).mtimeMs;
+      if (typeof mtimeMs === "number" && stat.mtimeMs !== mtimeMs)
+        return file("changed", "Modified since recorded");
+      return file("current", "Now the same");
     }
   }
 }

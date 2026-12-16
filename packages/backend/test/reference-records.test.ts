@@ -1,6 +1,6 @@
-import { writeFileSync } from "node:fs";
+import { statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { writeTx } from "../src/db/open.js";
 import { saveMemory } from "../src/ops/memory.js";
 import { recordReferenceHandler } from "../src/ops-app-only/reference-records.js";
@@ -119,4 +119,49 @@ it("hashes a large local file once", async () => {
   expect(
     store.db.prepare("select sha256 from attachment where kind = 'local'").pluck().get(),
   ).toMatch(/^[0-9a-f]{64}$/);
+});
+
+describe("the worker records the modification time with the hash (final review I2)", () => {
+  async function bigFileJob() {
+    const store = freshStore();
+    const file = join(freshDataDir(), "demo.mp4");
+    writeFileSync(file, Buffer.alloc(20 * 1024 * 1024 + 1, 1));
+    const id = saved(
+      await saveMemory(
+        store,
+        "claude-code",
+        { title: "Demo video", body: "b" },
+        { vectorCheck: false },
+      ),
+    ).id;
+    const prepared = prepareReferences(store, [{ type: "file", target: file }], null, null);
+    writeTx(store, () => applyReferences(store.db, "claude-code", id, prepared, null));
+    const job = JSON.parse(
+      store.db
+        .prepare("select payload from job where kind = 'record_reference'")
+        .pluck()
+        .get() as string,
+    );
+    const row = () =>
+      store.db.prepare("select sha256, recorded from attachment where kind = 'local'").get() as {
+        sha256: string | null;
+        recorded: string | null;
+      };
+    return { store, file, job, row };
+  }
+
+  it("keeps the file's modification time beside its hash", async () => {
+    const { store, file, job, row } = await bigFileJob();
+    await recordReferenceHandler(store, job);
+    expect(row().sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.parse(row().recorded ?? "{}")).toEqual({ mtimeMs: statSync(file).mtimeMs });
+  });
+
+  it("does not hash a file modified since it was recorded, even at the same size", async () => {
+    const { store, file, job, row } = await bigFileJob();
+    const later = new Date(Date.now() + 5000);
+    utimesSync(file, later, later);
+    await recordReferenceHandler(store, job);
+    expect(row().sha256).toBeNull();
+  });
 });
