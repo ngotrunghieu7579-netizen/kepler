@@ -9,7 +9,7 @@ import type { Db } from "../db/connection.js";
 import { KeplerError } from "../errors.js";
 import { isLocalGrantPath } from "../handoffs/access.js";
 import { storage } from "../handoffs/attachments.js";
-import { canonicalFile } from "./canonical.js";
+import { canonicalFile, canonicalFolder } from "./canonical.js";
 import { cachedPull, parsePullRef } from "./pull-cache.js";
 
 /** Spec decision 10 says "about 20 MB"; the builder fixed it at 20 MiB. */
@@ -78,8 +78,8 @@ export interface FileToStore {
  * or stat'ed: it is recorded by its path alone. With one it must be a plain file (not a link or a
  * hard-linked name); above MANAGED_MAX_BYTES it is kept where it is, with its size and
  * modification time (`recorded`, as {mtimeMs}), and hashed later by the worker; up to that it is
- * read and hashed, for storeFile to copy into Kepler. A grant covers the path as written: a file
- * reached through a junction or link on the way is treated as ungranted.
+ * read and hashed, for storeFile to copy into Kepler. A grant covers the path as written: a path
+ * through a junction or link is treated as ungranted, before anything about it is looked at.
  */
 export function inspectFile(path: string, granted: boolean): PreparedAttachment | FileToStore {
   if (!isLocalGrantPath(path)) invalid("Pass an absolute local path to a file.");
@@ -98,7 +98,7 @@ export function inspectFile(path: string, granted: boolean): PreparedAttachment 
     }),
     discard: nothing,
   });
-  if (!granted) return byPathOnly();
+  if (!granted || !canonicalFolder(abs)) return byPathOnly();
   const stat = lstatSync(abs);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1)
     invalid("Pass a regular file, not a folder or a link.");

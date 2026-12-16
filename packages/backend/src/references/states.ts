@@ -8,7 +8,7 @@ import { existsSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { Db } from "../db/connection.js";
 import type { LinkTargetType } from "../types.js";
-import { canonicalFile } from "./canonical.js";
+import { canonicalFile, canonicalFolder } from "./canonical.js";
 import { type CommitCheck, commitState } from "./commits.js";
 import { cachedPull } from "./pull-cache.js";
 import { targetOf } from "./targets.js";
@@ -352,10 +352,11 @@ function attachment(
         recorded,
         now: now("unavailable", "Not checked: no access granted"),
       };
-      if (!access(ref.projectId, a.locator)) return ungranted;
+      // A grant covers the path as written: through a junction or link, it is outside it, and
+      // nothing is told about it (not even whether it is there).
+      if (!access(ref.projectId, a.locator) || !canonicalFolder(a.locator)) return ungranted;
       let stat: { size: number; mtimeMs: number };
       try {
-        // A grant covers the path as written: through a junction or link, it is outside it.
         if (!canonicalFile(a.locator)) return ungranted;
         stat = statSync(a.locator);
       } catch {

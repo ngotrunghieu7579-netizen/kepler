@@ -79,6 +79,47 @@ describe("a granted folder with a junction inside (final review I3)", () => {
     });
   });
 
+  it("tells nothing about what is behind the junction: a missing file or a folder is recorded by path", async () => {
+    const { granted } = junctioned();
+    const missing = join(granted, "linked", "nope.txt");
+    const folder = join(granted, "linked", "sub");
+    mkdirSync(folder);
+    const store = freshStore();
+    const call = await caller(store, granted);
+    const saved = await call("memory_save", {
+      title: "Notes",
+      body: "b",
+      references: [
+        { type: "file", target: missing },
+        { type: "file", target: folder },
+      ],
+    });
+    expect(saved.memory?.id).toEqual(expect.any(String));
+    expect(rows(store)).toEqual([
+      { kind: "local", filename: "nope.txt", size: null, sha256: null },
+      { kind: "local", filename: "sub", size: null, sha256: null },
+    ]);
+    const trace = await call("memory_trace", { id: saved.memory.id, include: ["references"] });
+    for (const r of trace.references)
+      expect(r.now).toEqual({ state: "unavailable", text: "Not checked: no access granted" });
+  });
+
+  it("a file missing from a granted folder reached directly still reads missing", () => {
+    const { granted } = junctioned();
+    const store = freshStore();
+    const id = randomUUID();
+    store.db
+      .prepare(
+        "insert into attachment (id, kind, filename, mime, size, sha256, created_at, locator) values (?, 'local', 'gone.txt', 'text/plain', 4, null, ?, ?)",
+      )
+      .run(id, new Date().toISOString(), join(granted, "gone.txt"));
+    const ref = { toType: "attachment" as const, to: id, stamp: null, projectId: null };
+    expect(referenceState(store.db, store.dataDir, ref, () => true).now).toEqual({
+      state: "missing",
+      text: "Now missing",
+    });
+  });
+
   it("never states a recorded file now reached through a junction", () => {
     const { through } = junctioned();
     const store = freshStore();
