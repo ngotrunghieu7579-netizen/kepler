@@ -24,7 +24,7 @@ import {
   restoreBackup,
   restoreUnreadable,
 } from "../src/ops-app-only/backup.js";
-import { freshDataDir, freshStore } from "./helpers.js";
+import { BEFORE_0014, dropProvenance, freshDataDir, freshStore } from "./helpers.js";
 
 const GARBAGE = "this is not a database, it is a text file that is long enough to be read\n".repeat(
   200,
@@ -147,10 +147,8 @@ describe("recoveryHandler", () => {
     const { dataDir, backup } = await brokenWithBackup();
     const db = openConnection(backup);
     // Rewind to schema 13 so the real 0014 migration runs again.
-    db.exec(
-      "drop index memory_version_session; drop index memory_version_evolution; alter table memory_version drop column change; alter table memory_version drop column session_id; alter table memory_version drop column attribution; alter table memory_version drop column tool_use_id;",
-    );
-    db.pragma(`user_version = ${SCHEMA_VERSION - 1}`);
+    dropProvenance(db);
+    db.pragma(`user_version = ${BEFORE_0014}`);
     db.close();
     const answer = recoveryHandler(dataDir, hostProblem("unreadable", join(dataDir, "kepler.db")));
     expect(
@@ -192,10 +190,8 @@ describe("restoreBackup with Claude writing meanwhile (G-10)", () => {
     const { path } = await backupNow(store);
     const db = openConnection(path);
     // Rewind to schema 13 so the real 0014 migration runs again.
-    db.exec(
-      "drop index memory_version_session; drop index memory_version_evolution; alter table memory_version drop column change; alter table memory_version drop column session_id; alter table memory_version drop column attribution; alter table memory_version drop column tool_use_id;",
-    );
-    db.pragma(`user_version = ${SCHEMA_VERSION - 1}`);
+    dropProvenance(db);
+    db.pragma(`user_version = ${BEFORE_0014}`);
     db.close();
     await saveMemory(store, "user", { title: "Two", body: "second" });
 

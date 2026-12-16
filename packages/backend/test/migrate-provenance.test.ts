@@ -119,3 +119,34 @@ it("0014 adds a nullable tool_use_id that is null for existing rows, and the two
     store.close();
   }
 });
+
+it("0015 gives each existing link one added event with no stamp", () => {
+  const dir = freshDataDir();
+  const raw = databaseAt13(dir);
+  raw.exec(`
+    insert into memory (id, title, body, kind, scope, source, created_at, updated_at) values
+      ('a', 'A', 'B', 'note', 'general', 'user', ${t}, ${t}), ('b', 'B', 'B', 'note', 'general', 'user', ${t}, ${t});
+    insert into memory_version (memory_id, version, title, body, kind, scope, project_id, pinned, archived, changed_by, reason, created_at) values
+      ('a', 1, 'A', 'B', 'note', 'general', null, 0, 0, 'user', null, ${t});
+    insert into link (from_id, to_id, to_type, kind, created_by, created_at) values ('a', 'b', 'memory', 'related', 'claude-code', ${t});`);
+  raw.close();
+  const store = openStore({ dataDir: dir });
+  try {
+    expect(
+      store.db
+        .prepare("select from_id, to_id, event, memory_version, actor, stamp from link_event")
+        .all(),
+    ).toEqual([
+      {
+        from_id: "a",
+        to_id: "b",
+        event: "added",
+        memory_version: 1,
+        actor: "claude-code",
+        stamp: null,
+      },
+    ]);
+  } finally {
+    store.close();
+  }
+});

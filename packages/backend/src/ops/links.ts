@@ -1,10 +1,13 @@
-// Links between memories, and from memories to sessions and documents. Links have no
-// history table: a link is cheap to recreate, and merge keeps the trail with `supersedes`.
+// Links between memories, and from memories to sessions and documents. The link table holds
+// what is live now; link_event (db/link-events.ts) logs every link added or removed, stamped with
+// the versions involved. Each path here logs its removal before it deletes, so the database's
+// backstop trigger only speaks for deletes made elsewhere.
 // `conflicts_with` is symmetric and joins two memories only: it is stored once, with the smaller
 // id as `from_id`, so the primary key can't hold both A→B and B→A.
 
 import { z } from "zod";
 import type { Db } from "../db/connection.js";
+import { recordLinkEvent, recordRemovals } from "../db/link-events.js";
 import { getMemory } from "../db/memory-rows.js";
 import { type Store, writeTx } from "../db/open.js";
 import { protectDispute, selectedModel } from "../db/reviews.js";
@@ -34,7 +37,8 @@ function targetOf(db: Db, id: string): { type: LinkTarget; title: string } | und
 
 /**
  * Adds a link. Runs inside the caller's transaction. `from` must be a memory (archived or not);
- * `to` may be a memory, session or document. A repeated link changes nothing.
+ * `to` may be a memory, session or document. A repeated link changes nothing, except that with
+ * `opts.restamp` it logs a fresh `added` event stamped with the target's current version.
  */
 export function insertLink(
   db: Db,
@@ -43,6 +47,7 @@ export function insertLink(
   to: string,
   kind: LinkKind,
   reviewed = false,
+  opts: { reason?: string | null; restamp?: boolean } = {},
 ): void {
   if (from === to) throw new KeplerError("invalid", "A memory cannot link to itself.");
   if (!getMemory(db, from)) throw new KeplerError("invalid", `No memory with id ${from}.`);
@@ -75,10 +80,22 @@ export function insertLink(
         "This pair is already under review. Use memory_review to confirm it after the user decides.",
       );
   }
-  db.prepare(
-    `insert or ignore into link (from_id, to_id, to_type, kind, created_by, created_at)
-     values (?, ?, ?, ?, ?, ?)`,
-  ).run(from, to, target.type, kind, caller, new Date().toISOString());
+  const inserted = db
+    .prepare(
+      `insert or ignore into link (from_id, to_id, to_type, kind, created_by, created_at)
+       values (?, ?, ?, ?, ?, ?)`,
+    )
+    .run(from, to, target.type, kind, caller, new Date().toISOString()).changes;
+  if (inserted > 0 || opts.restamp)
+    recordLinkEvent(db, {
+      from,
+      to,
+      toType: target.type,
+      kind,
+      event: "added",
+      actor: caller,
+      reason: opts.reason ?? null,
+    });
 }
 
 interface LinkRow {
@@ -136,7 +153,8 @@ export type LinkMemoriesInput = z.input<typeof linkInput>;
 export function linkMemories(store: Store, caller: Caller, raw: LinkMemoriesInput): LinkView {
   const { from, to, kind } = linkInput.parse(raw);
   return writeTx(store, () => {
-    insertLink(store.db, caller, from, to, kind);
+    // Linking again re-stamps: it records the target's version as of now.
+    insertLink(store.db, caller, from, to, kind, false, { restamp: true });
     const target = targetOf(store.db, to) as { type: LinkTarget; title: string };
     return { direction: "out", kind, id: to, type: target.type, title: target.title };
   });
@@ -156,7 +174,7 @@ export type UnlinkMemoriesInput = z.input<typeof unlinkInput>;
 /** Removes the link of `kind` from `from` to `to`, or every kind of link between them (B-26). */
 export function unlinkMemories(
   store: Store,
-  _caller: Caller,
+  caller: Caller,
   raw: UnlinkMemoriesInput,
 ): { removed: number } {
   const { from, to, kind } = unlinkInput.parse(raw);
@@ -173,25 +191,24 @@ export function unlinkMemories(
         "invalid",
         "Use memory_review to record why this confirmed conflict should be closed.",
       );
-    const conflict = () =>
-      store.db
-        .prepare("delete from link where kind = 'conflicts_with' and from_id = ? and to_id = ?")
-        .run(lo, hi);
+    // Each delete logs the rows it is about to remove, with the caller as the actor.
+    const remove = (where: string, ...args: string[]) => {
+      const rows = store.db
+        .prepare(`select from_id, to_id, to_type, kind from link where ${where}`)
+        .all(...args) as unknown as LinkRow[];
+      recordRemovals(store.db, rows, caller);
+      return Number(store.db.prepare(`delete from link where ${where}`).run(...args).changes);
+    };
+    const conflict = () => remove("kind = 'conflicts_with' and from_id = ? and to_id = ?", lo, hi);
     let removed = 0;
     if (kind === "conflicts_with") {
-      removed = Number(conflict().changes);
+      removed = conflict();
     } else if (kind) {
-      removed = Number(
-        store.db
-          .prepare("delete from link where from_id = ? and to_id = ? and kind = ?")
-          .run(from, to, kind).changes,
-      );
+      removed = remove("from_id = ? and to_id = ? and kind = ?", from, to, kind);
     } else {
-      removed = Number(
-        store.db.prepare("delete from link where from_id = ? and to_id = ?").run(from, to).changes,
-      );
+      removed = remove("from_id = ? and to_id = ?", from, to);
       // The one-argument form also removes a conflict stored the other way round.
-      removed += Number(conflict().changes);
+      removed += conflict();
     }
     if (removed === 0) {
       throw new KeplerError(
@@ -212,17 +229,37 @@ interface LinkOrigin {
 /**
  * Re-creates a link between new ends, keeping who made it and when. A link whose other end no
  * longer exists (a session or document deleted since) is dropped instead of failing the merge.
+ * The move is logged as an `added` event by the merging caller.
  */
-function repointLink(db: Db, from: string, to: string, original: LinkOrigin): void {
+function repointLink(
+  db: Db,
+  caller: Caller,
+  from: string,
+  to: string,
+  original: LinkOrigin,
+  reason: string,
+): void {
   if (original.kind === "supersedes") protectDispute(db, to);
   const target = targetOf(db, to);
   if (!target || !getMemory(db, from)) return;
   // A conflict keeps its id order, or a repeat of the same pair would be stored a second time.
   if (original.kind === "conflicts_with" && from > to) [from, to] = [to, from];
-  db.prepare(
-    `insert or ignore into link (from_id, to_id, to_type, kind, created_by, created_at)
-     values (?, ?, ?, ?, ?, ?)`,
-  ).run(from, to, target.type, original.kind, original.created_by, original.created_at);
+  const inserted = db
+    .prepare(
+      `insert or ignore into link (from_id, to_id, to_type, kind, created_by, created_at)
+       values (?, ?, ?, ?, ?, ?)`,
+    )
+    .run(from, to, target.type, original.kind, original.created_by, original.created_at).changes;
+  if (inserted > 0)
+    recordLinkEvent(db, {
+      from,
+      to,
+      toType: target.type,
+      kind: original.kind,
+      event: "added",
+      actor: caller,
+      reason,
+    });
 }
 
 export const mergeInput = z.object({
@@ -282,24 +319,40 @@ export function mergeMemories(
     }
 
     // Do not transfer a confirmed dispute to a different claim during a reviewed merge.
-    if (reviewed)
-      db.prepare(`delete from link where kind='conflicts_with' and (from_id=? or to_id=?)
-      and exists(select 1 from conflict_review r where r.a=from_id and r.b=to_id and r.state='confirmed')`).run(
-        other,
-        other,
+    if (reviewed) {
+      const confirmed = `kind='conflicts_with' and (from_id=? or to_id=?)
+      and exists(select 1 from conflict_review r where r.a=from_id and r.b=to_id and r.state='confirmed')`;
+      recordRemovals(
+        db,
+        db
+          .prepare(`select from_id, to_id, to_type, kind from link where ${confirmed}`)
+          .all(other, other) as unknown as LinkRow[],
+        caller,
+        `merged into ${keep}`,
       );
+      db.prepare(`delete from link where ${confirmed}`).run(other, other);
+    }
     const outgoing = db
       .prepare("select to_id, kind, created_by, created_at from link where from_id = ?")
       .all(other) as unknown as (LinkOrigin & { to_id: string })[];
     const incoming = db
       .prepare("select from_id, kind, created_by, created_at from link where to_id = ?")
       .all(other) as unknown as (LinkOrigin & { from_id: string })[];
+    recordRemovals(
+      db,
+      db
+        .prepare("select from_id, to_id, to_type, kind from link where from_id = ? or to_id = ?")
+        .all(other, other) as unknown as LinkRow[],
+      caller,
+      `merged into ${keep}`,
+    );
     db.prepare("delete from link where from_id = ? or to_id = ?").run(other, other);
+    const moved = `merged ${other}`;
     for (const l of outgoing) {
-      if (l.to_id !== keep) repointLink(db, keep, l.to_id, l);
+      if (l.to_id !== keep) repointLink(db, caller, keep, l.to_id, l, moved);
     }
     for (const l of incoming) {
-      if (l.from_id !== keep) repointLink(db, l.from_id, keep, l);
+      if (l.from_id !== keep) repointLink(db, caller, l.from_id, keep, l, moved);
     }
     insertLink(db, caller, keep, other, "supersedes", reviewed);
     // Secondary topics (issue #29): the kept memory stays reachable from the other's topics.

@@ -13,6 +13,7 @@ import m0011 from "./migrations/0011_conflict_reviews.sql";
 import m0012 from "./migrations/0012_topic_refs.sql";
 import m0013 from "./migrations/0013_handoffs.sql";
 import m0014 from "./migrations/0014_version_provenance.sql";
+import m0015 from "./migrations/0015_link_events.sql";
 
 /** Numbered migrations, in order. Index + 1 is the schema version it brings the database to. */
 const MIGRATIONS: readonly string[] = [
@@ -33,6 +34,7 @@ const MIGRATIONS: readonly string[] = [
   `${m0012}\n${m0013}`,
   // Not re-runnable (alter table add column): never combine with an older entry.
   m0014,
+  m0015,
 ];
 
 /** The schema version this code was written for. */

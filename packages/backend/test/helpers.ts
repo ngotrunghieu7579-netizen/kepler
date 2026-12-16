@@ -2,6 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll } from "vitest";
+import type { Db } from "../src/db/connection.js";
 import { openStore, type Store } from "../src/db/open.js";
 import type { SaveResult } from "../src/ops/memory.js";
 import type { Memory } from "../src/types.js";
@@ -72,3 +73,16 @@ export async function fastestOf<T extends { ms: number }>(
   }
   return best as T;
 }
+
+/**
+ * Undoes migration 0014 (not re-runnable: alter table add column) on a store opened at the current
+ * schema, so a test can rewind user_version to an older step and run the migrations again.
+ */
+export function dropProvenance(db: Db): void {
+  db.exec(
+    "drop index memory_version_session; drop index memory_version_evolution; alter table memory_version drop column change; alter table memory_version drop column session_id; alter table memory_version drop column attribution; alter table memory_version drop column tool_use_id;",
+  );
+}
+
+/** The schema version just before 0014; pair it with dropProvenance when rewinding. */
+export const BEFORE_0014 = 13;

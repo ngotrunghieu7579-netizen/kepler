@@ -106,6 +106,9 @@ export interface DocEntry {
   recycled: boolean;
 }
 
+/** What a link or a link_event row can point to. */
+export type LinkTargetType = "memory" | "session" | "document" | "handoff" | "skill" | "attachment";
+
 export type LinkKind = "related" | "supersedes" | "derived_from" | "conflicts_with";
 
 /** One link as seen from a memory: out = this memory links to it, in = it links to this memory. */

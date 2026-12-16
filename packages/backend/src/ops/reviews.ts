@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { recordRemovals } from "../db/link-events.js";
 import { getMemory } from "../db/memory-rows.js";
 import { type Store, writeTx } from "../db/open.js";
 import { type OpenReview, openReviews, selectedModel } from "../db/reviews.js";
@@ -101,11 +102,23 @@ export function reviewConflict(store: Store, caller: Caller, raw: ReviewInput) {
       at,
     );
     if (action === "confirm") insertLink(db, caller, r.a, r.b, "conflicts_with", true);
-    else if (r.state === "confirmed")
-      db.prepare("delete from link where from_id=? and to_id=? and kind='conflicts_with'").run(
-        r.a,
-        r.b,
+    else if (r.state === "confirmed") {
+      const where = "from_id=? and to_id=? and kind='conflicts_with'";
+      recordRemovals(
+        db,
+        db
+          .prepare(`select from_id, to_id, to_type, kind from link where ${where}`)
+          .all(r.a, r.b) as unknown as {
+          from_id: string;
+          to_id: string;
+          to_type: string;
+          kind: string;
+        }[],
+        caller,
+        reason,
       );
+      db.prepare(`delete from link where ${where}`).run(r.a, r.b);
+    }
     db.prepare("update conflict_review set state=? where id=?").run(state, r.id);
     if (keep) {
       const other = keep === r.a ? r.b : r.a;

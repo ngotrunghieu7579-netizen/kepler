@@ -18,7 +18,7 @@ import m0012 from "../src/db/migrations/0012_topic_refs.sql";
 import m0013 from "../src/db/migrations/0013_handoffs.sql";
 import { NewerSchemaError, openStore, writeTx } from "../src/db/open.js";
 import { DB_FILE } from "../src/db/paths.js";
-import { freshDataDir } from "./helpers.js";
+import { dropProvenance, freshDataDir } from "./helpers.js";
 
 function tableNames(dataDir: string): string[] {
   const raw = new Database(join(dataDir, DB_FILE), { readonly: true });
@@ -195,7 +195,7 @@ describe("migrations", () => {
         "topic_ref",
       ]),
     );
-    expect(SCHEMA_VERSION).toBe(14);
+    expect(SCHEMA_VERSION).toBe(15);
   });
 
   it("migrates a scaffold (version 1) database and keeps its memories searchable", () => {
@@ -408,13 +408,6 @@ describe("the schema messages say it plainly (review, fix round 1)", () => {
     }
   });
 });
-
-/** Undoes migration 0014 on a store opened at the current schema, so a test can rewind user_version and re-run from an older step. */
-function dropProvenance(db: Db) {
-  db.exec(
-    "drop index memory_version_session; drop index memory_version_evolution; alter table memory_version drop column change; alter table memory_version drop column session_id; alter table memory_version drop column attribution; alter table memory_version drop column tool_use_id;",
-  );
-}
 
 it.each([9, 10])(
   "upgrades topic governance schema %i with conflict history and preserves pending placement",
