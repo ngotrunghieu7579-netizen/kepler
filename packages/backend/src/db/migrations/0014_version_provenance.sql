@@ -4,7 +4,7 @@
 --   session_id   the session that contributed this version, or null when unknown.
 --   attribution  'automatic' (resolved by Kepler), 'explicit' (named by the caller) or null (no session).
 --   tool_use_id  the MCP call's _meta["claudecode/toolUseId"], so a capture pass can confirm the
---                automatic session deterministically. Null for every existing row; nothing writes it yet.
+--                automatic session deterministically. Null for every existing row and for app edits.
 -- Backfill rule: version 1 of a memory that already has a session takes that session as an automatic
 -- attribution; later versions stay unknown, because the old schema never recorded who made them.
 alter table memory_version add column change text not null default 'revision';

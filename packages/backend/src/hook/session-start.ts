@@ -5,6 +5,7 @@ import { buildBriefing } from "../briefing/briefing.js";
 import { SAVE_GUIDANCE } from "../briefing/guidance.js";
 import { buildSinceNote } from "../briefing/since.js";
 import { matchProjectForCwd, normalizeFolder } from "../db/folders.js";
+import { parsePid, writeLiveSession } from "../db/live-sessions.js";
 import { getMeta } from "../db/meta.js";
 import { openStore, type Store } from "../db/open.js";
 import { guessProject } from "../db/project-guess.js";
@@ -77,6 +78,8 @@ function run(input: SessionStartInput, options: SessionStartOptions): string {
     // An id that is not a plain token is ignored: no row, and the briefing does not repeat it.
     const sessionId = rawSessionId !== null && isValidSessionId(rawSessionId) ? rawSessionId : null;
 
+    noteLiveSession(store.dataDir, options.env ?? process.env, sessionId, input.source, now);
+
     // Which project is this folder? A relative or missing path means none, and no guess.
     let folder: string | null = null;
     let projectId: string | null = null;
@@ -142,6 +145,26 @@ function brief(store: Store, input: SessionStartInput, c: BriefContext): string 
     sessionId: c.sessionId,
     folder: c.folder,
   });
+}
+
+/**
+ * Tells the MCP server which session its claude.exe now runs (startup, resume, clear, compact,
+ * fork). Claude Code passes its own pid in CLAUDE_PID; the hook's parent is a shell, never Claude.
+ */
+function noteLiveSession(
+  dataDir: string,
+  env: NodeJS.ProcessEnv,
+  sessionId: string | null,
+  source: string | undefined,
+  now: Date,
+): void {
+  const pid = parsePid(env.CLAUDE_PID);
+  if (!sessionId || pid === null) return;
+  try {
+    writeLiveSession(dataDir, pid, { sessionId, source: text(source), now });
+  } catch {
+    // Attribution falls back to explicit ids; the briefing must still print.
+  }
 }
 
 /** The light kick: start the background worker if a job is due or the last sweep is over an hour old. */

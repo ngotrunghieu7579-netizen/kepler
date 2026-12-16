@@ -2,6 +2,8 @@
 // tool call and never caches the answer: a Claude Code session can /clear or resume while the
 // server lives on, and attribution must follow the newest session.
 
+import { claudeCodeResolver } from "./claude-code.js";
+
 export interface SessionResolver {
   readonly name: string;
   resolve(): string | null;
@@ -15,13 +17,14 @@ export function summarizerResolver(sessionId: string): SessionResolver {
   return { name: "summarizer", resolve: () => sessionId };
 }
 
-/** The resolver for this server: the summarizer's session first, else none (Claude Code comes next). */
+/** The resolver for this server: the summarizer's session first, then Claude Code's, else none. */
 export function resolverFor(
-  _clientName: string | undefined,
+  clientName: string | undefined,
   env: Record<string, string | undefined>,
-  _dataDir: string,
+  dataDir: string,
 ): SessionResolver {
   const summarized = env.KEPLER_SUMMARIZER_SESSION;
   if (summarized) return summarizerResolver(summarized);
+  if (clientName === "claude-code") return claudeCodeResolver(env, dataDir);
   return noResolver;
 }
