@@ -9,7 +9,12 @@ import { writeSessionSummary, writeSessionSummaryInput } from "../../ops/session
 import { defineTool, type ToolDef } from "../tools.js";
 
 /** What the model sees for memory_save: no session (it is bound), no pinning, no forcing past a duplicate. */
-const boundSaveInput = saveMemoryInput.omit({ pinned: true, force: true, session_id: true });
+const boundSaveInput = saveMemoryInput.omit({
+  pinned: true,
+  force: true,
+  session_id: true,
+  references: true,
+});
 
 const summaryInput = writeSessionSummaryInput.omit({ sessionId: true });
 
