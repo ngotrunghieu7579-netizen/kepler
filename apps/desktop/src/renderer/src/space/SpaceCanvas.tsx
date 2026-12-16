@@ -5,7 +5,6 @@ import { fitSize, useElementWidth, useStoredSize } from "../components/sizes";
 import { useConnect } from "../data/connect";
 import { useSpaceScene } from "../data/queries";
 import { useAppState } from "../state/app-state";
-import { devHook } from "./dev-hook";
 import { Atlas } from "./galaxy/Atlas";
 import { build, layout, type Star } from "./galaxy/dynamics";
 import { palette } from "./galaxy/Field";
@@ -49,9 +48,6 @@ export function SpaceCanvas({ dimmed, stopped = false, welcome = false }: Props)
   const wasStopped = useRef(stopped);
   useEffect(() => {
     void quality.load();
-    // The space is drawn (WebGL is here): the hook exists from now on, and the galaxy fills it in
-    // once its first frame is drawn.
-    devHook();
   }, []);
   useEffect(() => {
     if (!stopped && wasStopped.current) restart((n) => n + 1);

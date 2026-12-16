@@ -2,7 +2,7 @@ import { useFrame, useLoader, useThree } from "@react-three/fiber";
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { TextureLoader, Vector3 } from "three";
 import { placeRing } from "../DependencyRings";
-import { devHook, galaxyMoons, galaxyPoint } from "../dev-hook";
+import { devHook } from "../dev-hook";
 import { TIERS } from "../quality";
 import { useEffectiveTier } from "../quality-store";
 import {
@@ -13,6 +13,7 @@ import {
   setPlanetIds,
 } from "../screen-rects";
 import { approach, cameraGoal, controls, focal, type Goal, rad, type View } from "./camera";
+import { galaxyMoons, galaxyPoint } from "./dev-points";
 import { advance, type Body, type Galaxy, moonVisible, orbitalSpeed } from "./dynamics";
 import { FieldLight, type FrameState } from "./Field";
 import { clamp, Globe, smooth, surfaceMaps } from "./Globe";
@@ -99,6 +100,8 @@ export function Layer({ scene, api, lit }: { scene: Galaxy; api: API; lit: strin
   const refresh = useThree((state) => state.invalidate);
   const fiber = useThree((state) => state.get);
   const sceneRate = useRef(1);
+  // The scene the last frame advanced and placed (bodies, points and rings).
+  const drawn = useRef<Galaxy | null>(null);
 
   const [detail, showDetail] = useState<Body[]>([]);
   const current = useRef<Body[]>([]);
@@ -123,7 +126,8 @@ export function Layer({ scene, api, lit }: { scene: Galaxy; api: API; lit: strin
   // The e2e tests and dev checks find bodies on the screen through window.__keplerSpace.
   useEffect(() => {
     const hook = devHook();
-    hook.moons = () => galaxyMoons(scene, api.changed);
+    // Nothing until this scene has had a frame: before it, its bodies and rings are not placed.
+    hook.moons = () => (drawn.current === scene ? galaxyMoons(scene, api.changed) : []);
     hook.point = (x, z) => {
       const { camera, size } = fiber();
       return galaxyPoint(scene, camera, size, x, z);
@@ -319,6 +323,7 @@ export function Layer({ scene, api, lit }: { scene: Galaxy; api: API; lit: strin
       current.current = visible;
       showDetail(visible);
     }
+    drawn.current = scene;
     notifyRects();
     frameChain.asked =
       !api.still && (lens.moving || (!api.paused && (!memory || sceneRate.current > 0)));

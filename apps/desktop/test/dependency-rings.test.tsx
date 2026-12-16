@@ -25,7 +25,7 @@ import {
   dependencyChangedIds,
   placeRing,
 } from "../src/renderer/src/space/DependencyRings";
-import { galaxyMoons, galaxyPoint } from "../src/renderer/src/space/dev-hook";
+import { galaxyMoons, galaxyPoint } from "../src/renderer/src/space/galaxy/dev-points";
 import { advance, build, layout } from "../src/renderer/src/space/galaxy/dynamics";
 import { MapPanel } from "../src/renderer/src/space/galaxy/MapPanel";
 import { HoverTip } from "../src/renderer/src/space/galaxy/Tip";
