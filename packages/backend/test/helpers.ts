@@ -75,13 +75,18 @@ export async function fastestOf<T extends { ms: number }>(
 }
 
 /**
- * Undoes migration 0014 (not re-runnable: alter table add column) on a store opened at the current
- * schema, so a test can rewind user_version to an older step and run the migrations again.
+ * Undoes the enhanced-memory migrations that cannot run twice (alter table add column: 0014 on
+ * memory_version, 0016 on attachment) on a store opened at the current schema, so a test can
+ * rewind user_version to an older step and run the migrations again.
  */
 export function dropProvenance(db: Db): void {
   db.exec(
     "drop index memory_version_session; drop index memory_version_evolution; alter table memory_version drop column change; alter table memory_version drop column session_id; alter table memory_version drop column attribution; alter table memory_version drop column tool_use_id;",
   );
+  const attachment = db
+    .prepare("select 1 from pragma_table_info('attachment') where name = 'recorded'")
+    .get();
+  if (attachment) db.exec("alter table attachment drop column recorded;");
 }
 
 /** The schema version just before 0014; pair it with dropProvenance when rewinding. */
