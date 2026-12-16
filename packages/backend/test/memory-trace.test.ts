@@ -157,3 +157,18 @@ describe("memory_trace details", () => {
     ]);
   });
 });
+
+it("an evolution lists the references that arrived with it", async () => {
+  const store = freshStore();
+  const call = await caller(store, null);
+  const id = (await call("memory_save", { title: "Auth", body: "Sessions" })).memory.id;
+  await call("memory_update", {
+    id,
+    body: "Tokens",
+    change: "evolution",
+    reason: "Moved",
+    references: [{ type: "url", target: "https://example.com/tokens" }],
+  });
+  const trace = memoryTrace(store, "user", { id, include: ["evolutions", "references"] });
+  expect(trace.evolutions?.[0]?.referencesAdded).toEqual([trace.references?.[0]?.id]);
+});

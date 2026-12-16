@@ -36,7 +36,11 @@ export const memoryTraceInput = idInput.extend({
 });
 export type MemoryTraceInput = z.input<typeof memoryTraceInput>;
 
-function evolutions(versions: MemoryVersion[]): TraceEvolution[] {
+function evolutions(store: Store, memoryId: string, versions: MemoryVersion[]): TraceEvolution[] {
+  const added = store.db.prepare(
+    `select distinct to_id from link_event
+      where from_id = ? and event = 'added' and memory_version = ? order by to_id`,
+  );
   const out: TraceEvolution[] = [];
   let revisions = 0;
   for (const v of versions) {
@@ -52,6 +56,7 @@ function evolutions(versions: MemoryVersion[]): TraceEvolution[] {
       changedBy: v.changedBy,
       sessionId: v.sessionId,
       revisionsBefore: revisions,
+      referencesAdded: added.pluck().all(memoryId, v.version) as string[],
     });
     revisions = 0;
   }
@@ -124,7 +129,7 @@ export function memoryTrace(store: Store, _caller: Caller, raw: MemoryTraceInput
     version: latest?.version ?? 1,
     atVersion: at ?? null,
   };
-  if (parts.has("evolutions")) trace.evolutions = evolutions(shown);
+  if (parts.has("evolutions")) trace.evolutions = evolutions(store, memory.id, shown);
   if (parts.has("references"))
     trace.references = references(store, memory.id, latest?.projectId ?? memory.projectId, at);
   if (parts.has("sessions")) trace.sessions = sessions(store, shown);

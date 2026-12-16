@@ -226,6 +226,8 @@ export interface TraceEvolution {
   sessionId: string | null;
   /** Revisions since the previous evolution, or since version 1. */
   revisionsBefore: number;
+  /** The references that arrived with this version (their ids). */
+  referencesAdded: string[];
 }
 
 export interface TraceReference extends ReferenceState {
