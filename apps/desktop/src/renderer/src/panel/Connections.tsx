@@ -137,7 +137,13 @@ export function SupersedesNotice({ links }: { links: LinkView[] }) {
  * (stuck or out of date); a state Kepler can't check is quieter; the same state is plain.
  */
 function ReferenceState({ reference }: { reference: TraceReference }) {
-  const { recorded, now } = reference;
+  const { recorded, now: told } = reference;
+  // A PR checked neither when it was recorded nor since: "PR #36, state not yet checked" already
+  // says all there is, so "Not checked yet" beside it would only say it twice. A PR recorded with a
+  // state ("…, when recorded") keeps its unknown now.
+  const repeats =
+    reference.type === "pr" && told?.state === "unavailable" && !recorded.endsWith("when recorded");
+  const now = repeats ? null : told;
   const ringed = now?.state === "changed" || now?.state === "missing";
   return (
     <p className={styles.state}>

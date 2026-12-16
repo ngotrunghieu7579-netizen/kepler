@@ -249,17 +249,44 @@ describe("Connections", () => {
     const gone = await screen.findByText("Now deleted");
     expect(gone.getAttribute("data-state")).toBe("missing");
     expect(gone.querySelector("[aria-hidden='true']")).not.toBeNull();
-    const pulls = screen.getByRole("list", { name: "Pull requests" });
-    expect(pulls.textContent).toContain("PR #36, state not yet checked");
-    const unchecked = within(pulls).getByText("Not checked yet");
+    const commits = screen.getByRole("list", { name: "Commits" });
+    expect(commits.textContent).toContain("Commit abc1234, when recorded");
+    const unchecked = within(commits).getByText("No checkout to check");
     expect(unchecked.getAttribute("data-state")).toBe("unavailable");
     expect(unchecked.querySelector("[aria-hidden='true']")).toBeNull();
-    expect(screen.getByRole("list", { name: "Commits" }).textContent).toContain(
-      "Commit abc1234, when recorded",
-    );
     const same = within(screen.getByRole("list", { name: "Documents" })).getByText("Now the same");
     expect(same.getAttribute("data-state")).toBe("current");
     expect(same.querySelector("[aria-hidden='true']")).toBeNull();
+  });
+
+  it("a PR never checked says so once", async () => {
+    render(wrap(<Connections detail={detail()} />));
+    const pulls = await screen.findByRole("list", { name: "Pull requests" });
+    expect(pulls.textContent).toContain("PR #36, state not yet checked");
+    expect(pulls.textContent).not.toContain("Not checked yet");
+  });
+
+  it("a PR recorded with a state keeps its unknown now", async () => {
+    host.handlers.memoryTrace = () => ({
+      id: memory.id,
+      title: memory.title,
+      version: 1,
+      atVersion: null,
+      references: [
+        ref({
+          id: "pr1",
+          type: "pr",
+          title: "PR #36",
+          recorded: "PR #36, open, head abc1234, when recorded",
+          now: { state: "unavailable", text: "Not checked yet" },
+        }),
+      ],
+    });
+    render(wrap(<Connections detail={detail([LINKS[5] as LinkView])} />));
+    const recorded = await screen.findByRole("list", { name: "Pull requests" });
+    expect(within(recorded).getByText("Not checked yet").getAttribute("data-state")).toBe(
+      "unavailable",
+    );
   });
 
   it("a web link opens in the browser only after a question that shows the whole address", async () => {
