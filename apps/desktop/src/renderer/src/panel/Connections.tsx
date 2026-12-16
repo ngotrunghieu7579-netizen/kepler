@@ -78,6 +78,10 @@ function WebLink({ href, title }: { href: string; title: string }) {
     event.preventDefault();
     ask(true);
   };
+  // A middle click would open a new window past the question; a right click only opens the menu.
+  const middle = (event: { button: number; preventDefault(): void }) => {
+    if (event.button === 1) stop(event);
+  };
   return (
     <>
       <a
@@ -87,7 +91,7 @@ function WebLink({ href, title }: { href: string; title: string }) {
         rel="noreferrer"
         title={href}
         onClick={stop}
-        onAuxClick={stop}
+        onAuxClick={middle}
       >
         {title}
       </a>

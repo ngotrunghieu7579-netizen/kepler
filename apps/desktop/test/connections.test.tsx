@@ -1,6 +1,6 @@
 import type { LinkView, Memory, MemoryDetail, MemoryTrace } from "@kepler/backend/protocol";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -321,6 +321,13 @@ describe("Connections", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(open).not.toHaveBeenCalled();
 
+    // A right click is the menu's, not the question's; a middle click asks.
+    fireEvent(web, new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 2 }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    fireEvent(web, new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }));
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
     await user.click(web);
     await user.click(screen.getByRole("button", { name: "Open" }));
     expect(open).toHaveBeenCalledWith(long, "_blank", "noreferrer");
@@ -508,6 +515,16 @@ describe("ReferencePreview", () => {
       ),
     );
     expect(await screen.findByRole("img", { name: "dot.gif" })).toBeTruthy();
+  });
+
+  it("a file that only claims to be a GIF is a plain card, not called animated", async () => {
+    blobs();
+    host.handlers.memoryAttachmentPart = stored(Buffer.from("not a picture at all"), "image/gif");
+    render(
+      wrap(<ReferencePreview memoryId="dep" attachmentId={`${IMAGE_ID}-fake`} filename="x.gif" />),
+    );
+    expect(await screen.findByText("GIF image, 20 bytes")).toBeTruthy();
+    expect(screen.queryByText(/Animated/)).toBeNull();
   });
 
   it("a small file that would decode into a huge picture is a card", async () => {

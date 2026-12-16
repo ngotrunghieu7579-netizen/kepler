@@ -65,6 +65,33 @@ it("× then Undo puts a citation back as it was recorded, still flagged as chang
   expect(flagged()).toBe(true);
 });
 
+it("× then Undo leaves an evolution's count of references added as it was", async () => {
+  const { call, base, dependent } = await setup();
+  await call("updateMemory", {
+    id: dependent,
+    body: "Logout revokes the token",
+    change: "evolution",
+    reason: "Tokens",
+    references: [{ type: "memory", target: base, kind: "supports" }],
+  });
+  const added = async () =>
+    (
+      await call<{ evolutions: { version: number; referencesAdded: string[] }[] }>("memoryTrace", {
+        id: dependent,
+      })
+    ).evolutions.map((e) => [e.version, e.referencesAdded]);
+  const before = await added();
+  expect(before).toEqual([[2, [base]]]);
+  await call("unlinkMemories", { from: dependent, to: base });
+  await call("restoreLinks", {
+    links: [
+      { from: dependent, to: base, kind: "depends_on" },
+      { from: dependent, to: base, kind: "supports" },
+    ],
+  });
+  expect(await added()).toEqual(before);
+});
+
 it("linking again, as memory_link does, still records the target's state now", async () => {
   const { call, base, dependent, cited, flagged } = await setup();
   await call("unlinkMemories", { from: dependent, to: base });

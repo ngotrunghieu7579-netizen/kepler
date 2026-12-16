@@ -142,10 +142,12 @@ async function loadPreview(memoryId: string, attachmentId: string): Promise<Prev
     at += text.length;
   }
   if (at < size) return { mime, size, image: null };
+  const pixels = pixelsOf(image, mime);
+  // Not the picture it says it is: a plain card, never called animated.
+  if (pixels === null) return { mime, size, image: null };
   // Nothing in the panel moves: an animated picture is a card, as a video is.
   if (isAnimated(image, mime)) return { mime, size, image: null, animated: true };
-  const pixels = pixelsOf(image, mime);
-  return { mime, size, image: pixels !== null && pixels <= PIXEL_LIMIT ? image : null };
+  return { mime, size, image: pixels <= PIXEL_LIMIT ? image : null };
 }
 
 /** A file in words: its name, then its type and size. */
