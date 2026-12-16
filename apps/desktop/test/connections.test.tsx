@@ -92,6 +92,7 @@ const REFERENCES: Reference[] = [
     title: "Auth uses sessions",
     recorded: "Version 2, when recorded",
     now: { state: "changed", text: "Now version 3" },
+    dependencyChanged: true,
   }),
   ref({
     id: "doc1",
@@ -242,6 +243,40 @@ describe("Connections", () => {
       within(other).getByRole("button", { name: "Remove link to “Cookie policy”" }),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add link" })).toBeTruthy();
+  });
+
+  it("a dependency that only has a newer revision keeps its words and loses the ring", async () => {
+    host.handlers.memoryTrace = () => ({
+      id: memory.id,
+      title: memory.title,
+      version: 1,
+      atVersion: null,
+      // The same row as the seed, but the back end did not flag the dependency as evolved.
+      references: REFERENCES.map((r) => {
+        if (r.id !== "base") return r;
+        const { dependencyChanged: _, ...plain } = r;
+        return plain;
+      }),
+    });
+    render(wrap(<Connections detail={detail()} />));
+    const now = await screen.findByText("Now version 3");
+    expect(now.getAttribute("data-state")).toBe("changed");
+    expect(now.querySelector("[aria-hidden='true']")).toBeNull();
+  });
+
+  it("another kind keeps its rule: a changed document still wears the ring", async () => {
+    host.handlers.memoryTrace = () => ({
+      id: memory.id,
+      title: memory.title,
+      version: 1,
+      atVersion: null,
+      references: REFERENCES.map((r) =>
+        r.id === "doc1" ? { ...r, now: { state: "changed" as const, text: "Now version 5" } } : r,
+      ),
+    });
+    render(wrap(<Connections detail={detail()} />));
+    const now = await screen.findByText("Now version 5");
+    expect(now.querySelector("[aria-hidden='true']")).not.toBeNull();
   });
 
   it("missing gets the ring, unavailable is quieter with no ring, current is plain", async () => {

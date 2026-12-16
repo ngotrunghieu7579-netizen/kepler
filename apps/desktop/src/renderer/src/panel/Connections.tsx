@@ -138,7 +138,7 @@ export function SupersedesNotice({ links }: { links: LinkView[] }) {
 
 /**
  * The state when recorded, then beside it the state now. Changed and missing wear the hollow ring
- * (stuck or out of date); a state Kepler can't check is quieter; the same state is plain.
+ * (stuck or out of date; a dependency only when it evolved); a state Kepler can't check is quieter; the same state is plain.
  */
 function ReferenceState({ reference }: { reference: TraceReference }) {
   const { recorded, now: told } = reference;
@@ -148,7 +148,13 @@ function ReferenceState({ reference }: { reference: TraceReference }) {
   const repeats =
     reference.type === "pr" && told?.state === "unavailable" && !recorded.endsWith("when recorded");
   const now = repeats ? null : told;
-  const ringed = now?.state === "changed" || now?.state === "missing";
+  // A dependency rings only when the back end flags it as evolved (dependencyChanged), the same
+  // meaning the space gives its ring; a newer revision alone shows in words. Other kinds ring on
+  // changed or missing.
+  const ringed =
+    reference.kind === "depends_on"
+      ? reference.dependencyChanged === true
+      : now?.state === "changed" || now?.state === "missing";
   return (
     <p className={styles.state}>
       <span className={styles.recorded}>{recorded}</span>
