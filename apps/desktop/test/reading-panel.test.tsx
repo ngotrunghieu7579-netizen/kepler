@@ -463,10 +463,12 @@ describe("editing in place", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(shown().editing).toBe("none"));
+    // Better wording is the kind of change unless the user picks another.
     expect(host.last("updateMemory")).toEqual({
       id: "m1",
       body: "Uống mỗi sáng ☕ nhé",
       reason: "sửa lỗi",
+      change: "revision",
       expected_updated_at: T0,
     });
     expect(await screen.findByText("Uống mỗi sáng ☕ nhé")).toBeTruthy();
@@ -763,6 +765,73 @@ describe("editing in place", () => {
     await waitFor(() => expect(shown().editing).toBe("none"));
     expect(screen.queryByRole("list", { name: "Versions" })).toBeNull();
     expect(await screen.findByText("Uống mỗi sáng ☕!")).toBeTruthy();
+  });
+});
+
+describe("kind of change", () => {
+  const save = () => screen.getByRole("button", { name: "Save" });
+
+  it("starts on Better wording, with the why optional", async () => {
+    seed().start();
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "Cà phê sữa đá" });
+    await user.keyboard("e");
+    const group = screen.getByRole("radiogroup", { name: "Kind of change" });
+    const choices = within(group).getAllByRole("radio");
+    expect(choices.map((r) => r.getAttribute("value"))).toEqual(["revision", "evolution"]);
+    expect(within(group).getByRole("radio", { name: "Better wording" })).toHaveProperty(
+      "checked",
+      true,
+    );
+    expect(screen.getByPlaceholderText("Why (optional)")).toBeTruthy();
+    // The reason stays a one-line field: the panel's only textarea is the memory's text.
+    expect(document.querySelectorAll("aside textarea")).toHaveLength(1);
+  });
+
+  it("The answer changed needs a reason before Save, then saves an evolution with it", async () => {
+    const store = seed();
+    const host = store.start();
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "Cà phê sữa đá" });
+    await user.keyboard("e");
+    await user.clear(bodyBox());
+    await user.type(bodyBox(), "Trà đá mỗi sáng");
+    await user.click(screen.getByRole("radio", { name: "The answer changed" }));
+    expect(save()).toHaveProperty("disabled", true);
+    const why = screen.getByPlaceholderText("What changed (needed)");
+    expect(why.getAttribute("aria-required")).toBe("true");
+    await user.type(why, "   ");
+    expect(save()).toHaveProperty("disabled", true);
+    await user.type(why, "Switched to tea");
+    expect(save()).toHaveProperty("disabled", false);
+    await user.click(save());
+    await waitFor(() =>
+      expect(host.last("updateMemory")).toEqual({
+        id: "m1",
+        body: "Trà đá mỗi sáng",
+        reason: "Switched to tea",
+        change: "evolution",
+        expected_updated_at: T0,
+      }),
+    );
+    // Back to Better wording, the why is optional again.
+    await user.keyboard("e");
+    await user.click(screen.getByRole("radio", { name: "The answer changed" }));
+    await user.click(screen.getByRole("radio", { name: "Better wording" }));
+    expect(screen.getByPlaceholderText("Why (optional)")).toBeTruthy();
+  });
+
+  it("the choice is kept with the draft", async () => {
+    seed().start();
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "Cà phê sữa đá" });
+    await user.keyboard("e");
+    await user.type(bodyBox(), "!");
+    await user.click(screen.getByRole("radio", { name: "The answer changed" }));
+    expect(loadDraft("m1")?.change).toBe("evolution");
   });
 });
 

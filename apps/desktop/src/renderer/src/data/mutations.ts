@@ -275,7 +275,8 @@ async function readMemory(id: string): Promise<Memory | null> {
  * the same memory, stays (UI-18). It is a new version, so the history only grows. A save that
  * changed nothing pushes nothing. When the memory can't be read first, the edit is saved without
  * an Undo, and the toast says so (UI-43). With `expected_updated_at`, a memory changed meanwhile
- * rejects with a `changed_elsewhere` error (see `isChangedElsewhere`).
+ * rejects with a `changed_elsewhere` error (see `isChangedElsewhere`). The editor sends the kind
+ * of change the user picked (`change`, with its `reason`) as it is; the undo is always a revision.
  */
 export function useUpdateMemory() {
   const { push, notify } = useUndo();

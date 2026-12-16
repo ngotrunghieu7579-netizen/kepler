@@ -13,6 +13,13 @@ import { BY, CHOOSABLE_KINDS, KIND, quoted } from "./labels";
 import styles from "./MemoryEditor.module.css";
 
 type MemoryKind = Memory["kind"];
+type ChangeKind = NonNullable<Draft["change"]>;
+
+/** What an edit did: improved the wording of the same answer, or changed the answer itself. */
+const CHANGE_KINDS: { value: ChangeKind; label: string }[] = [
+  { value: "revision", label: "Better wording" },
+  { value: "evolution", label: "The answer changed" },
+];
 
 type Props =
   /** Editing a memory in place. */
@@ -119,6 +126,8 @@ export function MemoryEditor(props: Props) {
     if (body !== m.body) params.body = body;
     const reason = draft.reason?.trim();
     if (reason) params.reason = reason;
+    // The kind the user chose; an evolution can't be saved without its reason (the Save button).
+    params.change = draft.change ?? "revision";
     params.expected_updated_at = base;
     if (params.title === undefined && params.body === undefined) return done();
     try {
@@ -201,6 +210,10 @@ export function MemoryEditor(props: Props) {
   };
 
   const empty = draft.title.trim() === "" || draft.body.trim() === "";
+  // "The answer changed" says what changed: Save waits for it.
+  const evolution = !isNew && draft.change === "evolution";
+  const unexplained = evolution && !draft.reason?.trim();
+  const why = evolution ? "What changed (needed)" : "Why (optional)";
 
   return (
     <div className={styles.editor}>
@@ -244,17 +257,34 @@ export function MemoryEditor(props: Props) {
       {isNew ? (
         <NewFields draft={draft} onChange={change} />
       ) : (
-        <label className={styles.why}>
-          <span className={controls.hidden}>Why (optional)</span>
-          <input
-            className={controls.field}
-            type="text"
-            placeholder="Why (optional)"
-            value={draft.reason ?? ""}
-            maxLength={500}
-            onChange={(e) => change({ reason: e.target.value })}
-          />
-        </label>
+        <div className={styles.why}>
+          <div className={styles.changeKind} role="radiogroup" aria-label="Kind of change">
+            {CHANGE_KINDS.map((k) => (
+              <label key={k.value} className={styles.changeOption}>
+                <input
+                  type="radio"
+                  name={`${fieldId}-change`}
+                  value={k.value}
+                  checked={(draft.change ?? "revision") === k.value}
+                  onChange={() => change({ change: k.value })}
+                />
+                {k.label}
+              </label>
+            ))}
+          </div>
+          <label className={styles.reason}>
+            <span className={controls.hidden}>{why}</span>
+            <input
+              className={controls.field}
+              type="text"
+              placeholder={why}
+              value={draft.reason ?? ""}
+              maxLength={500}
+              aria-required={evolution || undefined}
+              onChange={(e) => change({ reason: e.target.value })}
+            />
+          </label>
+        </div>
       )}
       {duplicate && (
         <div className={styles.notice} role="alert">
@@ -295,7 +325,7 @@ export function MemoryEditor(props: Props) {
           type="button"
           className={controls.primary}
           onClick={onSave}
-          disabled={busy || empty || duplicate !== null || theirs !== null}
+          disabled={busy || empty || unexplained || duplicate !== null || theirs !== null}
         >
           Save
         </button>
