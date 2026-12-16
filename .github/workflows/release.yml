@@ -1,9 +1,9 @@
 # Builds the Windows installer and the Mac app (Apple silicon), each on its own runner: each builds
 # its own native modules (better-sqlite3, sqlite-vec, @napi-rs/keyring), nothing is cross-built.
-# - Pushing a tag vX.Y.Z builds and checks both, then makes ONE DRAFT GitHub release with
+# - Pushing a tag vX.Y.Z builds and checks both, then publishes ONE GitHub release (no draft) with
 #   Kepler-Setup-X.Y.Z.exe, its .sha256 and .blockmap, latest.yml, and Kepler-X.Y.Z-mac-arm64.dmg and
-#   .zip with their .sha256 files, the blockmaps and latest-mac.yml attached. Publish the draft by
-#   hand once you have tried both: installed copies see the update only once it is published.
+#   .zip with their .sha256 files, the blockmaps and latest-mac.yml attached. Installed copies see the update as
+#   soon as it is published, so the release goes out at once.
 #   The Mac app is signed ad hoc and not notarized (experimental).
 #   Use -alpha.N or -beta.N for a pre-release tag: a beta build of the app skips other suffixes.
 #   The tag must match "version" in apps/desktop/package.json; the workflow never changes it.
@@ -200,7 +200,7 @@ jobs:
           path: dist
           pattern: Kepler-*
           merge-multiple: true
-      - name: Make a draft release
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -242,6 +242,6 @@ jobs:
           if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi
           gh release create "$TAG" dist/* \
             --repo "${{ github.repository }}" \
-            --draft "${prerelease[@]}" \
+            "${prerelease[@]}" \
             --title "Kepler ${{ github.ref_name }}" \
             --notes-file notes.md
