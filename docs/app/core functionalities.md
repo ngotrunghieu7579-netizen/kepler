@@ -307,17 +307,21 @@ Slides in on the right. It is the memory detail screen; it widens for History. T
 | Header | Shows the project, author and save date. | Built | 3 |
 | Title and body | Shown in full; long bodies scroll. | Agreed, done | 3 |
 | **Edit** (or click the text, or `E`) | Edits in place. **Save** records a new version, with an optional "why". | Agreed, done | 3 |
+| Kind of change | When you edit, choose **Better wording** (a revision: the default, the "why" optional) or **The answer changed** (an evolution: Save waits for a short note on what changed). | Agreed 2026-12-16, done | — |
 | Kind, project, pinned | Change them here. Each change is a version. Pinned memories go into every briefing. | Proposed, done | 3 |
-| From session | Link to the session it came from. | Proposed, done | 3 |
-| **Links** list | Each linked memory with its link kind. Click to open; × removes the link. | Built | 3–4 |
+| **From the session** | Opens the session the memory was saved in, or else the session behind its newest version when Kepler can tell for certain. When that session used skills, **Skills used** opens a list of them, each with the version it loaded when the text matches a stored one. | Proposed, done (newest session and skills: 2026-12-16) | 3 |
+| **Connections** | Everything the memory is connected to. Linked memories first, each with its link kind: click to open, × removes the link, and hovering lights it in the space. Then one group per kind of reference (documents, sessions, skills, handoffs, pull requests, commits, files, web links), each with its state when it was recorded and now. A stored picture shows inline; every other file is a card. | Built (references: 2026-12-16) | 3–4 |
+| Hollow ring | A reference that changed or is missing since it was recorded has a hollow ring beside its words. In the space, a memory whose dependency's answer changed since wears a hollow ring, with **Dependency changed** in its hover card and its list row. | Agreed 2026-12-16, done | — |
+| Web link | Never fetched. Clicking one asks "Open … in your browser?" with the full address; the dialog starts on Cancel. Only https addresses open. | Agreed 2026-12-16, done | — |
+| Pull request check | Each time a memory that cites pull requests opens, Kepler checks their state again with GitHub (under your GitHub setting) and shows it as the state now. | Proposed 2026-12-16, done | — |
 | **Add link** | Pick a memory by search and a link kind. | Proposed, done | 3 |
 | "Replaced by" / "Replaces" notice | Shown when a `supersedes` link exists. | Proposed, "Replaced by" done (the "Replaces" notice is in the follow-ups) | 3 |
-| **History** | Expands in the panel: every version, who changed it (you, Claude Code, Claude Desktop, the summarizer), when, and the reason. | Agreed, done | 3 |
+| **History** | Expands in the panel: every version, who changed it (you, Claude Code, Claude Desktop, the summarizer), when, and the reason. Once the answer has changed, History is a timeline of those changes, with the small revisions folded between them. | Agreed, done (timeline: 2026-12-16) | 3 |
 | Compare | What changed between a version and the one before it. | Agreed, done | 3 |
 | **Restore this version** | Makes an old version current, as a new version. | Proposed, done | 3 |
 | `⋯` → **Merge with…** | Pick a duplicate, choose or edit the combined text; the other is archived with a `supersedes` link. Both histories stay. | Agreed, done | 3 |
 | `⋯` → **Archive** / **Restore** | Hides it from the space, search and briefings, or brings it back. | Proposed, done | 3 |
-| `⋯` → **Delete forever** (archived only) | Removes it and all its versions after a confirm. App only. | Agreed, done | 3 |
+| `⋯` → **Delete forever** (archived only) | Removes it and all its versions after a confirm. App only. Its own reference log goes too, with every web link, path, PR and commit it cited that nothing else refers to. A stored file it cited goes once nothing else refers to it and no backup still holds it. Other memories that cited it keep their history, which then reads "Now deleted". | Agreed, done | 3 |
 | Close (×) | Closes the panel. | Proposed, done | 3 |
 
 ### 6.4 (merged into 6.3)

@@ -15,15 +15,17 @@ those headings into coloured tags. A tag with no section here makes no release.
   small revisions folded between them, and you pick the kind when you edit.
 - **Evidence stays with the memory.** Agents can attach PRs, commits, files, links, documents,
   skills, handoffs and other memories. The reading panel's **Connections** shows each one with its
-  state when it was recorded and now. Small files are copied into Kepler, large ones are
-  referenced where they are, and links are never fetched: a web link asks before it opens.
+  state when it was recorded and now. When you have given that agent access to the folder, a
+  small file is copied into Kepler and a large one is referenced where it is; otherwise Kepler
+  keeps only the file's path. Links are never fetched: a web link asks before it opens.
 - **Sessions and skills behind a memory.** Each version records the session it came from when
   Kepler can tell for certain. **From the session** lists the skills that session used, with the
   exact version when the text matches.
 - **Dependencies.** A memory can depend on another. When that one's answer changes, briefings and
   search say "dependency changed" and the space rings the memory.
-- **What a session did and was told.** Sessions record the commits and PRs they made (Claude Code
-  and Codex) and the exact briefing they received.
+- **What a session did and was told.** Claude Code sessions record the exact briefing they
+  received; Claude Code and Codex sessions record the commits and PRs they made. Agents read them
+  through `memory_trace` and `session_get`.
 - **One memory, more than one topic.** A memory that belongs to two subjects, such as a deploy
   failure caused by a database migration, keeps its home topic and can be listed in up to three
   other topics as well, without a copy. Select memories in a topic and choose **Also list in…**;
