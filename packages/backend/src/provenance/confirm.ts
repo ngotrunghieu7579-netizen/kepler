@@ -2,28 +2,13 @@
 // Kepler attributed to a Claude Code session automatically carries the MCP call's tool_use id, and
 // a call's id is written to exactly one session's transcript. So when session B is captured and one
 // of its calls stamped a version with another session S, that guess was wrong (a reused process
-// id, a stale live-session record): unless S's own copy holds the call too (a fork copies history),
-// the version's session is cleared. Only positive proof clears; a call found nowhere stays as is.
-import { existsSync } from "node:fs";
+// id, a stale live-session record): unless S's own transcript holds the call too (a fork copies
+// history), the version's session is cleared. S's transcript is read as it is now, never from an
+// older copy that may predate the call. Only positive proof clears; a call found nowhere stays as is.
 import type { Db } from "../db/connection.js";
-import { resolveInsideDataDir } from "../db/safe-ids.js";
-import { readTranscriptFile, scanEntries } from "../transcripts/read.js";
-import { toolUseIds } from "../transcripts/tool-calls.js";
 
-/** The ids of S's calls from Kepler's copy of its transcript; null when the copy can't be read. */
-function storedCalls(db: Db, dataDir: string, sessionId: string): Set<string> | null {
-  const row = db.prepare("select transcript_path from session where id = ?").get(sessionId) as
-    | { transcript_path: string | null }
-    | undefined;
-  if (!row?.transcript_path) return null;
-  const copy = resolveInsideDataDir(dataDir, row.transcript_path);
-  if (!copy || !existsSync(copy)) return null;
-  try {
-    return toolUseIds(scanEntries(readTranscriptFile(copy)).entries);
-  } catch {
-    return null;
-  }
-}
+/** Every tool call session S has made, from its current files; null when they can't be read now. */
+export type SessionEvidence = (sessionId: string) => ReadonlySet<string> | null;
 
 /**
  * Records which of session B's calls wrote memory versions, then clears the automatic session of
@@ -32,9 +17,9 @@ function storedCalls(db: Db, dataDir: string, sessionId: string): Set<string> | 
  */
 export function confirmAutomaticSessions(
   db: Db,
-  dataDir: string,
   sessionId: string,
   calls: ReadonlySet<string>,
+  evidenceOf: SessionEvidence,
 ): string[] {
   const wrote = db.prepare("select 1 from memory_version where tool_use_id = ? limit 1");
   const remember = db.prepare(
@@ -61,10 +46,10 @@ export function confirmAutomaticSessions(
   const clear = db.prepare(
     "update memory_version set session_id = null, attribution = null where rowid = ?",
   );
-  const copies = new Map<string, Set<string> | null>();
+  const copies = new Map<string, ReadonlySet<string> | null>();
   const lines: string[] = [];
   for (const v of suspects) {
-    if (!copies.has(v.session_id)) copies.set(v.session_id, storedCalls(db, dataDir, v.session_id));
+    if (!copies.has(v.session_id)) copies.set(v.session_id, evidenceOf(v.session_id));
     const own = copies.get(v.session_id);
     if (own === null || own === undefined || own.has(v.tool_use_id)) continue; // can't tell, or a fork
     clear.run(v.rowid);

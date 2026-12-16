@@ -210,7 +210,9 @@ export function captureSession(
     });
     if (scan) {
       recordSessionSkills(db, sessionId, skills);
-      corrected = confirmAutomaticSessions(db, store.dataDir, sessionId, callIds);
+      corrected = confirmAutomaticSessions(db, sessionId, callIds, (s) =>
+        sessionEvidence(store, sourceDir, s),
+      );
     }
 
     if (session.endedAt === null) return;
@@ -223,6 +225,32 @@ export function captureSession(
     }
   });
   for (const line of corrected) appendLog(store.dataDir, "sessions.log", line);
+}
+
+/**
+ * Every tool call a Claude Code session has made, read as it is now: from Claude's file and its
+ * subagents' files while they exist (a live or resumed session may have moved past Kepler's copy),
+ * else from Kepler's copy, which is then final. Null when neither can be read.
+ */
+function sessionEvidence(store: Store, sourceDir: string, sessionId: string): Set<string> | null {
+  const row = store.db
+    .prepare("select source_path, transcript_path from session where id = ?")
+    .get(sessionId) as { source_path: string | null; transcript_path: string | null } | undefined;
+  if (!row) return null;
+  try {
+    const source = row.source_path;
+    if (source && isTranscriptFileIn(sourceDir, source) && existsSync(source)) {
+      const ids = toolUseIds(scanEntries(readTranscriptFile(source)).entries);
+      return withSubagentCalls(ids, join(dirname(source), sessionId, "subagents"));
+    }
+    const copy = row.transcript_path
+      ? resolveInsideDataDir(store.dataDir, row.transcript_path)
+      : null;
+    if (!copy || !existsSync(copy)) return null;
+    return toolUseIds(scanEntries(readTranscriptFile(copy)).entries);
+  } catch {
+    return null;
+  }
 }
 
 /**

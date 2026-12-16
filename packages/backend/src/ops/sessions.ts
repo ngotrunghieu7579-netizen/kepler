@@ -175,15 +175,18 @@ export function saveSessionSummary(
       )
       .run({ id, client: caller, projectId, title: input.title, now });
     // The summary is that session's own: its version 1 is attributed to it.
-    const summary = withVersionProvenance({ sessionId: id, attribution: "automatic" }, () =>
-      saveMemoryRow(store.db, caller, {
-        title: input.title,
-        body: input.summary,
-        kind: "session_summary",
-        pinned: false,
-        projectId,
-        sessionId: id,
-      }),
+    // The caller's tool call belongs to the caller's session, not to this new one.
+    const summary = withVersionProvenance(
+      { sessionId: id, attribution: "automatic", toolUseId: null },
+      () =>
+        saveMemoryRow(store.db, caller, {
+          title: input.title,
+          body: input.summary,
+          kind: "session_summary",
+          pinned: false,
+          projectId,
+          sessionId: id,
+        }),
     );
     store.db.prepare("update session set summary_memory_id = ? where id = ?").run(summary.id, id);
     return { session: requireSession(store.db, id), summary, hint: SUMMARY_HINT };

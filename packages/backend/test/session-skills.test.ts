@@ -1,4 +1,12 @@
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -280,5 +288,85 @@ describe("automatic session corrected at capture (B1)", () => {
     writeFileSync(join(slug, `${s}.jsonl`), more + more);
     captureSession(store, { sessionId: s }, { projectsDir: projects });
     expect(versionOf(store, id)).toMatchObject({ sessionId: s, attribution: "automatic" });
+  });
+  it("a fork captured first never clears a call its source made after Kepler's last copy", async () => {
+    const store = freshStore();
+    const s = "91111111-2222-3333-4444-555555555555";
+    const fork = "92222222-2222-3333-4444-555555555555";
+    const projects = mkdtempSync(join(tmpdir(), "projects-"));
+    const slug = join(projects, "slug");
+    mkdirSync(slug);
+    const line = (o: Record<string, unknown>) => `${JSON.stringify(o)}\n`;
+    const user = (id: string) =>
+      line({
+        type: "user",
+        sessionId: id,
+        timestamp: "2026-12-16T12:00:00.000Z",
+        message: { role: "user", content: "go" },
+      });
+    const call = (id: string, toolUseId: string) =>
+      line({
+        type: "assistant",
+        sessionId: id,
+        timestamp: "2026-12-16T12:00:01.000Z",
+        message: {
+          role: "assistant",
+          content: [
+            { type: "tool_use", id: toolUseId, name: "mcp__kepler__memory_save", input: {} },
+          ],
+        },
+      });
+    writeFileSync(join(slug, `${s}.jsonl`), user(s));
+    captureSession(store, { sessionId: s }, { projectsDir: projects }); // a sweep, mid-session
+    const save = await connect(store, {}, () => s);
+    const id = await save("Right", "toolu_X");
+    appendFileSync(join(slug, `${s}.jsonl`), call(s, "toolu_X"));
+    writeFileSync(join(slug, `${fork}.jsonl`), user(fork) + call(fork, "toolu_X") + user(fork));
+    captureSession(store, { sessionId: fork }, { projectsDir: projects });
+    expect(versionOf(store, id)).toMatchObject({ sessionId: s, attribution: "automatic" });
+  });
+
+  it("a subagent's call stays proven when its files go and the session goes on", async () => {
+    const store = freshStore();
+    const s = "94444444-2222-3333-4444-555555555555";
+    const { projects, slug } = projectsWithFixture(s);
+    const sub = join(slug, s, "subagents");
+    mkdirSync(sub, { recursive: true });
+    writeFileSync(
+      join(sub, "agent-a1.jsonl"),
+      `${JSON.stringify({ type: "assistant", isSidechain: true, message: { role: "assistant", content: [{ type: "tool_use", id: "toolu_sub", name: "mcp__kepler__memory_save", input: {} }] } })}\n`,
+    );
+    const save = await connect(store, {}, () => s);
+    const id = await save("From a subagent", "toolu_sub");
+    captureSession(store, { sessionId: s }, { projectsDir: projects });
+    rmSync(sub, { recursive: true });
+    appendFileSync(join(slug, `${s}.jsonl`), readFileSync(FIXTURE, "utf8"));
+    captureSession(store, { sessionId: s }, { projectsDir: projects });
+    expect(versionOf(store, id)).toMatchObject({ sessionId: s, attribution: "automatic" });
+  });
+
+  it("a summary saved for a new session does not carry the caller's tool call", async () => {
+    const store = freshStore();
+    const server = createMcpServer({
+      store,
+      env: {},
+      sessionResolver: { name: "t", resolve: () => null },
+    });
+    const [c, sv] = InMemoryTransport.createLinkedPair();
+    await server.connect(sv);
+    const client = new Client({ name: "claude-code", version: "1.0.0" });
+    await client.connect(c);
+    const r = (await client.callTool({
+      name: "session_save_summary",
+      arguments: { title: "T", summary: "S" },
+      _meta: { "claudecode/toolUseId": "toolu_sum" },
+    })) as { content: { text: string }[] };
+    const summaryId = JSON.parse(r.content[0]?.text ?? "null").summary.id as string;
+    expect(
+      store.db
+        .prepare("select tool_use_id from memory_version where memory_id = ?")
+        .pluck()
+        .get(summaryId),
+    ).toBeNull();
   });
 });
