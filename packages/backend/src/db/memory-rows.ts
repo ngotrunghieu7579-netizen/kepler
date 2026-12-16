@@ -90,10 +90,24 @@ export function writeVersion(
   });
 }
 
-export function listVersions(db: Db, memoryId: string): MemoryVersion[] {
+/** Oldest first; every version unless filtered by change or paged by offset and limit. */
+export function listVersions(
+  db: Db,
+  memoryId: string,
+  page: { change?: ChangeTag; offset?: number; limit?: number } = {},
+): MemoryVersion[] {
   const rows = db
-    .prepare("select * from memory_version where memory_id = ? order by version")
-    .all(memoryId) as {
+    .prepare(
+      `select * from memory_version where memory_id = ? and (? is null or change = ?)
+        order by version limit ? offset ?`,
+    )
+    .all(
+      memoryId,
+      page.change ?? null,
+      page.change ?? null,
+      page.limit ?? -1,
+      page.offset ?? 0,
+    ) as {
     version: number;
     title: string;
     body: string;

@@ -11,6 +11,7 @@ import {
   getMemoryDetail,
   idInput,
   memoryHistory,
+  memoryHistoryInput,
   restoreMemory,
   restoreMemoryVersion,
   restoreVersionInput,
@@ -158,8 +159,8 @@ export const memoryTools: ToolDef[] = [
     name: "memory_history",
     title: "Show a memory's history",
     description:
-      "List the earlier versions of a memory with who changed it and when. Use it to see why a memory reads as it does before changing it or restoring a version.",
-    input: idInput,
+      "List the earlier versions of a memory with who changed it and when. Use it to see why a memory reads as it does before changing it or restoring a version. Pass change evolution to see only the versions where the answer changed, and offset and limit to page.",
+    input: memoryHistoryInput,
     op: memoryHistory,
     writes: false,
   }),

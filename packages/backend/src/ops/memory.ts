@@ -623,10 +623,25 @@ export function restoreMemory(store: Store, caller: Caller, raw: MemoryIdInput):
   return writeTx(store, () => applyMemoryUpdate(store.db, caller, id, { archived: false }, null));
 }
 
-export function memoryHistory(store: Store, _caller: Caller, raw: MemoryIdInput): MemoryVersion[] {
-  const { id } = idInput.parse(raw);
+export const memoryHistoryInput = idInput.extend({
+  change: z
+    .enum(["revision", "evolution"])
+    .optional()
+    .describe("Only versions of this kind; evolution shows where the answer changed"),
+  offset: z.number().int().min(0).optional().describe("Versions to skip, oldest first"),
+  limit: z.number().int().min(1).max(200).optional().describe("Most versions to return"),
+});
+export type MemoryHistoryInput = z.input<typeof memoryHistoryInput>;
+
+/** Oldest first. With no filter or page, every version, as before. */
+export function memoryHistory(
+  store: Store,
+  _caller: Caller,
+  raw: MemoryHistoryInput,
+): MemoryVersion[] {
+  const { id, change, offset, limit } = memoryHistoryInput.parse(raw);
   requireMemory(store.db, id);
-  return listVersions(store.db, id);
+  return listVersions(store.db, id, { change, offset, limit });
 }
 
 export const restoreVersionInput = idInput.extend({

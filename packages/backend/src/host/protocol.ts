@@ -50,6 +50,7 @@ import type {
   ForgetMemoryInput,
   ListMemoriesInput,
   ListMemoryRowsInput,
+  MemoryHistoryInput,
   MemoryIdInput,
   MemoryListRow,
   RestoreMemoryVersionInput,
@@ -193,6 +194,7 @@ export type {
   ListSessionRowsInput,
   Memory,
   MemoryDetail,
+  MemoryHistoryInput,
   MemoryIdInput,
   MemoryListRow,
   MemoryNeighbours,
@@ -274,7 +276,7 @@ export interface HostApi {
   updateMemory(params: UpdateMemoryInput): Memory;
   archiveMemory(params: ForgetMemoryInput): Memory;
   restoreMemory(params: MemoryIdInput): Memory;
-  memoryHistory(params: MemoryIdInput): MemoryVersion[];
+  memoryHistory(params: MemoryHistoryInput): MemoryVersion[];
   restoreMemoryVersion(params: RestoreMemoryVersionInput): Memory;
   linkMemories(params: LinkMemoriesInput): LinkView;
   unlinkMemories(params: UnlinkMemoriesInput): { removed: number };
