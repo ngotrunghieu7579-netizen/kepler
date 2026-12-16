@@ -62,6 +62,10 @@ export function placeRing(el: HTMLElement, skip: boolean, x: number, y: number, 
 }
 
 /** The ring's mark with words, for the hover card and the list rows. */
-export function DependencyChanged() {
-  return <span className={styles.changed}>Dependency changed</span>;
+export function DependencyChanged({ id }: { id?: string }) {
+  return (
+    <span id={id} className={styles.changed}>
+      Dependency changed
+    </span>
+  );
 }

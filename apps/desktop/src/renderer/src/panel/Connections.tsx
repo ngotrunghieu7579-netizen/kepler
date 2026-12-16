@@ -329,6 +329,11 @@ export function Connections({ detail }: { detail: MemoryDetail }) {
         )}
       </div>
       {links.length === 0 && !adding && <p className={styles.empty}>No connections yet.</p>}
+      {trace.isError && links.length > 0 && (
+        // Without the trace, references show by name only, and a PR, commit or web link sits
+        // under Files: say why.
+        <p className={styles.empty}>Couldn't check these references.</p>
+      )}
       {memoryRows.length > 0 && (
         <Group name="Memories">
           {memoryRows.map(({ link: l, ref }) => (

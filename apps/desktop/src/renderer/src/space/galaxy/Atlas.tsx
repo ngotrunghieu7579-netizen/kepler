@@ -149,9 +149,8 @@ export function Atlas({
       selected,
       paused,
       rings,
-      changed,
     }),
-    [still, topic, focus, request, inspection, selected, paused, memory, reader, changed],
+    [still, topic, focus, request, inspection, selected, paused, memory, reader],
   );
   const level = pair
     ? "link/" + pair.join("/")
@@ -457,7 +456,7 @@ export function Atlas({
         >
           <color attach="background" args={[palette.void]} />
           <Suspense fallback={null}>
-            <Layer scene={scene} api={api} lit={lit} />
+            <Layer scene={scene} api={api} lit={lit} changed={changed} />
           </Suspense>
           <QualityMeter />
           <ContextWatch dispatch={dispatch} />

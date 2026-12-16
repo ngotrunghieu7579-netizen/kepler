@@ -366,6 +366,7 @@ function Fold({
         id={id}
         className={styles.foldButton}
         aria-expanded={unfolded}
+        aria-controls={unfolded ? `${id}-revisions` : undefined}
         onClick={onFold}
       >
         <span className={styles.chevron} data-open={unfolded ? "" : undefined}>
@@ -374,7 +375,7 @@ function Fold({
         {revisionCount(count)}
       </button>
       {unfolded && (
-        <ol className={styles.revisions} aria-labelledby={id}>
+        <ol id={`${id}-revisions`} className={styles.revisions} aria-labelledby={id}>
           {children}
         </ol>
       )}

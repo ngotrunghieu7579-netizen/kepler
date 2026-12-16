@@ -35,8 +35,6 @@ export interface API extends FrameState {
   inspection: string | null;
   /** The hollow rings (DependencyRings), by memory id: placed here with the points. */
   rings: RefObject<Map<string, HTMLSpanElement>>;
-  /** The memories whose dependency evolved since. */
-  changed: ReadonlySet<string>;
 }
 function labelNode(
   n: Body,
@@ -92,7 +90,18 @@ function labelNode(
   title.style.bottom = i === 3 ? "calc(100% + 4px)" : "auto";
 }
 
-export function Layer({ scene, api, lit }: { scene: Galaxy; api: API; lit: string | null }) {
+export function Layer({
+  scene,
+  api,
+  lit,
+  changed,
+}: {
+  scene: Galaxy;
+  api: API;
+  lit: string | null;
+  /** The memories whose dependency evolved since: only the dev hook reads it. */
+  changed: ReadonlySet<string>;
+}) {
   const size = TIERS[useEffectiveTier()].textureSize;
   const maps = useMemo(() => surfaceMaps(size), [size]);
   const textures = useLoader(TextureLoader, maps);
@@ -127,12 +136,18 @@ export function Layer({ scene, api, lit }: { scene: Galaxy; api: API; lit: strin
   useEffect(() => {
     const hook = devHook();
     // Nothing until this scene has had a frame: before it, its bodies and rings are not placed.
-    hook.moons = () => (drawn.current === scene ? galaxyMoons(scene, api.changed) : []);
-    hook.point = (x, z) => {
+    const moons = () => (drawn.current === scene ? galaxyMoons(scene, changed) : []);
+    const point = (x: number, z: number) => {
       const { camera, size } = fiber();
       return galaxyPoint(scene, camera, size, x, z);
     };
-  }, [scene, api.changed, fiber]);
+    hook.moons = moons;
+    hook.point = point;
+    return () => {
+      if (hook.moons === moons) hook.moons = undefined;
+      if (hook.point === point) hook.point = undefined;
+    };
+  }, [scene, changed, fiber]);
   useFrame(({ camera, invalidate, size: { width: w, height: h, left, top } }, dt) => {
     const { focus, topic, inspection, request, time, memory, reader } = api;
     // Let the reader settle into stillness. Its flight clock remains

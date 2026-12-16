@@ -376,6 +376,15 @@ describe("Connections", () => {
     );
   });
 
+  it("a trace that fails says the references couldn't be checked", async () => {
+    host.handlers.memoryTrace = () => {
+      throw new Error("database is locked");
+    };
+    render(wrap(<Connections detail={detail()} />));
+    expect(await screen.findByText("Couldn't check these references.")).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Memories" })).toBeTruthy();
+  });
+
   it("without a trace, memories still show with their controls, and sessions and documents by name", async () => {
     host.handlers.memoryTrace = () => null as unknown as MemoryTrace;
     render(wrap(<Connections detail={detail()} />));
@@ -436,6 +445,34 @@ describe("ReferencePreview", () => {
       expect(parts()[0]?.length).toBe(1);
       view.unmount();
     }
+  });
+
+  it("a part that fails, or a file that comes up short, is a card and never a broken picture", async () => {
+    blobs();
+    const big = Buffer.alloc(Math.floor(1.5 * MiB));
+    PNG.copy(big);
+    const serve = stored(big, "image/png");
+    // The second part fails.
+    host.handlers.memoryAttachmentPart = (p) => {
+      if ((p.offset as number | undefined) === MiB) throw new Error("read failed");
+      return serve(p);
+    };
+    const failed = render(
+      wrap(<ReferencePreview memoryId="dep" attachmentId={`${IMAGE_ID}-fail`} filename="a.png" />),
+    );
+    expect(await failed.findByText("PNG image")).toBeTruthy();
+    expect(failed.queryByRole("img")).toBeNull();
+    failed.unmount();
+    // The second part is empty: the file is shorter than its size said.
+    host.handlers.memoryAttachmentPart = (p) =>
+      (p.offset as number | undefined) === MiB
+        ? { mime: "image/png", size: big.length, offset: MiB, data: "" }
+        : serve(p);
+    const short = render(
+      wrap(<ReferencePreview memoryId="dep" attachmentId={`${IMAGE_ID}-short`} filename="b.png" />),
+    );
+    expect(await short.findByText("PNG image, 1.5 MB")).toBeTruthy();
+    expect(short.queryByRole("img")).toBeNull();
   });
 
   it("a file Kepler doesn't store is a card from its name alone", async () => {

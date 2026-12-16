@@ -141,6 +141,7 @@ describe("History as a timeline", () => {
 
     const folded = screen.getByRole("button", { name: "1 revision" });
     expect(folded.getAttribute("aria-expanded")).toBe("false");
+    expect(folded.getAttribute("aria-controls")).toBeNull();
     // The fold sits in the entry the revisions led to, and is not a list item itself.
     expect(evolved.contains(folded)).toBe(true);
     expect(folded.closest("li")).toBe(evolved);
@@ -148,6 +149,7 @@ describe("History as a timeline", () => {
     expect(folded.getAttribute("aria-expanded")).toBe("true");
     expect(items(versions)).toHaveLength(3);
     const revisions = screen.getByRole("list", { name: "1 revision" });
+    expect(folded.getAttribute("aria-controls")).toBe(revisions.id);
     const [reworded] = items(revisions) as [HTMLElement];
     expect(within(reworded).getByRole("heading").textContent).toBe("Version 2");
     expect(reworded.textContent).not.toContain("Changed");

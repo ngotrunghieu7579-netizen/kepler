@@ -1,6 +1,6 @@
 import type { HostApi } from "@kepler/backend/protocol";
 import { useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, type ReactNode, useMemo, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useMemo, useState } from "react";
 import {
   BackIcon,
   ChevronIcon,
@@ -99,6 +99,7 @@ export function MapPanel({
   const memories = useMemories({ project: star.projectId });
   const groups = groupRows(memories.data ?? []);
   const changed = useMemo(() => dependencyChangedIds([star]), [star]);
+  const panelId = useId();
   const sessions = groups.find((g) => g.key === "session_summary")?.rows ?? [];
   const [busy, working] = useState(false);
   const [error, warn] = useState("");
@@ -423,10 +424,19 @@ export function MapPanel({
                         )
                       }
                     />
-                    <button type="button" data-row-id={m.id} onClick={() => read(m.id)}>
+                    <button
+                      type="button"
+                      data-row-id={m.id}
+                      aria-describedby={
+                        m.dependencyChanged === true ? `${panelId}-changed-${m.id}` : undefined
+                      }
+                      onClick={() => read(m.id)}
+                    >
                       {m.title}
                     </button>
-                    {m.dependencyChanged === true && <DependencyChanged />}
+                    {m.dependencyChanged === true && (
+                      <DependencyChanged id={`${panelId}-changed-${m.id}`} />
+                    )}
                   </div>
                 ))}
                 {shown.length < rows.length && (

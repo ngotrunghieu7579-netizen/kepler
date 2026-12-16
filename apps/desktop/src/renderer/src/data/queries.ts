@@ -273,7 +273,8 @@ export function useRefreshReferences(id: string) {
     asked.current = true;
     rpc.call("refreshReferences", { id }).then(
       () => client.invalidateQueries({ queryKey: keys.memoryTrace(id) }),
-      () => {},
+      // The states stay as they were; the reason (a GitHub policy, the network) goes to the log.
+      (err: unknown) => console.warn("[references] Couldn't refresh the PR states:", err),
     );
   }, [citesPulls, id, client]);
 }

@@ -258,6 +258,10 @@ describe("the words", () => {
     const entry = open.parentElement as HTMLElement;
     expect(within(entry).getByText("Dependency changed")).toBeTruthy();
     expect(open.textContent).toBe("Logout clears the cookie");
+    // A screen reader on the button hears the words too.
+    const words = within(entry).getByText("Dependency changed");
+    expect(open.getAttribute("aria-describedby")).toBe(words.id);
+    expect(words.id).not.toBe("");
     const other = screen.getByRole("button", { name: "Auth uses sessions" });
     expect((other.parentElement as HTMLElement).textContent).not.toContain("Dependency changed");
   });
