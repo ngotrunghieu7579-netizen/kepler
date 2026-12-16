@@ -4,6 +4,7 @@
 import { spawn } from "node:child_process";
 import { endLiveSession, parsePid } from "../db/live-sessions.js";
 import { openStore, writeTx } from "../db/open.js";
+import { resolveDataDir } from "../db/paths.js";
 import { isValidSessionId } from "../db/safe-ids.js";
 import { recordSessionEnd } from "../db/session-writes.js";
 import { enqueue } from "../jobs/queue.js";
@@ -52,9 +53,14 @@ export function sessionEnd(
   const env = options.env ?? process.env;
   if (env.KEPLER_SUMMARIZER === "1") return;
   try {
-    record(input, options.now ?? new Date(), env);
+    record(input, options.now ?? new Date());
   } catch {
     // Silent: a hook must never fail Claude Code's exit.
+  }
+  try {
+    forgetLiveSession(input, env);
+  } catch {
+    // Same; the sweep removes the record once this claude.exe exits.
   }
   try {
     (options.startWorker ?? startDetachedWorker)(keplerScript, env);
@@ -63,7 +69,7 @@ export function sessionEnd(
   }
 }
 
-function record(input: SessionEndInput, now: Date, env: NodeJS.ProcessEnv): void {
+function record(input: SessionEndInput, now: Date): void {
   const id = text(input.session_id);
   if (!id || !isValidSessionId(id)) return; // a hostile or odd id never becomes a row or a file name
   const store = openStore({ busyTimeoutMs: BUSY_TIMEOUT_MS });
@@ -77,12 +83,17 @@ function record(input: SessionEndInput, now: Date, env: NodeJS.ProcessEnv): void
       });
       enqueue(store.db, "capture_session", { sessionId: id });
     });
-    // /clear ends the old session just before the new one starts: only drop a record naming this one.
-    const pid = parsePid(env.CLAUDE_PID);
-    if (pid !== null) endLiveSession(store.dataDir, pid, id);
   } finally {
     store.close();
   }
+}
+
+/** Drops this session's live-sessions record (its own file only, so /clear's next session keeps its). */
+function forgetLiveSession(input: SessionEndInput, env: NodeJS.ProcessEnv): void {
+  const id = text(input.session_id);
+  const pid = parsePid(env.CLAUDE_PID);
+  if (!id || !isValidSessionId(id) || pid === null) return;
+  endLiveSession(resolveDataDir(env), pid, id);
 }
 
 export function startDetachedWorker(

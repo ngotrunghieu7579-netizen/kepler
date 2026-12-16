@@ -78,8 +78,6 @@ function run(input: SessionStartInput, options: SessionStartOptions): string {
     // An id that is not a plain token is ignored: no row, and the briefing does not repeat it.
     const sessionId = rawSessionId !== null && isValidSessionId(rawSessionId) ? rawSessionId : null;
 
-    noteLiveSession(store.dataDir, options.env ?? process.env, sessionId, input.source, now);
-
     // Which project is this folder? A relative or missing path means none, and no guess.
     let folder: string | null = null;
     let projectId: string | null = null;
@@ -113,6 +111,8 @@ function run(input: SessionStartInput, options: SessionStartOptions): string {
           now,
         });
         previousActivityAt = recorded.previousActivityAt;
+        // Only a session Kepler has a row for may be attributed automatically.
+        noteLiveSession(store.dataDir, options.env ?? process.env, sessionId, input.source, now);
       } catch {
         previousActivityAt = null;
       }

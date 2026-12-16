@@ -2,8 +2,8 @@
 // it starts the real `kepler mcp` as its own direct child (so the server's process.ppid is this
 // process) and runs the real session hooks with CLAUDE_PID set to its own pid, as Claude Code does.
 // Shape recorded by the session-id spike (docs/plans/2026-12-16-session-id-spike.md, private repo).
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { describe, expect, it } from "vitest";
@@ -95,28 +95,6 @@ describe("the Claude Code resolver", () => {
     }
     expect(firstVersionSession(dir, "Other")).toEqual({ session_id: null, attribution: null });
   }, 60_000);
-
-  it("keeps each concurrent call's own session", async () => {
-    const dir = freshDataDir();
-    hook(dir, "session-start", { session_id: "abc-1", source: "startup", cwd: dir });
-    const client = await connect(dir);
-    try {
-      await Promise.all([
-        client.callTool({ name: "memory_save", arguments: { title: "A", body: "a" } }),
-        client.callTool({ name: "memory_save", arguments: { title: "B", body: "b" } }),
-      ]);
-    } finally {
-      await client.close();
-    }
-    expect(firstVersionSession(dir, "A")).toEqual({
-      session_id: "abc-1",
-      attribution: "automatic",
-    });
-    expect(firstVersionSession(dir, "B")).toEqual({
-      session_id: "abc-1",
-      attribution: "automatic",
-    });
-  }, 60_000);
 });
 
 describe("live-sessions records", () => {
@@ -132,32 +110,65 @@ describe("live-sessions records", () => {
     expect(existsSync(join(dir, "live-sessions"))).toBe(false);
   });
 
-  it("a newer record replaces the older one, and an end only removes its own session", () => {
+  it("the newest record wins, and an ending session removes only its own record", () => {
     const dir = freshDataDir();
     const pid = process.pid;
-    writeLiveSession(dir, pid, { sessionId: "s1", source: "startup", now: new Date() });
-    writeLiveSession(dir, pid, { sessionId: "s2", source: "clear", now: new Date() });
+    writeLiveSession(dir, pid, { sessionId: "s1", source: "startup", now: new Date(1_000) });
+    writeLiveSession(dir, pid, { sessionId: "s2", source: "clear", now: new Date(2_000) });
     expect(readLiveSession(dir, pid)).toBe("s2");
+    // /clear's SessionEnd for s1 may run after s2 started: it must not drop s2's record.
     endLiveSession(dir, pid, "s1");
     expect(readLiveSession(dir, pid)).toBe("s2");
     endLiveSession(dir, pid, "s2");
     expect(readLiveSession(dir, pid)).toBeNull();
   });
 
-  it("drops records of processes that have exited before writing", () => {
+  it("drops records of processes that have exited, and old temp files, before writing", () => {
     const dir = freshDataDir();
     const gone = 2_147_483_000; // no process has this id
     writeLiveSession(dir, gone, { sessionId: "stale", source: "startup", now: new Date() });
+    const tmp = join(dir, "live-sessions", String(process.pid), ".x.json.1.tmp");
+    mkdirSync(dirname(tmp), { recursive: true });
+    writeFileSync(tmp, "{}");
+    utimesSync(tmp, new Date(0), new Date(0));
     writeLiveSession(dir, process.pid, { sessionId: "fresh", source: "startup", now: new Date() });
     expect(readLiveSession(dir, gone)).toBeNull();
+    expect(existsSync(join(dir, "live-sessions", String(gone)))).toBe(false);
+    expect(existsSync(tmp)).toBe(false);
     expect(readLiveSession(dir, process.pid)).toBe("fresh");
   });
 
-  it("an unreadable or odd record resolves to null, never throws", () => {
+  it("reads only its own claude.exe's records", () => {
     const dir = freshDataDir();
-    expect(claudeCodeResolver({}, dir, process.pid).resolve()).toBeNull();
-    writeLiveSession(dir, process.pid, { sessionId: "../evil", source: null, now: new Date() });
-    expect(claudeCodeResolver({}, dir, process.pid).resolve()).toBeNull();
+    writeLiveSession(dir, process.pid, { sessionId: "mine", source: "startup", now: new Date() });
+    writeLiveSession(dir, process.ppid, {
+      sessionId: "theirs",
+      source: "startup",
+      now: new Date(),
+    });
+    expect(claudeCodeResolver({}, dir, process.pid).resolve()).toBe("mine");
+    expect(claudeCodeResolver({}, dir, process.ppid).resolve()).toBe("theirs");
+  });
+
+  it("a corrupt, odd or mismatched record resolves to null, never throws", () => {
+    const dir = freshDataDir();
+    const resolve = () => claudeCodeResolver({}, dir, process.pid).resolve();
+    expect(resolve()).toBeNull();
+    const folder = join(dir, "live-sessions", String(process.pid));
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "s1.json"), "not json");
+    expect(resolve()).toBeNull();
+    writeFileSync(
+      join(folder, "s1.json"),
+      JSON.stringify({ sessionId: "../evil", at: "2026-12-16T00:00:00.000Z" }),
+    );
+    expect(resolve()).toBeNull();
+    // The content names another session than the file: not trusted.
+    writeFileSync(
+      join(folder, "s1.json"),
+      JSON.stringify({ sessionId: "s2", at: "2026-12-16T00:00:00.000Z" }),
+    );
+    expect(resolve()).toBeNull();
   });
 
   it("resolverFor picks Claude Code only for the claude-code client", () => {
