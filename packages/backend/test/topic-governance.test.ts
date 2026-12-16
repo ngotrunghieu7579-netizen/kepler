@@ -606,7 +606,7 @@ describe("edge cases the review asked about", () => {
       return listTopics(store, "user", {});
     })();
     store.db.exec(
-      "drop trigger topic_pending_moved; drop table topic_pending; drop table topic_alias; pragma user_version = 9",
+      "drop trigger topic_pending_moved; drop table topic_pending; drop table topic_alias; drop index memory_version_session; drop index memory_version_evolution; alter table memory_version drop column change; alter table memory_version drop column session_id; alter table memory_version drop column attribution; alter table memory_version drop column tool_use_id; pragma user_version = 9",
     );
     store.close();
     store = openStore({ dataDir });

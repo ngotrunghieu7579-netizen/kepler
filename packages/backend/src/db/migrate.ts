@@ -12,6 +12,7 @@ import m0010 from "./migrations/0010_topic_aliases.sql";
 import m0011 from "./migrations/0011_conflict_reviews.sql";
 import m0012 from "./migrations/0012_topic_refs.sql";
 import m0013 from "./migrations/0013_handoffs.sql";
+import m0014 from "./migrations/0014_version_provenance.sql";
 
 /** Numbered migrations, in order. Index + 1 is the schema version it brings the database to. */
 const MIGRATIONS: readonly string[] = [
@@ -30,6 +31,8 @@ const MIGRATIONS: readonly string[] = [
   m0012,
   // Earlier Handoffs previews used version 12. Both migrations are idempotent.
   `${m0012}\n${m0013}`,
+  // Not re-runnable (alter table add column): never combine with an older entry.
+  m0014,
 ];
 
 /** The schema version this code was written for. */
@@ -50,6 +53,10 @@ export function migrate(db: Db): number {
 
   let found = 0;
   db.transaction(() => {
+    // A restore copies an older file under a live connection, whose cached schema is then stale.
+    // Reading the catalogue inside the lock makes SQLite reload it, so a migration that is not
+    // re-runnable (alter table add column) sees the real columns.
+    db.prepare("select count(*) from sqlite_master").pluck().get();
     found = schemaVersion(db);
     for (let v = found; v < SCHEMA_VERSION; v++) {
       db.exec(MIGRATIONS[v] as string);

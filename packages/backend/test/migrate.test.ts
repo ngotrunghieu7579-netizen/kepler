@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
-import { openConnection } from "../src/db/connection.js";
+import { type Db, openConnection } from "../src/db/connection.js";
 import { SCHEMA_VERSION } from "../src/db/migrate.js";
 import m0001 from "../src/db/migrations/0001_init.sql";
 import m0002 from "../src/db/migrations/0002_core.sql";
@@ -81,7 +81,14 @@ describe("migrations", () => {
  values ('s1',1,'Writer','Write','hash','2026-12-01');`);
       const snapshot = (conn: typeof db) =>
         ["memory", "memory_version", "skill", "skill_version"].map((table) =>
-          conn.prepare(`select rowid,* from ${table}`).all(),
+          conn
+            .prepare(
+              // 0014 adds provenance columns to memory_version; compare only the columns that existed before it.
+              table === "memory_version"
+                ? "select rowid,memory_id,version,title,body,kind,scope,project_id,pinned,archived,changed_by,reason,created_at from memory_version"
+                : `select rowid,* from ${table}`,
+            )
+            .all(),
         );
       const before = snapshot(db);
       db.close();
@@ -188,7 +195,7 @@ describe("migrations", () => {
         "topic_ref",
       ]),
     );
-    expect(SCHEMA_VERSION).toBe(13);
+    expect(SCHEMA_VERSION).toBe(14);
   });
 
   it("migrates a scaffold (version 1) database and keeps its memories searchable", () => {
@@ -402,6 +409,13 @@ describe("the schema messages say it plainly (review, fix round 1)", () => {
   });
 });
 
+/** Undoes migration 0014 on a store opened at the current schema, so a test can rewind user_version and re-run from an older step. */
+function dropProvenance(db: Db) {
+  db.exec(
+    "drop index memory_version_session; drop index memory_version_evolution; alter table memory_version drop column change; alter table memory_version drop column session_id; alter table memory_version drop column attribution; alter table memory_version drop column tool_use_id;",
+  );
+}
+
 it.each([9, 10])(
   "upgrades topic governance schema %i with conflict history and preserves pending placement",
   (version) => {
@@ -411,6 +425,7 @@ it.each([9, 10])(
     before.db.exec(
       "drop trigger review_version; drop trigger review_unlink; drop trigger review_project; drop trigger review_replacer_archived; drop table conflict_action; drop table conflict_review;",
     );
+    dropProvenance(before.db);
     if (version === 9)
       before.db.exec(
         "drop table topic_pending;drop table topic_alias;drop trigger topic_pending_moved;",
@@ -453,6 +468,7 @@ it("keeps single-topic data when upgrading to 0012", () => {
   before.db.exec(
     "drop trigger topic_ref_needs_home; drop trigger topic_ref_not_home; drop trigger topic_ref_same_scope; drop trigger topic_ref_home_moved; drop trigger topic_ref_home_dropped; drop trigger unref_moved_memory; drop trigger ref_added; drop trigger ref_changed; drop trigger ref_removed; drop table topic_ref;",
   );
+  dropProvenance(before.db);
   before.db.pragma("user_version=11");
   before.close();
   for (let run = 0; run < 2; run++) {
