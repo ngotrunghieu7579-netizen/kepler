@@ -27,7 +27,9 @@ export const memoryTraceInput = idInput.extend({
     .int()
     .min(1)
     .optional()
-    .describe("Rebuild what it said and cited at this version"),
+    .describe(
+      "Rebuild what it said and cited at this version, as it stood until the next version replaced it",
+    ),
   include: z
     .array(z.enum(PARTS))
     .min(1)
