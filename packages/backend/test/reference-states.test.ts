@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtempSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -162,5 +162,56 @@ describe("reference state texts", () => {
     expect(referenceState(store.db, store.dataDir, local, no).recorded).toBe(
       "demo.mp4, when recorded",
     );
+  });
+});
+
+describe("review fixes (Task 14)", () => {
+  it("a checkout git cannot read is unavailable, not missing; a real repo answers", () => {
+    const broken = mkdtempSync(join(tmpdir(), "broken-"));
+    mkdirSync(join(broken, ".git"));
+    expect(commitState("a".repeat(40), [broken])).toBe("unavailable");
+    expect(commitState("--help", [broken])).toBe("unavailable");
+    const repo = mkdtempSync(join(tmpdir(), "repo-"));
+    const git = (...a: string[]) =>
+      execFileSync("git", ["-C", repo, ...a], { encoding: "utf8" }).trim();
+    git("init", "-q");
+    git(
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@example.invalid",
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "x",
+    );
+    const head = git("rev-parse", "HEAD");
+    expect(commitState(head, [repo])).toBe("current");
+    expect(commitState("0".repeat(40), [repo])).toBe("missing");
+  });
+
+  it("a local file recorded without a grant is only present, never the same", () => {
+    const store = freshStore();
+    const dir = mkdtempSync(join(tmpdir(), "local-"));
+    const file = join(dir, "demo.mp4");
+    writeFileSync(file, "x");
+    const id = randomUUID();
+    store.db
+      .prepare(
+        "insert into attachment (id, kind, filename, mime, size, sha256, created_at, locator) values (?, 'local', 'demo.mp4', 'x', null, null, ?, ?)",
+      )
+      .run(id, new Date().toISOString(), file);
+    expect(
+      referenceState(
+        store.db,
+        store.dataDir,
+        { toType: "attachment", to: id, stamp: null, projectId: null },
+        yes,
+      ),
+    ).toMatchObject({
+      recorded: "demo.mp4, when recorded",
+      now: { state: "unavailable", text: "Now present" },
+    });
   });
 });

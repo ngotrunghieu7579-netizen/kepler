@@ -59,7 +59,8 @@ const now = (state: RefState, text: string) => ({ state, text });
 
 function parse<T>(json: string | null): Partial<T> {
   try {
-    return (json ? JSON.parse(json) : {}) as Partial<T>;
+    const v: unknown = json ? JSON.parse(json) : {};
+    return (v !== null && typeof v === "object" ? v : {}) as Partial<T>;
   } catch {
     return {};
   }
@@ -109,6 +110,7 @@ function skill(db: Db, ref: ReferenceRef): ReferenceState {
   const title = row?.name ?? "";
   if (!row || row.removed_at)
     return { type: "skill", title, recorded, now: now("missing", "Now removed") };
+  if (!hash) return { type: "skill", title, recorded, now: now("unavailable", "Now present") };
   return {
     type: "skill",
     title,
@@ -126,6 +128,13 @@ function handoff(db: Db, ref: ReferenceRef): ReferenceState {
     typeof rev === "number" ? `Revision ${rev}, when recorded` : "Recorded before stamps";
   const title = row?.title ?? "";
   if (!row) return { type: "handoff", title, recorded, now: now("missing", "Now deleted") };
+  if (typeof rev !== "number")
+    return {
+      type: "handoff",
+      title,
+      recorded,
+      now: now("unavailable", `Now revision ${row.revision}`),
+    };
   return {
     type: "handoff",
     title,
@@ -257,7 +266,10 @@ function attachment(
       };
     }
     case "managed": {
-      const recorded = `${a.filename}, ${formatSize(a.size ?? 0)}, when recorded`;
+      const recorded =
+        a.size === null
+          ? `${a.filename}, when recorded`
+          : `${a.filename}, ${formatSize(a.size)}, when recorded`;
       const root = join(dataDir, "attachments");
       const stored = existsSync(join(root, a.id)) && !existsSync(join(root, `${a.id}.purged`));
       return {
@@ -284,6 +296,15 @@ function attachment(
         size = statSync(a.locator).size;
       } catch {
         return { type: "file", title: a.filename, recorded, now: now("missing", "Now missing") };
+      }
+      // Recorded without a grant: nothing to compare with, so it can only be present.
+      if (a.size === null && a.sha256 === null) {
+        return {
+          type: "file",
+          title: a.filename,
+          recorded,
+          now: now("unavailable", "Now present"),
+        };
       }
       const sameSize = a.size === null || size === a.size;
       const same = sameSize && (a.sha256 === null || fileSha(a.locator) === a.sha256);
