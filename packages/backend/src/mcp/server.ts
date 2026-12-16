@@ -3,7 +3,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { DESKTOP_GUIDANCE, SAVE_GUIDANCE } from "../briefing/guidance.js";
 import type { Store } from "../db/open.js";
-import { accessFor, pathGranted } from "../handoffs/access.js";
+import { accessFor, type Grant, pathGranted } from "../handoffs/access.js";
 import { appendLog } from "../logs.js";
 import { resolverFor, type SessionResolver } from "../provenance/resolver.js";
 import { type Caller, CONNECT_CLIENTS } from "../types.js";
@@ -121,18 +121,23 @@ export function createMcpServer({
   // The resolver needs the client's name, known only after initialize; it is chosen on the first
   // call, and its answer is asked for afresh on every call.
   let resolver = sessionResolver;
-  const grantedLocal =
-    localAccess ??
-    ((projectId: string | null, path: string) => {
-      try {
-        return pathGranted(accessFor(store.dataDir, env).grants, projectId, path);
-      } catch {
-        return false;
+  /** The connection's grants, read at most once per call and only when a local path is asked about. */
+  const grantedLocal = () => {
+    let grants: Grant[] | null | undefined;
+    return (projectId: string | null, path: string) => {
+      if (grants === undefined) {
+        try {
+          grants = accessFor(store.dataDir, env).grants;
+        } catch {
+          grants = null;
+        }
       }
-    });
+      return grants !== null && pathGranted(grants, projectId, path);
+    };
+  };
   const scope = () => {
     resolver ??= resolverFor(server.server.getClientVersion()?.name, env, store.dataDir);
-    return { automaticSession: resolver.resolve(), localAccess: grantedLocal };
+    return { automaticSession: resolver.resolve(), localAccess: localAccess ?? grantedLocal() };
   };
 
   registerTools(

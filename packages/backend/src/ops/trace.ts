@@ -1,7 +1,7 @@
 // memory_trace: how a memory came to be. Read-only; assembles the version log, the link_event log
 // and the session tables, now or as they stood at one version.
 import { z } from "zod";
-import { briefingsOf } from "../db/briefing-record.js";
+import { briefedVersionsOf } from "../db/briefing-record.js";
 import { changedDependencies } from "../db/dependencies.js";
 import { type LiveReference, liveReferencesAt } from "../db/link-events.js";
 import { getMemory, listVersions } from "../db/memory-rows.js";
@@ -126,7 +126,7 @@ function sessions(
       version,
       invokedAt,
     })),
-    briefings: briefingsOf(store.db, id).map((b) => ({
+    briefings: briefedVersionsOf(store.db, id).map((b) => ({
       at: b.at,
       source: b.source,
       version: b.memories.find((m) => m.id === memoryId)?.version ?? null,

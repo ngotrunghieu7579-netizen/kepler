@@ -50,6 +50,15 @@ export interface RecordedBriefing {
   memories: BriefedMemory[];
 }
 
+function memoriesOf(json: string): BriefedMemory[] {
+  try {
+    const parsed: unknown = JSON.parse(json);
+    return Array.isArray(parsed) ? (parsed as BriefedMemory[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 /** A session's recorded briefings, oldest first. */
 export function briefingsOf(db: Db, sessionId: string): RecordedBriefing[] {
   const rows = db
@@ -62,12 +71,13 @@ export function briefingsOf(db: Db, sessionId: string): RecordedBriefing[] {
     text: string;
     memories: string;
   }[];
-  return rows.map((row) => {
-    let memories: BriefedMemory[] = [];
-    try {
-      const parsed: unknown = JSON.parse(row.memories);
-      if (Array.isArray(parsed)) memories = parsed as BriefedMemory[];
-    } catch {}
-    return { at: row.at, source: row.source, text: row.text, memories };
-  });
+  return rows.map((row) => ({ ...row, memories: memoriesOf(row.memories) }));
+}
+
+/** A session's recorded briefings without their text (memory_trace needs only the versions). */
+export function briefedVersionsOf(db: Db, sessionId: string): Omit<RecordedBriefing, "text">[] {
+  const rows = db
+    .prepare("select at, source, memories from session_briefing where session_id = ? order by id")
+    .all(sessionId) as { at: string; source: RecordedBriefing["source"]; memories: string }[];
+  return rows.map((row) => ({ ...row, memories: memoriesOf(row.memories) }));
 }
