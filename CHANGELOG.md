@@ -12,6 +12,14 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### New
 
+- **Personalized handoff prompts.** Copy prompt now includes a note from the previous agent about
+  where to resume and what to verify. Edit or clear the note in the handoff editor. Successors
+  start with a blank note. Handoffs without a note use the standard prompt.
+
+## 0.1.0-beta.3.1.2 (2026-12-15)
+
+### New
+
 - **Pick up unfinished work in Handoffs.** Save the goal, progress, decisions, blockers and next
   steps in a project or General. Filter by project or status and see who created the handoff,
   who has claimed it and which tasks remain.
@@ -19,9 +27,6 @@ those headings into coloured tags. A tag with no section here makes no release.
   connected agent. The prompt includes the handoff ID and instructions for retrieving the latest
   revision. The agent uses its own access and claims the work before updating it. History keeps
   earlier revisions and links to follow-up handoffs.
-- **Personalized handoff prompts.** Copy prompt now includes a note from the previous agent about
-  where to resume and what to verify. Edit or clear the note in the handoff editor. Successors
-  start with a blank note. Handoffs without a note use the standard prompt.
 - **Keep evidence with the work.** Attach local copies or link files, URLs, memories and skills.
   Preview supported images, documents, logs and media in Kepler. In **Handoff permissions**,
   choose which projects each connection can access and which linked files it can read.
