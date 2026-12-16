@@ -238,6 +238,14 @@ export interface TraceReference extends ReferenceState {
   addedInVersion: number | null;
   addedAt: string;
   addedBy: string;
+  /**
+   * On a depends_on reference in the current trace (not at_version): the memory it depends on
+   * evolved since this was recorded and since this memory's newest version, the rule the
+   * briefing, search, memory_get's note and the space use. Absent otherwise.
+   */
+  dependencyChanged?: true;
+  /** With dependencyChanged: the version of that memory's newest such evolution. */
+  evolvedInVersion?: number;
 }
 
 export interface TraceSession {

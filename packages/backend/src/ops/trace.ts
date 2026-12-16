@@ -2,6 +2,7 @@
 // and the session tables, now or as they stood at one version.
 import { z } from "zod";
 import { briefingsOf } from "../db/briefing-record.js";
+import { changedDependencies } from "../db/dependencies.js";
 import { liveReferencesAt } from "../db/link-events.js";
 import { getMemory, listVersions } from "../db/memory-rows.js";
 import type { Store } from "../db/open.js";
@@ -114,19 +115,31 @@ function references(
   at?: number,
 ): TraceReference[] {
   const access = callScope().localAccess;
-  return liveReferencesAt(store.db, memoryId, at).map((r) => ({
-    ...referenceState(
-      store.db,
-      store.dataDir,
-      { toType: r.toType, to: r.to, stamp: r.stamp, projectId },
-      access,
-    ),
-    id: r.to,
-    kind: r.kind as LinkKind,
-    addedInVersion: r.memoryVersion,
-    addedAt: r.at,
-    addedBy: r.actor,
-  }));
+  // "Dependency changed" is a state of the live links now: shown on the current trace only.
+  const evolved = new Map(
+    at === undefined
+      ? changedDependencies(store.db, [memoryId]).map((d) => [d.target, d.version] as const)
+      : [],
+  );
+  return liveReferencesAt(store.db, memoryId, at).map((r) => {
+    const version = r.kind === "depends_on" ? evolved.get(r.to) : undefined;
+    return {
+      ...referenceState(
+        store.db,
+        store.dataDir,
+        { toType: r.toType, to: r.to, stamp: r.stamp, projectId },
+        access,
+      ),
+      id: r.to,
+      kind: r.kind as LinkKind,
+      addedInVersion: r.memoryVersion,
+      addedAt: r.at,
+      addedBy: r.actor,
+      ...(version === undefined
+        ? {}
+        : { dependencyChanged: true as const, evolvedInVersion: version }),
+    };
+  });
 }
 
 export function memoryTrace(store: Store, _caller: Caller, raw: MemoryTraceInput): MemoryTrace {

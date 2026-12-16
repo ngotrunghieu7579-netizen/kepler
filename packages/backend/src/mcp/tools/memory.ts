@@ -168,7 +168,7 @@ export const memoryTools: ToolDef[] = [
     name: "memory_trace",
     title: "Trace a memory",
     description:
-      "See how a memory came to be: its evolutions (versions where the answer changed, with reasons), the references it rests on with their state when recorded and now, and the sessions and skills behind its versions. Pass at_version to rebuild what it said and cited then. Use it when memory_get notes there is more, or before relying on a memory whose dependency changed.",
+      "See how a memory came to be: its evolutions (versions where the answer changed, with reasons), the references it rests on with their state when recorded and now, and the sessions and skills behind its versions. Pass at_version to rebuild what it said and cited then. Use it when memory_get notes there is more, or before relying on a memory whose dependency changed: that reference carries dependencyChanged.",
     input: memoryTraceInput,
     op: memoryTrace,
     writes: false,

@@ -205,3 +205,58 @@ it("shows the session's commits through the session, not as references", async (
     }),
   ]);
 });
+
+it("marks the dependency that evolved, as the briefing and memory_get mean it (final review I1)", async () => {
+  const store = freshStore();
+  const call = await caller(store, null);
+  const base = (await call("memory_save", { title: "Auth uses sessions", body: "Cookies" })).memory
+    .id;
+  const other = (await call("memory_save", { title: "Deploys on Fly", body: "Fly.io" })).memory.id;
+  const dep = (
+    await call("memory_save", {
+      title: "Logout clears the cookie",
+      body: "b",
+      references: [
+        { type: "memory", target: base, kind: "depends_on" },
+        { type: "memory", target: other, kind: "depends_on" },
+        { type: "memory", target: base, kind: "related" },
+      ],
+    })
+  ).memory.id;
+  const refs = async () =>
+    (await call("memory_trace", { id: dep, include: ["references"] })).references as Record<
+      string,
+      unknown
+    >[];
+
+  // A revision changes the target, but not its answer: nothing is flagged.
+  await call("memory_update", { id: base, body: "Cookies, 30 days" });
+  for (const r of await refs()) expect(r).not.toHaveProperty("dependencyChanged");
+
+  await call("memory_update", {
+    id: base,
+    body: "Tokens",
+    change: "evolution",
+    reason: "Moved to tokens",
+  });
+  const flagged = await refs();
+  expect(flagged).toEqual([
+    expect.objectContaining({
+      id: base,
+      kind: "depends_on",
+      dependencyChanged: true,
+      evolvedInVersion: 3,
+    }),
+    expect.objectContaining({ id: other, kind: "depends_on" }),
+    expect.objectContaining({ id: base, kind: "related" }),
+  ]);
+  expect(flagged[1]).not.toHaveProperty("dependencyChanged");
+  expect(flagged[1]).not.toHaveProperty("evolvedInVersion");
+  expect(flagged[2]).not.toHaveProperty("dependencyChanged");
+  expect((await call("memory_get", { id: dep })).note).toContain("dependency changed");
+
+  // The dependent's own new version clears it, in the trace as everywhere else.
+  await call("memory_update", { id: dep, body: "Logout revokes the token" });
+  for (const r of await refs()) expect(r).not.toHaveProperty("dependencyChanged");
+  expect((await call("memory_get", { id: dep })).note ?? "").not.toContain("dependency changed");
+});
