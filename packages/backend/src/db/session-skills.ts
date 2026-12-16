@@ -42,12 +42,19 @@ export function pinSkill(db: Db, name: string, text: string | null): PinnedSkill
   return { skillId, version: null, contentHash: null };
 }
 
-/** Writes one row per call; a re-capture replaces them, so it is idempotent. */
+/**
+ * Writes one row per call. Idempotent; a re-capture only fills in a pin still unknown, so a proven
+ * pin survives the skill being changed or removed later.
+ */
 export function recordSessionSkills(db: Db, sessionId: string, calls: SkillCall[]): void {
   const insert = db.prepare(
-    `insert or replace into session_skill
+    `insert into session_skill
        (session_id, tool_use_id, name, skill_id, skill_version, content_hash, invoked_at)
-     values (?, ?, ?, ?, ?, ?, ?)`,
+     values (?, ?, ?, ?, ?, ?, ?)
+     on conflict (session_id, tool_use_id) do update set
+       skill_id = excluded.skill_id, skill_version = excluded.skill_version,
+       content_hash = excluded.content_hash
+     where session_skill.skill_version is null and excluded.skill_version is not null`,
   );
   for (const call of calls) {
     const pin = pinSkill(db, call.name, call.text);

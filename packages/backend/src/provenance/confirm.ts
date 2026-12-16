@@ -1,49 +1,76 @@
-// The deterministic guard behind automatic attribution (spike, chosen mechanism item 3): a version
-// Kepler attributed to a Claude Code session automatically carries the MCP call's tool_use id. When
-// that session's transcript is captured, every such id written before the transcript's last entry
-// must appear in it (or in one of its subagents' transcripts). One that doesn't was a wrong guess,
-// for example a reused process id: its session is cleared and both ids go to sessions.log.
+// The deterministic guard behind automatic attribution (spike, chosen mechanism item 3). A version
+// Kepler attributed to a Claude Code session automatically carries the MCP call's tool_use id, and
+// a call's id is written to exactly one session's transcript. So when session B is captured and one
+// of its calls stamped a version with another session S, that guess was wrong (a reused process
+// id, a stale live-session record): unless S's own copy holds the call too (a fork copies history),
+// the version's session is cleared. Only positive proof clears; a call found nowhere stays as is.
+import { existsSync } from "node:fs";
 import type { Db } from "../db/connection.js";
-import { appendLog } from "../logs.js";
+import { resolveInsideDataDir } from "../db/safe-ids.js";
+import { readTranscriptFile, scanEntries } from "../transcripts/read.js";
+import { toolUseIds } from "../transcripts/tool-calls.js";
+
+/** The ids of S's calls from Kepler's copy of its transcript; null when the copy can't be read. */
+function storedCalls(db: Db, dataDir: string, sessionId: string): Set<string> | null {
+  const row = db.prepare("select transcript_path from session where id = ?").get(sessionId) as
+    | { transcript_path: string | null }
+    | undefined;
+  if (!row?.transcript_path) return null;
+  const copy = resolveInsideDataDir(dataDir, row.transcript_path);
+  if (!copy || !existsSync(copy)) return null;
+  try {
+    return toolUseIds(scanEntries(readTranscriptFile(copy)).entries);
+  } catch {
+    return null;
+  }
+}
 
 /**
- * Clears the automatic session of versions whose tool call is not in `toolUseIds`. Only versions
- * written up to `until` (the transcript's last timestamp) are judged: a later call may not be
- * written to the file yet. Returns how many were cleared. Run it inside the capture's write.
+ * Records which of session B's calls wrote memory versions, then clears the automatic session of
+ * versions that one of those calls stamped with a different session. Run it inside the capture's
+ * write; it returns the lines for sessions.log, to append once the write has committed.
  */
 export function confirmAutomaticSessions(
   db: Db,
   dataDir: string,
   sessionId: string,
-  toolUseIds: ReadonlySet<string>,
-  until: string | null,
-): number {
-  if (until === null) return 0;
-  const rows = db
+  calls: ReadonlySet<string>,
+): string[] {
+  const wrote = db.prepare("select 1 from memory_version where tool_use_id = ? limit 1");
+  const remember = db.prepare(
+    "insert or ignore into session_call (tool_use_id, session_id) values (?, ?)",
+  );
+  for (const id of calls) if (wrote.get(id)) remember.run(id, sessionId);
+
+  const suspects = db
     .prepare(
-      `select rowid, memory_id, version, tool_use_id from memory_version
-        where session_id = ? and attribution = 'automatic' and tool_use_id is not null
-          and created_at <= ?`,
+      `select v.rowid, v.memory_id, v.version, v.tool_use_id, v.session_id from memory_version v
+         join session_call c on c.tool_use_id = v.tool_use_id and c.session_id = ?
+        where v.attribution = 'automatic' and v.changed_by = 'claude-code'
+          and v.session_id is not null and v.session_id <> ?
+          and not exists (select 1 from session_call o
+                           where o.tool_use_id = v.tool_use_id and o.session_id = v.session_id)`,
     )
-    .all(sessionId, until) as {
+    .all(sessionId, sessionId) as {
     rowid: number;
     memory_id: string;
     version: number;
     tool_use_id: string;
+    session_id: string;
   }[];
   const clear = db.prepare(
     "update memory_version set session_id = null, attribution = null where rowid = ?",
   );
-  let cleared = 0;
-  for (const r of rows) {
-    if (toolUseIds.has(r.tool_use_id)) continue;
-    clear.run(r.rowid);
-    cleared++;
-    appendLog(
-      dataDir,
-      "sessions.log",
-      `automatic session not confirmed: cleared ${sessionId} from memory ${r.memory_id} version ${r.version}, tool call ${r.tool_use_id} is not in its transcript`,
+  const copies = new Map<string, Set<string> | null>();
+  const lines: string[] = [];
+  for (const v of suspects) {
+    if (!copies.has(v.session_id)) copies.set(v.session_id, storedCalls(db, dataDir, v.session_id));
+    const own = copies.get(v.session_id);
+    if (own === null || own === undefined || own.has(v.tool_use_id)) continue; // can't tell, or a fork
+    clear.run(v.rowid);
+    lines.push(
+      `automatic session corrected: memory ${v.memory_id} version ${v.version} was stamped ${v.session_id}, but its tool call ${v.tool_use_id} belongs to ${sessionId}; session cleared`,
     );
   }
-  return cleared;
+  return lines;
 }

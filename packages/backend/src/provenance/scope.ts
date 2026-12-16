@@ -55,7 +55,7 @@ export function versionProvenance(): Required<VersionProvenance> {
     return {
       sessionId: p.sessionId,
       attribution: p.attribution,
-      toolUseId: p.toolUseId ?? scope.toolUseId,
+      toolUseId: "toolUseId" in p ? (p.toolUseId ?? null) : scope.toolUseId,
     };
   const sessionId = scope.automaticSession;
   return { sessionId, attribution: sessionId ? "automatic" : null, toolUseId: scope.toolUseId };

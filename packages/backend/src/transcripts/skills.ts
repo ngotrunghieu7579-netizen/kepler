@@ -62,16 +62,3 @@ export function skillCalls(entries: Entry[]): SkillCall[] {
   }
   return calls;
 }
-
-/** The id of every assistant `tool_use` block, for confirming which session made an MCP call. */
-export function toolUseIds(entries: Entry[]): Set<string> {
-  const ids = new Set<string>();
-  for (const e of entries) {
-    if (e.type !== "assistant") continue;
-    for (const raw of contentOf(e)) {
-      const block = record(raw);
-      if (block?.type === "tool_use" && typeof block.id === "string") ids.add(block.id);
-    }
-  }
-  return ids;
-}

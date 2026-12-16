@@ -20,9 +20,11 @@ import { recordSessionSkills } from "../db/session-skills.js";
 import { upsertCapturedSession } from "../db/session-writes.js";
 import { enqueue } from "../jobs/queue.js";
 import type { JobHandler } from "../jobs/worker.js";
+import { appendLog } from "../logs.js";
 import { confirmAutomaticSessions } from "../provenance/confirm.js";
 import { readTranscriptFile, readTranscriptMeta, scanEntries } from "../transcripts/read.js";
-import { type SkillCall, skillCalls, toolUseIds } from "../transcripts/skills.js";
+import { type SkillCall, skillCalls } from "../transcripts/skills.js";
+import { toolUseIds } from "../transcripts/tool-calls.js";
 
 export interface CaptureOptions {
   /** Where Claude Code keeps its transcripts. Defaults to `<claude home>/projects`. */
@@ -172,11 +174,13 @@ export function captureSession(
   const meta = readTranscriptMeta(dest);
   if (meta.entries === 0) throw new Error(`Transcript has no readable lines: ${basename(source)}`);
 
-  // Claude Code only (Codex skills are phase 2): the skills used, and the tool calls made, read
-  // from Kepler's own copy; subagents' calls live in their own files next to the source.
+  // Claude Code only (Codex skills are phase 2), and only when the copy changed: the skills used,
+  // and the tool calls made, read from Kepler's own copy; subagents' calls live in their own files
+  // next to the source, which Kepler doesn't copy.
+  const scan = !codex && !copyIsCurrent;
   let skills: SkillCall[] = [];
-  let callIds: Set<string> | null = null;
-  if (!codex) {
+  let callIds = new Set<string>();
+  if (scan) {
     const entries = scanEntries(readTranscriptFile(dest)).entries;
     skills = skillCalls(entries);
     callIds = withSubagentCalls(toolUseIds(entries), join(dirname(source), sessionId, "subagents"));
@@ -184,6 +188,7 @@ export function captureSession(
 
   // 3 and 4. Update the row and queue a summary, in one write.
   const { idleHours } = readConfig(store.dataDir).summarizer;
+  let corrected: string[] = [];
   writeTx(store, () => {
     // Taken here, after the copy and the read, unless a test injects it.
     const now = options.now ?? new Date();
@@ -203,10 +208,9 @@ export function captureSession(
       endedAt: idle ? lastActivity : null,
       now,
     });
-    if (!codex) {
+    if (scan) {
       recordSessionSkills(db, sessionId, skills);
-      if (callIds)
-        confirmAutomaticSessions(db, store.dataDir, sessionId, callIds, meta.lastAt ?? null);
+      corrected = confirmAutomaticSessions(db, store.dataDir, sessionId, callIds);
     }
 
     if (session.endedAt === null) return;
@@ -218,24 +222,26 @@ export function captureSession(
       enqueue(db, "summarize_session", { sessionId });
     }
   });
+  for (const line of corrected) appendLog(store.dataDir, "sessions.log", line);
 }
 
 /**
- * Adds the tool calls of a session's subagent transcripts. Null when one can't be read: the
- * automatic sessions are then not judged this time, rather than judged on part of the evidence.
+ * Adds the tool calls of a session's subagent transcripts. They only ever prove a call was this
+ * session's, so a file that can't be read is simply left out.
  */
-function withSubagentCalls(ids: Set<string>, folder: string): Set<string> | null {
-  if (!existsSync(folder)) return ids;
+function withSubagentCalls(ids: Set<string>, folder: string): Set<string> {
+  let names: string[] = [];
   try {
-    for (const name of readdirSync(folder)) {
-      if (!name.endsWith(".jsonl")) continue;
+    names = existsSync(folder) ? readdirSync(folder) : [];
+  } catch {}
+  for (const name of names) {
+    if (!name.endsWith(".jsonl")) continue;
+    try {
       for (const id of toolUseIds(scanEntries(readFileSync(join(folder, name))).entries))
         ids.add(id);
-    }
-    return ids;
-  } catch {
-    return null;
+    } catch {}
   }
+  return ids;
 }
 
 /**

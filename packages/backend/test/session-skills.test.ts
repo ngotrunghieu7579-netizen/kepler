@@ -1,13 +1,15 @@
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it } from "vitest";
 import { captureSession, scanStoredSession } from "../src/capture/capture.js";
 import { migrate } from "../src/db/migrate.js";
 import type { Store } from "../src/db/open.js";
 import { pinSkill, sessionSkills } from "../src/db/session-skills.js";
-import { saveMemory } from "../src/ops/memory.js";
+import { createMcpServer } from "../src/mcp/server.js";
 import { syncSkills } from "../src/skills/sync.js";
 import { scanEntries } from "../src/transcripts/read.js";
 import { skillCalls } from "../src/transcripts/skills.js";
@@ -16,8 +18,6 @@ import { freshStore } from "./helpers.js";
 const FIXTURE = fileURLToPath(new URL("./fixtures/transcripts/skill-call.jsonl", import.meta.url));
 const SKILL_FILE =
   "---\nname: probe-skill\ndescription: A neutral probe skill for the Kepler spike.\n---\n# Probe skill\n\nReply with the word done.\n";
-const SKILL_CALL_ID = "toolu_01PsZc5GryxCxvGhNxsUhTRZ";
-const BEFORE_LAST_ENTRY = "2026-12-16T12:08:00.000Z";
 
 async function withProbeSkill(store: Store, file = SKILL_FILE) {
   const root = mkdtempSync(join(tmpdir(), "skills-"));
@@ -152,90 +152,133 @@ describe("session skills", () => {
   });
 });
 
-describe("automatic session confirmed at capture", () => {
-  async function versionWithCall(
-    store: Store,
-    sessionId: string,
-    toolUseId: string,
-    createdAt = BEFORE_LAST_ENTRY,
-  ) {
-    const saved = await saveMemory(
-      store,
-      "user",
-      { title: `Note ${toolUseId}`, body: "b" },
-      { vectorCheck: false },
-    );
-    if (!("memory" in saved)) throw new Error("not saved");
-    store.db
-      .prepare(
-        "update memory_version set session_id = ?, attribution = 'automatic', tool_use_id = ?, created_at = ? where memory_id = ?",
-      )
-      .run(sessionId, toolUseId, createdAt, saved.memory.id);
-    return saved.memory.id;
+describe("automatic session corrected at capture (B1)", () => {
+  async function connect(store: Store, env: Record<string, string>, resolve: () => string | null) {
+    const server = createMcpServer({ store, env, sessionResolver: { name: "t", resolve } });
+    const [c, sv] = InMemoryTransport.createLinkedPair();
+    await server.connect(sv);
+    const client = new Client({ name: "claude-code", version: "1.0.0" });
+    await client.connect(c);
+    return async (title: string, toolUseId: string) => {
+      const r = (await client.callTool({
+        name: "memory_save",
+        arguments: { title, body: "b" },
+        _meta: { "claudecode/toolUseId": toolUseId },
+      })) as { content: { text: string }[] };
+      return JSON.parse(r.content[0]?.text ?? "null").memory.id as string;
+    };
   }
   const versionOf = (store: Store, id: string) =>
     store.db
       .prepare(
-        "select session_id as sessionId, attribution from memory_version where memory_id = ?",
+        "select session_id as sessionId, attribution, tool_use_id as toolUseId from memory_version where memory_id = ?",
       )
       .get(id);
+  /** A transcript holding one assistant tool call with this id. */
+  function transcriptWithCall(slug: string, sessionId: string, toolUseId: string) {
+    const line = (o: Record<string, unknown>) => `${JSON.stringify(o)}\n`;
+    writeFileSync(
+      join(slug, `${sessionId}.jsonl`),
+      line({
+        type: "user",
+        sessionId,
+        timestamp: "2026-12-16T12:00:00.000Z",
+        message: { role: "user", content: "save it" },
+      }) +
+        line({
+          type: "assistant",
+          sessionId,
+          timestamp: "2026-12-16T12:00:01.000Z",
+          message: {
+            role: "assistant",
+            content: [
+              { type: "tool_use", id: toolUseId, name: "mcp__kepler__memory_save", input: {} },
+            ],
+          },
+        }),
+    );
+  }
 
-  it("keeps a version whose call is in the transcript and clears one whose call is not", async () => {
+  it("clears a stale guess once the call turns up in another session's transcript", async () => {
     const store = freshStore();
-    const sessionId = "41111111-2222-3333-4444-555555555555";
-    const { projects } = projectsWithFixture(sessionId);
-    const kept = await versionWithCall(store, sessionId, SKILL_CALL_ID);
-    const wrong = await versionWithCall(store, sessionId, "toolu_not_in_this_session");
-    captureSession(store, { sessionId }, { projectsDir: projects });
-    expect(versionOf(store, kept)).toEqual({ sessionId, attribution: "automatic" });
-    expect(versionOf(store, wrong)).toEqual({ sessionId: null, attribution: null });
+    const old = "81111111-2222-3333-4444-555555555555";
+    const real = "82222222-2222-3333-4444-555555555555";
+    const { projects, slug } = projectsWithFixture(old);
+    captureSession(store, { sessionId: old }, { projectsDir: projects });
+    const save = await connect(store, {}, () => old); // a stale record still names the old session
+    const id = await save("Wrongly stamped", "toolu_real_call");
+    expect(versionOf(store, id)).toEqual({
+      sessionId: old,
+      attribution: "automatic",
+      toolUseId: "toolu_real_call",
+    });
+    transcriptWithCall(slug, real, "toolu_real_call");
+    captureSession(store, { sessionId: real }, { projectsDir: projects });
+    expect(versionOf(store, id)).toMatchObject({ sessionId: null, attribution: null });
     const log = readFileSync(join(store.dataDir, "logs", "sessions.log"), "utf8");
-    expect(log).toContain(sessionId);
-    expect(log).toContain("toolu_not_in_this_session");
+    expect(log).toContain(old);
+    expect(log).toContain(real);
   });
 
-  it("counts calls made by the session's subagents", async () => {
+  it("keeps a right guess, a fork that copied the call, and a call found nowhere", async () => {
     const store = freshStore();
-    const sessionId = "51111111-2222-3333-4444-555555555555";
-    const { projects, slug } = projectsWithFixture(sessionId);
-    mkdirSync(join(slug, sessionId, "subagents"), { recursive: true });
+    const s = "83333333-2222-3333-4444-555555555555";
+    const fork = "84444444-2222-3333-4444-555555555555";
+    const projects = mkdtempSync(join(tmpdir(), "projects-"));
+    const slug = join(projects, "slug");
+    mkdirSync(slug);
+    const save = await connect(store, {}, () => s);
+    const right = await save("Right", "toolu_right");
+    const nowhere = await save("Nowhere", "toolu_nowhere");
+    transcriptWithCall(slug, s, "toolu_right");
+    captureSession(store, { sessionId: s }, { projectsDir: projects });
+    transcriptWithCall(slug, fork, "toolu_right");
+    captureSession(store, { sessionId: fork }, { projectsDir: projects });
+    expect(versionOf(store, right)).toMatchObject({ sessionId: s, attribution: "automatic" });
+    expect(versionOf(store, nowhere)).toMatchObject({ sessionId: s, attribution: "automatic" });
+  });
+
+  it("counts calls made by the session's subagents, and keeps the proof after their files go", async () => {
+    const store = freshStore();
+    const s = "85555555-2222-3333-4444-555555555555";
+    const other = "86666666-2222-3333-4444-555555555555";
+    const { projects, slug } = projectsWithFixture(s);
+    const sub = join(slug, s, "subagents");
+    mkdirSync(sub, { recursive: true });
     writeFileSync(
-      join(slug, sessionId, "subagents", "agent-a1.jsonl"),
+      join(sub, "agent-a1.jsonl"),
       `${JSON.stringify({ type: "assistant", isSidechain: true, message: { role: "assistant", content: [{ type: "tool_use", id: "toolu_from_subagent", name: "mcp__kepler__memory_save", input: {} }] } })}\n`,
     );
-    const id = await versionWithCall(store, sessionId, "toolu_from_subagent");
-    captureSession(store, { sessionId }, { projectsDir: projects });
-    expect(versionOf(store, id)).toEqual({ sessionId, attribution: "automatic" });
+    const save = await connect(store, {}, () => s);
+    const id = await save("From a subagent", "toolu_from_subagent");
+    captureSession(store, { sessionId: s }, { projectsDir: projects });
+    rmSync(sub, { recursive: true });
+    transcriptWithCall(slug, other, "toolu_from_subagent"); // impossible in practice; the proof wins
+    captureSession(store, { sessionId: other }, { projectsDir: projects });
+    expect(versionOf(store, id)).toMatchObject({ sessionId: s, attribution: "automatic" });
   });
 
-  it("does not judge a version written after the transcript's last entry", async () => {
+  it("a summarizer write carries no tool call, so a continued session never loses it", async () => {
     const store = freshStore();
-    const sessionId = "61111111-2222-3333-4444-555555555555";
-    const { projects } = projectsWithFixture(sessionId);
-    const id = await versionWithCall(
+    const s = "87777777-2222-3333-4444-555555555555";
+    const { projects, slug } = projectsWithFixture(s);
+    captureSession(store, { sessionId: s }, { projectsDir: projects });
+    const save = await connect(store, { KEPLER_SUMMARIZER_SESSION: s }, () => null);
+    const id = await save("From the summary", "toolu_summarizer_call");
+    expect(versionOf(store, id)).toEqual({
+      sessionId: s,
+      attribution: "automatic",
+      toolUseId: null,
+    });
+    transcriptWithCall(slug, "88888888-2222-3333-4444-555555555555", "toolu_summarizer_call");
+    captureSession(
       store,
-      sessionId,
-      "toolu_not_written_yet",
-      "2026-12-16T13:00:00.000Z",
+      { sessionId: "88888888-2222-3333-4444-555555555555" },
+      { projectsDir: projects },
     );
-    captureSession(store, { sessionId }, { projectsDir: projects });
-    expect(versionOf(store, id)).toEqual({ sessionId, attribution: "automatic" });
-  });
-
-  it("leaves explicit attributions and versions with no call id alone", async () => {
-    const store = freshStore();
-    const sessionId = "71111111-2222-3333-4444-555555555555";
-    const { projects } = projectsWithFixture(sessionId);
-    const explicit = await versionWithCall(store, sessionId, "toolu_explicit");
-    store.db
-      .prepare("update memory_version set attribution = 'explicit' where memory_id = ?")
-      .run(explicit);
-    const noCall = await versionWithCall(store, sessionId, "toolu_x");
-    store.db
-      .prepare("update memory_version set tool_use_id = null where memory_id = ?")
-      .run(noCall);
-    captureSession(store, { sessionId }, { projectsDir: projects });
-    expect(versionOf(store, explicit)).toEqual({ sessionId, attribution: "explicit" });
-    expect(versionOf(store, noCall)).toEqual({ sessionId, attribution: "automatic" });
+    const more = readFileSync(FIXTURE, "utf8");
+    writeFileSync(join(slug, `${s}.jsonl`), more + more);
+    captureSession(store, { sessionId: s }, { projectsDir: projects });
+    expect(versionOf(store, id)).toMatchObject({ sessionId: s, attribution: "automatic" });
   });
 });

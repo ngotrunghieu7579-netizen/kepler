@@ -265,7 +265,12 @@ export function registerTools(
         : refusal(errorText(parsed.error));
     try {
       const who = caller();
-      const callProvenance: CallScope = { ...scope(), toolUseId: toolUseIdOf(p) };
+      // Only Claude Code's own calls: the summarizer's `claude -p` sends one too, but its
+      // transcript is never captured, so its writes could never be confirmed.
+      const callProvenance: CallScope = {
+        ...scope(),
+        toolUseId: who === "claude-code" ? toolUseIdOf(p) : null,
+      };
       let result = await runInCallScope(callProvenance, () => def.op(store, who, parsed.data));
       if (def.writes) {
         try {

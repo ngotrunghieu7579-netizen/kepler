@@ -81,7 +81,7 @@ export async function fastestOf<T extends { ms: number }>(
  */
 export function dropProvenance(db: Db): void {
   db.exec(
-    "drop index memory_version_session; drop index memory_version_evolution; alter table memory_version drop column change; alter table memory_version drop column session_id; alter table memory_version drop column attribution; alter table memory_version drop column tool_use_id;",
+    "drop index if exists memory_version_tool_use; drop index memory_version_session; drop index memory_version_evolution; alter table memory_version drop column change; alter table memory_version drop column session_id; alter table memory_version drop column attribution; alter table memory_version drop column tool_use_id;",
   );
   const attachment = db
     .prepare("select 1 from pragma_table_info('attachment') where name = 'recorded'")

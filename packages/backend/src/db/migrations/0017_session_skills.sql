@@ -22,6 +22,21 @@ create trigger if not exists session_skill_change_insert after insert on session
   insert into change_log (tbl, row_id, op) values ('session', new.session_id, 'update');
 end;
 
+-- The tool calls of each captured Claude Code session that wrote a memory version, kept so the
+-- proof outlives Claude's own files (subagent transcripts are never copied).
+create table if not exists session_call (
+  tool_use_id  text not null,
+  session_id   text not null,
+  primary key (tool_use_id, session_id)
+);
+
+create index if not exists memory_version_tool_use on memory_version (tool_use_id) where tool_use_id is not null;
+
+-- A pin filled in on a later capture refreshes the app too.
+create trigger if not exists session_skill_change_update after update on session_skill begin
+  insert into change_log (tbl, row_id, op) values ('session', new.session_id, 'update');
+end;
+
 -- Sessions captured before this migration get their skills from Kepler's own copy of the
 -- transcript, through a low-priority job that never re-reads Claude's file.
 insert into job (kind, payload, status, priority, run_after, created_at, updated_at)
