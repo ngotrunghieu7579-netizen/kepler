@@ -11,7 +11,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 import { KeplerError } from "../errors.js";
 
@@ -55,7 +55,20 @@ const policy = z.strictObject({
   restricted: z.boolean(),
 });
 type Connection = Policy["connections"][number];
-type Grant = Connection["grants"][number];
+export type Grant = Connection["grants"][number];
+
+function below(folder: string, file: string) {
+  const diff = relative(folder, file);
+  return !!diff && diff !== ".." && !diff.startsWith(`..${sep}`) && !isAbsolute(diff);
+}
+
+/** Whether a grant of this connection covers the path for that project (null: General). */
+export function pathGranted(grants: Grant[], projectId: string | null, path: string): boolean {
+  return grants.some(
+    (g) =>
+      g.project === projectId && (g.folder ? below(g.path, path) : relative(g.path, path) === ""),
+  );
+}
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const hash = z.string().regex(/^[a-f0-9]{64}$/);

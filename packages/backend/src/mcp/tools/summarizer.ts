@@ -8,8 +8,8 @@ import { searchMemory, searchMemoryInput } from "../../ops/search.js";
 import { writeSessionSummary, writeSessionSummaryInput } from "../../ops/sessions.js";
 import { defineTool, type ToolDef } from "../tools.js";
 
-/** What the model sees for memory_save: no session, no pinning, no forcing past a duplicate. */
-const boundSaveInput = saveMemoryInput.omit({ pinned: true, force: true });
+/** What the model sees for memory_save: no session (it is bound), no pinning, no forcing past a duplicate. */
+const boundSaveInput = saveMemoryInput.omit({ pinned: true, force: true, session_id: true });
 
 const summaryInput = writeSessionSummaryInput.omit({ sessionId: true });
 

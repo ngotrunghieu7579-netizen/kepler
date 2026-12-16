@@ -3,7 +3,9 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { DESKTOP_GUIDANCE, SAVE_GUIDANCE } from "../briefing/guidance.js";
 import type { Store } from "../db/open.js";
+import { accessFor, pathGranted } from "../handoffs/access.js";
 import { appendLog } from "../logs.js";
+import { resolverFor, type SessionResolver } from "../provenance/resolver.js";
 import { type Caller, CONNECT_CLIENTS } from "../types.js";
 import { docTools } from "./tools/docs.js";
 import { HANDOFF_GUIDANCE, handoffTools } from "./tools/handoffs.js";
@@ -74,6 +76,10 @@ export interface McpServerOptions {
   kickWorker?: () => void;
   /** The clock for the kick throttle; tests inject one. */
   now?: () => number;
+  /** Finds the session of each tool call. Tests inject one; the default suits the client. */
+  sessionResolver?: SessionResolver;
+  /** Whether this connection may read a local path. Tests inject one; the default is its grants. */
+  localAccess?: (projectId: string | null, path: string) => boolean;
 }
 
 export function createMcpServer({
@@ -81,6 +87,8 @@ export function createMcpServer({
   env = process.env,
   kickWorker,
   now = Date.now,
+  sessionResolver,
+  localAccess,
 }: McpServerOptions): McpServer {
   const summarizerSession = summarizerSessionOf(env);
   const server = new McpServer(
@@ -110,6 +118,23 @@ export function createMcpServer({
     kickWorker();
   };
 
+  // The resolver needs the client's name, known only after initialize; it is chosen on the first
+  // call, and its answer is asked for afresh on every call.
+  let resolver = sessionResolver;
+  const grantedLocal =
+    localAccess ??
+    ((projectId: string | null, path: string) => {
+      try {
+        return pathGranted(accessFor(store.dataDir, env).grants, projectId, path);
+      } catch {
+        return false;
+      }
+    });
+  const scope = () => {
+    resolver ??= resolverFor(server.server.getClientVersion()?.name, env, store.dataDir);
+    return { automaticSession: resolver.resolve(), localAccess: grantedLocal };
+  };
+
   registerTools(
     server,
     store,
@@ -127,7 +152,7 @@ export function createMcpServer({
           ),
         ],
     onWrite,
-    { strict: !summarizerSession },
+    { strict: !summarizerSession, scope },
   );
   return server;
 }

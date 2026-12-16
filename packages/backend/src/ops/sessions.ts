@@ -14,6 +14,7 @@ import { getSessionRow, rowToSession, type SessionRow } from "../db/session-rows
 import { KeplerError } from "../errors.js";
 import { enqueue } from "../jobs/queue.js";
 import { claudeNotReadyUntil, summariesPaused } from "../jobs/state.js";
+import { withVersionProvenance } from "../provenance/scope.js";
 import { condense, pageOf } from "../transcripts/condense.js";
 import {
   type Caller,
@@ -173,14 +174,17 @@ export function saveSessionSummary(
          values (:id, :client, :projectId, :title, :now, :now, 0, :now, :now)`,
       )
       .run({ id, client: caller, projectId, title: input.title, now });
-    const summary = saveMemoryRow(store.db, caller, {
-      title: input.title,
-      body: input.summary,
-      kind: "session_summary",
-      pinned: false,
-      projectId,
-      sessionId: id,
-    });
+    // The summary is that session's own: its version 1 is attributed to it.
+    const summary = withVersionProvenance({ sessionId: id, attribution: "automatic" }, () =>
+      saveMemoryRow(store.db, caller, {
+        title: input.title,
+        body: input.summary,
+        kind: "session_summary",
+        pinned: false,
+        projectId,
+        sessionId: id,
+      }),
+    );
     store.db.prepare("update session set summary_memory_id = ? where id = ?").run(summary.id, id);
     return { session: requireSession(store.db, id), summary, hint: SUMMARY_HINT };
   });
@@ -207,33 +211,37 @@ export function writeSessionSummary(
 ): { session: Session; summary: Memory } {
   const input = writeSessionSummaryInput.parse(raw);
   input.title = oneLine(input.title);
-  return writeTx(store, () => {
-    const db = store.db;
-    const session = requireSession(db, input.sessionId);
-    let summary: Memory;
-    if (session.summaryMemoryId && getMemory(db, session.summaryMemoryId)) {
-      summary = applyMemoryUpdate(
-        db,
-        caller,
-        session.summaryMemoryId,
-        { title: input.title, body: input.summary },
-        SUMMARY_CONTINUED,
-      );
-    } else {
-      summary = saveMemoryRow(db, caller, {
-        title: input.title,
-        body: input.summary,
-        kind: "session_summary",
-        pinned: false,
-        projectId: session.projectId,
-        sessionId: session.id,
-      });
-    }
-    db.prepare(
-      "update session set title = ?, summary_memory_id = ?, updated_at = ? where id = ?",
-    ).run(input.title, summary.id, new Date().toISOString(), session.id);
-    return { session: requireSession(db, session.id), summary };
-  });
+  // Every version of the summary written here belongs to the summarized session.
+  const provenance = { sessionId: input.sessionId, attribution: "automatic" } as const;
+  return withVersionProvenance(provenance, () =>
+    writeTx(store, () => {
+      const db = store.db;
+      const session = requireSession(db, input.sessionId);
+      let summary: Memory;
+      if (session.summaryMemoryId && getMemory(db, session.summaryMemoryId)) {
+        summary = applyMemoryUpdate(
+          db,
+          caller,
+          session.summaryMemoryId,
+          { title: input.title, body: input.summary },
+          SUMMARY_CONTINUED,
+        );
+      } else {
+        summary = saveMemoryRow(db, caller, {
+          title: input.title,
+          body: input.summary,
+          kind: "session_summary",
+          pinned: false,
+          projectId: session.projectId,
+          sessionId: session.id,
+        });
+      }
+      db.prepare(
+        "update session set title = ?, summary_memory_id = ?, updated_at = ? where id = ?",
+      ).run(input.title, summary.id, new Date().toISOString(), session.id);
+      return { session: requireSession(db, session.id), summary };
+    }),
+  );
 }
 
 export function listSessions(store: Store, _caller: Caller, raw: ListSessionsInput): Session[] {

@@ -11,11 +11,11 @@ import {
   statSync,
 } from "node:fs";
 import { type FileHandle, open } from "node:fs/promises";
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { assertWritable, writeTx } from "../db/open.js";
 import { KeplerError } from "../errors.js";
-import { isLocalGrantPath } from "./access.js";
+import { isLocalGrantPath, pathGranted } from "./access.js";
 import { actor, type Context, check, get, invalid, missing, record } from "./core.js";
 import { edit, type Receipt, target } from "./schema.js";
 
@@ -80,14 +80,8 @@ function localPath(path: string) {
   if (!isLocalGrantPath(path)) invalid("Choose a local absolute path without traversal.");
   return resolve(path);
 }
-function below(folder: string, file: string) {
-  const diff = relative(folder, file);
-  return !!diff && diff !== ".." && !diff.startsWith(`..${sep}`) && !isAbsolute(diff);
-}
 function allowed(c: Context, scope: string | null, path: string) {
-  return c.grants.some(
-    (g) => g.project === scope && (g.folder ? below(g.path, path) : relative(g.path, path) === ""),
-  );
+  return pathGranted(c.grants, scope, path);
 }
 // macOS exposes temporary files through /var and /tmp. Accept only the
 // exact system mapping, never a further redirect within an approved path.
