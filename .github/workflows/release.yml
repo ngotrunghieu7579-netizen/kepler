@@ -1,9 +1,9 @@
 # Builds the Windows installer and the Mac app (Apple silicon), each on its own runner: each builds
 # its own native modules (better-sqlite3, sqlite-vec, @napi-rs/keyring), nothing is cross-built.
-# - Pushing a tag vX.Y.Z builds and checks both, then makes ONE DRAFT GitHub release with
+# - Pushing a tag vX.Y.Z builds and checks both, then publishes ONE GitHub release (no draft) with
 #   Kepler-Setup-X.Y.Z.exe, its .sha256 and .blockmap, latest.yml, and Kepler-X.Y.Z-mac-arm64.dmg and
-#   .zip with their .sha256 files, the blockmaps and latest-mac.yml attached. Publish the draft by
-#   hand once you have tried both: installed copies see the update only once it is published.
+#   .zip with their .sha256 files, the blockmaps and latest-mac.yml attached. Installed copies see the update as
+#   soon as it is published, so the release goes out at once.
 #   The Mac app is signed ad hoc and not notarized (experimental).
 #   Use -alpha.N or -beta.N for a pre-release tag: a beta build of the app skips other suffixes.
 #   The tag must match "version" in apps/desktop/package.json; the workflow never changes it.
@@ -102,6 +102,9 @@ jobs:
           retention-days: 14
 
   build-mac:
+    # Switched off for 0.1.0-beta.3.2.3 (no macOS runner available). Remove this line to build the Mac app again
+    # and restore the Mac files in the release job below.
+    if: false
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -180,7 +183,7 @@ jobs:
           retention-days: 14
 
   release:
-    needs: [build, build-mac]
+    needs: [build]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
@@ -200,7 +203,7 @@ jobs:
           path: dist
           pattern: Kepler-*
           merge-multiple: true
-      - name: Make a draft release
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -213,14 +216,12 @@ jobs:
           ls -l dist
           # Exactly one of each main file (nullglob only here: a glob that matches nothing counts 0).
           shopt -s nullglob
-          for want in 'dist/Kepler-Setup-*.exe' 'dist/Kepler-*-mac-arm64.dmg' 'dist/Kepler-*-mac-arm64.zip'; do
+          for want in 'dist/Kepler-Setup-*.exe'; do
             matches=($want)
             (( ${#matches[@]} == 1 )) || { echo "::error::Expected exactly one $want, found ${#matches[@]}."; exit 1; }
           done
           shopt -u nullglob
-          for f in dist/latest.yml dist/Kepler-Setup-*.exe.sha256 dist/Kepler-Setup-*.exe.blockmap \
-                   dist/latest-mac.yml dist/Kepler-*-mac-arm64.dmg.sha256 \
-                   dist/Kepler-*-mac-arm64.zip.sha256 dist/Kepler-*-mac-arm64.zip.blockmap; do
+          for f in dist/latest.yml dist/Kepler-Setup-*.exe.sha256 dist/Kepler-Setup-*.exe.blockmap; do
             [[ -f "$f" ]] || { echo "::error::Missing $f in the downloaded artifacts."; exit 1; }
           done
           # The notes are this version's section of CHANGELOG.md ("## 0.1.0-beta.2.2 (date)" up to the
@@ -234,7 +235,7 @@ jobs:
           cat >> notes.md <<'NOTES'
           **Windows 11:** Kepler-Setup-*.exe. It is not signed yet, so Windows SmartScreen will warn: choose More info, then Run anyway. Kepler already installed finds this version by itself once it is published (latest.yml and the .blockmap are for that).
 
-          **Mac (Apple silicon), experimental:** Kepler-*-mac-arm64.dmg. It is signed ad hoc but not notarized, so macOS refuses it the first time. Open the disk image and drag Kepler into Applications, then right-click Kepler and choose Open (or try to open it once, then System Settings > Privacy & Security > Open Anyway). Kepler on a Mac tells you when a new version is out; download it from its release page. The .zip and latest-mac.yml are for that check. Intel Macs are not supported.
+          **Mac:** this release has no Mac build. The next release brings it back.
 
           Each .sha256 file holds its file's checksum.
           NOTES
@@ -242,6 +243,6 @@ jobs:
           if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi
           gh release create "$TAG" dist/* \
             --repo "${{ github.repository }}" \
-            --draft "${prerelease[@]}" \
+            "${prerelease[@]}" \
             --title "Kepler ${{ github.ref_name }}" \
             --notes-file notes.md
