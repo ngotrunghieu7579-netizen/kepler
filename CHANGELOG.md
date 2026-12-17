@@ -8,13 +8,26 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ## Unreleased
 
-## 0.1.0-beta.3.2.3 (2026-12-16)
+## 0.1.0-beta.3.2.4 (2026-12-17)
 
 ### New
 
 - **Contrast slider.** Settings → Graphics quality has a Contrast slider from 0% to 150%. 0% is
   the standard look; moving it up makes darks blacker and text brighter. It is saved on this
   computer and **Reset** puts it back.
+
+### Changed
+
+- **Pure black look.** The window is now true black, like T3 Code, with plain grey panels,
+  menus and lines in place of the slightly blue near-black.
+- **Agent logos in their own colours.** Claude, Codex, Cursor, GitHub Copilot, Gemini CLI,
+  Antigravity and Zed show their brand colours wherever their logo appears: Skills, Sessions,
+  Settings, Handoffs and the project page.
+
+## 0.1.0-beta.3.2.3 (2026-12-16)
+
+### New
+
 - **Pick up unfinished work in Handoffs.** Save the goal, progress, decisions, blockers and next
   steps in a project or General. Filter by project or status and see who created the handoff,
   who has claimed it and which tasks remain.
@@ -37,14 +50,6 @@ those headings into coloured tags. A tag with no section here makes no release.
   other topics as well, without a copy. Select memories in a topic and choose **Also list in…**;
   each topic shows them under **Also in this topic**, with Remove. Agents can do the same with
   `topic_edit add_secondary` or `memory_save` `also_topics`, only for topics that already exist.
-
-### Changed
-
-- **Pure black look.** The window is now true black, like T3 Code, with plain grey panels,
-  menus and lines in place of the slightly blue near-black.
-- **Agent logos in their own colours.** Claude, Codex, Cursor, GitHub Copilot, Gemini CLI,
-  Antigravity and Zed show their brand colours wherever their logo appears: Skills, Sessions,
-  Settings, Handoffs and the project page.
 
 ## 0.1.0-beta.3.1.1 (2026-12-15)
 
