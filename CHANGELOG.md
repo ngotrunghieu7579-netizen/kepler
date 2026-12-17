@@ -29,13 +29,12 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### Changed
 
-- **Updates show their progress.** After you click Restart, a small installer window shows a
-  progress bar until Kepler opens again, instead of a minute with nothing on screen. It asks
+- **Updates show their progress.** After you click Restart, a small installer window stays in
+  front with a progress bar until Kepler opens again, instead of a minute with nothing on screen. It asks
   nothing: the click on Restart is enough. The first update to this version still installs
   without a window, because the version you have running starts it.
 - **Updates and installs are quicker.** Kepler leaves out the files it never uses, so the
-  installer writes about a third as many files. Installing took a minute or more, mostly for
-  writing them.
+  installer writes about a third as many. On a test PC an update went from 77 seconds to 30.
 
 - **For MCP clients:** a new tool, `memory_trace`, shows how a memory came to be, now or at an
   earlier version. `memory_update` takes optional `change`, `session_id` and `references`;
