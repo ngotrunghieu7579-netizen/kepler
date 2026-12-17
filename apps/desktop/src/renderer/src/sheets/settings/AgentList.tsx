@@ -45,7 +45,7 @@ export function MarkTile({
   size?: "default" | "medium" | "small";
   failed?: boolean;
 }) {
-  const { mark, name } = AGENT_INFO[client];
+  const { mark, name, brand } = AGENT_INFO[client];
   const px = size === "small" ? 14 : size === "medium" ? 16 : 18;
   return (
     <span
@@ -55,7 +55,14 @@ export function MarkTile({
       aria-hidden="true"
     >
       {mark ? (
-        <svg width={px} height={px} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <svg
+          width={px}
+          height={px}
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          aria-hidden="true"
+          style={{ color: brand }}
+        >
           <path d={mark} />
         </svg>
       ) : (

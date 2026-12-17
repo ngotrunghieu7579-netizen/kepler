@@ -11,12 +11,13 @@
  * scene reads these same variables at run time. Nothing outside this file may hold a color value
  * (checked by test/no-hardcoded-colors.test.ts).
  */
+/* Pure black (Agreed 2026-12-17): the void is #000 and every neutral a plain grey, after T3 Code. */
 :root {
   color-scheme: dark;
 
   /* Surfaces: the void, then each floating surface a small step up */
   /* Knowledge galaxy. Stellar light, reflected terrain and the personal cloud. */
-  --galaxy-void: #090b0e;
+  --galaxy-void: #000000;
   --galaxy-fine: #e2ded6;
   --galaxy-pearl: #c9cdd2;
   --galaxy-ember: #ccaa7e;
@@ -66,24 +67,24 @@
   --galaxy-moon-dark: #222326;
   --galaxy-moon-mid: #747372;
 
-  --void: #08090a; /* the scene background; the window behind the islands */
-  --sheet: #111215; /* sheets, the palette: every floating surface */
-  --panel: #0e0f11; /* the reading panel and the Settings window: a touch deeper */
-  --raised: #1e1f23; /* hover rows, a chosen tab or chip, a key cap */
-  --popover: #16171a; /* small menus and the Activity popover */
+  --void: #000000; /* the scene background; the window behind the islands */
+  --sheet: #0a0a0a; /* sheets, the palette: every floating surface */
+  --panel: #050505; /* the reading panel and the Settings window: a touch deeper */
+  --raised: #1a1a1a; /* hover rows, a chosen tab or chip, a key cap */
+  --popover: #0f0f0f; /* small menus and the Activity popover */
 
   /* Text, brightest to quietest */
-  --text: #f4f4f2; /* titles, active items, selection */
-  --body: #e6e7e9; /* long memory and document text */
-  --text-secondary: #c6c7cb;
-  --tertiary: #a4a6ac; /* counts, metadata, small mono text */
-  --muted: #7d7f85; /* icons, placeholders: 4.5:1 on the wells */
+  --text: #f5f5f5; /* titles, active items, selection */
+  --body: #e5e5e5; /* long memory and document text */
+  --text-secondary: #c4c4c4;
+  --tertiary: #a1a1a1; /* counts, metadata, small mono text */
+  --muted: #7c7c7c; /* icons, placeholders: 4.5:1 on the wells */
 
   /* Lines: solid and 1px (Agreed 2026-12-14, replacing the 1.6px of 2026-12-13). */
   --line-width: 1px;
-  --hairline: #35373d; /* borders, rings, dividers between controls */
-  --divider: #282a30; /* quieter dividers inside a surface, 1px */
-  --line-strong: #515359; /* a border under the pointer */
+  --hairline: #262626; /* borders, rings, dividers between controls */
+  --divider: #1a1a1a; /* quieter dividers inside a surface, 1px */
+  --line-strong: #404040; /* a border under the pointer */
 
   /* The accent: one cool hue, the sun's opposite, a little stronger than the planet ramps so it
      reads as the interface and not as a project. 9:1 on the void. Never a surface or a fill. */
@@ -96,8 +97,8 @@
   --rim: rgba(236, 236, 234, 0.12);
   --shadow-scene: rgba(0, 0, 0, 0.42);
   /* The moons of About me (the sun's memories) have no project ramp: a neutral light grey. */
-  --moon-about: #b9bbc0;
-  --no-project: #6b6b70; /* the dot of a memory or session that belongs to no project */
+  --moon-about: #bcbcbc;
+  --no-project: #6b6b6b; /* the dot of a memory or session that belongs to no project */
   /* How the space is lit (numbers, not colours), as in the approved prototype (2026-12-07). The
      planets light themselves from the sun in their own shader; these are the moons' lights: a
      strong key from the sun and a soft fill. No rim light. --planet-lift is the ramp's lift. */
@@ -107,28 +108,35 @@
   --sun-rim: 0;
 
   /* States. Brightness, rings and tints carry state; the accent only adds to them. */
-  --focus: #f4f4f2; /* the focus ring: 2px, well over 3:1 on every surface */
+  --focus: #f5f5f5; /* the focus ring: 2px, well over 3:1 on every surface */
   --link: var(--accent); /* links: the accent, with an underline */
-  --primary: #f4f4f2; /* the one primary button per place, and the active rail item: a white fill */
+  --primary: #f5f5f5; /* the one primary button per place, and the active rail item: a white fill */
   --primary-hover: #ffffff;
-  --on-primary: #0a0a0b; /* its label */
-  --selected: rgba(255, 255, 255, 0.095); /* a selected row's tint, always with --selected-ring */
-  --selected-ring: rgba(255, 255, 255, 0.4);
+  --on-primary: #000000; /* its label */
+  --selected: rgba(255, 255, 255, 0.08); /* a selected row's tint, always with --selected-ring */
+  --selected-ring: rgba(255, 255, 255, 0.36);
   --mark: var(--accent-tint); /* search matches behind text */
 
   /* Connected, done: no colour of its own (Agreed 2026-12-14, the green retired). A filled dot or
      a check in a light grey, always beside the word. */
-  --success: #c6c7cb;
+  --success: #c4c4c4;
 
   /* Agents' data colours, on the project page only (its chart and agent table): neutral grey
      steps, brightest first, so the series read by lightness alone (Agreed 2026-12-14: agent
      colours are never data colours). */
-  --agent-claude-code: #c6c7cb;
-  --agent-claude-desktop: #8e9096;
-  --agent-codex: #606166;
-  --agent-you: #42444a;
-  /* Agent logos keep their brand colour, as logos only: never a fill, tint or text colour. */
+  --agent-claude-code: #c4c4c4;
+  --agent-claude-desktop: #8f8f8f;
+  --agent-codex: #616161;
+  --agent-you: #424242;
+  /* Agent logos keep their brand colour everywhere they appear, as logos only: never a fill, tint
+     or text colour (Agreed 2026-12-17). Brands that are black and white draw white on the dark. */
   --brand-claude: #d97757; /* the Claude spark */
+  --brand-openai: #ffffff; /* Codex: OpenAI's mark is black and white */
+  --brand-cursor: #ffffff; /* Cursor's mark is black and white */
+  --brand-copilot: #ffffff; /* GitHub's mark is black and white */
+  --brand-gemini: #8e75b2; /* Gemini CLI: Google Gemini's colour (Simple Icons) */
+  --brand-antigravity: #4285f4; /* Antigravity: Google blue */
+  --brand-zed: #3d7bff; /* Zed's blue (#084ccf), lightened so it shows on the black */
 
   /* A failed job: the one red, always beside words that say what failed */
   --conflict-attention: #ffd280;
@@ -140,7 +148,7 @@
   --handoff-purple: #bc99fa;
   --failure: #f26d6d;
   --failure-text: #f2b8b5;
-  --failure-fill: #1d1010;
+  --failure-fill: #140a0a;
   --failure-line: #5a2a2a;
 
   /* Scene. The sun is the only light and the only warm thing: a Photosphere, core to limb. */
@@ -153,26 +161,26 @@
   --about-me: var(--sun-mid); /* About me's ring in lists: the sun's colour, as in the space */
   --ring: rgba(255, 255, 255, 0.07); /* an orbit */
   --ring-on: rgba(255, 255, 255, 0.2); /* the orbit under the pointer or in focus */
-  --dim: rgba(4, 4, 5, 0.55);
+  --dim: rgba(0, 0, 0, 0.6);
 
   /* Floating surfaces cast short shadows. Fixed panes use a single solid outline. */
   --ring-hairline: 0 0 0 var(--line-width) var(--hairline);
-  --elevation-island: var(--ring-hairline), 0 4px 12px rgba(0, 0, 0, 0.48);
-  --elevation-popover: var(--ring-hairline), 0 5px 14px rgba(0, 0, 0, 0.52);
-  --elevation-window: var(--ring-hairline), 0 10px 28px rgba(0, 0, 0, 0.58);
+  --elevation-island: var(--ring-hairline), 0 4px 12px rgba(0, 0, 0, 0.7);
+  --elevation-popover: var(--ring-hairline), 0 6px 16px rgba(0, 0, 0, 0.75);
+  --elevation-window: var(--ring-hairline), 0 12px 32px rgba(0, 0, 0, 0.8);
   --shadow-palette: var(--elevation-popover);
 
   /* Solid tonal steps for rails, fields and panes. */
-  --well: #0a0b0d; /* sunken: rails, fields, tab tracks, a run's steps */
-  --lifted: #17181b; /* raised: reading panes, cards, setting groups, popovers */
-  --tint-1: rgba(255, 255, 255, 0.035); /* a quiet button's fill */
-  --tint-2: rgba(255, 255, 255, 0.055); /* a rail row under the pointer */
+  --well: #000000; /* sunken: rails, fields, tab tracks, a run's steps */
+  --lifted: #111111; /* raised: reading panes, cards, setting groups, popovers */
+  --tint-1: rgba(255, 255, 255, 0.04); /* a quiet button's fill */
+  --tint-2: rgba(255, 255, 255, 0.06); /* a rail row under the pointer */
   --edge-1: var(--divider);
   --edge-2: var(--hairline);
   --edge-3: var(--line-strong); /* an edge under the pointer */
   --shade: rgba(0, 0, 0, 0.55); /* the dark side of a small planet, a thumb's drop */
-  --no-project-dark: #2a2b2e; /* a planet swatch for no project, from dark to light */
-  --no-project-light: #b0b1b5;
+  --no-project-dark: #262626; /* a planet swatch for no project, from dark to light */
+  --no-project-light: #b0b0b0;
   --success-tint: rgba(255, 255, 255, 0.06); /* behind a run's check mark, always with the mark */
   --failure-tint: rgba(242, 109, 109, 0.12); /* behind a failed step's cross, always with words */
   /* Keep a valid shadow layer in composed rings without adding a bevel. */
@@ -263,7 +271,7 @@
      down the left, both flush, replacing the floating top bar and dock. */
   --titlebar-height: 40px;
   --rail-width: 48px;
-  --chrome: #0c0d0f; /* the title bar and the rail: a step under the sheets */
+  --chrome: #000000; /* the title bar and the rail: a step under the sheets */
 
   /* Stacking, bottom to top: the space, a sheet (and its dim), the reading panel, the title bar,
      rail and status chip, the Activity popover, the undo toast, first-run setup, the palette (and its

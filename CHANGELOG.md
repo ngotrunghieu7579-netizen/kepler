@@ -10,6 +10,9 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### New
 
+- **Contrast slider.** Settings → Graphics quality has a Contrast slider from 0% to 150%. 0% is
+  the standard look; moving it up makes darks blacker and text brighter. It is saved on this
+  computer and **Reset** puts it back.
 - **Memories remember how they changed.** Each edit is a revision (better wording) or an
   evolution (the answer changed, with a reason). History shows evolutions as a timeline with the
   small revisions folded between them, and you pick the kind when you edit.
@@ -29,6 +32,11 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### Changed
 
+- **Pure black look.** The window is now true black, like T3 Code, with plain grey panels,
+  menus and lines in place of the slightly blue near-black.
+- **Agent logos in their own colours.** Claude, Codex, Cursor, GitHub Copilot, Gemini CLI,
+  Antigravity and Zed show their brand colours wherever their logo appears: Skills, Sessions,
+  Settings, Handoffs and the project page.
 - **For MCP clients:** a new tool, `memory_trace`, shows how a memory came to be, now or at an
   earlier version. `memory_update` takes optional `change`, `session_id` and `references`;
   `memory_save` takes optional `session_id` and `references`; `memory_history` takes

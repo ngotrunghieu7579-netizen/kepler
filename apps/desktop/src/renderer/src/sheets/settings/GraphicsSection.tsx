@@ -2,6 +2,13 @@ import { useEffect, useState } from "react";
 import { platformWords } from "../../data/platform";
 import { quality, useQuality } from "../../space/quality-store";
 import { useAppState } from "../../state/app-state";
+import {
+  CONTRAST_DEFAULT,
+  CONTRAST_MAX,
+  CONTRAST_MIN,
+  contrast,
+  useContrast,
+} from "../../theme/contrast";
 import { ErrorText, Rows, Section, SettingRow } from "./Section";
 import styles from "./settings.module.css";
 
@@ -28,6 +35,51 @@ const TIERS: { value: GraphicsQuality; label: string; draws: string }[] = [
     draws: "Plain resolution and lighter moon detail. Good for a laptop on battery.",
   },
 ];
+
+/** Interface contrast, 0% to 150%. Saved on this computer; the space never changes. */
+function ContrastRow() {
+  const value = useContrast();
+  const fill = ((value - CONTRAST_MIN) / (CONTRAST_MAX - CONTRAST_MIN)) * 100;
+  return (
+    <SettingRow
+      title="Contrast"
+      titleFor="interface-contrast"
+      help="Pushes darks toward black and lights toward white. 0% is the standard look."
+    >
+      <div className={styles.slider}>
+        <input
+          id="interface-contrast"
+          type="range"
+          min={CONTRAST_MIN}
+          max={CONTRAST_MAX}
+          step={5}
+          value={value}
+          aria-valuetext={`${value}%`}
+          style={
+            {
+              "--fill": `${fill}%`,
+              "--tick": `${((CONTRAST_DEFAULT - CONTRAST_MIN) / (CONTRAST_MAX - CONTRAST_MIN)) * 100}%`,
+            } as React.CSSProperties
+          }
+          onChange={(e) => contrast.set(Number(e.currentTarget.value))}
+          onDoubleClick={() => contrast.set(CONTRAST_DEFAULT)}
+        />
+        {/* The input speaks its own value (aria-valuetext); this is the visible copy. */}
+        <span className={styles.sliderValue} aria-hidden="true">
+          {value}%
+        </span>
+        <button
+          type="button"
+          className={styles.sliderReset}
+          onClick={() => contrast.set(CONTRAST_DEFAULT)}
+          disabled={value === CONTRAST_DEFAULT}
+        >
+          Reset
+        </button>
+      </div>
+    </SettingRow>
+  );
+}
 
 export function GraphicsSection() {
   const [{ webgl }] = useAppState();
@@ -88,6 +140,7 @@ export function GraphicsSection() {
             ))}
           </fieldset>
         </SettingRow>
+        <ContrastRow />
       </Rows>
       {autoOn && (
         <p className={styles.srOnly} role="status">
