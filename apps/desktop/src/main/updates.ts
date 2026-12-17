@@ -158,10 +158,12 @@ export function startUpdates(
     await host.shutdown();
     // An error during the wait (the error listener has already started the back end again).
     if (status() !== "restarting") return;
-    // Silent, then Kepler opens again: the user's click is the consent, and the assisted installer's
-    // wizard would only ask again where to install (it can't change). A failure inside this call
-    // sends "error" at once (and the back end comes back); after it, the app is quitting.
-    updater.quitAndInstall(true, true);
+    // Not silent, so the person sees the installer's progress bar instead of a minute with no
+    // Kepler: with `--updated` electron-builder skips every page but the progress, and the Finish
+    // page skips itself and opens Kepler again (build/installer.nsh). The click is the consent:
+    // nothing asks again. A failure inside this call sends "error" at once (and the back end comes
+    // back); after it, the app is quitting.
+    updater.quitAndInstall(false, true);
     handedOver = status() === "restarting";
   });
 

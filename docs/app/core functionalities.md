@@ -446,7 +446,7 @@ Real Markdown files in the project's folder. Claude reads and writes them with t
 | Download | In the background, checked against the sha512 in `latest.yml`. Differential when the old block map is there. Logged under What leaves this PC. | Agreed, done |
 | Pop-up | Bottom left, as soon as a new version is found: "Kepler X is available. Downloading… N%", then "Kepler X is ready. Restart to update" with **Restart**. Each can be dismissed; dismissing the download one still lets the ready one come up. No silent install while the installer is unsigned: nothing installs until Restart. | Agreed 2026-12-11, done |
 | Settings → Updates | Its own page: **Check for updates**, or **Restart to update** once ready, and one line with the answer in words (checking, up to date, downloading with a percentage, ready, or what went wrong). No other text. About keeps the version. | Agreed 2026-12-11, done |
-| Restart | Stops the back end and the worker, then runs the installer silently and opens Kepler again. The installer ends Claude's `kepler mcp` processes; Claude's configs keep pointing at valid paths (the install folder never changes). Architecture §10. | Agreed, done |
+| Restart | Stops the back end and the worker, then runs the installer, which shows only its progress bar, and opens Kepler again. The installer ends Claude's `kepler mcp` processes; Claude's configs keep pointing at valid paths (the install folder never changes). Architecture §10. | Agreed, done |
 | Not verified | A real update from one published release to the next: needs two releases. | Open |
 
 ### 8.2 Anonymous usage count *(2026-12-12)*

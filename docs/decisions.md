@@ -1,5 +1,11 @@
 # Decisions
 
+## 2026-12-17
+
+**Agreed.** An update shows the installer's progress bar instead of installing silently: `quitAndInstall(false, true)`, with electron-builder skipping the other pages on `--updated` and Kepler's Finish page skipping itself and reopening Kepler ([architecture §10](architecture/README.md)). The click on Restart is still the only consent.
+
+**Builder.** An update or a silent install ends every process running from the install folder, as electron-builder's own check did; a hand-run install or uninstall still asks. The installer leaves out files the back end never loads (maps, typings, sources, readmes, `onnxruntime-web`) and Chromium's other language packs; `check:package` keeps the app under 2,600 files.
+
 ## 2026-12-15
 
 **Builder.** [Session continuity](specs/2026-12-15-handoffs-design.md#continuing-in-another-session) uses briefing guidance and MCP reminders to keep drafts distinct from approvals and release unfinished work before waiting for input. Clients that skip the briefing can use an optional project instruction. Kepler does not change client approval settings.

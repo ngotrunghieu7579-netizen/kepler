@@ -74,4 +74,61 @@ const prebuilds = join(nm, "better-sqlite3", "prebuilds");
 for (const file of existsSync(prebuilds) ? readdirSync(prebuilds) : []) {
   if (file !== `${host.platform}-${host.arch}.node`) rmSync(join(prebuilds, file), { force: true });
 }
-console.log(`Staged the back end in ${out}`);
+
+const { removed, left } = pruneNodeModules(nm);
+console.log(`Staged the back end in ${out} (${left} files; ${removed} unused files left out)`);
+
+/**
+ * Leaves out of node_modules what the back end never loads, so the installer has fewer files to
+ * write: every file of an install and an update is unpacked, copied and scanned one by one, and
+ * the file count, not the size, is what made an update take a minute or more (2026-12-17: 6,822
+ * files, 3,815 of them maps, typings, TypeScript sources and readmes). Licences stay.
+ */
+function pruneNodeModules(root) {
+  // Whole folders the back end never loads:
+  // - onnxruntime-web: transformers' Node build carries its own copy inline and loads onnxruntime-node.
+  // - transformers' src: the package's exports point at dist/ only.
+  // - better-sqlite3's C sources: it loads its prebuilt .node file.
+  // - @types: typings only.
+  const unusedDirs = [
+    "onnxruntime-web",
+    join("@huggingface", "transformers", "src"),
+    join("better-sqlite3", "deps"),
+    join("better-sqlite3", "src"),
+    "@types",
+  ];
+  let removed = 0;
+  for (const dir of unusedDirs) {
+    const path = join(root, dir);
+    if (!existsSync(path)) continue;
+    removed += countFiles(path);
+    rmSync(path, { recursive: true, force: true });
+  }
+  let left = 0;
+  const visit = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) visit(path);
+      else if (isUnusedFile(entry.name)) {
+        rmSync(path, { force: true });
+        removed++;
+      } else left++;
+    }
+  };
+  visit(root);
+  return { removed, left };
+}
+
+/** Source maps, TypeScript typings and sources, and readmes and changelogs; never a licence. */
+function isUnusedFile(name) {
+  if (/licen[cs]e|copying|notice/i.test(name)) return false;
+  return /\.(map|ts|mts|cts|md|markdown)$/i.test(name);
+}
+
+function countFiles(dir) {
+  let n = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    n += entry.isDirectory() ? countFiles(join(dir, entry.name)) : 1;
+  }
+  return n;
+}
