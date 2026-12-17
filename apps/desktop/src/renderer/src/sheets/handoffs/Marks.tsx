@@ -9,12 +9,14 @@ import s from "./Browser.module.css";
 export function Author({ name: agentName }: { name?: string }) {
   const name = agentName?.trim() || "Unknown agent";
   const value = name.toLowerCase();
-  const agent = AGENTS.find(
-    (a) =>
-      a === value ||
-      AGENT_NAME[a].toLowerCase() === value ||
-      AGENT_NAME[a].toLowerCase().split(" ")[0] === value,
-  );
+  // An MCP client names itself however it likes ("codex-mcp-client" through T3 Code), so after an
+  // exact match, fall back to the name's first word: "codex-mcp-client" is Codex.
+  const first = value.split(/[^a-z0-9]+/)[0];
+  const firstWord = (a: (typeof AGENTS)[number]) => AGENT_NAME[a].toLowerCase().split(" ")[0];
+  const agent =
+    AGENTS.find(
+      (a) => a === value || AGENT_NAME[a].toLowerCase() === value || firstWord(a) === value,
+    ) ?? AGENTS.find((a) => a !== "you" && firstWord(a) === first);
   return (
     <span className={s.author} title={name}>
       {agent ? <AgentMark agent={agent} size={15} /> : <Monogram name={name} size={16} />}
