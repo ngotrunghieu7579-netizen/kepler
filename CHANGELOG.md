@@ -29,6 +29,14 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### Changed
 
+- **Updates show their progress.** After you click Restart, a small installer window shows a
+  progress bar until Kepler opens again, instead of a minute with nothing on screen. It asks
+  nothing: the click on Restart is enough. The first update to this version still installs
+  without a window, because the version you have running starts it.
+- **Updates and installs are quicker.** Kepler leaves out the files it never uses, so the
+  installer writes about a third as many files. Installing took a minute or more, mostly for
+  writing them.
+
 - **For MCP clients:** a new tool, `memory_trace`, shows how a memory came to be, now or at an
   earlier version. `memory_update` takes optional `change`, `session_id` and `references`;
   `memory_save` takes optional `session_id` and `references`; `memory_history` takes
@@ -37,6 +45,11 @@ those headings into coloured tags. A tag with no section here makes no release.
   way answer as before.
 
 ### Fixed
+
+- **After an update, Claude no longer talks to the old Kepler.** An update now closes the copies
+  of Kepler that Claude Desktop, Claude Code and Codex run in the background, as it was meant to.
+  Before, they kept running the previous version until you restarted those apps. As before,
+  restart Claude Desktop after an update, and run `/mcp` in an open Claude Code session.
 
 - Citing a changed PR or a large file again keeps the earlier evidence in history. Confirming
   a dependency again clears its warning in the open app.

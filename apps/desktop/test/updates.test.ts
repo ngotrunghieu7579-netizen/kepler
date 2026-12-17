@@ -377,7 +377,7 @@ describe("main's updater", () => {
     ]);
     // Nothing to install: Restart does nothing on a Mac.
     await electron.handlers["kepler:update:restart"]?.();
-    expect(updaterMock.calls).not.toContain("quitAndInstall true true");
+    expect(updaterMock.calls.some((c) => c.startsWith("quitAndInstall"))).toBe(false);
   });
 
   it("on Windows: the full download-and-restart updater", async () => {
@@ -448,7 +448,8 @@ describe("main's updater", () => {
     expect(last.state).toEqual({ status: "ready", version: "0.1.0-beta.2" });
 
     await electron.handlers["kepler:update:restart"]?.();
-    expect(updaterMock.calls).toEqual(["host shutdown", "quitAndInstall true true"]);
+    // Not silent: the installer shows its progress bar, then opens Kepler again (--force-run).
+    expect(updaterMock.calls).toEqual(["host shutdown", "quitAndInstall false true"]);
   });
 
   it("an error after the hand-over to the installer is shown, but the quitting app keeps its back end down", async () => {

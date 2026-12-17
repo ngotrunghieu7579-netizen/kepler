@@ -1,47 +1,115 @@
 ; Kepler's additions to electron-builder's NSIS installer and uninstaller (electron-builder.yml,
-; nsis.include). Findings G-2 and G-21 of the beta audit.
+; nsis.include). Findings G-2 and G-21 of the beta audit, and the update fixes of 2026-12-17.
 ;
-; 1. "Kepler is running" names what to close and offers Retry. Kepler.exe runs as the window, and also,
-;    acting as Node, as Claude's `kepler mcp` server and as the background worker. Any process started
-;    from the install folder counts: one with a window is the Kepler window; the others mean a Claude
-;    app (Claude Desktop, a Claude Code or Codex session) is using Kepler, or a summary is finishing.
+; 1. Kepler.exe runs as the window, and also, acting as Node, as Claude's `kepler mcp` server and as
+;    the background worker. Any process started from the install folder counts: one with a window is
+;    the Kepler window; the others mean a Claude app (Claude Desktop, a Claude Code or Codex session)
+;    is using Kepler, or a summary is finishing.
+;    - An update (Restart in Kepler: `--updated`) or a silent install ends them all, as
+;      electron-builder's own check would: the click on Restart is the consent, and a `kepler mcp`
+;      left running would go on serving the old version's code. Only one that can't be ended (one
+;      started as administrator) is asked about, with Retry; a silent run goes on without asking.
+;    - Installing or uninstalling by hand says what to close and offers Retry: it never ends a
+;      Claude session by itself.
 ; 2. Uninstalling first runs the app's own `kepler disconnect <client> --yes` for Claude Code, Claude
-;    Desktop, Codex, Cursor, GitHub Copilot, Gemini CLI, Antigravity and Zed, so none of them is left pointing at
-;    a deleted Kepler.exe. Silent and best
-;    effort: a failure never blocks the uninstall. Not when the uninstall is part of an update.
-;    The disconnect honours KEPLER_CLAUDE_HOME, KEPLER_DESKTOP_CONFIG, KEPLER_CODEX_HOME, KEPLER_CLAUDE_BIN,
-;    KEPLER_AGENTS_HOME and KEPLER_DATA_DIR from the environment, like the app.
+;    Desktop, Codex, Cursor, GitHub Copilot, Gemini CLI, Antigravity and Zed, so none of them is left
+;    pointing at a deleted Kepler.exe. Silent and best effort: a failure never blocks the uninstall.
+;    Not when the uninstall is part of an update. The disconnect honours KEPLER_CLAUDE_HOME,
+;    KEPLER_DESKTOP_CONFIG, KEPLER_CODEX_HOME, KEPLER_CLAUDE_BIN, KEPLER_AGENTS_HOME and
+;    KEPLER_DATA_DIR from the environment, like the app.
 ; 3. The data folder (memories, projects, documents, backups) is kept, unless the person says yes
 ;    to "Also delete my memories?", which starts on No.
+; 4. An update shows only the progress bar: electron-builder already skips the licence and folder
+;    pages when `--updated`, customInstallMode below skips the install-mode page, and the Finish
+;    page below skips itself and opens Kepler again. Installing by hand
+;    keeps the Finish page with "Run Kepler".
 ;
-; No labels and no Var declarations: the macros may be inserted more than once. $R8 and $R9 are
-; saved and put back. PowerShell variables are written $$ so NSIS leaves them alone.
+; No labels and no Var declarations: the macros may be inserted more than once (customFinishPage,
+; which defines functions, only once: the installer's page list). $R8 and $R9 are saved and put
+; back. PowerShell variables are written $$ so NSIS leaves them alone.
 
 !macro customCheckAppRunning
   Push $R9
   Push $R8
-  ${Do}
-    nsExec::ExecToStack `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$d = '$INSTDIR\'; $$p = @(Get-Process | Where-Object { $$_.Path -and $$_.Path.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase) }); if (@($$p | Where-Object { $$_.MainWindowHandle -ne 0 }).Count -gt 0) { 'window' } elseif ($$p.Count -gt 0) { 'background' } else { 'none' }"`
-    Pop $R8 ; the exit code
-    Pop $R9 ; the output
-    StrCpy $R9 $R9 6
-    ${If} ${Silent}
-      ${Break}
-    ${EndIf}
-    ${If} $R9 == "window"
-      ${IfNot} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Kepler is open. Close the Kepler window, then choose Retry." IDRETRY`
+  ${If} ${Silent}
+  ${OrIf} ${isUpdated}
+    ${Do}
+      ; A window gets up to 5 s to close by itself (Kepler quits as the installer starts); then every
+      ; process from the install folder is ended, and the check waits up to 10 s until they are gone.
+      ; "left" means one is still running (started as administrator: this installer can't end it).
+      nsExec::ExecToStack `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$d = '$INSTDIR\'; $$f = { @(Get-Process | Where-Object { $$_.Path -and $$_.Path.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase) }) }; $$p = & $$f; if ($$p.Count -gt 0) { $$p | Where-Object { $$_.MainWindowHandle -ne 0 } | Wait-Process -Timeout 5 -ErrorAction SilentlyContinue; $$p = & $$f; $$p | Stop-Process -Force -ErrorAction SilentlyContinue; $$p | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue }; if ((& $$f).Count -gt 0) { 'left' } else { 'none' }"`
+      Pop $R8 ; the exit code
+      Pop $R9 ; the output
+      StrCpy $R9 $R9 4
+      ${If} $R9 != "left"
+      ${OrIf} ${Silent}
+        ${Break}
+      ${EndIf}
+      ${IfNot} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Kepler couldn't close a program that is using it, probably one started as administrator. Close Claude Desktop and any Claude Code or Codex sessions, then choose Retry." IDRETRY`
         Quit
       ${EndIf}
-    ${ElseIf} $R9 == "backgr"
-      ${IfNot} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "A Claude app is using Kepler. Close Claude Desktop and any Claude Code or Codex sessions, then choose Retry.$\r$\n$\r$\nIf Kepler is finishing a summary in the background, it stops by itself within ten minutes." IDRETRY`
-        Quit
+    ${Loop}
+  ${Else}
+    ${Do}
+      nsExec::ExecToStack `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$d = '$INSTDIR\'; $$p = @(Get-Process | Where-Object { $$_.Path -and $$_.Path.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase) }); if (@($$p | Where-Object { $$_.MainWindowHandle -ne 0 }).Count -gt 0) { 'window' } elseif ($$p.Count -gt 0) { 'background' } else { 'none' }"`
+      Pop $R8 ; the exit code
+      Pop $R9 ; the output
+      StrCpy $R9 $R9 6
+      ${If} $R9 == "window"
+        ${IfNot} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Kepler is open. Close the Kepler window, then choose Retry." IDRETRY`
+          Quit
+        ${EndIf}
+      ${ElseIf} $R9 == "backgr"
+        ${IfNot} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "A Claude app is using Kepler. Close Claude Desktop and any Claude Code or Codex sessions, then choose Retry.$\r$\n$\r$\nIf Kepler is finishing a summary in the background, it stops by itself within ten minutes." IDRETRY`
+          Quit
+        ${EndIf}
+      ${Else}
+        ${Break}
       ${EndIf}
-    ${Else}
-      ${Break}
-    ${EndIf}
-  ${Loop}
+    ${Loop}
+  ${EndIf}
   Pop $R8
   Pop $R9
+!macroend
+
+; An update keeps the install it replaces (per user) without showing "Who should this application
+; be installed for?": electron-builder skips that page only for /currentuser or /allusers, which
+; electron-updater doesn't pass. multiUserUi.nsh reads $isForceCurrentInstall right after this.
+!macro customInstallMode
+  ${If} ${isUpdated}
+    StrCpy $isForceCurrentInstall "1"
+  ${EndIf}
+!macroend
+
+; The installer's last page (assistedInstaller.nsh inserts it in place of its own). Installing by
+; hand: the usual Finish page with "Run Kepler". An update: the page skips itself, so the progress
+; bar is all the person sees, and Kepler opens again (`--force-run`, which electron-updater passes;
+; electron-builder itself starts the app only after a silent assisted install).
+!macro customFinishPage
+  Function keplerStartApp
+    ${If} ${isUpdated}
+      StrCpy $1 "--updated"
+    ${Else}
+      StrCpy $1 ""
+    ${EndIf}
+    ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" "$1"
+  FunctionEnd
+
+  Function keplerFinishPre
+    ${If} ${isUpdated}
+      ${If} ${isForceRun}
+        HideWindow
+        Call keplerStartApp
+      ${EndIf}
+      ; Abort in the last page's pre function ends the installer without showing the page.
+      Abort
+    ${EndIf}
+  FunctionEnd
+
+  !define MUI_FINISHPAGE_RUN
+  !define MUI_FINISHPAGE_RUN_FUNCTION "keplerStartApp"
+  !define MUI_PAGE_CUSTOMFUNCTION_PRE keplerFinishPre
+  !insertmacro MUI_PAGE_FINISH
 !macroend
 
 ; electron-builder runs this before it removes the files (uninstaller.nsh), and keeps its own file
