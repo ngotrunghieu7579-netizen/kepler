@@ -143,6 +143,31 @@ describe("what the installer is made from (always checked)", () => {
     expect(config).toMatch(/^appId: app\.kepler\.desktop$/m);
   });
 
+  it("keeps an install and an update quick: few files, and an update that ends Kepler's processes and shows only its progress", () => {
+    // Every file is unpacked, copied and scanned one by one: the count is what makes an update slow.
+    expect(config).toMatch(/^electronLanguages:\n {2}- en-US\n/m);
+    const stage = read("scripts", "stage-backend.mjs");
+    expect(stage).toContain("pruneNodeModules(nm)");
+    expect(stage).toContain('"onnxruntime-web"');
+    const nsh = read("build", "installer.nsh");
+    // An update or a silent run ends every process from the install folder (a `kepler mcp` left
+    // running would serve the old code); by hand it asks instead.
+    expect(nsh).toMatch(/\$\{If\} \$\{Silent\}\n\s+\$\{OrIf\} \$\{isUpdated\}/);
+    expect(nsh).toContain("Stop-Process -Force");
+    // The installer is 32-bit: its own $SYSDIR PowerShell can't read a 64-bit Kepler.exe's path
+    // and saw nothing (found 2026-12-17), so the check runs the 64-bit one through Sysnative.
+    expect(nsh).toContain("$WINDIR\\Sysnative\\WindowsPowerShell\\v1.0\\powershell.exe");
+    expect(nsh).not.toMatch(/nsExec::ExecToStack `"\$SYSDIR/);
+    // The progress window stays in front: it opened behind other windows.
+    expect(nsh).toContain("!define MUI_CUSTOMFUNCTION_GUIINIT keplerGuiInit");
+    // The Finish page skips itself on an update and opens Kepler again.
+    // No page waits for a click on an update: not "who is this for", not Finish.
+    expect(nsh).toContain("!macro customInstallMode");
+    expect(nsh).toContain("!macro customFinishPage");
+    expect(nsh).toContain("!define MUI_PAGE_CUSTOMFUNCTION_PRE keplerFinishPre");
+    expect(read("src", "main", "updates.ts")).toContain("updater.quitAndInstall(false, true)");
+  });
+
   it("has no .otf or .ttf in the app's sources (the renderer's public folder is copied into out/)", () => {
     expect(walk(join(desktop, "src")).filter((f) => FONT_EXT.test(f))).toEqual([]);
   });
@@ -270,6 +295,21 @@ describe.runIf(process.env.KEPLER_PACKAGE_TEST === "1")(
       // The other platforms are left out (about 250 MB).
       expect(existsSync(join(nm, "onnxruntime-node/bin/napi-v6/linux"))).toBe(false);
       expect(existsSync(join(nm, "better-sqlite3/prebuilds/linux-x64.node"))).toBe(false);
+    });
+
+    it("has few files: no maps, typings or readmes in the back end, and one Chromium language", () => {
+      const files = walk(unpacked);
+      // 2026-12-17: 6,982 files before the prune made each update take a minute or more.
+      expect(files.length, "files in the unpacked app").toBeLessThan(2_600);
+      const nm = join(backend, "node_modules");
+      expect(existsSync(join(nm, "onnxruntime-web"))).toBe(false);
+      const unused = walk(nm).filter(
+        (f) =>
+          /\.(map|ts|mts|cts|md|markdown)$/i.test(f) &&
+          !/licen[cs]e|copying|notice/i.test(basename(f)),
+      );
+      expect(unused).toEqual([]);
+      if (!MAC) expect(readdirSync(join(unpacked, "locales"))).toEqual(["en-US.pak"]);
     });
 
     it("has no .otf or .ttf anywhere, in the folders or inside app.asar", () => {
