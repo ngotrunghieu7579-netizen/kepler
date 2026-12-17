@@ -34,11 +34,9 @@ export function AgentMark({
   /** In a small square tile, as in the agents table and the sessions rail. */
   tile?: boolean;
 }) {
-  // Logos keep their brand colour (Agreed 2026-12-14): both Claude clients draw the Claude mark in
-  // Claude's orange. Every other mark is white, as their brands are black and white or would
-  // otherwise bring a new colour; You is the person glyph in the text colour.
-  const color =
-    agent === "claude-code" || agent === "claude-desktop" ? "var(--brand-claude)" : "var(--text)";
+  // Logos keep their brand colour everywhere (Agreed 2026-12-17); You is the person glyph in the
+  // text colour.
+  const color = agent === "you" ? "var(--text)" : AGENT_INFO[agent].brand;
   const path = agent === "you" ? null : AGENT_INFO[agent].mark;
   const glyph =
     agent === "you" ? (
