@@ -41,3 +41,6 @@
 **Builder, 2026-12-14.** [Settings → Updates](specs/2026-12-14-interface-design.md#settings-and-updates) distinguishes the browser preview from the installed updater. Builds without update checks offer the Kepler releases page.
 
 - 2026-12-16 (Agreed) The preparing agent writes a personalized continuation prompt. Kepler adds the handoff ID and MCP retrieval and claim steps.
+- 2026-12-17 (Agreed) The interface is pure black, after T3 Code: the void, title bar and rail are #000, and every neutral surface, line and text step is a plain grey with no blue tint. Replaces the near-black #08090A palette; the accent, sun and project ramps are unchanged.
+- 2026-12-17 (Agreed) Settings → Graphics quality gains a **Contrast** slider, 0% to 150%. 0% is the standard pure-black look; higher widens the spread between black and white (150% doubles it). Nothing goes below the standard, because lower settings turned the menus grey. It is stored per computer in the window (localStorage), not in config.json.
+- 2026-12-17 (Agreed) Agent logos keep their brand colour everywhere they appear, not only the Claude spark on the project page. One `--brand-*` token per brand; OpenAI, Cursor and GitHub Copilot are black and white, so they draw white; Zed's blue is lightened to show on black. Replaces the 2026-12-14 rule that other marks stay neutral.

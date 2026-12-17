@@ -261,6 +261,9 @@ See the [galaxy design](../specs/2026-12-14-knowledge-galaxy-design.md) for moti
 |---|---|---|
 | Interface and scene colors use tokens. | Agreed | 4 |
 | Type is **Geist** and **Geist Mono**, bundled with the app, in place of Inter. | Agreed 2026-12-05 | 4 |
+| Pure black (2026-12-17): the void, title bar and rail are #000; sheets, menus and panels step up in plain neutral greys with no blue tint. | Agreed 2026-12-17 | 4 |
+| **Contrast** in Settings → Graphics quality, 0% to 150%: 0% is the standard look, higher pushes darks toward black and lights toward white. Saved on this computer; app-only. | Agreed 2026-12-17 | 4 |
+| Agent logos (Claude, Codex, Cursor, GitHub Copilot, Gemini CLI, Antigravity, Zed) keep their brand colour everywhere they appear; black-and-white brands draw white. | Agreed 2026-12-17 | 4 |
 
 ### 5.4 Keyboard *(Proposed unless marked)*
 

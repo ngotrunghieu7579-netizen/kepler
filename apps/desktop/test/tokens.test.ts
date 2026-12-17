@@ -88,24 +88,24 @@ describe("tokens.css", () => {
 
   it("values match the space spec", () => {
     const spec: Record<string, string> = {
-      void: "#08090A",
-      sheet: "#111215",
-      panel: "#0E0F11",
-      raised: "#1E1F23",
-      text: "#F4F4F2",
-      body: "#E6E7E9",
-      "text-secondary": "#C6C7CB",
-      tertiary: "#A4A6AC",
-      muted: "#7D7F85",
-      hairline: "#35373D",
-      divider: "#282A30",
-      focus: "#F4F4F2",
+      void: "#000000",
+      sheet: "#0A0A0A",
+      panel: "#050505",
+      raised: "#1A1A1A",
+      text: "#F5F5F5",
+      body: "#E5E5E5",
+      "text-secondary": "#C4C4C4",
+      tertiary: "#A1A1A1",
+      muted: "#7C7C7C",
+      hairline: "#262626",
+      divider: "#1A1A1A",
+      focus: "#F5F5F5",
       accent: "#99ADF7",
       "accent-strong": "#BBCBFF",
       link: "#99ADF7",
-      success: "#C6C7CB",
-      primary: "#F4F4F2",
-      "on-primary": "#0A0A0B",
+      success: "#C4C4C4",
+      primary: "#F5F5F5",
+      "on-primary": "#000000",
       sun: "#FFF3D6",
       "sun-bright": "#FFDC8E",
       "sun-mid": "#F5AE4C",
@@ -193,8 +193,16 @@ describe("tokens.css", () => {
       );
     }
     expect(Object.keys(base).filter((n) => /amber/.test(n))).toEqual([]);
-    // The exception stays narrow: the Claude logo alone.
-    expect(Object.keys(base).filter((n) => n.startsWith("brand-"))).toEqual(["brand-claude"]);
+    // The exception stays narrow: agent logos only, one token per brand (Agreed 2026-12-17).
+    expect(Object.keys(base).filter((n) => n.startsWith("brand-"))).toEqual([
+      "brand-claude",
+      "brand-openai",
+      "brand-cursor",
+      "brand-copilot",
+      "brand-gemini",
+      "brand-antigravity",
+      "brand-zed",
+    ]);
     expect(Object.keys(base).filter((n) => n.startsWith("agent-"))).toEqual([
       "agent-claude-code",
       "agent-claude-desktop",

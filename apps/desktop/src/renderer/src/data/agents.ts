@@ -18,6 +18,8 @@ export interface AgentInfo {
   name: string;
   /** The mark's path data (components/brand), or null for a letter monogram. */
   mark: string | null;
+  /** The mark's brand colour token, used wherever the logo is drawn (Agreed 2026-12-17). */
+  brand: string;
   /** The agent's own site, for "Not installed". */
   homepage: string;
   /** The words that find it in Ctrl+K besides its name. */
@@ -28,36 +30,42 @@ export const AGENT_INFO: Record<ConnectClient, AgentInfo> = {
   "claude-code": {
     name: "Claude Code",
     mark: CLAUDE_PATH,
+    brand: "var(--brand-claude)",
     homepage: "https://claude.com/product/claude-code",
     keywords: "claude anthropic cli",
   },
   "claude-desktop": {
     name: "Claude Desktop",
     mark: CLAUDE_PATH,
+    brand: "var(--brand-claude)",
     homepage: "https://claude.com/download",
     keywords: "claude anthropic app",
   },
   codex: {
     name: "Codex",
     mark: OPENAI_PATH,
+    brand: "var(--brand-openai)",
     homepage: "https://openai.com/codex/",
     keywords: "openai cli",
   },
   cursor: {
     name: "Cursor",
     mark: CURSOR_PATH,
+    brand: "var(--brand-cursor)",
     homepage: "https://cursor.com",
     keywords: "editor ide",
   },
   copilot: {
     name: "GitHub Copilot",
     mark: COPILOT_PATH,
+    brand: "var(--brand-copilot)",
     homepage: "https://code.visualstudio.com/docs/agents/overview",
     keywords: "vs code vscode visual studio microsoft github",
   },
   "gemini-cli": {
     name: "Gemini CLI",
     mark: GEMINI_PATH,
+    brand: "var(--brand-gemini)",
     homepage: "https://github.com/google-gemini/gemini-cli",
     keywords: "google gemini",
   },
@@ -65,12 +73,14 @@ export const AGENT_INFO: Record<ConnectClient, AgentInfo> = {
   antigravity: {
     name: "Antigravity",
     mark: ANTIGRAVITY_PATH,
+    brand: "var(--brand-antigravity)",
     homepage: "https://antigravity.google",
     keywords: "google gemini ide editor",
   },
   zed: {
     name: "Zed",
     mark: ZED_PATH,
+    brand: "var(--brand-zed)",
     homepage: "https://zed.dev",
     keywords: "editor ide",
   },
