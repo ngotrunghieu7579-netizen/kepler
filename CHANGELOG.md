@@ -8,6 +8,27 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ## Unreleased
 
+## 0.1.0-beta.3.2.5 (2026-12-17)
+
+### Changed
+
+- **Updates show their progress.** After you click Restart, a small installer window stays in
+  front with a progress bar until Kepler opens again, instead of a minute with nothing on screen.
+  It asks nothing: the click on Restart is enough. The update to this version still installs
+  without a window, because the version you have running starts it; the next one shows it.
+- **Updates and installs are quicker.** Kepler leaves out the files it never uses, so the
+  installer writes about a third as many. On a test PC an update went from 77 seconds to 30.
+
+### Fixed
+
+- **After an update, Claude no longer talks to the old Kepler.** An update now closes the copies
+  of Kepler that Claude Desktop, Claude Code and Codex run in the background, as it was meant to.
+  Before, they kept running the previous version until you restarted those apps. As before,
+  restart Claude Desktop after an update, and run `/mcp` in an open Claude Code session.
+- **"Kepler is running" now comes up when it should.** Installing or uninstalling by hand while
+  Kepler or a Claude app is using it now says what to close. Before, the installer couldn't see
+  Kepler running and went ahead anyway.
+
 ## 0.1.0-beta.3.2.4 (2026-12-17)
 
 ### New
