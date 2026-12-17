@@ -275,19 +275,20 @@ describe("the memory browser (List sheet)", () => {
     expect(shown().sheet).toBeNull();
   });
 
-  it("with the reading panel open the sheet makes room for it, and gives it back", async () => {
+  it("List contains the reader without reserving any global panel space", async () => {
     serve([row("a", { title: "Latte", pinned: true })]);
     const room = () => document.documentElement.style.getPropertyValue("--panel-room");
     renderBrowser({ sheet: "list", selectedMemoryId: "a" }, true);
     await screen.findByRole("option", { name: /Latte/ });
     // The panel's width (fitted to leave a whole sheet beside it): it is flush, with no margin.
-    expect(room()).toBe("420px");
+    expect(room()).toBe("");
+    expect(screen.getByRole("complementary", { name: "Memory" })).toBeTruthy();
     act(() => {
       fireEvent.keyDown(window, { key: "Escape" });
     });
     expect(room()).toBe("");
     const css = readFileSync(resolve("src/renderer/src/shell/Stage.module.css"), "utf8");
-    expect(css).toMatch(/\.area \{[^}]*var\(--panel-room/s);
+    expect(css).not.toMatch(/\.area \{[^}]*var\(--panel-room/s);
   });
 
   it("ArrowRight never moves the keys to a reader that isn't shown (UI-15)", async () => {

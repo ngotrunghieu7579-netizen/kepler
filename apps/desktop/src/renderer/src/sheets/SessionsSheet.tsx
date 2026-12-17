@@ -79,7 +79,9 @@ const toggled = (set: ReadonlySet<string>, key: string) => {
  * session's own page (`sheetTarget`, so the palette and the reading panel can open one directly).
  */
 export function SessionsSheet() {
-  const [{ sheetTarget }, dispatch] = useAppState();
+  const [app, dispatch] = useAppState();
+  const sheetTarget =
+    app.readerOrigin?.sheet === "sessions" ? app.readerOrigin.target : app.sheetTarget;
   const [view, setView] = useState<View>(START);
   const update = (change: Partial<View>) => setView((v) => ({ ...v, ...change }));
   /** Where the list was scrolled to when a session was opened from it. */

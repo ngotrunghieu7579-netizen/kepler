@@ -167,7 +167,7 @@ export function zoomTarget(lens: Lens, goal: Goal, h: number, pointer: XY, body?
 }
 
 export function zoomPivot(view: View, factor: number, goal: Goal, aim: Aim): View {
-  const k = clamp(view.k * factor, Math.min(view.k, 0.48), goal.maxK);
+  const k = clamp(view.k * factor, 1, goal.maxK);
   if (k === view.k) return view;
   const now = pivotWeight(view.k),
     next = pivotWeight(k);
@@ -270,7 +270,7 @@ export function cameraGoal(
   const subject = item ?? (pair.length === 2 ? null : (planet ?? project ?? null));
   const yaw = request.yaw;
   const left = !reader && !project && !item && w > 712 ? 240 : 0;
-  const available = Math.max(112, w - left - (reader || (project ? Math.min(400, w * 0.46) : 0)));
+  const available = Math.max(112, w - left - reader);
   const f = focal(h);
   const fw = f / Math.max(82, available * 0.46 - 18);
   const fh = f / Math.max(70, h * 0.46 - 65);
@@ -303,7 +303,7 @@ export function cameraGoal(
   else if (topic === null) base = disc({ ...subject, extent: 83 }, 0.5);
   else base = disc(subject, 0.5);
   const near = subject ? subject.r * 2.06 : 1;
-  const maxK = Math.min(68, base.d / near);
+  const maxK = Math.max(1, Math.min(project ? 3 : 2, base.d / near));
   const route = item
     ? "inspect/" + item.id
     : pair.length === 2

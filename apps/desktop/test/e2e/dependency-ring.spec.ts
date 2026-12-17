@@ -25,6 +25,10 @@ test("a moon whose dependency evolved wears the hollow ring", async () => {
         !(await page.evaluate(() => !!(window as { __keplerSpace?: unknown }).__keplerSpace)),
         "no WebGL here",
       );
+      await page
+        .getByRole("navigation", { name: "Space", exact: true })
+        .getByRole("button", { name: "About me", exact: true })
+        .click();
       await page.waitForFunction(
         () =>
           (

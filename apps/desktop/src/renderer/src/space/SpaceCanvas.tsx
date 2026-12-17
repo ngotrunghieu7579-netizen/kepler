@@ -1,21 +1,19 @@
-// The shell owns project navigation, the reader and search. Local state
-// covers only the current topic, relationship inspection and undo tokens.
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
-import { fitSize, useElementWidth, useStoredSize } from "../components/sizes";
 import { useConnect } from "../data/connect";
 import { useSpaceScene } from "../data/queries";
 import { useAppState } from "../state/app-state";
 import { Atlas } from "./galaxy/Atlas";
 import { build, layout, type Star } from "./galaxy/dynamics";
 import { palette } from "./galaxy/Field";
-import { MapPanel } from "./galaxy/MapPanel";
 import { HomeOverlay } from "./HomeOverlay";
 import { hoverStore, useHoveredMoon } from "./hover-store";
+import { indexKnowledge } from "./knowledge";
+import { MemoryField } from "./MemoryField";
 import { useReducedMotion } from "./motion";
 import { planetsBySize } from "./nav-view";
 
 import { quality } from "./quality-store";
-import { useRefocusOnOpen } from "./refocus";
+
 import styles from "./SpaceCanvas.module.css";
 import { SpaceStatus, spaceStatus } from "./SpaceStatus";
 import "./galaxy/galaxy.css";
@@ -28,12 +26,6 @@ interface Props {
 
 export function SpaceCanvas({ dimmed, stopped = false, welcome = false }: Props) {
   const [app, dispatch] = useAppState();
-  const [space, setSpace] = useState<HTMLDivElement | null>(null);
-  const spaceWidth = useElementWidth(space) ?? 1000;
-  const [storedWidth, setWidth, resetWidth] = useStoredSize("space.topics");
-  const max = Math.min(620, Math.floor(spaceWidth * 0.56));
-  const min = Math.min(260, Math.floor(spaceWidth * 0.46));
-  const panelWidth = fitSize(storedWidth ?? Math.min(400, spaceWidth * 0.46), min, max);
   const query = useSpaceScene();
   const data = query.data;
   const connection = useConnect();
@@ -41,9 +33,6 @@ export function SpaceCanvas({ dimmed, stopped = false, welcome = false }: Props)
   const [paused, setPaused] = useState(false);
   const lit = useHoveredMoon();
   const highlight = hoverStore.set;
-  const [pair, compare] = useState<[string, string] | null>(null);
-  const [selection, setSelection] = useState<{ owner: string; topic?: string | null }>();
-  const [history, save] = useState<Record<string, string[]>>({});
   const [generation, restart] = useState(0);
   const wasStopped = useRef(stopped);
   useEffect(() => {
@@ -56,9 +45,8 @@ export function SpaceCanvas({ dimmed, stopped = false, welcome = false }: Props)
   useEffect(() => {
     if (data) dispatch({ type: "setPlanetOrder", ids: planetsBySize(data.planets) });
   }, [data, dispatch]);
-  useRefocusOnOpen(app.nav, app.focus, data?.moons, dispatch);
   const stars = useMemo(() => (data ? build(data) : []), [data]);
-  const scene = useMemo(() => layout(stars, data?.galaxy?.links), [stars, data]);
+  const index = useMemo(() => indexKnowledge(stars, data?.galaxy?.links), [stars, data]);
   const focus =
     app.focus.kind === "planet"
       ? app.focus.projectId
@@ -66,45 +54,58 @@ export function SpaceCanvas({ dimmed, stopped = false, welcome = false }: Props)
         ? "personal"
         : null;
   const star = stars.find((s) => s.id === focus);
-  const topic =
-    selection?.owner === focus && (!selection.topic || scene.byId.has(selection.topic))
-      ? selection.topic
-      : undefined;
-  const reading = !!app.selectedMemoryId;
-  const memory =
-    app.selectedMemoryId && scene.byId.has(app.selectedMemoryId) ? app.selectedMemoryId : null;
+  const planet = star?.topics.find((t) => t.id === app.topicId);
+  const scene = useMemo(
+    () =>
+      layout(planet ? [] : star ? [star] : stars, data?.galaxy?.links, star ? "system" : "galaxy"),
+    [planet, star, stars, data],
+  );
+  const restored = useRef(false);
+  const ready = query.isSuccess && !app.firstRun && typeof app.tour !== "number" && !stopped;
   useEffect(() => {
-    if (!focus || selection?.owner !== focus) {
-      setSelection(undefined);
-      compare(null);
+    if (!ready) return;
+    if (!restored.current) {
+      restored.current = true;
+      if (!app.nav.seq && !app.sheet) {
+        try {
+          const path = JSON.parse(localStorage.getItem("kepler.route.v1") ?? "null");
+          const owner = stars.find((s) => s.id === path?.owner);
+          if (owner) {
+            dispatch(
+              owner.projectId === null
+                ? { type: "focusSun" }
+                : { type: "focusProject", id: owner.id },
+            );
+            if (owner.topics.some((t) => t.id === path.topic))
+              dispatch({ type: "enterTopic", id: path.topic });
+            return;
+          }
+        } catch {}
+      }
     }
-    highlight(null);
-  }, [focus, selection?.owner]);
-  useEffect(() => {
-    if (pair && !scene.pairs.some(({ from, to }) => pair.includes(from.id) && pair.includes(to.id)))
-      compare(null);
-  }, [pair, scene]);
+    if (app.topicId && !planet) dispatch({ type: "enterTopic" });
+    try {
+      localStorage.setItem(
+        "kepler.route.v1",
+        JSON.stringify({ owner: star?.id, topic: planet?.id }),
+      );
+    } catch {}
+  }, [ready, app.nav.seq, app.sheet, star, stars, planet, app.topicId, dispatch]);
   function viewStar(s: Star | null | undefined, id?: string | null) {
-    setSelection(s && id !== undefined ? { owner: s.id, topic: id } : undefined);
-    compare(null);
     highlight(null);
-    if (s?.id === focus) return;
-    if (s?.projectId === null) dispatch({ type: "focusSun" });
+    if (id && s === star) dispatch({ type: "enterTopic", id });
+    else if (s?.projectId === null) dispatch({ type: "focusSun" });
     else dispatch({ type: "focusProject", id: s?.projectId ?? null });
   }
   function read(id: string) {
     highlight(null);
     dispatch({ type: "selectMemory", id });
   }
-  const [memoryMenu, showMenu] = useState<string | null>(null);
-  useEffect(() => {
-    if (memoryMenu !== focus || topic !== undefined) showMenu(null);
-  }, [memoryMenu, focus, topic]);
+  const reading = !!app.selectedMemoryId;
   const status = spaceStatus(query, connection.status);
   return (
     <>
       <div
-        ref={setSpace}
         className="knowledge"
         data-space=""
         data-dimmed={dimmed ? "" : undefined}
@@ -120,46 +121,31 @@ export function SpaceCanvas({ dimmed, stopped = false, welcome = false }: Props)
         {data && (
           <Atlas
             key={generation}
-            panelWidth={panelWidth}
+            inside={!!planet}
+            index={index}
             {...{
               scene,
               stars,
               focus,
-              topic,
               viewStar,
               read,
               lit,
               highlight,
-              memory,
               paused,
               setPaused,
               reduced,
-              pair,
-              compare,
             }}
             covered={dimmed || reading}
             still={(dimmed && !welcome) || reduced || stopped}
           />
         )}
-        {star && !reading && !dimmed && (
-          <MapPanel
-            key={star.id + "/" + String(topic)}
-            size={{ width: panelWidth, min, max, setWidth, resetWidth }}
-            {...{ star, scene, pair, compare, read, lit, highlight }}
-            setTopic={(id) => {
-              compare(null);
-              highlight(null);
-              setSelection({ owner: star.id, topic: id });
-            }}
-            allMemories={memoryMenu === star.id && topic === undefined}
-            showMemories={(show) => {
-              viewStar(star);
-              showMenu(show ? star.id : null);
-            }}
-            leave={() => viewStar(null)}
-            selected={topic}
-            undo={history[star.id] ?? []}
-            remember={(tokens) => save((old) => ({ ...old, [star.id]: tokens }))}
+        {star && (
+          <MemoryField
+            key={planet?.id ?? star.id}
+            star={star}
+            planet={planet}
+            index={index}
+            read={read}
           />
         )}
       </div>

@@ -49,12 +49,15 @@ interface Drag {
   pivot?: Goal;
   aim?: Aim;
 }
+
+import type { Knowledge } from "../knowledge";
+
 interface Props {
-  panelWidth: number;
+  index: Knowledge;
+  inside: boolean;
   scene: Galaxy;
   stars: Star[];
   focus: string | null;
-  topic: string | null | undefined;
   viewStar: (star: Star | null | undefined, id?: string | null) => void;
   read: (id: string) => void;
   lit: string | null;
@@ -64,16 +67,13 @@ interface Props {
   paused: boolean;
   setPaused: Dispatch<SetStateAction<boolean>>;
   reduced: boolean;
-  memory: string | null;
-  pair: [string, string] | null;
-  compare: (pair: [string, string] | null) => void;
 }
 export function Atlas({
-  panelWidth,
+  index,
+  inside,
   scene,
   stars,
   focus,
-  topic,
   viewStar,
   read,
   lit,
@@ -83,66 +83,49 @@ export function Atlas({
   paused,
   setPaused,
   reduced,
-  memory,
-  pair,
-  compare,
 }: Props) {
   const [app, dispatch] = useAppState();
   const tier = useEffectiveTier();
   const matches = useMemo(() => {
     const ids = new Set(app.searchLit);
     for (const id of app.searchLit) {
-      const n = scene.byId.get(id);
+      const n = index.byId.get(id) ?? scene.byId.get(id);
       if (n) {
         ids.add(n.star.id);
         if (n.topic) ids.add(n.topic.id);
       }
     }
     return ids;
-  }, [app.searchLit, scene]);
+  }, [app.searchLit, scene, index]);
   const field = useRef<HTMLDivElement>(null),
     drag = useRef<Drag | null>(null),
     time = useRef(0),
     buttons = useRef(new Map<string, HTMLButtonElement>()),
     tip = useRef<HTMLDivElement>(null),
     rings = useRef(new Map<string, HTMLSpanElement>());
-  const changed = useMemo(() => dependencyChangedIds(stars), [stars]);
+  const changed = useMemo(
+    () => dependencyChangedIds(scene.roots.filter((n) => focus === n.id).map((n) => n.star)),
+    [scene, focus],
+  );
   const goal = useRef<Goal | null>(null),
     lens = useRef<Lens | null>(null),
     bookmarks = useRef(new Map<string, View>());
-  const [request, update] = useState(() => controls());
+  const [request, update] = useState(() => readView(focus ?? "galaxy"));
   const [inspection, inspect] = useState<string | null>(null);
 
-  const [readerWidth, measure] = useState(420);
-  // The camera reserves the actual width of whichever right pane is visible.
-  const reader = memory ? readerWidth : focus ? panelWidth : 0;
-  useLayoutEffect(() => {
-    if (!memory) return;
-    const panel = document.querySelector<HTMLElement>("[data-reading-panel]");
-    if (!panel) return;
-    const watch = new ResizeObserver(() => measure(panel.offsetWidth));
-    measure(panel.offsetWidth);
-    watch.observe(panel);
-    return () => watch.disconnect();
-  }, [memory]);
   const star = scene.byId.get(focus ?? "")?.star;
   const hover = scene.byId.get(lit ?? "");
-  const selected = memory
-    ? null
-    : (pair ?? (hover?.type === "moon" || hover?.type === "asteroid" ? hover.id : null));
+  const selected = hover?.type === "asteroid" ? hover.id : null;
   const api = useMemo(
     () => ({
       lens,
       field,
       goal,
-      memory,
-      reader,
       time,
       still,
       buttons,
       drag,
       tip,
-      topic,
       focus,
       request,
       inspection,
@@ -150,18 +133,20 @@ export function Atlas({
       paused,
       rings,
     }),
-    [still, topic, focus, request, inspection, selected, paused, memory, reader],
+    [still, focus, request, inspection, selected, paused],
   );
-  const level = pair
-    ? "link/" + pair.join("/")
-    : (topic ?? (topic === null ? "belt/" + focus : (focus ?? "galaxy")));
+  const level = inside ? "inside" : (focus ?? "galaxy");
   const prior = useRef(level);
+  const transition = useRef<Animation | undefined>(undefined);
   const homeSeq = app.nav.home ? app.nav.seq : null;
   useEffect(() => {
     if (homeSeq !== null) {
       bookmarks.current.clear();
       inspect(null);
       update(controls());
+      try {
+        localStorage.removeItem("kepler.view.v1.system");
+      } catch {}
     }
   }, [homeSeq]);
   const beforeInspect = useRef<View | null>(null);
@@ -169,18 +154,33 @@ export function Atlas({
     // Keep an independent bookmark for the galaxy and for each project.
     // On the return trip, restore the user's framing at the current time.
     if (level === prior.current) return;
+    for (const id of touches.current.keys()) {
+      if (field.current?.hasPointerCapture(id)) field.current.releasePointerCapture(id);
+    }
+    touches.current.clear();
+    field.current?.removeAttribute("data-gesture");
+    wheelAim.current = null;
+    highlight(null);
+    lens.current = null;
+    goal.current = null;
+    drag.current = null;
+    transition.current?.cancel();
+    if (!inside && !reduced)
+      transition.current = field.current?.animate?.([{ opacity: 0 }, { opacity: 1 }], {
+        duration: 180,
+        easing: "ease-out",
+      });
     const saved = bookmarks.current;
     const normal = beforeInspect.current ?? request;
     saved.set(prior.current, normal);
+    if (prior.current !== "inside") saveView(prior.current, normal);
     const returning = saved.get(level);
-    if (level === "galaxy") saved.clear();
-    else if (level === focus)
-      for (const key of saved.keys()) if (key !== "galaxy") saved.delete(key);
+    if (saved.size > 10) saved.delete(saved.keys().next().value ?? "");
     prior.current = level;
     beforeInspect.current = null;
     inspect(null);
-    update(returning ?? { ...controls(), yaw: normal.yaw });
-  }, [level, focus, request]);
+    update(returning ?? readView(level));
+  }, [level, request, highlight, inside, reduced]);
   useLayoutEffect(() => {
     if (inspection && !scene.byId.has(inspection)) {
       beforeInspect.current = null;
@@ -188,6 +188,16 @@ export function Atlas({
       update(controls());
     }
   }, [scene, inspection]);
+  useEffect(() => {
+    if (inside || inspection || prior.current !== level) return;
+    const save = () => saveView(level, request);
+    const timer = setTimeout(save, 180);
+    window.addEventListener("pagehide", save);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", save);
+    };
+  }, [request, level, inside, inspection]);
   const cancelClick = useRef(false);
   const touches = useRef(new Map<number, XY>());
   const setView = useRef(request);
@@ -255,7 +265,12 @@ export function Atlas({
   }
   const routeWheel = useRef<((e: WheelEvent) => void) | null>(null);
   routeWheel.current = (e) => {
-    if (covered || (e.target as Element).closest(".top") || field.current!.closest("[inert]"))
+    if (
+      inside ||
+      covered ||
+      (e.target as Element).closest(".top") ||
+      field.current!.closest("[inert]")
+    )
       return;
     e.preventDefault();
     const delta =
@@ -270,7 +285,8 @@ export function Atlas({
     return () => el.removeEventListener("wheel", wheel);
   }, []);
   function begin(e: Pointer<HTMLDivElement>) {
-    if (covered || !lens.current || (e.target as Element).closest(".top,input,select")) return;
+    if (inside || covered || !lens.current || (e.target as Element).closest(".top,input,select"))
+      return;
     cancelClick.current = false;
     wheelAim.current = null;
     const p = cursor(e);
@@ -325,13 +341,15 @@ export function Atlas({
       inspect(null);
       update(beforeInspect.current ?? controls());
       beforeInspect.current = null;
-    } else if (pair) compare(null);
-    else if (topic !== undefined) viewStar(star);
-    else viewStar(null);
-  }, [inspection, pair, topic, star, viewStar, compare]);
+    } else viewStar(null);
+  }, [inspection, viewStar]);
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (
+        e.isComposing ||
+        e.defaultPrevented ||
+        app.activityOpen ||
+        inside ||
         covered ||
         app.moonMenu ||
         e.ctrlKey ||
@@ -342,7 +360,7 @@ export function Atlas({
         )
       )
         return;
-      if (e.key === "Escape" && (inspection || focus || pair)) {
+      if (e.key === "Escape" && inspection) {
         e.preventDefault();
         e.stopPropagation();
         back();
@@ -365,7 +383,18 @@ export function Atlas({
     }
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
-  }, [hover, covered, reduced, focus, inspection, pair, request, back, app.moonMenu, setPaused]);
+  }, [
+    app.activityOpen,
+    inside,
+    hover,
+    covered,
+    reduced,
+    inspection,
+    request,
+    back,
+    app.moonMenu,
+    setPaused,
+  ]);
   // Keep the entire hit-target tree out of the wheel and drag update loop.
   const activate = useRef<(n: Body) => void>(() => {});
   activate.current = (n) => {
@@ -373,7 +402,7 @@ export function Atlas({
       read(n.id);
       return;
     }
-    if (!pair && focus === n.star.id && topic === n.topic?.id) {
+    if (focus === n.id) {
       if (inspection === n.id) back();
       else {
         if (!inspection) beforeInspect.current = request;
@@ -405,11 +434,7 @@ export function Atlas({
             n.type +
             (matches.has(n.id) ? " match" : "") +
             (n.core ? " core" : "") +
-            (lit === n.id ||
-            pair?.includes(n.id) ||
-            (focus && topic === null && n.type === "asteroid" && n.root.id === focus)
-              ? " lit"
-              : "")
+            (lit === n.id ? " lit" : "")
           }
           onPointerEnter={() => highlight(n.id)}
           onPointerLeave={() => highlight(null)}
@@ -417,22 +442,21 @@ export function Atlas({
           onFocus={() => highlight(n.id)}
           onClick={() => activate.current(n)}
         >
-          {((n.type !== "moon" && n.type !== "asteroid") || pair?.includes(n.id)) && (
-            <span className="title">{n.title}</span>
-          )}
+          {n.type !== "moon" && n.type !== "asteroid" && <span className="title">{n.title}</span>}
         </button>
       )),
-    [scene, lit, pair, focus, topic, highlight, matches, dispatch],
+    [scene, lit, highlight, matches, dispatch],
   );
-  const hoverLinks = scene.pairs.filter((e) => e.from === hover || e.to === hover);
+  const hoverLinks = hover ? (index.neighbors.get(hover.id)?.size ?? 0) : 0;
   return (
     <div
+      inert={inside}
+      hidden={inside}
       role="application"
-      aria-label="Galaxy. Drag to rotate. Scroll or pinch to zoom."
+      aria-label={star ? star.name + " system" : "Galaxy. Drag to rotate. Scroll or pinch to zoom."}
       ref={field}
       className="field"
       data-crowded={!focus && stars.length > 8 ? "" : undefined}
-      data-reading={memory ? "" : undefined}
       onContextMenu={(e) => e.preventDefault()}
       onPointerDown={begin}
       onPointerMove={move}
@@ -456,7 +480,9 @@ export function Atlas({
         >
           <color attach="background" args={[palette.void]} />
           <Suspense fallback={null}>
-            <Layer scene={scene} api={api} lit={lit} changed={changed} />
+            {!inside && (
+              <Layer key={focus ?? "galaxy"} scene={scene} api={api} lit={lit} changed={changed} />
+            )}
           </Suspense>
           <QualityMeter />
           <ContextWatch dispatch={dispatch} />
@@ -464,35 +490,58 @@ export function Atlas({
         <DependencyRings scene={scene} changed={changed} rings={rings} />
         <nav aria-label="Space">{points}</nav>
         {hover && (
-          <HoverTip
-            tip={tip}
-            hover={hover}
-            links={hoverLinks.length}
-            changed={changed.has(hover.id)}
-          />
+          <HoverTip tip={tip} hover={hover} links={hoverLinks} changed={changed.has(hover.id)} />
         )}
       </div>
-      <div className="top">
-        {inspection || pair ? (
+      <div className="top" data-overview={!focus ? "" : undefined}>
+        <button
+          type="button"
+          className="back"
+          onClick={() => {
+            inspect(null);
+            update(controls());
+          }}
+        >
+          Reset view
+        </button>
+        {inspection ? (
           <button type="button" className="back" onClick={back}>
             ← Back
           </button>
         ) : star ? (
           <>
             <button type="button" className="back" onClick={back}>
-              ← {topic === undefined ? "Galaxy" : star.name}
+              ← Galaxy
             </button>
-            {topic === undefined ? (
-              <>
-                <span className="stats">{star.topics.length} planets</span>
-                <span className="stats">{star.free.length} loose memories</span>
-              </>
-            ) : (
-              <strong>{scene.byId.get(topic ?? "")?.title ?? "Asteroid belt"}</strong>
-            )}
+            <strong>{star.name}</strong>
+            <span className="stats">{star.topics.length} topics</span>
+            <span className="stats">{star.free.length} loose memories</span>
           </>
         ) : null}
       </div>
     </div>
   );
+}
+
+function saveView(level: string, request: View) {
+  try {
+    localStorage.setItem(
+      "kepler.view.v1." + (level === "galaxy" ? level : "system"),
+      JSON.stringify({ level, k: request.k, yaw: request.yaw }),
+    );
+  } catch {}
+}
+
+function readView(level: string) {
+  const v = controls();
+  try {
+    const saved = JSON.parse(
+      localStorage.getItem("kepler.view.v1." + (level === "galaxy" ? level : "system")) ?? "null",
+    );
+    if (saved?.level === level && Number.isFinite(saved?.yaw) && Number.isFinite(saved?.k)) {
+      v.yaw = saved.yaw % (Math.PI * 2);
+      v.k = Math.max(1, Math.min(level === "galaxy" ? 2 : 3, saved.k));
+    }
+  } catch {}
+  return v;
 }

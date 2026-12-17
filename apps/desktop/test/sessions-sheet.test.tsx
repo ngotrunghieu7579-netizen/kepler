@@ -879,10 +879,12 @@ describe("the session page", () => {
       },
     });
     const user = userEvent.setup();
-    renderSheet({ sheetTarget: "a" });
+    renderSheet({ sheetTarget: "a" }, true);
     await user.click(await screen.findByRole("button", { name: /^Use pnpm/ }));
     expect(shown().selectedMemoryId).toBe("m2");
-    await user.click(screen.getByRole("button", { name: "Archive “Use pnpm”" }));
+    expect(shown().sheet).toBe("list");
+    await user.keyboard("{Escape}");
+    await user.click(await screen.findByRole("button", { name: "Archive “Use pnpm”" }));
     expect(called("archiveMemory")[0]?.params).toMatchObject({ id: "m2" });
     await user.click(screen.getByRole("button", { name: "Restore “Old idea”" }));
     expect(called("restoreMemory")[0]?.params).toEqual({ id: "m3" });

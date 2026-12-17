@@ -197,6 +197,46 @@ export function MemoryBrowser() {
         ? `${navW}px minmax(0, 1fr)`
         : "minmax(0, 1fr)";
 
+  const previousFilters = useRef<{
+    place: Place;
+    query: string;
+    source: typeof source;
+    pinnedOnly: boolean;
+    chosen: string | null;
+  } | null>(null);
+  const target = state.selectedMemoryId;
+  useEffect(() => {
+    if (target && state.readerOrigin?.sheet === "list" && !previousFilters.current) {
+      previousFilters.current = { place, query, source, pinnedOnly, chosen };
+    } else if (!target && previousFilters.current) {
+      const saved = previousFilters.current;
+      previousFilters.current = null;
+      setQuery(saved.query);
+      setSource(saved.source);
+      setPinnedOnly(saved.pinnedOnly);
+      setPlace(saved.place);
+      setChosen(saved.chosen);
+    }
+  }, [target, state.readerOrigin, place, query, source, pinnedOnly, chosen]);
+  const requested = useMemory(target);
+  const record = target && requested.data?.memory.id === target ? requested.data.memory : null;
+  useEffect(() => {
+    if (!target) return;
+    setChosen(target);
+    setQuery("");
+    setSource("");
+    setPinnedOnly(false);
+    setTicked(NONE);
+    if (record && state.readerOrigin) {
+      setPlace(
+        record.archived
+          ? { type: "archived" }
+          : record.projectId
+            ? { type: "project", id: record.projectId }
+            : { type: "about" },
+      );
+    }
+  }, [target, record, state.readerOrigin]);
   const rows = active.data ?? [];
   const projectList = projects.data ?? [];
   const projectById = useMemo(
@@ -304,7 +344,8 @@ export function MemoryBrowser() {
       ? sortChoice
       : "changed";
   const shown = useMemo(() => {
-    const pool = (place.type === "archived" ? (archived.data ?? []) : rows).filter(
+    const candidates = place.type === "archived" ? (archived.data ?? []) : rows;
+    const pool = candidates.filter(
       (m) => (source === "" || m.source === source) && (!pinnedOnly || m.pinned),
     );
     if (searching) {
@@ -334,8 +375,23 @@ export function MemoryBrowser() {
           return true;
       }
     });
+    if (target && record && !inPlace.some((m) => m.id === target)) {
+      return [{ ...record, snippet: record.body.slice(0, 160) }, ...sortMemories(inPlace, sort)];
+    }
     return sortMemories(inPlace, sort);
-  }, [place, rows, archived.data, query, searching, ranks, sort, source, pinnedOnly]);
+  }, [
+    target,
+    record,
+    place,
+    rows,
+    archived.data,
+    query,
+    searching,
+    ranks,
+    sort,
+    source,
+    pinnedOnly,
+  ]);
 
   // In a place, memories are grouped by kind; everywhere else, by place.
   const byKind = !searching && (place.type === "project" || place.type === "about");
@@ -395,8 +451,9 @@ export function MemoryBrowser() {
 
   // The chosen memory stays chosen while it is shown; otherwise the first one is.
   useEffect(() => {
+    if (target) return;
     if (!ordered.some((m) => m.id === chosen)) setChosen(ordered[0]?.id ?? null);
-  }, [ordered, chosen]);
+  }, [ordered, chosen, target]);
 
   const navPane = useRef<HTMLDivElement>(null);
   const listPane = useRef<HTMLDivElement>(null);
@@ -435,12 +492,12 @@ export function MemoryBrowser() {
     listBox.current?.focus({ preventScroll: true });
   }, []);
   useEffect(() => {
-    if (!chosen) return;
+    if (!chosen || (target && !record)) return;
     const rowEl = [...(listPane.current?.querySelectorAll<HTMLElement>("[data-id]") ?? [])].find(
       (el) => el.dataset.id === chosen,
     );
     rowEl?.scrollIntoView?.({ block: "nearest" });
-  }, [chosen]);
+  }, [chosen, target, record]);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     // While the sheet folds away it is still on screen for a moment: its keys are no longer live.
@@ -528,6 +585,17 @@ export function MemoryBrowser() {
 
   return (
     <SheetFrame title="Memories" wide>
+      {!target && (
+        <button
+          type="button"
+          className={styles.organize}
+          onClick={() =>
+            dispatch({ type: "organize", owner: place.type === "project" ? place.id : "personal" })
+          }
+        >
+          Organize topics
+        </button>
+      )}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys move between the three panes, each of which is focusable */}
       <div
         ref={setBrowser}
@@ -765,7 +833,7 @@ export function MemoryBrowser() {
                       )}
                       <span className={styles.rowTitleText}>{m.title}</span>
                     </span>
-                    <span className={styles.rowSnippet}>{m.snippet}</span>
+                    {m.id !== target && <span className={styles.rowSnippet}>{m.snippet}</span>}
                     {!byKind && <span className={styles.tag}>{KIND[m.kind]}</span>}
                   </button>
                 ))}
@@ -783,25 +851,27 @@ export function MemoryBrowser() {
           label="Resize the memory list"
           className={styles.listSplitter}
         />
-        <MemoryPane
-          ref={readPane}
-          id={chosen}
-          active={focusPane === "read"}
-          onFocus={() => setFocusPane("read")}
-          projectById={projectById}
-          rows={rows}
-          onEdit={() => open(chosen, "edit")}
-          archived={inArchived}
-          busy={work.busy}
-          onRestore={() => {
-            const row = ordered.find((m) => m.id === chosen);
-            if (row) work.restore([row]);
-          }}
-          onDelete={() => {
-            const row = ordered.find((m) => m.id === chosen);
-            if (row) work.askDelete([row]);
-          }}
-        />
+        {readerShown && (
+          <MemoryPane
+            ref={readPane}
+            id={chosen}
+            active={focusPane === "read"}
+            onFocus={() => setFocusPane("read")}
+            projectById={projectById}
+            rows={rows}
+            onEdit={() => open(chosen, "edit")}
+            archived={inArchived}
+            busy={work.busy}
+            onRestore={() => {
+              const row = ordered.find((m) => m.id === chosen);
+              if (row) work.restore([row]);
+            }}
+            onDelete={() => {
+              const row = ordered.find((m) => m.id === chosen);
+              if (row) work.askDelete([row]);
+            }}
+          />
+        )}
       </div>
       {work.dialogs}
     </SheetFrame>

@@ -1,6 +1,6 @@
 # Kepler’s knowledge galaxy
 
-> This describes the current galaxy. For the planned redesign, follow the [living universe design](2026-12-17-living-universe-design.md) and [Phase 1 plan](../plans/2026-12-17-living-universe-phase-1.md). They supersede the single continuous view, reader flight and Space panel for new work. Topic ownership and safeguards still apply.
+> This describes the previous galaxy. For the current navigation, follow the [living universe design](2026-12-17-living-universe-design.md) and [Phase 1 plan](../plans/2026-12-17-living-universe-phase-1.md). They supersede the single continuous view, reader flight and Space panel for new work. Topic ownership and safeguards still apply.
 
 Agreed on 2026-12-14. This design replaces the single solar system in the desktop space.
 

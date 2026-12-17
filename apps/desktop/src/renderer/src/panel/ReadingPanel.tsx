@@ -77,22 +77,6 @@ export function ReadingPanel() {
   const shown = useLinger(id, CLOSE_MS);
   const closing = !open;
 
-  // A sheet behind the panel makes room for it: it ends where the panel begins (the stage and the
-  // Settings window). `width` already leaves a whole sheet beside it (panelWidth). The sheet glides
-  // to the new room only while the panel is open (--panel-glide, the panel's own glide: arriving,
-  // widening); the panel leaving removes both, so the sheet takes its room back at once, under the
-  // panel sliding away, instead of re-laying out every frame after it is gone.
-  useEffect(() => {
-    if (!open) return;
-    const root = document.documentElement.style;
-    root.setProperty("--panel-room", `${width + PANEL_MARGIN}px`);
-    root.setProperty("--panel-glide", "var(--glide)");
-    return () => {
-      root.removeProperty("--panel-room");
-      root.removeProperty("--panel-glide");
-    };
-  }, [open, width]);
-
   useFocusReturn(panel, open);
 
   if (shown === null) {
@@ -107,7 +91,7 @@ export function ReadingPanel() {
     <aside
       ref={panel}
       className={styles.panel}
-      style={{ width }}
+      style={{ width, position: "relative", flexShrink: 0 }}
       data-wide={wide ? "" : undefined}
       data-reading-panel=""
       data-closing={closing ? "" : undefined}
@@ -194,12 +178,12 @@ function rowAgain(gone: HTMLElement | null): HTMLElement | null {
 /** Close, or in a planet view Back: the panel then gives its place back to the planet's list. */
 function CloseButton() {
   const [state, dispatch] = useAppState();
-  const back = state.focus.kind !== "system" && state.webgl && state.sheet === null;
+  const back = state.focus.kind !== "system" && state.webgl && state.readerOrigin?.sheet === null;
   return (
     <button
       type="button"
       className={controls.icon}
-      aria-label={back ? "Back to the list" : "Close"}
+      aria-label={back ? "Back to space" : "Close"}
       // A new memory with text asks first (app-state).
       onClick={() => dispatch({ type: "selectMemory", id: null })}
     >
@@ -251,6 +235,11 @@ function ExistingMemory({
             : query.isError
               ? `Couldn't open this memory. ${query.error.message}`
               : "Opening…"}
+          {!gone && query.isError && (
+            <button type="button" onClick={() => void query.refetch()}>
+              Retry
+            </button>
+          )}
         </p>
       </>
     );

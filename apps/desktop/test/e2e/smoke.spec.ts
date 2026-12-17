@@ -84,8 +84,7 @@ test("search, edit with history, every sheet, dark mode, quit: no console errors
   };
   await open("Sessions", "Sessions");
   await expect(page.getByText("Planning the Hanoi food list")).toBeVisible();
-  // History leaves only the compact session list. Close it to restore the three-pane grid.
-  await panel.getByRole("button", { name: "Close", exact: true }).click();
+  // Changing sheets leaves the List reader.
   await expect(panel).toBeHidden();
   // Grab a divider away from its centre. Its guide is monochrome and its grip stays short.
   const splitter = page.getByRole("separator", { name: "Resize the session list" });

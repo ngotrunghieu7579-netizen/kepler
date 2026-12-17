@@ -1249,7 +1249,9 @@ describe("the ⋯ menu", () => {
     cleanup();
     renderApp({ selectedMemoryId: "a1" });
     await screen.findByRole("heading", { name: "Old idea" });
-    expect(screen.getByText(/Archived/)).toBeTruthy();
+    expect(
+      within(screen.getByRole("complementary", { name: "Memory" })).getByText(/Archived/),
+    ).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "More actions" }));
     expect(
       within(screen.getByRole("menu"))

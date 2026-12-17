@@ -17,6 +17,7 @@ import {
   layout,
   orbitalSpeed,
 } from "../src/renderer/src/space/galaxy/dynamics";
+import { indexKnowledge } from "../src/renderer/src/space/knowledge";
 
 const band = { inner: 1, outer: 2 };
 const moon = (id: string, projectId: string | null): SceneMoon => ({
@@ -176,4 +177,43 @@ it("keeps the inner topic faster, on its own inclined path with its moon", () =>
   }
   expect(Math.min(...heights)).toBeLessThan(0);
   expect(Math.max(...heights)).toBeGreaterThan(0);
+});
+
+it("keeps the active scene local with 100 projects and 10,000 memories", () => {
+  const data = sampleData();
+  data.planets = Array.from({ length: 100 }, (_, i) => ({
+    ...data.planets[0]!,
+    projectId: "p" + i,
+    memoryCount: 100,
+  }));
+  data.moons = data.planets.flatMap((p) =>
+    Array.from({ length: 100 }, (_, i) => moon(p.projectId + "/" + i, p.projectId)),
+  );
+  const stars = build(data);
+  const links: [string, string][] = [
+    ["p0/0", "p1/0"],
+    ["p1/0", "p0/0"],
+    ["p0/1", "missing"],
+  ];
+  const index = indexKnowledge(stars, links);
+  expect(index.byId.size).toBe(10000);
+  expect(index.pairs).toHaveLength(1);
+  const overview = layout(stars, [["p0/0", "p1/0"]], "galaxy");
+  expect(overview.nodes).toHaveLength(101);
+  expect(overview.edges).toHaveLength(1);
+  const local = layout([stars[1]!], links, "system");
+  expect(local.nodes).toHaveLength(61);
+  expect(local.nodes.every((n) => n.star.id === "p0")).toBe(true);
+  expect(local.roots[0]?.star.free).toHaveLength(100);
+});
+it("clamps wheel input without crossing the active scene boundary", () => {
+  const data = sampleData();
+  const stars = build(data);
+  for (const focus of [null, "p"]) {
+    const scene = layout(focus ? [stars[1]!] : stars, [], focus ? "system" : "galaxy");
+    const request = controls();
+    const goal = cameraGoal(scene, request, 1000, 700, focus, undefined, null, null);
+    expect(zoomPivot(request, 100, goal, {}).k).toBeLessThanOrEqual(focus ? 3 : 2);
+    expect(zoomPivot(request, 0.001, goal, {}).k).toBe(1);
+  }
 });

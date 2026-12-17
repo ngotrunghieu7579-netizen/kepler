@@ -235,7 +235,6 @@ describe("the words", () => {
     render(
       <QueryClientProvider client={createQueryClient()}>
         <MapPanel
-          size={{ width: 400, min: 260, max: 620, setWidth: () => {}, resetWidth: () => {} }}
           scene={scene}
           pair={null}
           compare={() => {}}

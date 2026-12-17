@@ -323,7 +323,7 @@ function satellite(
   };
 }
 
-function populate(root: Body, nodes: Body[]) {
+function populate(root: Body, nodes: Body[], system = false) {
   const { star } = root;
   const year = 38 + hash("year" + star.id) * 8;
   const seed = hash("phase" + star.id) * tau;
@@ -351,6 +351,10 @@ function populate(root: Body, nodes: Body[]) {
     planet.zone = 11.6;
     root.planets.push(planet);
     nodes.push(planet);
+    if (system) {
+      planet.rings = [];
+      continue;
+    }
     // Moons sharing a lane share its plane as well, so they cannot intersect.
     const rings = Array.from({ length: Math.min(3, list.length) }, (_, i) =>
       plane(
@@ -377,7 +381,7 @@ function populate(root: Body, nodes: Body[]) {
     zone = 5,
     speed = year * (a / first) ** 1.5;
   root.belt = { a, zone, speed, plane: plane(4 + hash(star.id) * 3, seed) };
-  for (const [i, row] of star.free.entries()) {
+  for (const [i, row] of (system ? star.free.slice(0, 60) : star.free).entries()) {
     const angle = seed + i * 2.39996323;
     const path = orbit(a + zone * (hash(row.id) * 2 - 1), angle, 0.012, 0.12, a, speed);
     nodes.push(satellite(root, "asteroid", row.id, row.title, 1.52, path, root.belt.plane));
@@ -396,7 +400,11 @@ function collect(edges: Stream[], from: Body | undefined, to: Body | undefined, 
   edge.pairs.push(pair);
 }
 
-export function layout(stars: Star[], links: [string, string][] = []): Galaxy {
+export function layout(
+  stars: Star[],
+  links: [string, string][] = [],
+  mode: "full" | "galaxy" | "system" = "full",
+): Galaxy {
   const nodes: Body[] = [],
     roots: Body[] = [],
     edges: Stream[] = [],
@@ -437,10 +445,28 @@ export function layout(stars: Star[], links: [string, string][] = []): Galaxy {
           Math.min(210, 74 + 0.045 * Math.hypot(root.x, root.z)));
     nodes.push(root);
     roots.push(root);
-    populate(root, nodes);
+    if (mode === "system") {
+      root.x = root.y = root.z = root.homeX = root.homeY = root.homeZ = 0;
+    }
+    if (mode === "galaxy") root.planets = [];
+    else populate(root, nodes, mode === "system");
   }
   const byId = new Map(nodes.map((n) => [n.id, n]));
+  const representative = new Map<string, Body>();
+  if (mode !== "full")
+    for (const root of roots) {
+      for (const row of root.star.memories) representative.set(row.id, byId.get(row.id) ?? root);
+      for (const planet of root.planets)
+        for (const row of planet.topic!.list) representative.set(row.id, planet);
+    }
   for (const [a, b] of links) {
+    if (mode !== "full") {
+      const from = representative.get(a),
+        to = representative.get(b);
+      if (from && to && from !== to)
+        collect(mode === "galaxy" ? edges : topics, from, to, { from, to });
+      continue;
+    }
     const from = byId.get(a),
       to = byId.get(b);
     if (!from || !to || from === to) continue;

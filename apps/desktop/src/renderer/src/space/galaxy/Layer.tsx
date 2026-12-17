@@ -12,7 +12,7 @@ import {
   setBodyRect,
   setPlanetIds,
 } from "../screen-rects";
-import { approach, cameraGoal, controls, focal, type Goal, rad, type View } from "./camera";
+import { approach, cameraGoal, focal, type Goal, rad, type View } from "./camera";
 import { galaxyMoons, galaxyPoint } from "./dev-points";
 import { advance, type Body, type Galaxy, moonVisible, orbitalSpeed } from "./dynamics";
 import { FieldLight, type FrameState } from "./Field";
@@ -23,14 +23,11 @@ type Rect = [number, number, number, number, number?];
 export interface API extends FrameState {
   field: RefObject<HTMLDivElement | null>;
   goal: RefObject<Goal | null>;
-  memory: string | null;
-  reader: number;
   still: boolean;
   paused: boolean;
   buttons: RefObject<Map<string, HTMLButtonElement>>;
   drag: RefObject<{ moved?: boolean } | null>;
   tip: RefObject<HTMLDivElement | null>;
-  topic: string | null | undefined;
   request: View;
   inspection: string | null;
   /** The hollow rings (DependencyRings), by memory id: placed here with the points. */
@@ -108,7 +105,6 @@ export function Layer({
   const materialApi = useMemo(() => ({ ...api, maps: textures }), [api, textures]);
   const refresh = useThree((state) => state.invalidate);
   const fiber = useThree((state) => state.get);
-  const sceneRate = useRef(1);
   // The scene the last frame advanced and placed (bodies, points and rings).
   const drawn = useRef<Galaxy | null>(null);
 
@@ -148,27 +144,15 @@ export function Layer({
       if (hook.point === point) hook.point = undefined;
     };
   }, [scene, changed, fiber]);
-  useFrame(({ camera, invalidate, size: { width: w, height: h, left, top } }, dt) => {
-    const { focus, topic, inspection, request, time, memory, reader } = api;
-    // Let the reader settle into stillness. Its flight clock remains
-    // independent of both playback speed and the orbit pause button.
-    if (!api.still && !api.paused && dt < 0.5) {
-      sceneRate.current += ((memory ? 0 : 1) - sceneRate.current) * (1 - Math.exp(-dt * 5.2));
-      if (memory && sceneRate.current < 0.004) sceneRate.current = 0;
-      time.current += dt * orbitalSpeed * sceneRate.current;
-    }
+  useFrame(({ camera, invalidate, size: { width, height, left, top } }, dt) => {
+    // A minimized window can still receive a pending frame. Materials
+    // running later in the frame need a valid lens even then.
+    const w = Math.max(1, width),
+      h = Math.max(1, height);
+    const { focus, inspection, request, time } = api;
+    if (!api.still && !api.paused && dt < 0.5) time.current += dt * orbitalSpeed;
     advance(scene, time.current);
-    const goal = cameraGoal(
-      scene,
-      memory ? { ...controls(), yaw: request.yaw } : request,
-      w,
-      h,
-      focus,
-      topic,
-      memory ?? inspection,
-      api.selected,
-      reader,
-    );
+    const goal = cameraGoal(scene, request, w, h, focus, undefined, inspection, api.selected);
     api.goal.current = goal;
     const lens = approach(api.lens.current, goal, dt, api.still, !!api.drag.current?.moved);
     api.lens.current = lens;
@@ -246,16 +230,6 @@ export function Layer({
         n.px = r;
       }
       if (!endpoint && moon && !n.culled && n !== goal.subject) n.culled = !moonVisible(n);
-      // The selected memory stays in front if a planetary disc would fill
-      // the lens during a close pass at a shallow viewing angle.
-      if (
-        memory &&
-        lens.scale > 24 &&
-        n !== goal.subject &&
-        depth < lens.d &&
-        Math.hypot(x - (w / 2 - lens.offset), y - h / 2) < r + goal.subject!.r * lens.scale
-      )
-        n.culled = true;
       if (!n.culled && (star || planet)) {
         if (planet && !n.mesh && Math.hypot(n.root.sx - x, n.root.sy - y) < n.root.px + r * 0.5)
           n.culled = true;
@@ -274,7 +248,6 @@ export function Layer({
       if (!n.core && !n.culled && (star || r >= (n.mesh ? 4.1 : 4.65))) visible.push(n);
       if (!el) continue;
       const skip =
-        !!memory ||
         n.culled ||
         x < -r ||
         y < -r ||
@@ -314,7 +287,6 @@ export function Layer({
             diameter * 0.5,
             placed,
             focus === n.star.id &&
-              topic !== null &&
               (!lens.flight || lens.flight.elapsed > lens.flight.duration * 0.48),
             n.scale,
           );
@@ -340,8 +312,7 @@ export function Layer({
     }
     drawn.current = scene;
     notifyRects();
-    frameChain.asked =
-      !api.still && (lens.moving || (!api.paused && (!memory || sceneRate.current > 0)));
+    frameChain.asked = !api.still && (lens.moving || !api.paused);
     if (frameChain.asked) invalidate();
   }, -2);
   return (

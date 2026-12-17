@@ -10,6 +10,9 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### New
 
+- **Explore your memories in three views.** Enter a project or About me, choose a topic and open a memory in List. Loose memories open directly from the system. Escape takes you back one step at a time. Kepler remembers your last place on this device.
+- **Organize topics in List.** Create, move, split and merge topics without covering the right side of Space. The organizer is also available when 3D graphics are unavailable.
+
 - **Memories remember how they changed.** Each edit is a revision (better wording) or an
   evolution (the answer changed, with a reason). History shows evolutions as a timeline with the
   small revisions folded between them, and you pick the kind when you edit.

@@ -1,6 +1,6 @@
 # Phase 1 implementation plan — spatial architecture
 
-**17 December 2026.** This is a plan. The application still uses the December 14 galaxy.
+**17 December 2026.** Implemented on the living-universe branch. The checklist below describes the full acceptance target. See the implementation record for verification limits.
 
 Give Space three independent environments in one existing React Three Fiber canvas. Enter a project or About me, enter a topic, then open a memory in List and return without losing position. Retire both right-hand surfaces from Space while retaining all organization and reading capabilities.
 
@@ -142,3 +142,11 @@ Record commit, machine, WebGL availability, tier, viewport and motion setting. C
 ## Decisions log
 
 When a settled decision changes this plan, append a dated line here with the decision and why. Update the [design](../specs/2026-12-17-living-universe-design.md) and [repository decisions](../decisions.md) for product changes. Keep implementation evidence separate from design intent.
+
+## Implementation record — 17 December 2026
+
+- Kept the existing reducer focus vocabulary for compatibility. Topic selection is now reducer state. SpaceCanvas validates the route against the current owner. Atlas restores local zoom and yaw. The two exterior layouts share a camera and canvas. MemoryField replaces that layer with readable, paged topic content. No GPU context is created for the interior.
+- The full reader mounts inside List. Opening another sheet dismisses it through the draft guard. An originating project stays mounted but inactive during reading so its active tab and local search survive. TopicOrganizer reuses MapPanel controls as a List page, with a data-only index instead of creating a hidden galaxy.
+- Tests cover topic changes and undo, secondary listings, direct List selection, reload, cross-project search return, project-tab restoration, live archive and WebGL loss. The 100-project fixture checks the number of scene nodes and direct lookup for 10,000 memories. It is a model test, not a graphics benchmark.
+- Further validation should profile repeated transitions on physical GPUs, verify contrast themes and assistive technology, and measure large system pickers. The local view records store yaw and zoom but omit the moving pointer pivot. Compare the next layout against these results before changing placement in Phase 2.
+- Verification on the branch passed build and typecheck. The desktop suite passed 1,356 tests with nine skips. The five targeted backend suites passed 100 tests. Electron passed 13 tests with the opt-in local conflict model test skipped. A separate Electron regression passed 20 reduced-motion round trips with the same canvas, topic restoration after closing and reopening the app, and fallback to the galaxy after corrupt route storage.

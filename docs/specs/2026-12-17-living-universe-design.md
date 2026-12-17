@@ -1,6 +1,12 @@
 # Kepler’s living universe
 
-**Design direction, 17 December 2026. No runtime changes yet.** The user set the six phases and confirmed that one planet represents one topic. The implementation choices below are recommendations. The [Phase 1 plan](../plans/2026-12-17-living-universe-phase-1.md) defines the first deliverable. The [December galaxy](2026-12-14-knowledge-galaxy-design.md) remains the record of shipped behaviour. Where they differ, use this document for new spatial work. Retain the [interface conventions](2026-12-14-interface-design.md), [secondary topic rules](2026-12-15-topic-secondary-references-design.md) and existing data safeguards.
+**Design direction, 17 December 2026. Phase 1 implemented on the living-universe branch.** The user set the six phases and confirmed that one planet represents one topic. The implementation choices below are recommendations. The [Phase 1 plan](../plans/2026-12-17-living-universe-phase-1.md) defines the first deliverable. The [December galaxy](2026-12-14-knowledge-galaxy-design.md) remains the record of shipped behaviour. Where they differ, use this document for new spatial work. Retain the [interface conventions](2026-12-14-interface-design.md), [secondary topic rules](2026-12-15-topic-secondary-references-design.md) and existing data safeguards.
+
+## Phase 1 implementation
+
+The renderer keeps one canvas for the galaxy and local system. Entering a topic suspends the 3D layer and displays an accessible DOM and SVG map in the same space. The central topic uses the existing WorldMark. Branches show membership, while Links names actual related records. The current exterior layout still uses topic slots. Identity evolution, new formations and historical exploration remain later work.
+
+The reducer retains the existing project focus names for compatibility and adds a topic ID. The List request carries its return sheet. React Activity preserves a covered project page. The stored route and two local camera records contain IDs, zoom and yaw. Exact moving pivots and temporary inspection are session-only. The system draws at most 60 loose bodies and keeps the full set in Find in system. Topic pages show 18 entries at a time. The [plan](../plans/2026-12-17-living-universe-phase-1.md) records verification and remaining limits.
 
 ## What the user should be able to do
 
@@ -17,7 +23,7 @@ Find a project, recognize what knowledge lives there, follow an actual connectio
 
 A user's path might be **Galaxy → Kepler → Rendering → Quality tiers → Memories**. In Rendering, “Quality tiers” can point to “Reduced motion is respected” in Accessibility. Show the other topic by name. Opening the destination in Memories and returning must still land in Rendering. Listing “Quality tiers” under a second topic changes neither its home nor its contribution to counts.
 
-## What public main actually does
+## Public main before Phase 1
 
 Inspected at `bba50d57f75dd89f0aeb0cf13dc63c67b014d812`. These are source observations, not measured frame rates. Paths under the renderer start at `apps/desktop/src/renderer/src/`. Follow imports from `App.tsx` before using older files with similar names.
 

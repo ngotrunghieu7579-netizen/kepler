@@ -828,7 +828,8 @@ export function FieldLight({ scene, api, lit }: FieldProps) {
   return (
     <>
       <BackgroundDust api={api} />
-      <Dust scene={scene} api={api} lit={lit} />
+      {!api.focus && <Dust scene={scene} api={api} lit={lit} />}
+      {api.focus && scene.core && <PersonalCloud core={scene.core} scene={scene} api={api} />}
       {edges.length > 0 && <Filaments edges={edges} api={api} scene={scene} />}
       <points frustumCulled={false} geometry={batch.geo} renderOrder={-10}>
         <shaderMaterial

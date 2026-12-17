@@ -84,20 +84,24 @@ describe("what a click on a body does", () => {
     expect(click({ kind: "sun" }).focus).toEqual({ kind: "sun" });
   });
 
-  it("neither a click on a planet nor one on nothing closes the open memory", () => {
+  it("explicit project navigation leaves List while empty gestures do nothing", () => {
     const withPanel = run(initialState(true, true), { type: "selectMemory", id: "m1" });
     const onPlanet = run(
       withPanel,
       ...gestureActions(moonGesture(null, 0, { kind: "planet", projectId: "p1" }), at),
     );
-    expect(onPlanet.selectedMemoryId).toBe("m1");
+    expect(onPlanet.selectedMemoryId).toBeNull();
     const onNothing = run(withPanel, ...gestureActions(moonGesture(null, 0), at));
     expect(onNothing.selectedMemoryId).toBe("m1");
   });
 
-  it("a click on a moon selects it and the camera is asked for its moon", () => {
+  it("a click on a moon opens List without moving the camera", () => {
     const s = run(initialState(true, true), ...gestureActions({ type: "select", id: "m9" }, at));
-    expect(s.nav.to).toEqual({ kind: "moon", id: "m9" });
+    expect(s).toMatchObject({
+      sheet: "list",
+      selectedMemoryId: "m9",
+      nav: { to: { kind: "system" } },
+    });
   });
 });
 

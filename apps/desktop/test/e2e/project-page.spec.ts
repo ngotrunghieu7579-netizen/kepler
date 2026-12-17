@@ -103,6 +103,11 @@ test("project page: overview, memories, sessions and settings tabs", async () =>
   await shot("4-memory-open");
   await page.keyboard.press("Escape");
 
+  await expect(page.getByRole("tab", { name: "Memories" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("searchbox")).toHaveValue(title.slice(0, 12));
   // Sessions and Settings.
   await page.getByRole("tab", { name: "Sessions" }).click();
   await expect(

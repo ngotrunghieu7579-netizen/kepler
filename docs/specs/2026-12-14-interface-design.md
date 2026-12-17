@@ -10,7 +10,7 @@ Use weight 600 for detail headings and section captions, 500 for navigation rows
 
 ## Reading and resizing
 
-> The [living universe design](2026-12-17-living-universe-design.md) changes the planned home of the full reader to List and retires the Space topics panel. The resizing rules below describe the current app.
+> The [living universe design](2026-12-17-living-universe-design.md) moves the full reader into List and retires the Space topics panel. The resizing rules below describe the current app.
 
 **Agreed.** Improve the Memories reader, make more panes resizable and replace the white resize bar with a custom grip.
 
@@ -18,7 +18,7 @@ Use weight 600 for detail headings and section captions, 500 for navigation rows
 
 Two short grooves mark a resizable edge. Drag anywhere along the edge to resize. A thin neutral guide follows the pointer. Arrow keys move the focused edge, Shift increases the step, Home and End reach the limits, and Enter or double-click restores the default. Widths persist locally and fit the available room without overwriting preferences on a smaller screen.
 
-The Sessions project rail and session list resize independently. Hide their controls as each pane folds away. The Space topics panel resizes from the left and the camera uses the remaining width. The Memories list can narrow to 268 px by dragging and keeps at least 300 px for the reader.
+The Sessions project rail and session list resize independently. Hide their controls as each pane folds away. The Space camera uses the full available area. The Memories list can narrow to 268 px by dragging and keeps at least 300 px for the reader.
 
 ## Settings and updates
 

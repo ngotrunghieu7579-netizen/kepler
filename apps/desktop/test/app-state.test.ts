@@ -564,22 +564,20 @@ describe("focus levels", () => {
     expect(run(flat, { type: "focusSun" })).toBe(flat);
   });
 
-  it("selecting a memory asks for its moon, and closing the panel goes back to the focus", () => {
+  it("opens exact List targets without moving the underlying system", () => {
     const focused = run(base, { type: "focusProject", id: "p1" });
-    const selected = run(focused, { type: "selectMemory", id: "m1" });
-    expect(selected.nav).toMatchObject({ seq: 2, to: { kind: "moon", id: "m1" } });
-    // Another memory is another errand, at once.
-    expect(run(selected, { type: "selectMemory", id: "m2" }).nav).toMatchObject({
-      seq: 3,
-      to: { kind: "moon", id: "m2" },
+    const selected = run(
+      focused,
+      { type: "selectMemory", id: "m1" },
+      { type: "selectMemory", id: "m2" },
+    );
+    expect(selected).toMatchObject({ sheet: "list", selectedMemoryId: "m2", nav: focused.nav });
+    expect(run(selected, { type: "escape" })).toMatchObject({
+      sheet: null,
+      selectedMemoryId: null,
+      nav: focused.nav,
     });
-    const closed = run(selected, { type: "escape" });
-    expect(closed.selectedMemoryId).toBeNull();
-    expect(closed.nav).toMatchObject({ seq: 3, to: planet("p1") });
-    // Nothing to leave: no new errand.
-    expect(run(closed, { type: "selectMemory", id: null }).nav.seq).toBe(3);
   });
-
   it("Home goes to the system from a focused moon, and closes the panel", () => {
     const onMoon = run(
       base,

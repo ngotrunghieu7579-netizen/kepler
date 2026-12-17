@@ -44,14 +44,13 @@
   transition-duration: var(--dur);
 }
 
-/* The undo toast floats at the foot of the space, centred in the room the reading panel leaves
-   (--panel-room, set while it is open), so it never covers the panel's controls (UI-23). */
+/* Keep the undo toast clear of the window edges. */
 .toastSlot {
   position: absolute;
   z-index: var(--layer-toast);
   bottom: 16px;
   left: 16px;
-  right: var(--panel-room, 16px);
+  right: 16px;
   display: flex;
   justify-content: center;
   pointer-events: none;

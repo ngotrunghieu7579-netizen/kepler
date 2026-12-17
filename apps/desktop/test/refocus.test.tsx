@@ -1,90 +1,71 @@
-// SP-1 and SP-3: opening a memory of another body moves the planet view to that body once; what
-// the person chooses after that (another planet, the sun, Esc) is never undone by the open
-// memory, and a sheet open over the space stays open.
-import { act, renderHook } from "@testing-library/react";
-import { useReducer } from "react";
-import { describe, expect, it } from "vitest";
-import { useRefocusOnOpen } from "../src/renderer/src/space/refocus";
+import type { SpaceScene } from "@kepler/backend/protocol";
+import { expect, it } from "vitest";
+import { build, layout } from "../src/renderer/src/space/galaxy/dynamics";
 import { type Action, appReducer, initialState } from "../src/renderer/src/state/app-state";
 
-const MOONS = [
-  { id: "a1", projectId: "A" },
-  { id: "b1", projectId: "B" },
-  { id: "me", projectId: null },
-];
-
-/** The real reducer with the hook on top, as SpaceCanvas wires them. */
-function setup(moons: typeof MOONS | null = MOONS) {
-  return renderHook(
-    ({ moons: m }) => {
-      const [state, dispatch] = useReducer(appReducer, initialState(true, true));
-      useRefocusOnOpen(state.nav, state.focus, m ?? undefined, dispatch);
-      return { state, dispatch };
+it("keeps a topic across linked memories, then backs out one level at a time", () => {
+  let s = initialState(true, true);
+  const send = (action: Action) => {
+    s = appReducer(s, action);
+    return s;
+  };
+  send({ type: "focusSun" });
+  send({ type: "enterTopic", id: "home" });
+  send({ type: "selectMemory", id: "external" });
+  send({ type: "selectMemory", id: "different" });
+  expect(send({ type: "escape" })).toMatchObject({
+    sheet: null,
+    topicId: "home",
+    focus: { kind: "sun" },
+  });
+  expect(send({ type: "escape" }).topicId).toBeUndefined();
+  expect(s.focus.kind).toBe("sun");
+  expect(send({ type: "escape" }).focus.kind).toBe("system");
+});
+it("does not construct hidden satellites or duplicate secondary members", () => {
+  const data = {
+    sun: { sessionCount: 0 },
+    planets: [],
+    moons: [
+      { id: "a", createdAt: "1", projectId: null },
+      { id: "b", createdAt: "2", projectId: null },
+    ],
+    galaxy: {
+      topics: [
+        { id: "t", projectId: null, slot: 0 },
+        { id: "u", projectId: null, slot: 1 },
+      ],
+      members: [{ memoryId: "a", topicId: "t" }],
+      refs: [{ memoryId: "a", topicId: "u" }],
     },
-    { initialProps: { moons } },
-  );
-}
+  } as unknown as SpaceScene;
+  const stars = build(data);
+  expect(layout(stars, [], "galaxy").nodes.map((n) => n.id)).toEqual(["personal"]);
+  expect(layout(stars, [], "system").nodes.map((n) => n.id)).toEqual(["personal", "t", "u", "b"]);
+  expect(stars[0]?.topics[1]?.also[0]?.id).toBe("a");
+});
 
-const send = (r: ReturnType<typeof setup>, action: Action) =>
-  act(() => r.result.current.dispatch(action));
-
-describe("useRefocusOnOpen", () => {
-  it("moves a planet view to the opened memory's planet once", () => {
-    const r = setup();
-    send(r, { type: "focusProject", id: "A" });
-    send(r, { type: "selectMemory", id: "b1" });
-    expect(r.result.current.state.focus).toEqual({ kind: "planet", projectId: "B" });
-    expect(r.result.current.state.selectedMemoryId).toBe("b1");
+it("keeps a dirty draft and replays navigation only after explicit discard", () => {
+  let s = initialState(true, true);
+  const send = (action: Action) => {
+    s = appReducer(s, action);
+    return s;
+  };
+  send({ type: "focusProject", id: "project" });
+  send({ type: "enterTopic", id: "topic" });
+  send({ type: "selectMemory", id: "m", intent: "edit" });
+  send({ type: "setDraftDirty", dirty: true });
+  expect(send({ type: "closeSheet" }).confirmDiscard).toBe(true);
+  expect(send({ type: "cancelDiscard" })).toMatchObject({
+    sheet: "list",
+    topicId: "topic",
+    selectedMemoryId: "m",
+    draftDirty: true,
   });
-
-  it("never undoes a planet, the sun or Esc chosen after the memory opened", () => {
-    const r = setup();
-    send(r, { type: "focusProject", id: "A" });
-    send(r, { type: "selectMemory", id: "b1" });
-    send(r, { type: "focusProject", id: "A" });
-    expect(r.result.current.state.focus).toEqual({ kind: "planet", projectId: "A" });
-    send(r, { type: "focusSun" });
-    expect(r.result.current.state.focus).toEqual({ kind: "sun" });
-    send(r, { type: "stepPlanet", dir: 1 });
-    send(r, { type: "setPlanetOrder", ids: ["A", "B"] });
-    send(r, { type: "stepPlanet", dir: 1 });
-    expect(r.result.current.state.focus.kind).toBe("planet");
-    expect(r.result.current.state.selectedMemoryId).toBe("b1");
-  });
-
-  it("changes nothing when the scene is read again", () => {
-    const r = setup();
-    send(r, { type: "focusProject", id: "A" });
-    send(r, { type: "selectMemory", id: "b1" });
-    send(r, { type: "focusProject", id: "A" });
-    r.rerender({ moons: [...MOONS] });
-    expect(r.result.current.state.focus).toEqual({ kind: "planet", projectId: "A" });
-  });
-
-  it("waits for the scene when the memory isn't in it yet", () => {
-    const r = setup(null);
-    send(r, { type: "focusProject", id: "A" });
-    send(r, { type: "selectMemory", id: "b1" });
-    expect(r.result.current.state.focus).toEqual({ kind: "planet", projectId: "A" });
-    r.rerender({ moons: MOONS });
-    expect(r.result.current.state.focus).toEqual({ kind: "planet", projectId: "B" });
-  });
-
-  it("keeps the List open when a memory of another planet is opened from it", () => {
-    const r = setup();
-    send(r, { type: "focusProject", id: "A" });
-    send(r, { type: "openSheet", sheet: "list" });
-    send(r, { type: "selectMemory", id: "b1" });
-    expect(r.result.current.state.sheet).toBe("list");
-    expect(r.result.current.state.focus).toEqual({ kind: "planet", projectId: "B" });
-  });
-
-  it("leaves the whole system alone, and a memory of the body in view", () => {
-    const r = setup();
-    send(r, { type: "selectMemory", id: "b1" });
-    expect(r.result.current.state.focus).toEqual({ kind: "system" });
-    send(r, { type: "focusProject", id: "A" });
-    send(r, { type: "selectMemory", id: "a1" });
-    expect(r.result.current.state.focus).toEqual({ kind: "planet", projectId: "A" });
+  send({ type: "closeSheet" });
+  expect(send({ type: "confirmDiscard" })).toMatchObject({
+    sheet: null,
+    selectedMemoryId: null,
+    topicId: "topic",
   });
 });

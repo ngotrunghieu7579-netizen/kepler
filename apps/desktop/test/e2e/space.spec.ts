@@ -53,9 +53,7 @@ test("galaxy rotation, project focus, topic edits, reader, search and live archi
   for (const name of ["About me", "Kepler", "Hanoi trip", "Garden"])
     await expect(project(name)).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Galaxy" })).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: /Pause motion|Reset view|Zoom in|Zoom out/ }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Pause motion|Zoom in|Zoom out/ })).toHaveCount(0);
   const card = page.getByRole("tooltip");
   await project("Hanoi trip").focus();
   await expect(card).toContainText("Two weeks in Vietnam");
@@ -86,15 +84,12 @@ test("galaxy rotation, project focus, topic edits, reader, search and live archi
       .getByRole("navigation", { name: "Galaxy" })
       .getByRole("button", { name: new RegExp("^" + name) })
       .click();
+    await expect(page.getByRole("button", { name: "Organize topics" })).toBeVisible();
+    await shot("system");
+    await page.getByRole("button", { name: "Organize topics" }).click();
     await expect(list.getByRole("heading", { name, exact: true })).toBeVisible();
   };
   await open("Kepler");
-  const edge = list.getByRole("separator", { name: "Resize the topics panel" });
-  const initial = Number(await edge.getAttribute("aria-valuenow"));
-  await edge.press("ArrowRight");
-  await expect(list).toHaveCSS("width", `${initial - 16}px`);
-  await edge.press("Enter");
-  await expect(list).toHaveCSS("width", `${initial}px`);
   await entry("All memories").click();
   await expect(list.getByRole("heading", { name: /Decisions/ })).toBeVisible();
   await entry("Topics").click();
@@ -104,7 +99,7 @@ test("galaxy rotation, project focus, topic edits, reader, search and live archi
   await expect(entry("Quality tiers")).toBeVisible();
   await expect(list.getByText("Linked memories")).toBeVisible();
   await list.getByRole("button", { name: /Quality tiers ↔/ }).click();
-  await expect(page.getByRole("button", { name: "← Back", exact: true })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Memory", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await list.getByRole("checkbox", { name: "Select Quality tiers" }).check();
   await entry("Split off").click();
@@ -122,7 +117,7 @@ test("galaxy rotation, project focus, topic edits, reader, search and live archi
   await entry("Save").click();
   await expect(list.getByText("Rendering", { exact: true })).toBeVisible();
   await page.reload();
-  await open("Kepler");
+  await page.getByRole("button", { name: "Organize topics" }).click();
   await entry("Rendering 2").click();
   await expect(entry("Quality tiers")).toBeVisible();
   // A secondary topic (issue #29): the memory is listed here too, opens as the same memory, and
@@ -148,28 +143,27 @@ test("galaxy rotation, project focus, topic edits, reader, search and live archi
   await entry("← All topics").click();
   await entry("Rendering 2").click();
   await expect(entry("Quality tiers")).toBeVisible();
-  // Either moon can pass behind the planet. Their rows stay available
-  // throughout a conjunction. Wait for a resolved moon before checking focus.
-  await expect(
-    project("Quality tiers").or(project("The main screen is the space")).first(),
-  ).toBeVisible();
-  await expect(space.locator(".point.topic").filter({ hasText: "Rendering" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await project("Rendering").press("Enter");
+  const interior = page.getByRole("navigation", { name: "Topic memories" });
+  await expect(interior).toBeVisible();
   await shot("topic");
-  await entry("Quality tiers").click();
+  await interior.getByRole("button", { name: /Quality tiers/ }).click();
+  await expect(memoriesHeading).toBeVisible();
   await expect(page.getByRole("heading", { name: "Quality tiers" })).toBeVisible();
-  await expect(list).toHaveCount(0);
-  await shot("panel");
+  await expect(
+    page.getByRole("option", { selected: true }).filter({ hasText: "Quality tiers" }),
+  ).toBeVisible();
+  await shot("reader");
   await page.keyboard.press("Escape");
-  await expect(entry("Quality tiers")).toBeVisible();
+  await expect(interior).toBeVisible();
+  await page.reload();
+  await expect(interior).toBeVisible();
   await page.keyboard.press("Escape");
-  await list.getByRole("button", { name: /^Sessions/, expanded: false }).click();
-  await expect(entry("Settings sheet layout")).toBeVisible();
+  await expect(project("Rendering")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(list).toHaveCount(0);
-  await expect(card).toHaveCount(0);
-
-  // The reader follows a cross-project search result. Escape returns
-  // to the new project's topics.
   await open("Hanoi trip");
   await expect(list.locator('header svg[data-star="ivory"]')).toBeVisible();
   const links = list.getByRole("button", { name: /^Linked memories/ });
@@ -183,13 +177,17 @@ test("galaxy rotation, project focus, topic edits, reader, search and live archi
   await palette.getByRole("option", { name: /Raised bed size/ }).click();
   await expect(page.getByRole("heading", { name: "Raised bed size" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(list.getByRole("heading", { name: "Garden" })).toBeVisible();
+  await expect(list.getByRole("heading", { name: "Hanoi trip" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(list).toHaveCount(0);
   await open("About me");
   await list.getByRole("button", { name: /^Food / }).click();
   await expect(entry("Cà phê sữa đá every morning")).toBeVisible();
   await entry("Close project").click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
   await archiveProject(KEPLER_JS, box.env, "Hanoi trip");
   await expect(space.locator(".point.star")).toHaveCount(3);
   await expect(project("Hanoi trip")).toHaveCount(0);
@@ -263,5 +261,61 @@ test("a lost WebGL context shows the List, and the space comes back", async () =
 
   await app.close();
   app = undefined;
+  expect(errors).toEqual([]);
+});
+
+test("twenty reduced-motion round trips reuse one canvas and a restart restores the topic", async () => {
+  box = makeSandbox();
+  const { env } = box;
+  await seed(KEPLER_JS, env);
+  const launch = async () => {
+    app = await _electron.launch({
+      executablePath: ELECTRON,
+      args: [...SOFTWARE_GL, APP_DIR],
+      env,
+    });
+    const page = await app.firstWindow();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    return page;
+  };
+  const page = await launch();
+  const space = page.getByRole("navigation", { name: "Space", exact: true });
+  const fallback = page.getByRole("heading", { level: 1, name: "Memories" });
+  await expect(space.or(fallback)).toBeVisible();
+  test.skip(await fallback.isVisible(), "WebGL unavailable");
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const original = await page.locator("canvas").elementHandle();
+  const enter = async () => {
+    await space.getByRole("button", { name: "Kepler", exact: true }).press("Enter");
+    await page
+      .getByRole("combobox", { name: "Enter topic or open loose memory" })
+      .selectOption({ label: "Renderer (2)" });
+    await expect(page.getByRole("navigation", { name: "Topic memories" })).toBeVisible();
+  };
+  for (let i = 0; i < 20; i++) {
+    await enter();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Organize topics" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("navigation", { name: "Galaxy" })).toBeVisible();
+  }
+  expect(await original?.evaluate((canvas) => canvas === document.querySelector("canvas"))).toBe(
+    true,
+  );
+  await expect(page.locator("canvas")).toHaveCount(1);
+  await enter();
+  await expect
+    .poll(() =>
+      page.evaluate(() => JSON.parse(localStorage.getItem("kepler.route.v1") ?? "null")?.topic),
+    )
+    .toBeTruthy();
+  await app?.close();
+  const restored = await launch();
+  await expect(restored.getByRole("heading", { name: "Renderer", exact: true })).toBeVisible();
+  await expect(restored.getByRole("navigation", { name: "Topic memories" })).toBeVisible();
+  await restored.evaluate(() => localStorage.setItem("kepler.route.v1", "invalid"));
+  await restored.reload();
+  await expect(restored.getByRole("navigation", { name: "Galaxy" })).toBeVisible();
   expect(errors).toEqual([]);
 });

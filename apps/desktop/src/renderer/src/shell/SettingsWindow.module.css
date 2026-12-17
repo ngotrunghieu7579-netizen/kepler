@@ -1,16 +1,11 @@
-/* Settings is a full sheet like the others (2026-12-14): the whole of the space's room, flush to the
-   title bar and the rail; with the reading panel open, it ends where the panel begins. The room
-   changes by `right`, which re-lays the sheet out: it glides only to keep pace with the panel
-   arriving or widening (--panel-glide, set by the panel) and is a cut when the panel leaves. */
 .place {
   position: absolute;
   z-index: var(--layer-sheet);
   inset: 0;
-  right: var(--panel-room, 0px);
+
   display: flex;
   min-width: 0;
   pointer-events: none;
-  transition: right var(--panel-glide, 0ms) var(--ease);
 }
 
 .window {

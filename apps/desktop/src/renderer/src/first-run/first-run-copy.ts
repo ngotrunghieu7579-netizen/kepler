@@ -24,12 +24,12 @@ export const BEATS = [
   {
     id: "planets",
     title: "Each star is a project",
-    text: "Planets group a project’s memories by topic. Drag to rotate and scroll to zoom.",
+    text: "Open a star to enter its system. Each planet is a topic.",
   },
   {
     id: "moons",
-    title: "Moons are memories",
-    text: "Open a moon to read its history. Loose memories travel in the asteroid belt.",
+    title: "Explore a topic",
+    text: "Enter a planet to see its memories. Select one to read it in List. Loose memories open directly from the system.",
   },
 ] as const;
 

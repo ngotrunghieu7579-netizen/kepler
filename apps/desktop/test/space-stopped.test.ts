@@ -19,12 +19,12 @@ const busy = () =>
   );
 
 describe("a lost WebGL context", () => {
-  it("shows the List with no focus, lit search or moon menu left over", () => {
+  it("shows the List preserving the return route but clearing search and menus", () => {
     for (const type of ["spaceStopped", "webglLost"] as const) {
       const s = appReducer(busy(), { type });
       expect(s.webgl).toBe(false);
       expect(s.sheet).toBe("list");
-      expect(s.focus).toEqual({ kind: "system" });
+      expect(s.focus).toEqual(busy().focus);
       expect(s.searchLit).toEqual([]);
       expect(s.moonMenu).toBeNull();
       expect(s.spaceStopped).toBe(type === "spaceStopped");

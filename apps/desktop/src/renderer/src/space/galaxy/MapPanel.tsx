@@ -12,24 +12,18 @@ import {
   SessionsIcon,
   SpaceIcon,
 } from "../../components/icons";
-import { ResizeHandle } from "../../components/ResizeHandle";
+
 import { keys, useMemories } from "../../data/queries";
 import { rpc } from "../../host";
 import { ProjectSystem } from "../../sheets/projects/ProjectSystem";
 import { DependencyChanged, dependencyChangedIds } from "../DependencyRings";
 import { groupRows, MemoryGroups } from "../PlanetList";
-import type { Body, Galaxy, Star } from "./dynamics";
+import type { Body as SceneBody, Star } from "./dynamics";
 import { StarMark, WorldMark } from "./Marks";
 
+type Body = Pick<SceneBody, "id" | "title" | "star" | "topic">;
 interface Props {
-  size: {
-    width: number;
-    min: number;
-    max: number;
-    setWidth: (width: number) => void;
-    resetWidth: () => void;
-  };
-  scene: Galaxy;
+  scene: { pairs: { from: Body; to: Body }[] };
   pair: [string, string] | null;
   compare: (p: [string, string] | null) => void;
   star: Star;
@@ -79,7 +73,6 @@ function Collection({
 }
 
 export function MapPanel({
-  size,
   scene,
   compare,
   pair,
@@ -194,19 +187,7 @@ export function MapPanel({
       });
   }
   return (
-    <aside className="branchPanel" aria-label="Organize topics" style={{ width: size.width }}>
-      <ResizeHandle
-        edge="left"
-        label="Resize the topics panel"
-        onReset={size.resetWidth}
-        x={{
-          measure: () => size.width,
-          min: size.min,
-          max: () => size.max,
-          grow: -1,
-          onChange: size.setWidth,
-        }}
-      />
+    <aside className="branchPanel" aria-label="Organize topics">
       <header>
         <ProjectSystem
           index={star.i}

@@ -287,8 +287,8 @@ describe("the welcome", () => {
     const beats = within(list).getAllByRole("button");
     expect(beats.map((b) => b.textContent)).toEqual([
       "You’re at the centreAbout me holds what every AI app should know about you.",
-      "Each star is a projectPlanets group a project’s memories by topic. Drag to rotate and scroll to zoom.",
-      "Moons are memoriesOpen a moon to read its history. Loose memories travel in the asteroid belt.",
+      "Each star is a projectOpen a star to enter its system. Each planet is a topic.",
+      "Explore a topicEnter a planet to see its memories. Select one to read it in List. Loose memories open directly from the system.",
     ]);
     expect(beats[0]?.getAttribute("aria-current")).toBe("step");
     await user.click(beats[2] as HTMLElement);

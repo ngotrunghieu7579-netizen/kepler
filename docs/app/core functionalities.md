@@ -3,7 +3,7 @@
 Updated 2026-12-15
 Status: feature inventory and implementation notes
 
-This guide covers the desktop controls, MCP tools and background jobs. See the [architecture](../architecture/README.md) for implementation details and the [galaxy design](../specs/2026-12-14-knowledge-galaxy-design.md) for the space view.
+This guide covers the desktop controls, MCP tools and background jobs. See the [architecture](../architecture/README.md) for implementation details and the [living universe design](../specs/2026-12-17-living-universe-design.md) for the space view.
 
 ## Handoffs
 
@@ -80,7 +80,7 @@ Use `topic_list` to inspect assignments, aliases and suggestions. Use `topic_edi
 
 Saving never creates a topic for an agent. Agents may name topics (`topic_edit new` and `rename`) only when the user allows it in **Settings → Agents → Let agents name topics** (stored as `topics.agentsMayCreate` in `config.json`, off by default; no agent tool can change it). Even then an agent must pass the memories that start a new topic, and the call is refused for a name an existing topic has or had, and when any of those memories clearly belongs to another existing topic. A rename or merge keeps the old name as an alias (migration 0010), and undo restores aliases. Find similar and `topic_list(suggest)` are unchanged.
 
-**Secondary topics** (issue #29, [spec](../specs/2026-12-15-topic-secondary-references-design.md)). A memory has one **home** topic: it decides where the moon orbits, it is the evidence when Kepler files by meaning, and a move changes it. A memory with a home can also be listed in up to 3 **secondary** topics (migration 0012, `topic_ref`), for navigation only: the memory is never copied, and search and `topic_list` return the same memory id under every topic.
+**Secondary topics** (issue #29, [spec](../specs/2026-12-15-topic-secondary-references-design.md)). A memory has one **home** topic: it determines primary membership, it is the evidence when Kepler files by meaning, and a move changes it. A memory with a home can also be listed in up to 3 **secondary** topics (migration 0012, `topic_ref`), for navigation only: the memory is never copied, and search and `topic_list` return the same memory id under every topic.
 
 1. `topic_edit add_secondary` (ids and `destination`) lists memories in another existing topic of the same scope; `remove_secondary` takes them out. Any agent may do this, like a move, because no topic is created. `memory_save(also_topics)` does it at save time, by a topic's name or old name only, for every caller including the user, and never by meaning.
 2. A loose memory has no secondary topics: moving a memory to the asteroid belt drops them, and so does moving it to another project or turning it into a session summary. A secondary topic is never the home: moving the home onto one replaces it.
@@ -231,14 +231,14 @@ Runs without the app open, as a separate worker process started by the hooks, MC
 
 ## 5. The app: always present
 
-See the [galaxy design](../specs/2026-12-14-knowledge-galaxy-design.md) for motion and navigation.
+See the [living universe design](../specs/2026-12-17-living-universe-design.md) for motion and navigation.
 
 ### 5.1 Window and layout
 
 | What | Status | M |
 |---|---|---|
-| The galaxy fills the window. The left rail opens sheets, the top bar opens search and the reader opens on the right. | Built | 4 |
-| A project or About me opens the organizer with Topics and All memories. | Built | 4 |
+| The galaxy fills the window. The left rail opens sheets, the top bar opens search and the full reader opens in List. | Built | 4 |
+| A project or About me opens a local system. Organize topics opens the organizer in List. | Built | 4 |
 | Project stars and their satellites orbit while the galaxy is active. Drag to turn around the focus and zoom to change the pivot. | Built | 4 |
 
 ### 5.2 Dock and status *(Agreed: minimal chrome)*
@@ -246,7 +246,7 @@ See the [galaxy design](../specs/2026-12-14-knowledge-galaxy-design.md) for moti
 | Control | What it does | Status | M |
 |---|---|---|---|
 | The rail | Switch views and see counts. | Built | 4 |
-| **Space** | Closes any sheet. Pressed again in the space: glides back to the whole system. | Agreed, done | 3 |
+| **Space** | Closes any sheet. Pressed again in the space: resets the galaxy view. | Agreed, done | 3 |
 | **List** (with count) | Opens the List sheet (§6.6). | Agreed, done | 3 |
 | **Sessions** (with count) | Opens the Sessions sheet. | Agreed, done | 3 |
 | **Projects** (with count) | Opens the Projects sheet. | Agreed, done | 3 |
@@ -272,7 +272,7 @@ See the [galaxy design](../specs/2026-12-14-knowledge-galaxy-design.md) for moti
 | `Ctrl+,` | Settings | 3, done |
 | `E` | Edit the memory in the reading panel | 3, done |
 | Esc | Closes the active overlay or steps back one level in the galaxy. | 4 |
-| `Home` | Glides back to the whole system | 4 |
+| `Home` | Resets the galaxy view | 4 |
 | `Ctrl+Z` | Undo the last change made in the app (§11.2) | 3, done |
 
 ---
@@ -281,9 +281,9 @@ See the [galaxy design](../specs/2026-12-14-knowledge-galaxy-design.md) for moti
 
 ### 6.1 The galaxy
 
-The central cloud represents About me. Select a project star to browse its topics as planets. Assigned memories appear as moons. The asteroid belt holds loose memories. Dust streams show explicit links. Session summaries stay in Sessions.
+Select a project star or the About me cloud to enter its system. Each planet is one topic. Select it to reveal a map of its memories. On wide screens solid branches show home membership and dashed branches show secondary entries. Select **Links** to inspect explicit connections. Open any memory in List. Escape returns to the source view.
 
-Drag horizontally to rotate. Scroll or pinch to zoom. Select a moon to read or edit its memory. The organizer keeps the list available when a moon passes behind its planet.
+Drag horizontally to rotate. Scroll or pinch to zoom within the current exterior view. **Find in system** reaches any topic or loose memory directly, including items outside the current frame. **Reset view** resets the camera within the current level. **Home** returns to the galaxy. Kepler stores the last valid route, yaw and zoom locally.
 
 Use **Topics** to create, rename, split or merge groups and move memories. A topic lists the memories it holds as a secondary topic under **Also in this topic**, each with its home and a **Remove** action; **Also list in…** lists selected memories in another topic too. **Find similar** suggests groups of at least three loose memories with local search vectors. Review the selection before filing. Undo is available for recent edits in the current session, subject to [history limits](../specs/2026-12-14-knowledge-galaxy-design.md#implementation).
 
@@ -292,7 +292,7 @@ Use **Topics** to create, rename, split or merge groups and move memories. A top
 | Control | What it does | Status | M |
 |---|---|---|---|
 | Search field ("Search everything") | Hybrid search across everything, results grouped: Memories, Projects, Sessions, Documents, Commands, Settings. | Agreed, done | 3 |
-| Enter on a memory | Opens the reading panel. | Agreed, opening the panel done | 3–4 |
+| Enter on a memory | Selects the exact memory and opens the full List reader. | Agreed, opening the panel done | 3–4 |
 | Enter on a project | Opens the selected project. | Built | 4 |
 | Enter on a session or a setting | Opens that sheet at that place. | Agreed, done | 3 |
 | Commands | New memory, Open Settings sections, Connect to Claude, Show archived… | Agreed (commands), list Proposed, done | 3 |
@@ -300,7 +300,7 @@ Use **Topics** to create, rename, split or merge groups and move memories. A top
 
 ### 6.3 Reading panel *(Agreed: read and edit in place)*
 
-Slides in on the right. It is the memory detail screen; it widens for History. The memory in large Geist, the interface around it smaller and quieter.
+The full reader shares the List sheet with its selected row and takes the whole sheet in narrow windows. It widens for History. The memory in large Geist, the interface around it smaller and quieter.
 
 | Control | What it does | Status | M |
 |---|---|---|---|
@@ -322,7 +322,7 @@ Slides in on the right. It is the memory detail screen; it widens for History. T
 | `⋯` → **Merge with…** | Pick a duplicate, choose or edit the combined text; the other is archived with a `supersedes` link. Both histories stay. | Agreed, done | 3 |
 | `⋯` → **Archive** / **Restore** | Hides it from the space, search and briefings, or brings it back. | Proposed, done | 3 |
 | `⋯` → **Delete forever** (archived only) | Removes it and all its versions after a confirm. App only. Its own reference log goes too, with every web link, path, PR and commit it cited that nothing else refers to. A stored file it cited goes once nothing else refers to it and no backup still holds it. Other memories that cited it keep their history, which then reads "Now deleted". | Agreed, done | 3 |
-| Close (×) | Closes the panel. | Proposed, done | 3 |
+| Close (×) | Returns to the originating view. | Proposed, done | 3 |
 
 ### 6.4 (merged into 6.3)
 
@@ -345,7 +345,7 @@ Opens the reading panel in edit mode.
 
 | Control | What it does | Status | M |
 |---|---|---|---|
-| Rows | Title, first line of the body, project, kind, source, last changed. Click: opens the reading panel. | Agreed, details Proposed, done | 3 |
+| Rows | Title, first line of the body, project, kind, source, last changed. Click to select. Double-click or press Enter to open the full reader. | Agreed, details Proposed, done | 3 |
 | Sort | Last changed (default), created, title, relevance (while searching). | Proposed, done | 3 |
 | Filters | Project, kind, source (Claude Code, Claude Desktop, summarizer, you), pinned only. | Proposed, done | 3 |
 | **Archived** filter | Only archived memories, each with Restore and Delete forever. | Proposed, done | 3 |

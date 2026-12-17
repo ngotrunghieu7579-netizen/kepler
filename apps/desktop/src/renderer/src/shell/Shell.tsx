@@ -6,7 +6,7 @@ import { useDockCounts, useSkillStats } from "../data/queries";
 import { FirstRun } from "../first-run/FirstRun";
 import { Palette } from "../palette/Palette";
 import { clearDraft } from "../panel/drafts";
-import { ReadingPanel } from "../panel/ReadingPanel";
+
 import { useHandoffs } from "../sheets/handoffs/api";
 import { MoonMenu } from "../space/MoonMenu";
 import { tourOpen, useAppState } from "../state/app-state";
@@ -24,7 +24,7 @@ import { useShortcuts } from "./useShortcuts";
  * The window (Agreed 2026-12-14): the title bar across the top, the rail down the left, and the
  * content area beside it. The content area holds the space (`space`: the canvas, or nothing
  * without WebGL) and over it, bottom to top (the --layer-* tokens): the dim and the Settings
- * window, the planet view's list and the reading panel, the stage (List, Sessions and Projects),
+ * window, the stage (including List and its full memory reader),
  * the undo toast and the update notice, and the Get started card. Over the whole window: the
  * palette, first-run setup, the tour and confirm dialogs. While setup or the tour shows,
  * everything under it is inert: no Tab or click reaches the rail or a sheet.
@@ -57,8 +57,8 @@ export function Shell({ space }: { space?: ReactNode }) {
         />
         <div className={styles.content}>
           {space}
-          {/* The screen's one h1 while no sheet is open (a sheet has its own): the space, the planet
-              view and the reading panel are all parts of this one screen, whatever the camera shows. */}
+          {/* The screen's one h1 while no sheet is open (a sheet has its own): the space and its
+              views are all parts of this one screen, whatever the camera shows. */}
           {state.sheet === null && <h1 className={styles.srOnly}>Kepler, your memory space</h1>}
           {/* The space dims under a sheet; a click on it closes the sheet. */}
           <div
@@ -68,8 +68,7 @@ export function Shell({ space }: { space?: ReactNode }) {
             onClick={() => dispatch({ type: "closeSheet" })}
           />
           <SettingsWindow />
-          {/* The galaxy yields its topic panel to the reader. */}
-          <ReadingPanel />
+
           <Stage newKey={discards} />
           <MoonMenu />
           <div className={styles.toastSlot}>

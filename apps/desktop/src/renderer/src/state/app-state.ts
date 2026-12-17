@@ -35,6 +35,11 @@ export interface FirstRunState {
 }
 
 export interface AppState {
+  topicId?: string;
+  organizer?: { owner: string; topic?: string | null };
+  readerOrigin?: { sheet: Sheet | null; target?: string };
+  topicUndo?: Record<string, string[]>;
+
   /**
    * The space can be drawn. Without WebGL the List sheet is the base layer: nothing closes it
    * into an empty void (space spec §11).
@@ -92,6 +97,9 @@ export const TOUR_STOPS = 5;
 
 /** The actions that close a new memory's draft, so they ask first when it has text. */
 type DiscardingAction =
+  | { type: "closeSheet" }
+  | { type: "focusProject"; id: string | null }
+  | { type: "organize"; owner: string; topic?: string | null }
   | { type: "selectMemory"; id: string | null; intent?: MemoryIntent }
   | { type: "newMemory" }
   | { type: "openSheet"; sheet: Sheet; target?: string };
@@ -100,6 +108,9 @@ type DiscardingAction =
 export type MemoryIntent = "edit" | "link";
 
 export type Action =
+  | { type: "enterTopic"; id?: string }
+  | { type: "organize"; owner: string; topic?: string | null }
+  | { type: "rememberTopic"; owner: string; ids: string[] }
   | { type: "openSheet"; sheet: Sheet; target?: string }
   | { type: "closeSheet" }
   | { type: "openPalette" }
@@ -209,6 +220,7 @@ export function focusedProjectId(s: Pick<AppState, "focus">): string | null {
 /** The camera is asked to go to `to`. */
 const navTo = (s: AppState, to: NavTarget, home = false): AppState => ({
   ...s,
+  topicId: undefined,
   nav: { seq: s.nav.seq + 1, to, home },
 });
 
@@ -233,10 +245,6 @@ export function spaceDimmed(s: AppState): boolean {
   );
 }
 
-/** A memory was picked (or let go): the camera goes to its moon, or back to the focus. */
-const opened = (s: AppState, id: string | null): AppState =>
-  id === null ? leaveMoon(s) : navTo(s, { kind: "moon", id });
-
 /** What closing the sheet leaves: the space, or without WebGL the List under it. */
 const sheetClosed = (s: AppState): AppState => ({
   ...s,
@@ -252,6 +260,14 @@ export const panelOpen = (s: AppState) => s.selectedMemoryId !== null || s.editi
 const closePanel = (s: AppState): AppState =>
   leaveMoon({
     ...s,
+    ...(s.readerOrigin
+      ? {
+          sheet: s.readerOrigin.sheet ?? (s.webgl ? null : "list"),
+          sheetTarget: s.readerOrigin.target,
+        }
+      : {}),
+    readerOrigin: undefined,
+    linkPickerFor: null,
     selectedMemoryId: null,
     editing: "none",
     draftDirty: false,
@@ -288,7 +304,9 @@ function closeTopmost(s: AppState): AppState {
     if (s.editing === "new" && s.draftDirty) return { ...s, confirmDiscard: true };
     return closePanel(s);
   }
+  if (s.organizer) return { ...s, organizer: undefined };
   if (closesSheet(s)) return sheetClosed(s);
+  if (s.topicId) return { ...s, topicId: undefined };
   if (s.focus.kind !== "system") return navTo({ ...s, focus: SYSTEM }, SYSTEM);
   if (s.searchLit.length > 0) return { ...s, searchLit: [] };
   return s;
@@ -333,7 +351,35 @@ const BLOCKED_BY_TOUR: ReadonlySet<Action["type"]> = new Set([
 export function appReducer(state: AppState, action: Action): AppState {
   if (state.firstRun && BLOCKED_BY_FIRST_RUN.has(action.type)) return state;
   if (tourOpen(state) && BLOCKED_BY_TOUR.has(action.type)) return state;
+  if (action.type === "rememberTopic")
+    return { ...state, topicUndo: { ...state.topicUndo, [action.owner]: action.ids } };
+  if (
+    (state.firstRun || tourOpen(state)) &&
+    (action.type === "enterTopic" || action.type === "organize")
+  )
+    return state;
+  if (
+    action.type === "openSheet" ||
+    action.type === "closeSheet" ||
+    action.type === "focusProject" ||
+    action.type === "organize"
+  ) {
+    if (asksFirst(state)) return { ...state, confirmDiscard: true, afterDiscard: action };
+    if (panelOpen(state)) state = { ...closePanel(state), sheet: state.sheet };
+    state = { ...state, organizer: undefined };
+  }
   switch (action.type) {
+    case "enterTopic":
+      return state.focus.kind === "system"
+        ? state
+        : { ...state, topicId: action.id, moonMenu: null };
+    case "organize":
+      return {
+        ...state,
+        sheet: "list",
+        organizer: { owner: action.owner, topic: action.topic },
+        moonMenu: null,
+      };
     case "openSheet":
       // A new memory's page takes over the stage, so another sheet replaces it: with text in it,
       // that asks first (UI-44); empty, it just goes.
@@ -367,18 +413,22 @@ export function appReducer(state: AppState, action: Action): AppState {
       // The memory being edited again (its own moon, say) is no reason to ask or to leave.
       if (state.editing === "existing" && action.id === state.selectedMemoryId) return state;
       if (asksFirst(state)) return { ...state, confirmDiscard: true, afterDiscard: action };
-      return opened(
-        {
-          ...state,
-          selectedMemoryId: action.id,
-          editing: action.id !== null && action.intent === "edit" ? "existing" : "none",
-          linkPickerFor: action.id !== null && action.intent === "link" ? action.id : null,
-          draftDirty: false,
-          confirmDiscard: false,
-          moonMenu: null,
-        },
-        action.id,
-      );
+      if (action.id === null) return closePanel(state);
+      return {
+        ...state,
+        sheet: "list",
+        sheetTarget: undefined,
+        sheetSeq: (state.sheetSeq ?? 0) + 1,
+        readerOrigin: state.readerOrigin ?? { sheet: state.sheet, target: state.sheetTarget },
+        selectedMemoryId: action.id,
+        editing: action.intent === "edit" ? "existing" : "none",
+        linkPickerFor: action.intent === "link" ? action.id : null,
+        draftDirty: false,
+        confirmDiscard: false,
+        moonMenu: null,
+        paletteOpen: false,
+        activityOpen: false,
+      };
     case "openMoonMenu":
       return { ...state, moonMenu: { id: action.id, x: action.x, y: action.y } };
     case "closeMoonMenu":
@@ -392,6 +442,7 @@ export function appReducer(state: AppState, action: Action): AppState {
       return {
         ...state,
         selectedMemoryId: null,
+        readerOrigin: undefined,
         editing: "new",
         paletteOpen: false,
         activityOpen: false,
@@ -506,7 +557,6 @@ export function appReducer(state: AppState, action: Action): AppState {
         ...state,
         webgl: false,
         spaceStopped: action.type === "spaceStopped",
-        focus: SYSTEM,
         searchLit: [],
         moonMenu: null,
       };

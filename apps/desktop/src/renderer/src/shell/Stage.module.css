@@ -1,21 +1,13 @@
-/* Where the stage stands: the whole of the space's room, flush to the title bar and the rail
-   (2026-12-14). While the reading panel is open too, it ends where the panel begins
-   (--panel-room, set by the panel), so nothing under the panel is lost. It sits on the sheet
-   layer, over the dim; the reading panel sits over it.
-   The room changes by `right`, which re-lays the sheet out, so it only glides when it must keep
-   pace with the panel arriving or widening (--panel-glide, set by the panel while it is open).
-   Closing, it is a cut: the panel slides away over the sheet, which is already its full size. */
 .area {
   position: absolute;
   z-index: var(--layer-sheet);
   inset: 0;
-  right: var(--panel-room, 0px);
+
   display: flex;
   align-items: flex-start;
   justify-content: center;
   min-width: 0;
   pointer-events: none;
-  transition: right var(--panel-glide, 0ms) var(--ease);
 }
 
 /* The sheet: one flush surface filling the room, square where it meets the window and the panes
@@ -48,6 +40,28 @@
 }
 
 /* Windows' contrast themes: the sheet's edge is drawn as an outline. */
+.listPage {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.results:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  min-width: 0;
+  flex: 1;
+}
+@media (max-width: 740px) {
+  .listPage[data-detail] .results {
+    display: none;
+  }
+  .listPage[data-detail] > aside {
+    width: 100% !important;
+  }
+}
+
 @media (forced-colors: active) {
   .stage[data-open] {
     outline: 1px solid CanvasText;

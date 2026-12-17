@@ -210,7 +210,7 @@ describe("the planet view's list", () => {
     expect(shown().selectedMemoryId).toBe("d1");
     await waitFor(() => expect(list()).toBeNull());
     // The panel says where its close goes.
-    expect(await screen.findByRole("button", { name: "Back to the list" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Back to space" })).toBeTruthy();
 
     await user.keyboard("{Escape}");
     expect(shown().selectedMemoryId).toBeNull();
@@ -229,7 +229,7 @@ describe("the planet view's list", () => {
     opener.focus();
     await user.keyboard("{Enter}");
     await waitFor(() => expect(list()).toBeNull());
-    await user.click(await screen.findByRole("button", { name: "Back to the list" }));
+    await user.click(await screen.findByRole("button", { name: "Back to space" }));
     await waitFor(() => expect(list()).toBeTruthy());
     await waitFor(() =>
       expect(document.activeElement).toBe(
