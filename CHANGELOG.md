@@ -44,6 +44,8 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### Fixed
 
+- **Handoffs made by Codex through T3 Code show the Codex logo.** The creator row used to show a
+  plain "c" when Codex reported itself as `codex-mcp-client`.
 - **After an update, Claude no longer talks to the old Kepler.** An update now closes the copies
   of Kepler that Claude Desktop, Claude Code and Codex run in the background, as it was meant to.
   Before, they kept running the previous version until you restarted those apps. As before,
