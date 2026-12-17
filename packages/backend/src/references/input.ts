@@ -4,6 +4,7 @@
 // No network: a PR's state comes from the shared cache (Task 13's job fills what it lacks).
 import { z } from "zod";
 import type { Db } from "../db/connection.js";
+import { recordLinkEvent } from "../db/link-events.js";
 import type { Store } from "../db/open.js";
 import { KeplerError } from "../errors.js";
 import { enqueue } from "../jobs/queue.js";
@@ -79,14 +80,25 @@ export function projectRepoDir(db: Db, projectId: string | null): string | null 
   return row?.path ?? null;
 }
 
-type AttachmentMatch = Pick<AttachmentRow, "kind" | "locator" | "size" | "sha256">;
+type AttachmentMatch = Pick<AttachmentRow, "kind" | "locator" | "size" | "sha256" | "recorded">;
 
-/** The same evidence: a stored file by its bytes, a local file by its path and size, else by locator. */
+/** The same evidence: a stored file by its bytes, other evidence by locator and recorded state. */
 function sameAttachment(a: AttachmentMatch, b: AttachmentMatch): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === "managed") return a.sha256 === b.sha256;
-  if (a.kind === "local") return a.locator === b.locator && a.size === b.size;
-  return a.locator === b.locator;
+  if (a.locator !== b.locator) return false;
+  if (a.kind === "local") return a.size === b.size && a.recorded === b.recorded;
+  if (a.kind === "pr") {
+    // Ignore check times, but never carry a previous state into an unchecked citation.
+    try {
+      const old = JSON.parse(a.recorded ?? "{}");
+      const fresh = JSON.parse(b.recorded ?? "{}");
+      return old.state === fresh.state && old.head === fresh.head && old.title === fresh.title;
+    } catch {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**
@@ -103,7 +115,7 @@ function citedAlready(
   if (!memoryId) return undefined;
   const linked = store.db
     .prepare(
-      `select a.id, a.kind, a.locator, a.size, a.sha256 from link l join attachment a on a.id = l.to_id
+      `select a.id, a.kind, a.locator, a.size, a.sha256, a.recorded from link l join attachment a on a.id = l.to_id
         where l.from_id = ? and l.to_type = 'attachment' and a.kind = ?
         order by l.created_at, a.id`,
     )
@@ -139,7 +151,7 @@ function prepareOne(
       // A small file is matched by its bytes, hashed before anything is copied.
       const match: AttachmentMatch =
         "bytes" in f
-          ? { kind: "managed", locator: "", size: f.bytes.length, sha256: f.sha256 }
+          ? { kind: "managed", locator: "", recorded: null, size: f.bytes.length, sha256: f.sha256 }
           : f.row;
       const again = citedAlready(store, memoryId, prepared, match);
       if (again) return { toType: "attachment", to: again, kind };
@@ -199,6 +211,31 @@ export function applyReferences(
       insertAttachment(db, p.attachment.row);
       if (needsRecording(p.attachment.row))
         enqueue(db, "record_reference", { attachmentId: p.attachment.row.id });
+    }
+    // A changed snapshot replaces only this relationship. Keep the old row for historical traces.
+    if (p.toType === "attachment") {
+      const prior = db
+        .prepare(`select l.to_id from link l join attachment a on a.id=l.to_id
+        join attachment fresh on fresh.id=? and fresh.kind=a.kind and fresh.locator=a.locator
+        where l.from_id=? and l.kind=? and l.to_type='attachment' and a.id<>fresh.id
+        and (a.kind='pr' or (a.kind='local' and fresh.size is not null))`)
+        .all(p.to, memoryId, p.kind) as { to_id: string }[];
+      for (const { to_id } of prior) {
+        recordLinkEvent(db, {
+          from: memoryId,
+          to: to_id,
+          toType: "attachment",
+          kind: p.kind,
+          event: "removed",
+          actor: caller,
+          reason,
+        });
+        db.prepare("delete from link where from_id=? and to_id=? and kind=?").run(
+          memoryId,
+          to_id,
+          p.kind,
+        );
+      }
     }
     // restamp: evidence cited again arrives with this version too, as memory_link re-stamps.
     insertLink(db, caller, memoryId, p.to, p.kind, false, { reason, restamp: true });

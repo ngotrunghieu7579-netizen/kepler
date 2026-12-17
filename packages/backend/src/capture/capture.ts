@@ -293,11 +293,16 @@ export function scanStoredSession(store: Store, sessionId: string): void {
   const row = store.db
     .prepare("select client, transcript_path from session where id = ?")
     .get(sessionId) as { client: string; transcript_path: string | null } | undefined;
-  if (!row || row.client !== "claude-code" || row.transcript_path === null) return;
+  if (
+    !row ||
+    (row.client !== "claude-code" && row.client !== "codex") ||
+    row.transcript_path === null
+  )
+    return;
   const copy = resolveInsideDataDir(store.dataDir, row.transcript_path);
   if (!copy || !existsSync(copy)) return;
   const entries = scanEntries(readTranscriptFile(copy)).entries;
-  const skills = skillCalls(entries);
+  const skills = row.client === "claude-code" ? skillCalls(entries) : [];
   const commits = sessionCommits(entries);
   writeTx(store, () => {
     recordSessionSkills(store.db, sessionId, skills);

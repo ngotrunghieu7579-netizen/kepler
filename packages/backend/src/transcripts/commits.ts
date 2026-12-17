@@ -1,4 +1,4 @@
-// The commits and PRs a Claude Code session made, read from its transcript: a Bash tool call whose
+// The commits and PRs a Claude Code or Codex session made, read from its transcript: a shell tool call whose
 // command is `git commit` or `gh pr create`, paired with its successful result. Decided by the
 // command text, never by output alone. Shown through the session, never attached to a memory.
 import { toolResultText } from "./condense.js";
@@ -16,9 +16,9 @@ export interface SessionCommit {
   at: string | null;
 }
 
-const GIT_COMMIT = /(^|[;&|(]\s*)git(\s+-C\s+("[^"]+"|\S+))?\s+commit\b/;
+const GIT_COMMIT = /(?:^|[;&|(\n])[ \t]*git(\s+-C\s+("[^"]+"|\S+))?\s+commit\b/;
 const COMMIT_LINE = /^\[(\S+)(?: \(root-commit\))? ([0-9a-f]{7,40})\] (.+)$/gm;
-const GH_PR_CREATE = /(^|[;&|(]\s*)gh\s+pr\s+create\b/;
+const GH_PR_CREATE = /(?:^|[;&|(\n])[ \t]*gh\s+pr\s+create\b/;
 const PR_URL = /https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/(\d+)/g;
 
 const record = (v: unknown): Record<string, unknown> | null =>
@@ -49,6 +49,11 @@ function commandOf(input: unknown): string | null {
  * counts as a failed call. Null for a failed call.
  */
 function printed(text: string): string | null {
+  // exec_command also emits a plain-text status header before the captured output.
+  const exit = /^(?:Process exited with code|Exit code:)\s*(-?\d+)\s*$/im.exec(
+    text.split(/^Output:\r?$/m, 1)[0] ?? "",
+  );
+  if (exit && Number(exit[1]) !== 0) return null;
   if (!text.startsWith("{")) return text;
   try {
     const o = JSON.parse(text) as { output?: unknown; metadata?: { exit_code?: unknown } };
@@ -94,7 +99,7 @@ export function sessionCommits(entries: Entry[]): SessionCommit[] {
       if (text === null) continue;
       const commit = GIT_COMMIT.exec(call.command);
       if (commit) {
-        const folder = commit[3]?.replace(/^"|"$/g, "") ?? null;
+        const folder = commit[2]?.replace(/^"|"$/g, "") ?? null;
         for (const m of text.matchAll(COMMIT_LINE)) {
           out.push({
             toolUseId: call.id,

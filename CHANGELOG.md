@@ -36,6 +36,13 @@ those headings into coloured tags. A tag with no section here makes no release.
   kinds `depends_on` and `supports`; `memory_get` may add one `note` line. Calls made the old
   way answer as before.
 
+### Fixed
+
+- Citing a changed PR or a large file again keeps the earlier evidence in history. Confirming
+  a dependency again clears its warning in the open app.
+- Kepler scans previously saved Codex sessions for commits and PRs. It recognises multiline
+  commands and skips failed commands that print an existing PR link.
+
 ## 0.1.0-beta.3.2.3 (2026-12-16)
 
 ### New

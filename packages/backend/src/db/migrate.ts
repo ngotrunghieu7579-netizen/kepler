@@ -18,6 +18,7 @@ import m0016 from "./migrations/0016_attachment_recorded.sql";
 import m0017 from "./migrations/0017_session_skills.sql";
 import m0018 from "./migrations/0018_session_commits.sql";
 import m0019 from "./migrations/0019_session_briefings.sql";
+import m0020 from "./migrations/0020_codex_commits.sql";
 
 /** Numbered migrations, in order. Index + 1 is the schema version it brings the database to. */
 const MIGRATIONS: readonly string[] = [
@@ -43,6 +44,7 @@ const MIGRATIONS: readonly string[] = [
   m0017,
   m0018,
   m0019,
+  m0020,
 ];
 
 /** The schema version this code was written for. */

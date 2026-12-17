@@ -68,6 +68,9 @@ export function insertLink(
        values (?, ?, ?, ?, ?, ?)`,
     )
     .run(from, to, target.type, kind, caller, new Date().toISOString()).changes;
+  // Re-stamping changes the trace and dependency flags without firing the link insert trigger.
+  if (!inserted && opts.restamp)
+    db.prepare("insert into change_log (tbl, row_id, op) values ('link', ?, 'update')").run(from);
   const restores = opts.restore && inserted > 0 ? lastAddition(db, from, to, kind) : undefined;
   if (inserted > 0 || opts.restamp)
     recordLinkEvent(db, {

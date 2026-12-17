@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { captureSession, scanStoredSession } from "../src/capture/capture.js";
+import { migrate } from "../src/db/migrate.js";
 import { recordSessionCommits, sessionCommitsOf } from "../src/db/session-commits.js";
 import { sessionCommits } from "../src/transcripts/commits.js";
 import { freshStore } from "./helpers.js";
@@ -33,6 +34,25 @@ const result = (id: string, text: string, isError = false) => ({
 });
 
 describe("session commits", () => {
+  it("handles multiline scripts and ignores failed plain-text PR creation", () => {
+    const url = "https://github.com/acme/app/pull/42";
+    expect(
+      sessionCommits([
+        use("a", "git add .\n  git commit -m fix"),
+        result("a", "[main abcdef1] fix"),
+        use("b", "git push\r\n  gh pr create --fill"),
+        result("b", `Process exited with code 0\r\nOutput:\r\n${url}`),
+        use("c", "gh pr create"),
+        result(
+          "c",
+          `Wall time: 1 seconds\nProcess exited with code 1\nOutput:\nAlready exists: ${url}`,
+        ),
+        use("d", "gh pr create"),
+        result("d", `Exit code: 1\r\nOutput:\r\n${url}`),
+      ]).map((c) => c.toolUseId),
+    ).toEqual(["a", "b"]);
+  });
+
   it("reads a commit from git commit output", () => {
     expect(
       sessionCommits([
@@ -114,7 +134,7 @@ describe("session commits at capture", () => {
     };
     writeFileSync(
       join(projects, "slug", `${sessionId}.jsonl`),
-      [header, ...lines].map((l) => JSON.stringify({ sessionId, ...l })).join("\n") + "\n",
+      `${[header, ...lines].map((l) => JSON.stringify({ sessionId, ...l })).join("\n")}\n`,
     );
     return projects;
   }
@@ -148,6 +168,47 @@ describe("session commits at capture", () => {
       },
     ]);
     expect(store.db.prepare("select count(*) from link").pluck().get()).toBe(0);
+  });
+
+  it("queues and scans a stored Codex rollout on upgrade from schema 19", () => {
+    const store = freshStore();
+    const relative = join("transcripts", `${sessionId}.jsonl`);
+    mkdirSync(join(store.dataDir, "transcripts"), { recursive: true });
+    writeFileSync(
+      join(store.dataDir, relative),
+      `${[
+        { type: "session_meta", payload: { id: sessionId, cwd: "C:\\repo" } },
+        {
+          type: "response_item",
+          payload: {
+            type: "function_call",
+            name: "exec_command",
+            call_id: "c1",
+            arguments: JSON.stringify({ cmd: "git commit -m fix" }),
+          },
+        },
+        {
+          type: "response_item",
+          payload: { type: "function_call_output", call_id: "c1", output: "[main abcdef1] fix" },
+        },
+      ]
+        .map((line) => JSON.stringify(line))
+        .join("\n")}\n`,
+    );
+    store.db
+      .prepare(
+        "insert into session (id,client,title,started_at,created_at,updated_at,transcript_path) values (?,'codex','test','now','now','now',?)",
+      )
+      .run(sessionId, relative);
+    store.db.pragma("user_version = 19");
+    migrate(store.db);
+    expect(
+      store.db.prepare("select payload from job where kind='scan_session'").pluck().all(),
+    ).toEqual([JSON.stringify({ sessionId })]);
+    scanStoredSession(store, sessionId);
+    expect(sessionCommitsOf(store.db, sessionId)).toEqual([
+      expect.objectContaining({ ref: "abcdef1" }),
+    ]);
   });
 
   it("an older session gets its commits from Kepler's own copy", () => {

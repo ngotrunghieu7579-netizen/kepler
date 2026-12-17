@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -218,6 +218,55 @@ describe("references cited again (final review I5)", () => {
       .get(id),
     rows: store.db.prepare("select kind from attachment order by kind").pluck().all(),
     stored: readdirSync(storage(store.dataDir)).length,
+  });
+
+  it("preserves historical PR and same-size file snapshots when cited again", async () => {
+    const store = freshStore();
+    const call = await client(store);
+    const file = join(store.dataDir, "large.bin");
+    const cache = (state: string) =>
+      writeFileSync(
+        join(store.dataDir, "github-pr-cache.json"),
+        JSON.stringify({
+          cooldown: 0,
+          entries: [{ key: "acme/app#42", state, title: "Fix", checked: Date.now() }],
+        }),
+      );
+    const references = [
+      { type: "pr", target: "acme/app#42" },
+      { type: "file", target: file },
+    ];
+    cache("open");
+    const bytes = Buffer.alloc(21 * 1024 * 1024);
+    writeFileSync(file, bytes);
+    utimesSync(file, 1000, 1000);
+    const id = (await call("memory_save", { title: "Evidence", body: "first", references })).memory
+      .id;
+    cache("merged");
+    bytes[0] = 1;
+    writeFileSync(file, bytes);
+    utimesSync(file, 2000, 2000);
+    await call("memory_update", { id, body: "second", references });
+    const old = (await call("memory_trace", { id, at_version: 1 })).references;
+    const current = (await call("memory_trace", { id })).references;
+    expect(old).toHaveLength(2);
+    expect(current).toHaveLength(2);
+    expect(old[0].recorded).toContain("open");
+    expect(current[0].recorded).toContain("merged");
+    expect(old[1].now.state).toBe("changed");
+    expect(current[1].now.state).toBe("current");
+    expect(current[1].id).not.toBe(old[1].id);
+    writeFileSync(
+      join(store.dataDir, "github-pr-cache.json"),
+      JSON.stringify({ cooldown: 0, entries: [] }),
+    );
+    await call("memory_update", { id, body: "third", references });
+    const unchecked = (await call("memory_trace", { id })).references;
+    expect(unchecked).toHaveLength(2);
+    expect(unchecked.find((r: { type: string }) => r.type === "pr").recorded).toContain(
+      "not yet checked",
+    );
+    expect(unchecked.find((r: { type: string }) => r.type === "file").id).toBe(current[1].id);
   });
 
   it("the same references twice give one link per target and one stored file", async () => {

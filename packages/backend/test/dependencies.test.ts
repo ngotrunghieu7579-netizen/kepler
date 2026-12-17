@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildBriefing } from "../src/briefing/briefing.js";
+import { changesAfter, latestChangeId } from "../src/db/change-log.js";
 import { dependencyChanged } from "../src/db/dependencies.js";
 import type { Store } from "../src/db/open.js";
 import { linkMemories, mergeMemories } from "../src/ops/links.js";
@@ -55,7 +56,13 @@ describe("dependency changed", () => {
   it("clears when memory_link confirms the link again", async () => {
     const { store, base, dep } = await dependent();
     evolve(store, base);
+    const before = latestChangeId(store.db);
     linkMemories(store, "claude-code", { from: dep, to: base, kind: "depends_on" });
+    expect(changesAfter(store.db, before).changes).toContainEqual({
+      tbl: "link",
+      rowId: dep,
+      op: "update",
+    });
     expect([...dependencyChanged(store.db, [dep])]).toEqual([]);
   });
 
