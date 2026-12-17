@@ -26,18 +26,28 @@
 ;
 ; No labels and no Var declarations: the macros may be inserted more than once (customFinishPage,
 ; which defines functions, only once: the installer's page list). $R8 and $R9 are saved and put
-; back. PowerShell variables are written $$ so NSIS leaves them alone.
+; back (and $R7 in customCheckAppRunning). PowerShell variables are written $$ so NSIS leaves them alone.
 
 !macro customCheckAppRunning
+  !insertmacro keplerKeepOnTop
   Push $R9
   Push $R8
+  Push $R7
+  ; The 64-bit PowerShell: this installer is a 32-bit program, whose $SYSDIR is SysWOW64, and a 32-bit
+  ; PowerShell can't read a 64-bit process's path, so it saw no Kepler.exe at all (found 2026-12-17).
+  ; Sysnative is how a 32-bit program reaches the 64-bit System32.
+  ${If} ${FileExists} "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+    StrCpy $R7 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+  ${Else}
+    StrCpy $R7 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
+  ${EndIf}
   ${If} ${Silent}
   ${OrIf} ${isUpdated}
     ${Do}
       ; A window gets up to 5 s to close by itself (Kepler quits as the installer starts); then every
       ; process from the install folder is ended, and the check waits up to 10 s until they are gone.
       ; "left" means one is still running (started as administrator: this installer can't end it).
-      nsExec::ExecToStack `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$d = '$INSTDIR\'; $$f = { @(Get-Process | Where-Object { $$_.Path -and $$_.Path.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase) }) }; $$p = & $$f; if ($$p.Count -gt 0) { $$p | Where-Object { $$_.MainWindowHandle -ne 0 } | Wait-Process -Timeout 5 -ErrorAction SilentlyContinue; $$p = & $$f; $$p | Stop-Process -Force -ErrorAction SilentlyContinue; $$p | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue }; if ((& $$f).Count -gt 0) { 'left' } else { 'none' }"`
+      nsExec::ExecToStack `"$R7" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$d = '$INSTDIR\'; $$f = { @(Get-Process | Where-Object { $$_.Path -and $$_.Path.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase) }) }; $$p = & $$f; if ($$p.Count -gt 0) { $$p | Where-Object { $$_.MainWindowHandle -ne 0 } | Wait-Process -Timeout 5 -ErrorAction SilentlyContinue; $$p = & $$f; $$p | Stop-Process -Force -ErrorAction SilentlyContinue; $$p | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue }; if ((& $$f).Count -gt 0) { 'left' } else { 'none' }"`
       Pop $R8 ; the exit code
       Pop $R9 ; the output
       StrCpy $R9 $R9 4
@@ -51,7 +61,7 @@
     ${Loop}
   ${Else}
     ${Do}
-      nsExec::ExecToStack `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$d = '$INSTDIR\'; $$p = @(Get-Process | Where-Object { $$_.Path -and $$_.Path.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase) }); if (@($$p | Where-Object { $$_.MainWindowHandle -ne 0 }).Count -gt 0) { 'window' } elseif ($$p.Count -gt 0) { 'background' } else { 'none' }"`
+      nsExec::ExecToStack `"$R7" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$d = '$INSTDIR\'; $$p = @(Get-Process | Where-Object { $$_.Path -and $$_.Path.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase) }); if (@($$p | Where-Object { $$_.MainWindowHandle -ne 0 }).Count -gt 0) { 'window' } elseif ($$p.Count -gt 0) { 'background' } else { 'none' }"`
       Pop $R8 ; the exit code
       Pop $R9 ; the output
       StrCpy $R9 $R9 6
@@ -68,8 +78,36 @@
       ${EndIf}
     ${Loop}
   ${EndIf}
+  Pop $R7
   Pop $R8
   Pop $R9
+!macroend
+
+; An update's progress window stays above other windows until Kepler opens again, so the person
+; sees what replaced Kepler's window. Windows refuses to bring a window to the front unless the
+; program in front started it (2026-12-17: it opened behind T3 Code), but it lets any program put
+; its own window on top: HWND_TOPMOST (-1), without moving, sizing or taking the focus (0x13).
+; MUI calls this from .onGUIInit; the function is in customHeader, where LogicLib is loaded.
+; Set twice, when the window is made and again as the progress starts (customCheckAppRunning):
+; tested 2026-12-17, the first call alone sometimes didn't hold.
+!macro keplerKeepOnTop
+  !ifndef BUILD_UNINSTALLER
+    ${If} ${isUpdated}
+    ${AndIfNot} ${Silent}
+      System::Call "user32::SetWindowPos(p $HWNDPARENT, p -1, i 0, i 0, i 0, i 0, i 0x13)"
+      BringToFront
+    ${EndIf}
+  !endif
+!macroend
+!ifndef BUILD_UNINSTALLER
+  !define MUI_CUSTOMFUNCTION_GUIINIT keplerGuiInit
+!endif
+!macro customHeader
+  !ifndef BUILD_UNINSTALLER
+    Function keplerGuiInit
+      !insertmacro keplerKeepOnTop
+    FunctionEnd
+  !endif
 !macroend
 
 ; An update keeps the install it replaces (per user) without showing "Who should this application

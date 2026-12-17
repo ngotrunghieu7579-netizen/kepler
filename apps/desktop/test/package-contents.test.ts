@@ -154,6 +154,12 @@ describe("what the installer is made from (always checked)", () => {
     // running would serve the old code); by hand it asks instead.
     expect(nsh).toMatch(/\$\{If\} \$\{Silent\}\n\s+\$\{OrIf\} \$\{isUpdated\}/);
     expect(nsh).toContain("Stop-Process -Force");
+    // The installer is 32-bit: its own $SYSDIR PowerShell can't read a 64-bit Kepler.exe's path
+    // and saw nothing (found 2026-12-17), so the check runs the 64-bit one through Sysnative.
+    expect(nsh).toContain("$WINDIR\\Sysnative\\WindowsPowerShell\\v1.0\\powershell.exe");
+    expect(nsh).not.toMatch(/nsExec::ExecToStack `"\$SYSDIR/);
+    // The progress window stays in front: it opened behind other windows.
+    expect(nsh).toContain("!define MUI_CUSTOMFUNCTION_GUIINIT keplerGuiInit");
     // The Finish page skips itself on an update and opens Kepler again.
     // No page waits for a click on an update: not "who is this for", not Finish.
     expect(nsh).toContain("!macro customInstallMode");
