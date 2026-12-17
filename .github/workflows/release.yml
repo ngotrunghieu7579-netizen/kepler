@@ -102,7 +102,7 @@ jobs:
           retention-days: 14
 
   build-mac:
-    # Switched off for 0.1.0-beta.3.2.3 (no macOS runner available). Remove this line to build the Mac app again
+    # Off for good (2026-12-17): Kepler ships for Windows only for now. Remove this line to build the Mac app again
     # and restore the Mac files in the release job below.
     if: false
     runs-on: macos-15
