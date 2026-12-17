@@ -937,6 +937,134 @@
     background: var(--text);
   }
 }
+.knowledge [data-local] .point:not([style]) {
+  visibility: hidden;
+}
+.knowledge [data-local] .point .title {
+  background: transparent;
+  display: block;
+  padding: 0;
+  text-align: center;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 18px;
+  width: max-content;
+  max-width: min(178px, 19cqw);
+}
+.knowledge [data-local] .point .title[hidden] {
+  display: none;
+}
+.knowledge [data-local] .point .title > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.knowledge [data-local] .point.topic .title:not([hidden]) {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: clamp(12px, 1.05cqw, 14px);
+  letter-spacing: -0.01em;
+  line-height: 19px;
+  color: var(--body);
+  font-weight: 400;
+}
+.knowledge [data-local] .title small {
+  display: block;
+  color: var(--tertiary);
+  font: 10px / 17px var(--font-mono);
+  letter-spacing: 0;
+}
+.knowledge [data-local] .point.match .title {
+  color: var(--accent);
+}
+.knowledge [data-local] .tip {
+  overflow-wrap: anywhere;
+  max-height: 35%;
+  overflow: hidden;
+}
+.knowledge [data-local] .tip span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.emptySystem {
+  position: absolute;
+  inset: 65% 0 auto;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.knowledge [data-local][data-inspecting] .point.lit:after {
+  border-color: transparent;
+}
+
+.knowledge [data-local] .top {
+  inset: 20px 24px auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 16px;
+  align-items: center;
+}
+.knowledge [data-local] .back {
+  background: transparent;
+  color: var(--text-secondary);
+}
+.knowledge [data-local] .back:hover {
+  color: var(--text);
+  background: var(--sheet);
+}
+.knowledge [data-local] .reset {
+  grid-column: 2;
+  grid-row: 1;
+  font-size: 12px;
+}
+.systemPath,
+.systemSummary {
+  display: flex;
+  align-items: baseline;
+}
+.systemPath {
+  gap: 11px;
+  color: var(--tertiary);
+}
+.knowledge .systemPath .back {
+  padding: 4px 0;
+  font-size: 15px;
+}
+.knowledge .systemPath strong {
+  color: var(--text);
+  font-weight: 500;
+  font-size: 17px;
+}
+.systemSummary {
+  gap: 16px;
+  color: var(--tertiary);
+  font: 10px / 16px var(--font-mono);
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.knowledge .systemTools {
+  left: 24px;
+  transform: none;
+  gap: 16px;
+  font-size: 13px;
+}
+.knowledge .systemTools select {
+  padding: 6px 9px;
+  background: var(--void);
+  color: var(--body);
+  border-color: var(--divider);
+  width: 155px;
+}
+.knowledge .systemTools button {
+  padding: 6px 0;
+  border: none;
+  color: var(--text-secondary);
+  background: transparent;
+}
+
 @media (forced-colors: active) {
   .knowledge .branchPanel .row[aria-pressed="true"],
   .knowledge .connection button[aria-pressed="true"] {

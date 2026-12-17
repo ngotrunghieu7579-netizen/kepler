@@ -3,7 +3,7 @@
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { _electron, type ElectronApplication, expect, test } from "@playwright/test";
-import { archiveProject, makeSandbox, type Sandbox, seed } from "./seed";
+import { archiveProject, call, connect, makeSandbox, type Sandbox, seed } from "./seed";
 
 const APP_DIR = resolve(__dirname, "..", "..");
 const KEPLER_JS = join(APP_DIR, "..", "..", "packages", "backend", "dist", "kepler.js");
@@ -318,4 +318,172 @@ test("twenty reduced-motion round trips reuse one canvas and a restart restores 
   await restored.reload();
   await expect(restored.getByRole("navigation", { name: "Galaxy" })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("linked systems expose membership, inspection and exact memory targets without a panel", async () => {
+  box = makeSandbox();
+  const code = await connect(KEPLER_JS, box.env, "claude-code");
+  const titles = ["Rendering", "Camera", "Navigation", "Research", "Ideas"];
+  const ids: string[] = [];
+  try {
+    for (const name of titles) {
+      const result = (await call(code, "memory_save", {
+        title: name === "Rendering" ? "Surface materials" : name + " decisions",
+        body: "Notes on " + name,
+        kind: "note",
+      })) as { memory: { id: string } };
+      ids.push(result.memory.id);
+      await call(code, "topic_edit", { action: "new", name, ids: [result.memory.id] });
+    }
+    for (const [a, b] of [
+      [0, 1],
+      [1, 2],
+    ] as const)
+      await call(code, "memory_link", { from: ids[a], to: ids[b], kind: "related" });
+  } finally {
+    await code.close();
+  }
+  app = await _electron.launch({
+    executablePath: ELECTRON,
+    args: [...SOFTWARE_GL, APP_DIR],
+    env: box.env,
+  });
+  const page = await app.firstWindow();
+  const space = page.getByRole("navigation", { name: "Space", exact: true });
+  const fallback = page.getByRole("heading", { level: 1, name: "Memories" });
+  await expect(space.or(fallback)).toBeVisible();
+  test.skip(await fallback.isVisible(), "WebGL unavailable");
+  await space.getByRole("button", { name: "About me", exact: true }).press("Enter");
+  const camera = space.getByRole("button", { name: "Camera", exact: true });
+  await expect(camera).toBeVisible();
+  await expect(space.locator(".topic .title:visible")).toHaveCount(5);
+  const capture = async (name: string) => {
+    if (SHOTS) {
+      await page.screenshot({
+        path: join(SHOTS, "system-" + name + ".png"),
+        animations: "disabled",
+      });
+    }
+  };
+  await page.mouse.move(2, 2);
+  await page.getByRole("button", { name: "Reset view" }).click();
+  await page.mouse.move(2, 2);
+  await page.getByRole("heading", { name: "About me", exact: true }).focus();
+  // Check real orbital motion after the entrance camera has settled.
+  await expect
+    .poll(async () => page.evaluate(() => localStorage.getItem("kepler.view.v1.system")))
+    .toContain("personal");
+  const centers = () =>
+    space.locator(".topic").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().x));
+  const moving = await centers();
+  await expect
+    .poll(async () => (await centers()).some((x, i) => Math.abs(x - moving[i]!) > 2))
+    .toBe(true);
+  await page.keyboard.press("Space");
+  await expect(space.locator(".topic .title:visible")).toHaveCount(5);
+  await capture("overview");
+  await camera.focus();
+  await expect(page.getByRole("tooltip")).toContainText("1 link to Rendering");
+  await expect(page.getByRole("tooltip")).toContainText("1 link to Navigation");
+  const restWidth = (await camera.boundingBox())!.width;
+  await page.keyboard.press("f");
+  await expect(page.locator(".field[data-inspecting]")).toHaveCount(1);
+  await expect
+    .poll(async () => (await camera.boundingBox())!.width)
+    .toBeGreaterThan(restWidth * 1.35);
+  await expect(page.locator(".field[data-travel]")).toHaveCount(0);
+  await capture("inspect");
+  // A far-side target can put the star behind the lens. It must not
+  // occlude the selected topic in that case.
+  await expect(camera).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.keyboard.press("Escape");
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(920, 660));
+  await space.getByRole("button", { name: "About me", exact: true }).press("Enter");
+  await expect(space.locator(".topic .title:visible")).toHaveCount(5);
+  await page.getByRole("button", { name: "Reset view" }).click();
+  await page.mouse.move(2, 2);
+  await capture("compact");
+  const home = await camera.boundingBox();
+  if (!home) throw Error("Missing Camera");
+  await page.mouse.move(400, 165);
+  await page.mouse.down();
+  await page.mouse.move(545, 165, { steps: 5 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => Math.abs((await camera.boundingBox())!.x - home.x))
+    .toBeGreaterThan(10);
+  await capture("turned");
+  await page.getByRole("button", { name: "Reset view" }).click();
+  await expect.poll(async () => Math.abs((await camera.boundingBox())!.x - home.x)).toBeLessThan(2);
+  await space.getByRole("button", { name: "Rendering", exact: true }).press("Enter");
+  await page.locator('[data-body="' + ids[0] + '"]').press("Enter");
+  await expect(page.getByRole("heading", { name: "Surface materials", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("heading", { name: "Rendering", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(camera).toBeVisible();
+});
+
+test("a dense system keeps every topic and loose memory in the picker", async () => {
+  box = makeSandbox();
+  const code = await connect(KEPLER_JS, box.env, "claude-code");
+  try {
+    const ids: string[] = [];
+    for (let i = 0; i < 42; i++) {
+      const title = "Observation " + (i + 1);
+      const result = (await call(code, "memory_save", {
+        title,
+        body: "Field notes on " + title,
+        kind: "note",
+      })) as { memory: { id: string } };
+      ids.push(result.memory.id);
+      if (i < 26) {
+        await call(code, "topic_edit", {
+          action: "new",
+          name: "Chapter " + (i + 1),
+          ids: [result.memory.id],
+        });
+        if (i > 0)
+          await call(code, "memory_link", { from: ids[i - 1], to: ids[i], kind: "related" });
+      }
+    }
+  } finally {
+    await code.close();
+  }
+  app = await _electron.launch({
+    executablePath: ELECTRON,
+    args: [...SOFTWARE_GL, APP_DIR],
+    env: box.env,
+  });
+  const page = await app.firstWindow();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const space = page.getByRole("navigation", { name: "Space", exact: true });
+  const fallback = page.getByRole("heading", { level: 1, name: "Memories" });
+  await expect(space.or(fallback)).toBeVisible();
+  test.skip(await fallback.isVisible(), "WebGL unavailable");
+  await space.getByRole("button", { name: "About me", exact: true }).press("Enter");
+  const picker = page.getByRole("combobox", { name: "Enter topic or open loose memory" });
+  await expect(picker.locator("option")).toHaveCount(43);
+  await expect(space.locator(".topic")).toHaveCount(24);
+  await expect(space.locator(".topic .title:visible").first()).toBeVisible();
+  await expect(space.locator(".topic[style]")).toHaveCount(24);
+  await expect.poll(() => space.locator(".topic .title:visible").count()).toBeLessThanOrEqual(8);
+  if (SHOTS) {
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+        ),
+    );
+    await page.screenshot({ path: join(SHOTS, "system-dense.png") });
+  }
+  await picker.selectOption({ label: "Chapter 26 (1)" });
+  await expect(page.getByRole("heading", { name: "Chapter 26", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await picker.selectOption({ label: "Observation 42" });
+  await expect(page.getByRole("heading", { name: "Observation 42", exact: true })).toBeVisible();
 });

@@ -2,6 +2,7 @@
 // into the backend response are read-only. Only scene nodes move per frame.
 import type { ProjectRamp, SceneMoon, SpaceScene } from "@kepler/backend/protocol";
 import { projectStarIndex } from "./stellar";
+import { arrangeSystem, looseLimit, topicLimit } from "./system";
 export interface Topic {
   id: string;
   name: string;
@@ -34,6 +35,7 @@ interface Plane {
 }
 type Path = ReturnType<typeof orbit>;
 export interface Body {
+  quiet?: boolean;
   id: string;
   title: string;
   type: "star" | "topic" | "moon" | "asteroid";
@@ -100,6 +102,7 @@ export interface Stream extends Pair {
   pairs: Pair[];
 }
 export interface Galaxy {
+  system?: boolean;
   nodes: Body[];
   roots: Body[];
   byId: Map<string, Body>;
@@ -203,7 +206,7 @@ export const defaultDepth = 1.6;
 export const orbitalSpeed = 2;
 
 const radians = Math.PI / 180;
-function plane(degrees: number, node: number): Plane {
+export function plane(degrees: number, node: number): Plane {
   return {
     x: [1, 0, 0],
     y: [0, 1, 0],
@@ -213,7 +216,7 @@ function plane(degrees: number, node: number): Plane {
     s: Math.sin(node),
   };
 }
-function align(frame: Plane, relief: number, parent?: Plane) {
+export function align(frame: Plane, relief: number, parent?: Plane) {
   const { c, s } = frame;
   const cos = Math.cos(frame.angle * relief),
     sin = Math.sin(frame.angle * relief);
@@ -323,7 +326,7 @@ function satellite(
   };
 }
 
-function populate(root: Body, nodes: Body[], system = false) {
+function populate(root: Body, nodes: Body[]) {
   const { star } = root;
   const year = 38 + hash("year" + star.id) * 8;
   const seed = hash("phase" + star.id) * tau;
@@ -351,10 +354,6 @@ function populate(root: Body, nodes: Body[], system = false) {
     planet.zone = 11.6;
     root.planets.push(planet);
     nodes.push(planet);
-    if (system) {
-      planet.rings = [];
-      continue;
-    }
     // Moons sharing a lane share its plane as well, so they cannot intersect.
     const rings = Array.from({ length: Math.min(3, list.length) }, (_, i) =>
       plane(
@@ -381,7 +380,7 @@ function populate(root: Body, nodes: Body[], system = false) {
     zone = 5,
     speed = year * (a / first) ** 1.5;
   root.belt = { a, zone, speed, plane: plane(4 + hash(star.id) * 3, seed) };
-  for (const [i, row] of (system ? star.free.slice(0, 60) : star.free).entries()) {
+  for (const [i, row] of star.free.entries()) {
     const angle = seed + i * 2.39996323;
     const path = orbit(a + zone * (hash(row.id) * 2 - 1), angle, 0.012, 0.12, a, speed);
     nodes.push(satellite(root, "asteroid", row.id, row.title, 1.52, path, root.belt.plane));
@@ -449,22 +448,62 @@ export function layout(
       root.x = root.y = root.z = root.homeX = root.homeY = root.homeZ = 0;
     }
     if (mode === "galaxy") root.planets = [];
-    else populate(root, nodes, mode === "system");
+    else if (mode === "system") {
+      // The project sun is both the pivot and the single light source.
+      root.extent = 200;
+      const add = (type: Body["type"], id: string, title: string, topic?: Topic, parent = root) => {
+        const node: Body = { ...common(), type, id, title, star, root, parent, topic, r: 1 };
+        nodes.push(node);
+        return node;
+      };
+      for (const t of [...star.topics]
+        .sort((a, b) => a.slot - b.slot || a.id.localeCompare(b.id))
+        .slice(0, topicLimit))
+        root.planets.push(add("topic", t.id, t.name, t));
+      for (const [i, row] of star.free.slice(0, looseLimit(star.topics.length)).entries())
+        add("asteroid", row.id, row.title).quiet =
+          star.topics.length > 0 || (star.free.length > 6 && i >= 3);
+    } else populate(root, nodes);
   }
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const representative = new Map<string, Body>();
   if (mode !== "full")
     for (const root of roots) {
-      for (const row of root.star.memories) representative.set(row.id, byId.get(row.id) ?? root);
+      if (mode === "galaxy") {
+        for (const row of root.star.memories) representative.set(row.id, root);
+      } else {
+        for (const row of root.star.free.slice(0, looseLimit(root.star.topics.length))) {
+          const n = byId.get(row.id);
+          if (n) representative.set(row.id, n);
+        }
+      }
       for (const planet of root.planets)
         for (const row of planet.topic!.list) representative.set(row.id, planet);
     }
+  const seen = new Set<string>();
+  const aggregates = new Map<string, Stream>();
   for (const [a, b] of links) {
+    if (mode === "system") {
+      const from = representative.get(a),
+        to = representative.get(b);
+      if (!from || !to || from === to) continue;
+      const key = a < b ? a + "\0" + b : b + "\0" + a;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const group = from.id < to.id ? from.id + "\0" + to.id : to.id + "\0" + from.id;
+      let edge = aggregates.get(group);
+      if (!edge) {
+        edge = { from, to, pairs: [] };
+        aggregates.set(group, edge);
+        topics.push(edge);
+      }
+      edge.pairs.push({ from, to });
+      continue;
+    }
     if (mode !== "full") {
       const from = representative.get(a),
         to = representative.get(b);
-      if (from && to && from !== to)
-        collect(mode === "galaxy" ? edges : topics, from, to, { from, to });
+      if (from && to && from !== to) collect(edges, from, to, { from, to });
       continue;
     }
     const from = byId.get(a),
@@ -489,11 +528,19 @@ export function layout(
     topics,
     pairs,
   };
+  if (mode === "system" && roots[0]) {
+    scene.system = true;
+    arrangeSystem(scene);
+  }
   advance(scene, 0, defaultDepth);
   return scene;
 }
 
 export function advance(scene: Galaxy, time: number, relief = scene.relief) {
+  if (scene.system) {
+    for (const n of scene.nodes) position(n, time);
+    return;
+  }
   relief = Math.max(0, Math.min(2, relief));
   if (relief !== scene.relief) {
     scene.relief = relief;

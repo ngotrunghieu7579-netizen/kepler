@@ -17,6 +17,7 @@
   /* Surfaces: the void, then each floating surface a small step up */
   /* Knowledge galaxy. Stellar light, reflected terrain and the personal cloud. */
   --galaxy-void: #090b0e;
+  --system-void: #010203;
   --galaxy-fine: #e2ded6;
   --galaxy-pearl: #c9cdd2;
   --galaxy-ember: #ccaa7e;

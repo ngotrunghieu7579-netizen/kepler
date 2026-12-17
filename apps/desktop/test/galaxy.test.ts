@@ -217,3 +217,48 @@ it("clamps wheel input without crossing the active scene boundary", () => {
     expect(zoomPivot(request, 0.001, goal, {}).k).toBe(1);
   }
 });
+it("keeps local orbits stable when a home grows or another topic lists a memory", () => {
+  const data = sampleData();
+  const local = () => layout([build(data)[1]!], data.galaxy!.links, "system");
+  const initial = local();
+  const a = initial.byId.get("first")!;
+  data.galaxy!.topics[0]!.name = "Renamed";
+  data.galaxy!.refs.push({ topicId: "second", memoryId: "a", actor: "codex" });
+  const listed = local();
+  expect(listed.byId.get("second")!.r).toBe(initial.byId.get("second")!.r);
+  data.galaxy!.members.push({ topicId: "first", memoryId: "c", actor: "codex" });
+  const grown = local().byId.get("first")!;
+  expect(grown.path).toEqual(a.path);
+  expect(grown.r).toBeGreaterThan(a.r);
+  expect(initial.roots[0]).toMatchObject({ x: 0, y: 0, z: 0 });
+  for (const n of initial.roots[0]!.planets) {
+    advance(initial, 0);
+    const start = [n.x, n.y, n.z];
+    const period = (2 * Math.PI) / n.path!.rate;
+    for (let i = 1; i <= 128; i++) {
+      advance(initial, (period * i) / 128);
+      const distance = Math.hypot(n.x, n.y, n.z);
+      expect(distance).toBeGreaterThan(119);
+      expect(distance).toBeLessThan(190);
+      if (i === 64)
+        expect(Math.hypot(n.x - start[0]!, n.y - start[1]!, n.z - start[2]!)).toBeGreaterThan(236);
+    }
+    expect(n.x).toBeCloseTo(start[0]!);
+    expect(n.y).toBeCloseTo(start[1]!);
+    expect(n.z).toBeCloseTo(start[2]!);
+  }
+});
+it("aggregates distinct home links only and never counts a reverse pair twice", () => {
+  const data = sampleData([{ memoryId: "a", topicId: "second", actor: "codex" }]);
+  const scene = layout(
+    [build(data)[1]!],
+    [
+      ["a", "b"],
+      ["b", "a"],
+      ["a", "d"],
+    ],
+    "system",
+  );
+  expect(scene.topics).toHaveLength(1);
+  expect(scene.topics[0]!.pairs).toHaveLength(1);
+});

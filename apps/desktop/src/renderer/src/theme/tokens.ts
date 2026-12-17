@@ -4,6 +4,7 @@ import type { ProjectRamp } from "@kepler/backend/protocol";
 const COLOR_TOKENS = [
   "void",
   "galaxy-void",
+  "system-void",
   "galaxy-fine",
   "galaxy-pearl",
   "galaxy-ember",

@@ -62,6 +62,7 @@ export const rad = Math.PI / 180;
 export const fov = 34;
 export const focal = (h: number) => (0.5 * h) / Math.tan(fov * rad * 0.5);
 export const cameraPitch = 20;
+export const systemDistance = focal(285);
 export const controls = (): View => ({ y: 0, yaw: 0, pitch: cameraPitch, k: 1, x: 0, z: 0 });
 // Project the pointer into the horizontal plane through the current subject.
 // Zoom uses this intersection even when the view is off-centre.
@@ -297,8 +298,12 @@ export function cameraGoal(
     base = {
       x: item.x,
       z: item.z,
-      d: (f * item.r) / (Math.min(available, h) * (item.core ? 0.104 : 0.187)),
+      d:
+        (f * item.r) /
+        (Math.min(available, h) * (item.core ? 0.104 : scene.system ? 0.105 : 0.187)),
     };
+  else if (scene.system)
+    base = { x: 0, z: 0, d: systemDistance * Math.max(1, (1.63 * h) / available) };
   else if (planet) base = { x: planet.x, z: planet.z, d: Math.max(fw * 23, fh * 17, 38) };
   else if (topic === null) base = disc({ ...subject, extent: 83 }, 0.5);
   else base = disc(subject, 0.5);
@@ -311,7 +316,7 @@ export function cameraGoal(
       : topic === null && project
         ? "belt/" + project.id
         : (subject?.id ?? "galaxy");
-  const center = { x: base.x, y: subject?.y ?? base.y ?? 0, z: base.z };
+  const center = { x: base.x, y: base.y ?? subject?.y ?? 0, z: base.z };
   const tracked = { x: 0, y: 0, z: 0 };
   for (const [id, weight] of request.anchors ?? []) {
     const target = scene.byId.get(id);

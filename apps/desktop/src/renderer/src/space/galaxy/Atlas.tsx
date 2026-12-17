@@ -12,6 +12,7 @@ import {
   useState,
 } from "react";
 import { useAppState } from "../../state/app-state";
+import { readToken } from "../../theme/tokens";
 import { DependencyRings, dependencyChangedIds } from "../DependencyRings";
 import { TIERS } from "../quality";
 import { useEffectiveTier } from "../quality-store";
@@ -37,8 +38,10 @@ import type { Body, Galaxy, Star } from "./dynamics";
 import { palette } from "./Field";
 import { Layer } from "./Layer";
 import { ContextWatch, QualityMeter } from "./Runtime";
+import { looseLimit, topicLimit } from "./system";
 import { HoverTip } from "./Tip";
 
+const systemVoid = readToken("system-void");
 interface Drag {
   start: XY;
   down: XY;
@@ -100,6 +103,7 @@ export function Atlas({
   const field = useRef<HTMLDivElement>(null),
     drag = useRef<Drag | null>(null),
     time = useRef(0),
+    systemTimes = useRef(new Map<string, number>()),
     buttons = useRef(new Map<string, HTMLButtonElement>()),
     tip = useRef<HTMLDivElement>(null),
     rings = useRef(new Map<string, HTMLSpanElement>());
@@ -122,6 +126,7 @@ export function Atlas({
       field,
       goal,
       time,
+      systemTimes,
       still,
       buttons,
       drag,
@@ -137,6 +142,25 @@ export function Atlas({
   );
   const level = inside ? "inside" : (focus ?? "galaxy");
   const prior = useRef(level);
+  // Highlight a real arrival once. Switching projects, replacing a title or
+  // coming back from the reader should never look like an incoming memory.
+  const previous = useRef<Star | undefined>(undefined);
+  useEffect(() => {
+    const priorStar = previous.current;
+    previous.current = star;
+    if (!star || priorStar?.id !== star.id || star === priorStar || covered || still || paused)
+      return;
+    const known = new Set(priorStar.memories.map((m) => m.id));
+    const arrived = star.memories.find((m) => !known.has(m.id));
+    if (!arrived) return;
+    const target = index.byId.get(arrived.id)?.topic?.id ?? arrived.id;
+    const label = buttons.current.get(target)?.querySelector(".title");
+    const animation = label?.animate?.([{ opacity: 0.32 }, { opacity: 1 }], {
+      duration: 560,
+      easing: "ease-out",
+    });
+    return () => animation?.cancel();
+  }, [star, index, covered, still, paused]);
   const transition = useRef<Animation | undefined>(undefined);
   const homeSeq = app.nav.home ? app.nav.seq : null;
   useEffect(() => {
@@ -413,38 +437,48 @@ export function Atlas({
   };
   const points = useMemo(
     () =>
-      scene.nodes.map((n) => (
-        <button
-          type="button"
-          key={n.id}
-          aria-label={n.title}
-          data-body={n.id}
-          onContextMenu={(e) => {
-            if (n.type === "moon" || n.type === "asteroid") {
-              e.preventDefault();
-              dispatch({ type: "openMoonMenu", id: n.id, x: e.clientX, y: e.clientY });
+      scene.nodes
+        .filter((n) => !scene.system || n.type !== "star")
+        .map((n) => (
+          <button
+            type="button"
+            key={n.id}
+            aria-label={n.title}
+            aria-description={
+              n.topic && n.type === "topic"
+                ? n.topic.list.length + (n.topic.list.length === 1 ? " memory" : " memories")
+                : undefined
             }
-          }}
-          ref={(el) => {
-            if (el) buttons.current.set(n.id, el);
-            else buttons.current.delete(n.id);
-          }}
-          className={
-            "point " +
-            n.type +
-            (matches.has(n.id) ? " match" : "") +
-            (n.core ? " core" : "") +
-            (lit === n.id ? " lit" : "")
-          }
-          onPointerEnter={() => highlight(n.id)}
-          onPointerLeave={() => highlight(null)}
-          onBlur={() => highlight(null)}
-          onFocus={() => highlight(n.id)}
-          onClick={() => activate.current(n)}
-        >
-          {n.type !== "moon" && n.type !== "asteroid" && <span className="title">{n.title}</span>}
-        </button>
-      )),
+            data-body={n.id}
+            onContextMenu={(e) => {
+              if (n.type === "moon" || n.type === "asteroid") {
+                e.preventDefault();
+                dispatch({ type: "openMoonMenu", id: n.id, x: e.clientX, y: e.clientY });
+              }
+            }}
+            ref={(el) => {
+              if (el) buttons.current.set(n.id, el);
+              else buttons.current.delete(n.id);
+            }}
+            className={
+              "point " +
+              n.type +
+              (matches.has(n.id) ? " match" : "") +
+              (n.core ? " core" : "") +
+              (lit === n.id ? " lit" : "")
+            }
+            onPointerEnter={() => highlight(n.id)}
+            onPointerLeave={() => highlight(null)}
+            onBlur={() => highlight(null)}
+            onFocus={() => highlight(n.id)}
+            onClick={() => activate.current(n)}
+          >
+            <span className="title">
+              <span>{n.title}</span>
+              {n.type === "topic" && n.topic && <small>{n.topic.list.length}</small>}
+            </span>
+          </button>
+        )),
     [scene, lit, highlight, matches, dispatch],
   );
   const hoverLinks = hover ? (index.neighbors.get(hover.id)?.size ?? 0) : 0;
@@ -456,6 +490,8 @@ export function Atlas({
       aria-label={star ? star.name + " system" : "Galaxy. Drag to rotate. Scroll or pinch to zoom."}
       ref={field}
       className="field"
+      data-local={scene.system ? "" : undefined}
+      data-inspecting={inspection ?? undefined}
       data-crowded={!focus && stars.length > 8 ? "" : undefined}
       onContextMenu={(e) => e.preventDefault()}
       onPointerDown={begin}
@@ -478,7 +514,7 @@ export function Atlas({
           camera={{ near: 0.07, far: 95000, fov, position: [0, 1200, 1200] }}
           style={{ pointerEvents: "none" }}
         >
-          <color attach="background" args={[palette.void]} />
+          <color attach="background" args={[scene.system ? systemVoid : palette.void]} />
           <Suspense fallback={null}>
             {!inside && (
               <Layer key={focus ?? "galaxy"} scene={scene} api={api} lit={lit} changed={changed} />
@@ -489,15 +525,27 @@ export function Atlas({
         </Canvas>
         <DependencyRings scene={scene} changed={changed} rings={rings} />
         <nav aria-label="Space">{points}</nav>
-        {hover && (
-          <HoverTip tip={tip} hover={hover} links={hoverLinks} changed={changed.has(hover.id)} />
+        {scene.system && !points.length && <div className="emptySystem">No memories yet</div>}
+        {hover && (!scene.system || hover.id !== inspection) && (
+          <HoverTip
+            connections={
+              scene.system
+                ? scene.topics.filter((e) => e.from === hover || e.to === hover)
+                : undefined
+            }
+            tip={tip}
+            hover={hover}
+            links={hoverLinks}
+            changed={changed.has(hover.id)}
+          />
         )}
       </div>
       <div className="top" data-overview={!focus ? "" : undefined}>
         <button
           type="button"
-          className="back"
+          className="back reset"
           onClick={() => {
+            beforeInspect.current = null;
             inspect(null);
             update(controls());
           }}
@@ -510,12 +558,30 @@ export function Atlas({
           </button>
         ) : star ? (
           <>
-            <button type="button" className="back" onClick={back}>
-              ← Galaxy
-            </button>
-            <strong>{star.name}</strong>
-            <span className="stats">{star.topics.length} topics</span>
-            <span className="stats">{star.free.length} loose memories</span>
+            <div className="systemPath">
+              <button type="button" className="back" onClick={back}>
+                Galaxy
+              </button>
+              <span aria-hidden="true">/</span>
+              <strong>{star.name}</strong>
+            </div>
+            <div className="systemSummary">
+              <span>
+                {star.topics.length > topicLimit ? topicLimit + " of " : ""}
+                {star.topics.length} {star.topics.length === 1 ? "topic" : "topics"}
+              </span>
+              <span>
+                {star.memories.length} {star.memories.length === 1 ? "memory" : "memories"}
+              </span>
+              {!!star.free.length && (
+                <span>
+                  {star.free.length > looseLimit(star.topics.length)
+                    ? looseLimit(star.topics.length) + " of "
+                    : ""}
+                  {star.free.length} loose
+                </span>
+              )}
+            </div>
           </>
         ) : null}
       </div>

@@ -8,9 +8,12 @@ import {
   type Texture,
   Vector3,
 } from "three";
+import { rampColors, readToken } from "../../theme/tokens";
 import { NOISE } from "../Sun";
 import { type Body, spin } from "./dynamics";
 import { type FrameState, pigment, shades, stellarColors } from "./Field";
+import { atmosphere, photosphere } from "./photosphere";
+import { identity } from "./system";
 
 // Map-only rendering. Surface maps are the processed monochrome assets already
 // attributed under Settings → About. They are data, not display-referred colours.
@@ -23,14 +26,24 @@ const surfaceNames = [
   "streaked-quartz",
 ];
 const bodyVertex = `
+  uniform float roundBody;
   varying vec2 coords;
+  varying vec3 eye;
   varying vec3 normalView;
   varying vec3 local;
   void main(){
     coords=uv;
+    eye=-(modelViewMatrix*vec4(position,1.)).xyz;
     normalView=normalMatrix*normal;
     local=position;
-    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    vec4 clip=projectionMatrix*vec4(-eye,1.);
+    // Keep a round limb away from the optical axis. Project the centre
+    // with perspective and its small sphere in the local tangent plane.
+    if(roundBody>0.){
+      vec4 center=projectionMatrix*modelViewMatrix[3];
+      clip.xy-=center.xy*(center.w-clip.w)/center.w;
+    }
+    gl_Position=clip;
   }`;
 const radiance = `
   uniform float haze;
@@ -96,6 +109,98 @@ const corona = `
     gl_FragColor=vec4(glow*(1.-.38*haze)*(1.-smoothstep(3.,5.,r))*(1.-.24*detail),1.);
   }`;
 
+// Warped cell boundaries make recessed faults and raised mineral lips.
+// Evaluate in object space so the seams continue across the map's UV cut.
+const mineral = `
+  ${NOISE}
+  varying vec2 coords;
+  varying vec3 local;
+  varying vec3 normalView;
+  uniform sampler2D map;
+  varying vec3 eye;
+  uniform vec3 ink,mid,high,snow,sunlight,toSun;
+  uniform float seed,haze,detail,kind;
+  vec2 plates(vec3 p){
+    vec3 base=floor(p);
+    vec3 f=fract(p);
+    float first=9.,second=9.,tone=0.;
+    for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)for(int k=-1;k<=1;k++){
+      vec3 g=vec3(float(i),float(j),float(k));
+      vec3 q=base+g;
+      vec3 delta=g+.12+.76*vec3(hash(q),hash(q+11.),hash(q-7.))-f;
+      float d=dot(delta,delta);
+      if(d<first){second=first;first=d;tone=hash(q+31.);}
+      else second=min(second,d);
+    }
+    return vec2(sqrt(second)-sqrt(first),tone);
+  }
+  void main(){
+    vec3 p=normalize(local);
+    vec3 n=normalize(normalView);
+    vec3 l=normalize(toSun);
+    float terrain=texture2D(map,coords).r;
+    float strata=fbm(4.*p+seed);
+    float rough=(fbm(16.*p+seed)-.5)*detail;
+    float vein=0.;
+    float level=.54*terrain+.46*strata;
+    float wall=0.;
+    if(kind==5.){
+      // A folded stratum follows the planet's own tilted axis.
+      float layer=p.y+.19*(strata-.5)+.043*rough;
+      float belt=sin(16.*layer+3.*strata);
+      level+=.10*belt+.044*cos(52.*layer);
+      vein=.5*pow(max(0.,belt),9.);
+    }else if(kind==0.){
+      // An eroded basin with a pale mineral shelf around its shore.
+      float basin=strata+.17*terrain+.065*rough;
+      level=mix(.17+.16*terrain,level+.095,smoothstep(.52,.56,basin));
+      vein=.75*exp(-abs(basin-.55)*59.);
+    }else if(detail>.68){
+      vec2 cell=plates(p*(1.9+mod(seed,2.4))+seed+.36*strata+.13*rough);
+      float aa=max(.005,fwidth(cell.x)*.42);
+      float gap=kind==2.?.018+.087*smoothstep(.32,.68,strata):.006;
+      wall=smoothstep(gap-aa,gap+aa,cell.x);
+      vein=1.-smoothstep(.0,aa+.013,abs(cell.x-gap-.012));
+      level+=.24*(cell.y-.5)-(kind==2.?.33:.095)*(1.-wall);
+    }
+    // Deep fractures remain visible on the unlit face. The high ridges
+    // catch a sliver of the same light as the horizon.
+    float fissure=0.;
+    if(detail>.82){
+      vec2 crust=plates(p*2.35+seed+strata*.53+rough*.19);
+      float width=.014+.052*smoothstep(.35,.68,strata);
+      float aa=max(.003,fwidth(crust.x)*.42);
+      float cut=1.-smoothstep(width-aa,width+aa,crust.x);
+      fissure=1.-smoothstep(.0,.009+aa,abs(crust.x-width-.006));
+      level+=.10*(crust.y-.5)-.28*cut;
+    }
+    float fine=noise(117.*p+rough*3.)-.5;
+    float height=level+.12*rough+.035*fine;
+    vec2 slope=vec2(dFdx(height),dFdy(height));
+    float day=dot(n,l);
+    float diffuse=max(0.,dot(normalize(n-vec3(slope,0.)*2.7),l));
+    vec3 view=vec3(0.,0.,1.);
+    float mu=clamp(dot(n,view),0.,1.);
+    float edge=1.-mu;
+    vec3 sunPlane=l-view*dot(view,l);
+    float facing=max(0.,dot(n,sunPlane)/max(length(sunPlane),.01));
+    float value=clamp(.47+1.12*(height-.45),0.,1.);
+    vec3 base=mix(ink,mid,smoothstep(.04,.52,value));
+    base=mix(base,high,smoothstep(.43,.88,value));
+    vec3 light=mix(sunlight,snow,.24);
+    float scatter=smoothstep(-.8,.46,day);
+    float fill=.225+.23*scatter+.045*n.y;
+    float relief=clamp(dot(slope,normalize(l.xy+vec2(.0001)))*2.65,-.27,.32);
+    fill+=relief*(.35+.65*scatter)*detail*detail;
+    vec3 color=base*(fill+.71*mix(max(0.,day),diffuse,detail*detail))+light*(.018+.25*vein+.59*fissure)*scatter;
+    color+=high*(.055+.16*edge*edge);
+    color+=sunlight*pow(edge,3.)*(.08+1.13*pow(facing,3.));
+    color+=light*pow(facing,6.)*(.095+.28*max(day,0.));
+    color+=snow*pow(edge,15.)*facing;
+    color+=sunlight*fissure*pow(facing,2.)*.26;
+    gl_FragColor=vec4(color*(1.-.37*haze),1.);
+  }`;
+
 const terrain = `
   uniform float haze;
   ${NOISE}
@@ -141,7 +246,7 @@ const terrain = `
       vec3 q=vec3(p.x*3.,p.y*22.,p.z*3.)+seed;
       float warp=fbm(p*5.+seed);
       float turbulence=fbm(q+warp*2.3+t*.003);
-      float belt=sin(63.*p.y+4.*turbulence+warp*1.8);
+      float belt=sin(38.*p.y+3.*turbulence+warp*1.8);
       value=clamp(.17+.65*value+.067*belt+.42*(turbulence-.5),0.,1.);
     }else if(kind==0.){
       float continental=fbm(p*3.+seed);
@@ -189,7 +294,15 @@ const limb = `
     gl_FragColor=vec4(col*(1.-.28*haze),1.);
   }`;
 
-export function Globe({ body: n, api }: { body: Body; api: FrameState & { maps: Texture[] } }) {
+export function Globe({
+  body: n,
+  api,
+  local,
+}: {
+  local: boolean;
+  body: Body;
+  api: FrameState & { maps: Texture[] };
+}) {
   const sphere = useRef<Mesh<import("three").BufferGeometry, ShaderMaterial>>(null!),
     shell = useRef<Mesh<import("three").BufferGeometry, ShaderMaterial>>(null!),
     position = useRef<Group>(null!);
@@ -197,29 +310,38 @@ export function Globe({ body: n, api }: { body: Body; api: FrameState & { maps: 
     asteroid = n.type === "asteroid",
     moon = n.type === "moon" || asteroid;
   const axis = useMemo(() => spin(n.id, n.type), [n.id, n.type]);
-  const kind = moon ? -1 : star ? 0 : (n.topic!.slot + n.star.i * 3) % surfaceNames.length;
+  const material = useMemo(() => (local && n.type === "topic" ? identity(n.id) : null), [n, local]);
+  const kind =
+    material?.map ?? (moon ? -1 : star ? 0 : (n.topic!.slot + n.star.i * 3) % surfaceNames.length);
   const map = star ? null : api.maps[moon ? surfaceNames.length : kind];
   const uniforms = useMemo(() => {
     const [hot, rim] = stellarColors(n.star);
     const [ink, mid, high, snow] = shades(n.star, kind, moon);
+    if (material) {
+      const ramp = rampColors(material.ramp);
+      ink.copy(pigment(ramp.dark));
+      mid.copy(pigment(ramp.mid));
+      high.copy(pigment(ramp.light));
+    }
     const values = {
+      roundBody: material ? 1 : 0,
       haze: 0,
       t: 0,
-      seed: axis.phase * 3,
+      seed: material ? material.seed * 23 : axis.phase * 3,
       detail: 0,
       kind,
       map,
       toSun: new Vector3(1, 0, 0.34),
-      hot: pigment(hot),
-      rim: pigment(rim),
-      sunlight: pigment(hot),
+      hot: pigment(local ? readToken("galaxy-star-ivory-light") : hot),
+      rim: pigment(local ? readToken("sun-limb") : rim),
+      sunlight: pigment(local ? readToken("galaxy-star-ivory-light") : hot),
       ink,
       mid,
       high,
       snow,
     };
     return Object.fromEntries(Object.entries(values).map(([k, value]) => [k, { value }]));
-  }, [n, axis, kind, map, moon]);
+  }, [n, axis, kind, map, moon, material, local]);
   useLayoutEffect(() => {
     n.mesh = true;
     if (asteroid) {
@@ -248,12 +370,15 @@ export function Globe({ body: n, api }: { body: Body; api: FrameState & { maps: 
     position.current.scale.setScalar(n.px / Math.max(0.00001, n.scale));
     if (shell.current) shell.current.quaternion.copy(camera.quaternion);
     const px = n.px;
-    const d = moon
-      ? 0.34 + 0.66 * smooth(px, 4, 24)
-      : star
-        ? 0.23 + 0.77 * smooth(px, 18, 103)
-        : 0.57 + 0.43 * smooth(px, 6, 56);
-    const time = api.time.current;
+    const d =
+      local && star
+        ? 1
+        : moon
+          ? 0.34 + 0.66 * smooth(px, 4, 24)
+          : star
+            ? 0.23 + 0.77 * smooth(px, 18, 103)
+            : 0.57 + 0.43 * smooth(px, 6, 56);
+    const time = local ? 0 : api.time.current;
     sphere.current.rotation.y = axis.phase + axis.speed * time;
     if (asteroid) sphere.current.rotation.z = axis.tilt + time * 0.071;
     const u = sphere.current.material.uniforms;
@@ -278,11 +403,15 @@ export function Globe({ body: n, api }: { body: Body; api: FrameState & { maps: 
           {asteroid ? (
             <icosahedronGeometry args={[1, 4]} />
           ) : (
-            <sphereGeometry args={moon ? [1, 48, 32] : [1, 72, 48]} />
+            <sphereGeometry
+              args={moon ? [1, 32, 24] : local && !star ? [1, 48, 36] : [1, 72, 48]}
+            />
           )}
           <shaderMaterial
             vertexShader={bodyVertex}
-            fragmentShader={star ? radiance : terrain}
+            fragmentShader={
+              star ? (local ? photosphere : radiance) : material && kind !== 1 ? mineral : terrain
+            }
             uniforms={uniforms}
           />
         </mesh>
@@ -293,7 +422,7 @@ export function Globe({ body: n, api }: { body: Body; api: FrameState & { maps: 
           <shaderMaterial
             uniforms={uniforms}
             vertexShader={shellVertex}
-            fragmentShader={star ? corona : limb}
+            fragmentShader={star ? (local ? atmosphere : corona) : limb}
             transparent
             depthWrite={false}
             blending={AdditiveBlending}

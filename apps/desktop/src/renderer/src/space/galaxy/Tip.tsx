@@ -1,6 +1,6 @@
 import type { RefObject } from "react";
 import { DependencyChanged } from "../DependencyRings";
-import type { Body } from "./dynamics";
+import type { Body, Stream } from "./dynamics";
 
 /**
  * The hover card of a body in the galaxy. Its place comes from the frame pass (`Layer`), through
@@ -9,11 +9,13 @@ import type { Body } from "./dynamics";
  */
 export function HoverTip({
   hover,
+  connections,
   links,
   changed,
   tip,
 }: {
   hover: Body;
+  connections?: Stream[];
   links: number;
   changed: boolean;
   tip: RefObject<HTMLDivElement | null>;
@@ -38,6 +40,14 @@ export function HoverTip({
           : ""}
         {links ? " / " + links + " linked" : ""}
       </span>
+      {connections?.slice(0, 2).map((edge) => {
+        const other = edge.from === hover ? edge.to : edge.from;
+        return (
+          <span key={other.id}>
+            {edge.pairs.length} {edge.pairs.length === 1 ? "link" : "links"} to {other.title}
+          </span>
+        );
+      })}
       {changed && (hover.type === "moon" || hover.type === "asteroid") && <DependencyChanged />}
       <span>
         <kbd>F</kbd> Inspect{" "}
