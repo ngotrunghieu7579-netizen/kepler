@@ -10,6 +10,8 @@ Use weight 600 for detail headings and section captions, 500 for navigation rows
 
 ## Reading and resizing
 
+> The [living universe design](2026-12-17-living-universe-design.md) changes the planned home of the full reader to List and retires the Space topics panel. The resizing rules below describe the current app.
+
 **Agreed.** Improve the Memories reader, make more panes resizable and replace the white resize bar with a custom grip.
 
 **Builder.** Keep project identity and Edit at the top while the memory scrolls. Show kind and briefing status together, then the memory, attribution and dates. Show link titles and destinations. Memory links open in the reading panel and session links go to Sessions. Documents retain the existing text-only treatment.

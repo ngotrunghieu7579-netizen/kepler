@@ -1,5 +1,11 @@
 # Decisions
 
+## 2026-12-17
+
+**Agreed direction.** In the [living universe](specs/2026-12-17-living-universe-design.md), each project or About me opens its own system. One planet represents one topic. Its memories are inside it and loose memories open directly from the system. Space loses the right-hand panel. Full memories open selected in List. These changes are planned.
+
+**Proposed.** The [Phase 1 plan](plans/2026-12-17-living-universe-phase-1.md) keeps one canvas, makes the route independent of camera distance and moves organization into List so removing the panel preserves editing and undo.
+
 ## 2026-12-15
 
 **Builder.** [Session continuity](specs/2026-12-15-handoffs-design.md#continuing-in-another-session) uses briefing guidance and MCP reminders to keep drafts distinct from approvals and release unfinished work before waiting for input. Clients that skip the briefing can use an optional project instruction. Kepler does not change client approval settings.
