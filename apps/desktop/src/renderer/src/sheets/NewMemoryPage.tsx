@@ -33,6 +33,8 @@ const LINK_KINDS: { value: LinkView["kind"]; label: string }[] = [
   { value: "related", label: "Related" },
   { value: "supersedes", label: "Replaces" },
   { value: "derived_from", label: "Derived from" },
+  { value: "depends_on", label: "Depends on" },
+  { value: "supports", label: "Supported by" },
 ];
 const LINK_LABEL = Object.fromEntries(LINK_KINDS.map((k) => [k.value, k.label])) as Record<
   LinkView["kind"],

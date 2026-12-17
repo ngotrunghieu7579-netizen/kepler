@@ -2,7 +2,9 @@
 // ended" and queues a capture job in one write, then starts `kepler worker --drain` detached and
 // exits. Fast path: no ops/, mcp/, zod or embed/ (blueprint section 4); the worker is a separate process.
 import { spawn } from "node:child_process";
+import { endLiveSession, parsePid } from "../db/live-sessions.js";
 import { openStore, writeTx } from "../db/open.js";
+import { resolveDataDir } from "../db/paths.js";
 import { isValidSessionId } from "../db/safe-ids.js";
 import { recordSessionEnd } from "../db/session-writes.js";
 import { enqueue } from "../jobs/queue.js";
@@ -56,6 +58,11 @@ export function sessionEnd(
     // Silent: a hook must never fail Claude Code's exit.
   }
   try {
+    forgetLiveSession(input, env);
+  } catch {
+    // Same; the sweep removes the record once this claude.exe exits.
+  }
+  try {
     (options.startWorker ?? startDetachedWorker)(keplerScript, env);
   } catch {
     // Same.
@@ -79,6 +86,14 @@ function record(input: SessionEndInput, now: Date): void {
   } finally {
     store.close();
   }
+}
+
+/** Drops this session's live-sessions record (its own file only, so /clear's next session keeps its). */
+function forgetLiveSession(input: SessionEndInput, env: NodeJS.ProcessEnv): void {
+  const id = text(input.session_id);
+  const pid = parsePid(env.CLAUDE_PID);
+  if (!id || !isValidSessionId(id) || pid === null) return;
+  endLiveSession(resolveDataDir(env), pid, id);
 }
 
 export function startDetachedWorker(

@@ -8,6 +8,41 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ## Unreleased
 
+### New
+
+- **Memories remember how they changed.** Each edit is a revision (better wording) or an
+  evolution (the answer changed, with a reason). History shows evolutions as a timeline with the
+  small revisions folded between them, and you pick the kind when you edit.
+- **Evidence stays with the memory.** Agents can attach PRs, commits, files, links, documents,
+  skills, handoffs and other memories. The reading panel's **Connections** shows each one with its
+  state when it was recorded and now. When you have given that agent access to the folder, a
+  small file is copied into Kepler and a large one is referenced where it is; otherwise Kepler
+  keeps only the file's path. Links are never fetched: a web link asks before it opens.
+- **Sessions and skills behind a memory.** Each version records the session it came from when
+  Kepler can tell for certain. **From the session** lists the skills that session used, with the
+  exact version when the text matches.
+- **Dependencies.** A memory can depend on another. When that one's answer changes, briefings and
+  search say "dependency changed" and the space rings the memory.
+- **What a session did and was told.** Claude Code sessions record the exact briefing they
+  received; Claude Code and Codex sessions record the commits and PRs they made. Agents read them
+  through `memory_trace` and `session_get`.
+
+### Changed
+
+- **For MCP clients:** a new tool, `memory_trace`, shows how a memory came to be, now or at an
+  earlier version. `memory_update` takes optional `change`, `session_id` and `references`;
+  `memory_save` takes optional `session_id` and `references`; `memory_history` takes
+  `change`, `offset` and `limit`; `session_get` takes `include_briefings`; links gain the
+  kinds `depends_on` and `supports`; `memory_get` may add one `note` line. Calls made the old
+  way answer as before.
+
+### Fixed
+
+- Citing a changed PR or a large file again keeps the earlier evidence in history. Confirming
+  a dependency again clears its warning in the open app.
+- Kepler scans previously saved Codex sessions for commits and PRs. It recognises multiline
+  commands and skips failed commands that print an existing PR link.
+
 ## 0.1.0-beta.3.2.3 (2026-12-16)
 
 ### New

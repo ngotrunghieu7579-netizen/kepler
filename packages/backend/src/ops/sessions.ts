@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { findClaudePath } from "../claude-paths.js";
 import { readConfig } from "../config.js";
+import { briefingsOf } from "../db/briefing-record.js";
 import type { Db } from "../db/connection.js";
 import { oneLine } from "../db/fold.js";
 import { getMemory, rowToMemory } from "../db/memory-rows.js";
@@ -14,6 +15,7 @@ import { getSessionRow, rowToSession, type SessionRow } from "../db/session-rows
 import { KeplerError } from "../errors.js";
 import { enqueue } from "../jobs/queue.js";
 import { claudeNotReadyUntil, summariesPaused } from "../jobs/state.js";
+import { withVersionProvenance } from "../provenance/scope.js";
 import { condense, pageOf } from "../transcripts/condense.js";
 import {
   type Caller,
@@ -122,6 +124,12 @@ export const getSessionInput = idInput.extend({
     .min(1)
     .optional()
     .describe("Transcript page, from 1 (20,000 characters each). Past the end gives the last page"),
+  include_briefings: z
+    .boolean()
+    .optional()
+    .describe(
+      "Also return the exact briefings this session received, with the memory versions in each",
+    ),
 });
 export type GetSessionInput = z.input<typeof getSessionInput>;
 
@@ -173,14 +181,20 @@ export function saveSessionSummary(
          values (:id, :client, :projectId, :title, :now, :now, 0, :now, :now)`,
       )
       .run({ id, client: caller, projectId, title: input.title, now });
-    const summary = saveMemoryRow(store.db, caller, {
-      title: input.title,
-      body: input.summary,
-      kind: "session_summary",
-      pinned: false,
-      projectId,
-      sessionId: id,
-    });
+    // The summary is that session's own: its version 1 is attributed to it.
+    // The caller's tool call belongs to the caller's session, not to this new one.
+    const summary = withVersionProvenance(
+      { sessionId: id, attribution: "automatic", toolUseId: null },
+      () =>
+        saveMemoryRow(store.db, caller, {
+          title: input.title,
+          body: input.summary,
+          kind: "session_summary",
+          pinned: false,
+          projectId,
+          sessionId: id,
+        }),
+    );
     store.db.prepare("update session set summary_memory_id = ? where id = ?").run(summary.id, id);
     return { session: requireSession(store.db, id), summary, hint: SUMMARY_HINT };
   });
@@ -207,33 +221,37 @@ export function writeSessionSummary(
 ): { session: Session; summary: Memory } {
   const input = writeSessionSummaryInput.parse(raw);
   input.title = oneLine(input.title);
-  return writeTx(store, () => {
-    const db = store.db;
-    const session = requireSession(db, input.sessionId);
-    let summary: Memory;
-    if (session.summaryMemoryId && getMemory(db, session.summaryMemoryId)) {
-      summary = applyMemoryUpdate(
-        db,
-        caller,
-        session.summaryMemoryId,
-        { title: input.title, body: input.summary },
-        SUMMARY_CONTINUED,
-      );
-    } else {
-      summary = saveMemoryRow(db, caller, {
-        title: input.title,
-        body: input.summary,
-        kind: "session_summary",
-        pinned: false,
-        projectId: session.projectId,
-        sessionId: session.id,
-      });
-    }
-    db.prepare(
-      "update session set title = ?, summary_memory_id = ?, updated_at = ? where id = ?",
-    ).run(input.title, summary.id, new Date().toISOString(), session.id);
-    return { session: requireSession(db, session.id), summary };
-  });
+  // Every version of the summary written here belongs to the summarized session.
+  const provenance = { sessionId: input.sessionId, attribution: "automatic" } as const;
+  return withVersionProvenance(provenance, () =>
+    writeTx(store, () => {
+      const db = store.db;
+      const session = requireSession(db, input.sessionId);
+      let summary: Memory;
+      if (session.summaryMemoryId && getMemory(db, session.summaryMemoryId)) {
+        summary = applyMemoryUpdate(
+          db,
+          caller,
+          session.summaryMemoryId,
+          { title: input.title, body: input.summary },
+          SUMMARY_CONTINUED,
+        );
+      } else {
+        summary = saveMemoryRow(db, caller, {
+          title: input.title,
+          body: input.summary,
+          kind: "session_summary",
+          pinned: false,
+          projectId: session.projectId,
+          sessionId: session.id,
+        });
+      }
+      db.prepare(
+        "update session set title = ?, summary_memory_id = ?, updated_at = ? where id = ?",
+      ).run(input.title, summary.id, new Date().toISOString(), session.id);
+      return { session: requireSession(db, session.id), summary };
+    }),
+  );
 }
 
 export function listSessions(store: Store, _caller: Caller, raw: ListSessionsInput): Session[] {
@@ -385,6 +403,12 @@ function ensureSummaryQueued(store: Store, sessionId: string): boolean {
 }
 
 export function getSession(store: Store, caller: Caller, raw: GetSessionInput): SessionDetail {
+  const detail = sessionWithTranscript(store, caller, raw);
+  if (getSessionInput.parse(raw).include_briefings !== true) return detail;
+  return { ...detail, briefings: briefingsOf(store.db, detail.session.id) };
+}
+
+function sessionWithTranscript(store: Store, caller: Caller, raw: GetSessionInput): SessionDetail {
   const input = getSessionInput.parse(raw);
   const session = requireSession(store.db, input.id);
   const relPath = transcriptPathOf(store.db, session.id);

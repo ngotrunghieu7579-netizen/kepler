@@ -1,9 +1,11 @@
 // The briefing as an operation: resolves the project, then builds the same text the hook prints.
 import { z } from "zod";
 import { buildBriefing } from "../briefing/briefing.js";
+import { memoriesIn, recordBriefing } from "../db/briefing-record.js";
 import { matchProjectForCwd, normalizeFolder } from "../db/folders.js";
-import type { Store } from "../db/open.js";
+import { type Store, writeTx } from "../db/open.js";
 import { guessProject } from "../db/project-guess.js";
+import { callScope } from "../provenance/scope.js";
 import type { Caller } from "../types.js";
 import { resolveProject } from "./projects.js";
 
@@ -25,7 +27,27 @@ export type GetBriefingInput = z.input<typeof getBriefingInput>;
  * the longest linked folder, nothing for an ignored one, else a guess that the briefing marks
  * and asks the user to confirm.
  */
+/** memory_briefing. A Claude Code session Kepler resolved itself gets the text recorded with it. */
 export function getBriefing(store: Store, client: Caller, raw: GetBriefingInput = {}): string {
+  const text = briefingText(store, client, raw);
+  const sessionId = callScope().automaticSession;
+  if (sessionId) {
+    try {
+      writeTx(store, () =>
+        recordBriefing(store, {
+          sessionId,
+          source: "memory_briefing",
+          text,
+          memories: memoriesIn(store.db, text),
+          at: new Date(),
+        }),
+      );
+    } catch {} // the record is a convenience: the briefing is what matters
+  }
+  return text;
+}
+
+function briefingText(store: Store, client: Caller, raw: GetBriefingInput): string {
   const input = getBriefingInput.parse(raw);
   if (input.project) {
     return buildBriefing(store, { client, projectId: resolveProject(store, input.project).id });

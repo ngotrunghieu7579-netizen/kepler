@@ -269,9 +269,30 @@ describe("host API: every screen's calls", () => {
     saveMemory: () => ({ title: "Fresh", body: "From the app" }),
     updateMemory: (f) => ({ id: f.a.id, body: "Edited", expected_updated_at: f.a.updatedAt }),
     memoryHistory: (f) => ({ id: f.a.id }),
+    memoryTrace: (f) => ({ id: f.a.id }),
+    memoryAttachmentPart: (f) => {
+      // A stored file memory a cited: the row, its bytes, and the event that it was cited.
+      const id = "0b1c2d3e-4f50-4617-8899-aabbccddeeff";
+      const at = new Date().toISOString();
+      f.store.db
+        .prepare(
+          "insert or ignore into attachment (id, kind, filename, mime, size, sha256, created_at, locator) values (?, 'managed', 'a.txt', 'text/plain', 1, null, ?, ?)",
+        )
+        .run(id, at, id);
+      mkdirSync(join(f.store.dataDir, "attachments"), { recursive: true });
+      writeFileSync(join(f.store.dataDir, "attachments", id), "x");
+      f.store.db
+        .prepare(
+          "insert into link_event (from_id, to_id, to_type, kind, event, memory_version, actor, created_at) values (?, ?, 'attachment', 'supports', 'added', 1, 'user', ?)",
+        )
+        .run(f.a.id, id, at);
+      return { memoryId: f.a.id, attachmentId: id };
+    },
+    refreshReferences: (f) => ({ id: f.a.id }),
     restoreMemoryVersion: (f) => ({ id: f.a.id, version: 1 }),
     linkMemories: (f) => ({ from: f.a.id, to: f.b.id, kind: "related" }),
     unlinkMemories: (f) => ({ from: f.a.id, to: f.b.id }),
+    restoreLinks: (f) => ({ links: [{ from: f.a.id, to: f.b.id, kind: "related" }] }),
     mergeMemories: (f) => ({ keep: f.a.id, other: f.merged.id }),
     archiveMemory: (f) => ({ id: f.b.id }),
     restoreMemory: (f) => ({ id: f.b.id }),

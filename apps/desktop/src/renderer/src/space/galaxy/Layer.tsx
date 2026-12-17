@@ -1,6 +1,8 @@
 import { useFrame, useLoader, useThree } from "@react-three/fiber";
-import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { TextureLoader, Vector3 } from "three";
+import { placeRing } from "../DependencyRings";
+import { devHook } from "../dev-hook";
 import { TIERS } from "../quality";
 import { useEffectiveTier } from "../quality-store";
 import {
@@ -11,6 +13,7 @@ import {
   setPlanetIds,
 } from "../screen-rects";
 import { approach, cameraGoal, controls, focal, type Goal, rad, type View } from "./camera";
+import { galaxyMoons, galaxyPoint } from "./dev-points";
 import { advance, type Body, type Galaxy, moonVisible, orbitalSpeed } from "./dynamics";
 import { FieldLight, type FrameState } from "./Field";
 import { clamp, Globe, smooth, surfaceMaps } from "./Globe";
@@ -30,6 +33,8 @@ export interface API extends FrameState {
   topic: string | null | undefined;
   request: View;
   inspection: string | null;
+  /** The hollow rings (DependencyRings), by memory id: placed here with the points. */
+  rings: RefObject<Map<string, HTMLSpanElement>>;
 }
 function labelNode(
   n: Body,
@@ -85,13 +90,27 @@ function labelNode(
   title.style.bottom = i === 3 ? "calc(100% + 4px)" : "auto";
 }
 
-export function Layer({ scene, api, lit }: { scene: Galaxy; api: API; lit: string | null }) {
+export function Layer({
+  scene,
+  api,
+  lit,
+  changed,
+}: {
+  scene: Galaxy;
+  api: API;
+  lit: string | null;
+  /** The memories whose dependency evolved since: only the dev hook reads it. */
+  changed: ReadonlySet<string>;
+}) {
   const size = TIERS[useEffectiveTier()].textureSize;
   const maps = useMemo(() => surfaceMaps(size), [size]);
   const textures = useLoader(TextureLoader, maps);
   const materialApi = useMemo(() => ({ ...api, maps: textures }), [api, textures]);
   const refresh = useThree((state) => state.invalidate);
+  const fiber = useThree((state) => state.get);
   const sceneRate = useRef(1);
+  // The scene the last frame advanced and placed (bodies, points and rings).
+  const drawn = useRef<Galaxy | null>(null);
 
   const [detail, showDetail] = useState<Body[]>([]);
   const current = useRef<Body[]>([]);
@@ -113,6 +132,22 @@ export function Layer({ scene, api, lit }: { scene: Galaxy; api: API; lit: strin
   useLayoutEffect(() => {
     refresh();
   });
+  // The e2e tests and dev checks find bodies on the screen through window.__keplerSpace.
+  useEffect(() => {
+    const hook = devHook();
+    // Nothing until this scene has had a frame: before it, its bodies and rings are not placed.
+    const moons = () => (drawn.current === scene ? galaxyMoons(scene, changed) : []);
+    const point = (x: number, z: number) => {
+      const { camera, size } = fiber();
+      return galaxyPoint(scene, camera, size, x, z);
+    };
+    hook.moons = moons;
+    hook.point = point;
+    return () => {
+      if (hook.moons === moons) hook.moons = undefined;
+      if (hook.point === point) hook.point = undefined;
+    };
+  }, [scene, changed, fiber]);
   useFrame(({ camera, invalidate, size: { width: w, height: h, left, top } }, dt) => {
     const { focus, topic, inspection, request, time, memory, reader } = api;
     // Let the reader settle into stillness. Its flight clock remains
@@ -249,6 +284,8 @@ export function Layer({ scene, api, lit }: { scene: Galaxy; api: API; lit: strin
         (!star && r < 1.38) ||
         (!star && !focus && scene.roots.length > 7 && r < 3.6);
       if (el.hidden !== skip) el.hidden = skip;
+      const ring = api.rings.current.get(n.id);
+      if (ring) placeRing(ring, skip, x, y, r);
       if (n.id === lit && api.tip.current && skip) api.tip.current.hidden = true;
       if (skip) continue;
       const endpoint = Array.isArray(api.selected) && api.selected.includes(n.id);
@@ -301,6 +338,7 @@ export function Layer({ scene, api, lit }: { scene: Galaxy; api: API; lit: strin
       current.current = visible;
       showDetail(visible);
     }
+    drawn.current = scene;
     notifyRects();
     frameChain.asked =
       !api.still && (lens.moving || (!api.paused && (!memory || sceneRate.current > 0)));

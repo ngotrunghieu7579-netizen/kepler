@@ -13,6 +13,8 @@ import {
 } from "../src/connect/codex.js";
 import { codexState } from "../src/connect/status.js";
 import { callerFor } from "../src/mcp/server.js";
+import { codexEntryToClaude } from "../src/transcripts/codex.js";
+import { sessionCommits } from "../src/transcripts/commits.js";
 import { condense } from "../src/transcripts/condense.js";
 import { readTranscriptMeta } from "../src/transcripts/read.js";
 import { freshDataDir, freshStore } from "./helpers.js";
@@ -186,4 +188,58 @@ describe("kepler connect codex", () => {
     writeFileSync(path, change?.text ?? "");
     expect(codexState(dataDir, env)).toBe("connected");
   });
+});
+it("keeps Codex call ids so tool results pair with their calls", () => {
+  const call = codexEntryToClaude({
+    type: "response_item",
+    payload: {
+      type: "function_call",
+      name: "shell",
+      call_id: "c9",
+      arguments: '{"command":["bash","-lc","git commit -m x"]}',
+    },
+  });
+  const out = codexEntryToClaude({
+    type: "response_item",
+    payload: { type: "function_call_output", call_id: "c9", output: "[main 1a2b3c4] x" },
+  });
+  expect(sessionCommits([call, out].filter((e) => e !== null))).toEqual([
+    expect.objectContaining({ toolUseId: "c9", kind: "commit", ref: "1a2b3c4", title: "x" }),
+  ]);
+});
+
+it("reads Codex's other command shapes, and skips a non-zero exit", () => {
+  const call = (id: string, args: unknown) =>
+    codexEntryToClaude({
+      type: "response_item",
+      payload: {
+        type: "function_call",
+        name: "exec_command",
+        call_id: id,
+        arguments: JSON.stringify(args),
+      },
+    });
+  const out = (id: string, output: string) =>
+    codexEntryToClaude({
+      type: "response_item",
+      payload: { type: "function_call_output", call_id: id, output },
+    });
+  const entries = [
+    call("a", { cmd: "gh pr create --fill" }),
+    out(
+      "a",
+      JSON.stringify({
+        output: "https://github.com/acme/app/pull/7\n",
+        metadata: { exit_code: 0 },
+      }),
+    ),
+    call("b", { command: ["git", "commit", "-m", "y"] }),
+    out("b", "[main 2b3c4d5] y"),
+    call("c", { command: ["bash", "-lc", "git commit -m z"] }),
+    out("c", JSON.stringify({ output: "[main 3c4d5e6] z", metadata: { exit_code: 1 } })),
+  ].filter((e) => e !== null);
+  expect(sessionCommits(entries).map((c) => [c.kind, c.ref])).toEqual([
+    ["pr", "7"],
+    ["commit", "2b3c4d5"],
+  ]);
 });

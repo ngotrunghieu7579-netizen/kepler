@@ -1,4 +1,5 @@
 // Shared types. Type-only: the renderer imports these without pulling in any back-end code.
+import type { ReferenceState, RefState } from "./references/states.js";
 
 /**
  * The coding agents Kepler connects through a JSON config file of their own (connect/agents.ts),
@@ -106,16 +107,28 @@ export interface DocEntry {
   recycled: boolean;
 }
 
-export type LinkKind = "related" | "supersedes" | "derived_from" | "conflicts_with";
+/** What a link or a link_event row can point to. */
+export type LinkTargetType = "memory" | "session" | "document" | "handoff" | "skill" | "attachment";
+
+export type LinkKind =
+  | "related"
+  | "supersedes"
+  | "derived_from"
+  | "conflicts_with"
+  | "depends_on"
+  | "supports";
 
 /** One link as seen from a memory: out = this memory links to it, in = it links to this memory. */
 export type LinkView = {
   direction: "out" | "in";
   kind: LinkKind;
   id: string;
-  type: "memory" | "session" | "document";
+  type: LinkTargetType;
   title: string;
 };
+
+export type ChangeTag = "revision" | "evolution";
+export type Attribution = "automatic" | "explicit";
 
 export interface MemoryVersion {
   version: number;
@@ -127,6 +140,9 @@ export interface MemoryVersion {
   archived: boolean;
   changedBy: Caller;
   reason: string | null;
+  change: ChangeTag;
+  sessionId: string | null;
+  attribution: Attribution | null;
   createdAt: string;
 }
 
@@ -164,6 +180,8 @@ export interface SessionDetail {
   /** Memories saved during the session, the summary excluded. */
   memories: Memory[];
   transcript: SessionTranscript;
+  /** Only with include_briefings: the exact briefings the session received. */
+  briefings?: import("./db/briefing-record.js").RecordedBriefing[];
 }
 
 /** One page of a session's condensed transcript, or why there is none. */
@@ -194,8 +212,74 @@ export type SearchHit = {
    * or not the other memory matched the query.
    */
   conflictsWith?: { id: string; title: string; snippet: string }[];
+  /** Memories only: a memory it depends on has evolved since this one was written or linked. */
+  dependencyChanged?: true;
   /** Memory hits only: the memory's home topic, or null while it is loose (issue #29). */
   topic?: { id: string; name: string } | null;
   /** Memory hits only: the other topics it is listed in too. Left out when there are none. */
   alsoIn?: { id: string; name: string }[];
 };
+
+export interface TraceEvolution {
+  version: number;
+  createdAt: string;
+  reason: string;
+  changedBy: Caller;
+  sessionId: string | null;
+  /** Revisions since the previous evolution, or since version 1. */
+  revisionsBefore: number;
+  /** The references that arrived with this version (their ids). */
+  referencesAdded: string[];
+}
+
+export interface TraceReference extends ReferenceState {
+  id: string;
+  kind: LinkKind;
+  addedInVersion: number | null;
+  addedAt: string;
+  addedBy: string;
+  /**
+   * On a depends_on reference in the current trace (not at_version): the memory it depends on
+   * evolved since this was recorded and since this memory's newest version, the rule the
+   * briefing, search, memory_get's note and the space use. Absent otherwise.
+   */
+  dependencyChanged?: true;
+  /** With dependencyChanged: the version of that memory's newest such evolution. */
+  evolvedInVersion?: number;
+}
+
+export interface TraceSession {
+  id: string;
+  title: string | null;
+  client: string | null;
+  versions: number[];
+  attribution: Attribution;
+  skills: {
+    name: string;
+    skillId: string | null;
+    version: number | null;
+    invokedAt: string | null;
+  }[];
+  /** The briefings the session received: this memory's version in each, null when it was not in it. */
+  briefings: { at: string; source: "hook" | "memory_briefing"; version: number | null }[];
+  /** The commits and PRs the session made: shown through the session, never as references. */
+  commits: {
+    kind: "commit" | "pr";
+    ref: string;
+    repo: string | null;
+    title: string | null;
+    url: string | null;
+    now: { state: RefState; text: string };
+  }[];
+}
+
+export interface MemoryTrace {
+  id: string;
+  /** The title and version at atVersion, else the current ones. */
+  title: string;
+  version: number;
+  atVersion: number | null;
+  evolutions?: TraceEvolution[];
+  references?: TraceReference[];
+  sessions?: TraceSession[];
+}

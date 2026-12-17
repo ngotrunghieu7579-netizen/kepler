@@ -24,7 +24,7 @@ import {
   restoreBackup,
   restoreUnreadable,
 } from "../src/ops-app-only/backup.js";
-import { freshDataDir, freshStore } from "./helpers.js";
+import { BEFORE_0014, dropProvenance, freshDataDir, freshStore } from "./helpers.js";
 
 const GARBAGE = "this is not a database, it is a text file that is long enough to be read\n".repeat(
   200,
@@ -146,7 +146,9 @@ describe("recoveryHandler", () => {
   it("migrates a backup from an older schema when restoring it", async () => {
     const { dataDir, backup } = await brokenWithBackup();
     const db = openConnection(backup);
-    db.pragma(`user_version = ${SCHEMA_VERSION - 1}`);
+    // Rewind to schema 13 so the real 0014 migration runs again.
+    dropProvenance(db);
+    db.pragma(`user_version = ${BEFORE_0014}`);
     db.close();
     const answer = recoveryHandler(dataDir, hostProblem("unreadable", join(dataDir, "kepler.db")));
     expect(
@@ -187,7 +189,9 @@ describe("restoreBackup with Claude writing meanwhile (G-10)", () => {
     await saveMemory(store, "user", { title: "One", body: "first" });
     const { path } = await backupNow(store);
     const db = openConnection(path);
-    db.pragma(`user_version = ${SCHEMA_VERSION - 1}`);
+    // Rewind to schema 13 so the real 0014 migration runs again.
+    dropProvenance(db);
+    db.pragma(`user_version = ${BEFORE_0014}`);
     db.close();
     await saveMemory(store, "user", { title: "Two", body: "second" });
 

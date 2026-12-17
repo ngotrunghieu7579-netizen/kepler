@@ -2,6 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll } from "vitest";
+import type { Db } from "../src/db/connection.js";
 import { openStore, type Store } from "../src/db/open.js";
 import type { SaveResult } from "../src/ops/memory.js";
 import type { Memory } from "../src/types.js";
@@ -72,3 +73,21 @@ export async function fastestOf<T extends { ms: number }>(
   }
   return best as T;
 }
+
+/**
+ * Undoes the enhanced-memory migrations that cannot run twice (alter table add column: 0014 on
+ * memory_version, 0016 on attachment) on a store opened at the current schema, so a test can
+ * rewind user_version to an older step and run the migrations again.
+ */
+export function dropProvenance(db: Db): void {
+  db.exec(
+    "drop index if exists memory_version_tool_use; drop index memory_version_session; drop index memory_version_evolution; alter table memory_version drop column change; alter table memory_version drop column session_id; alter table memory_version drop column attribution; alter table memory_version drop column tool_use_id;",
+  );
+  const attachment = db
+    .prepare("select 1 from pragma_table_info('attachment') where name = 'recorded'")
+    .get();
+  if (attachment) db.exec("alter table attachment drop column recorded;");
+}
+
+/** The schema version just before 0014; pair it with dropProvenance when rewinding. */
+export const BEFORE_0014 = 13;

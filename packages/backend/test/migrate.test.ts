@@ -18,7 +18,7 @@ import m0012 from "../src/db/migrations/0012_topic_refs.sql";
 import m0013 from "../src/db/migrations/0013_handoffs.sql";
 import { NewerSchemaError, openStore, writeTx } from "../src/db/open.js";
 import { DB_FILE } from "../src/db/paths.js";
-import { freshDataDir } from "./helpers.js";
+import { dropProvenance, freshDataDir } from "./helpers.js";
 
 function tableNames(dataDir: string): string[] {
   const raw = new Database(join(dataDir, DB_FILE), { readonly: true });
@@ -81,7 +81,14 @@ describe("migrations", () => {
  values ('s1',1,'Writer','Write','hash','2026-12-01');`);
       const snapshot = (conn: typeof db) =>
         ["memory", "memory_version", "skill", "skill_version"].map((table) =>
-          conn.prepare(`select rowid,* from ${table}`).all(),
+          conn
+            .prepare(
+              // 0014 adds provenance columns to memory_version; compare only the columns that existed before it.
+              table === "memory_version"
+                ? "select rowid,memory_id,version,title,body,kind,scope,project_id,pinned,archived,changed_by,reason,created_at from memory_version"
+                : `select rowid,* from ${table}`,
+            )
+            .all(),
         );
       const before = snapshot(db);
       db.close();
@@ -188,7 +195,7 @@ describe("migrations", () => {
         "topic_ref",
       ]),
     );
-    expect(SCHEMA_VERSION).toBe(13);
+    expect(SCHEMA_VERSION).toBe(20);
   });
 
   it("migrates a scaffold (version 1) database and keeps its memories searchable", () => {
@@ -234,6 +241,8 @@ describe("migrations", () => {
     expect(store.db.pragma("user_version", { simple: true })).toBe(SCHEMA_VERSION);
     expect(store.db.prepare("select kind, attempts, priority from job").all()).toEqual([
       { kind: "embed_memory", attempts: 2, priority: 10 },
+      // 0017: the captured Claude Code session is queued once for its skills.
+      { kind: "scan_session", attempts: 0, priority: 2 },
     ]);
     expect(
       store.db
@@ -411,6 +420,7 @@ it.each([9, 10])(
     before.db.exec(
       "drop trigger review_version; drop trigger review_unlink; drop trigger review_project; drop trigger review_replacer_archived; drop table conflict_action; drop table conflict_review;",
     );
+    dropProvenance(before.db);
     if (version === 9)
       before.db.exec(
         "drop table topic_pending;drop table topic_alias;drop trigger topic_pending_moved;",
@@ -453,6 +463,7 @@ it("keeps single-topic data when upgrading to 0012", () => {
   before.db.exec(
     "drop trigger topic_ref_needs_home; drop trigger topic_ref_not_home; drop trigger topic_ref_same_scope; drop trigger topic_ref_home_moved; drop trigger topic_ref_home_dropped; drop trigger unref_moved_memory; drop trigger ref_added; drop trigger ref_changed; drop trigger ref_removed; drop table topic_ref;",
   );
+  dropProvenance(before.db);
   before.db.pragma("user_version=11");
   before.close();
   for (let run = 0; run < 2; run++) {

@@ -1,6 +1,6 @@
 import type { HostApi } from "@kepler/backend/protocol";
 import { useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useMemo, useState } from "react";
 import {
   BackIcon,
   ChevronIcon,
@@ -16,6 +16,7 @@ import { ResizeHandle } from "../../components/ResizeHandle";
 import { keys, useMemories } from "../../data/queries";
 import { rpc } from "../../host";
 import { ProjectSystem } from "../../sheets/projects/ProjectSystem";
+import { DependencyChanged, dependencyChangedIds } from "../DependencyRings";
 import { groupRows, MemoryGroups } from "../PlanetList";
 import type { Body, Galaxy, Star } from "./dynamics";
 import { StarMark, WorldMark } from "./Marks";
@@ -97,6 +98,8 @@ export function MapPanel({
   const client = useQueryClient();
   const memories = useMemories({ project: star.projectId });
   const groups = groupRows(memories.data ?? []);
+  const changed = useMemo(() => dependencyChangedIds([star]), [star]);
+  const panelId = useId();
   const sessions = groups.find((g) => g.key === "session_summary")?.rows ?? [];
   const [busy, working] = useState(false);
   const [error, warn] = useState("");
@@ -242,6 +245,7 @@ export function MapPanel({
           pending={memories.isPending}
           projectId={star.projectId}
           onOpen={read}
+          changed={changed}
         />
       ) : (
         <>
@@ -420,9 +424,19 @@ export function MapPanel({
                         )
                       }
                     />
-                    <button type="button" data-row-id={m.id} onClick={() => read(m.id)}>
+                    <button
+                      type="button"
+                      data-row-id={m.id}
+                      aria-describedby={
+                        m.dependencyChanged === true ? `${panelId}-changed-${m.id}` : undefined
+                      }
+                      onClick={() => read(m.id)}
+                    >
                       {m.title}
                     </button>
+                    {m.dependencyChanged === true && (
+                      <DependencyChanged id={`${panelId}-changed-${m.id}`} />
+                    )}
                   </div>
                 ))}
                 {shown.length < rows.length && (

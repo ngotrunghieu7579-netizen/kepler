@@ -1,12 +1,23 @@
-// A debugging aid for the dev checks (main/dev-checks.ts): `window.__keplerSpace` lets the check put
-// the camera at a distance and find where a body is on the screen, so it can zoom to a level and
-// move a real pointer over a moon. It reads and moves nothing else and holds no data.
+// A debugging aid for the dev checks (main/dev-checks.ts) and the e2e tests: `window.__keplerSpace`
+// lets a check put the camera at a distance and find where a body is on the screen, so it can zoom
+// to a level and move a real pointer over a moon. It reads and moves nothing else and holds no data.
+// It exists from the first render whenever WebGL is here (App), so its absence means no WebGL; the
+// space fills it in once drawn. Kept free of three.js: the main chunk imports it.
 export interface DevHook {
   /** Puts the camera at this distance from the sun (a cut), at the home angles. */
   place?: (distance: number) => void;
-  /** Where a world point on the plane (x, z) is in the window (client pixels), or null behind the camera. */
-  /** The moons the scene has: where each is (world x, z) and its title. */
-  moons?: () => { x: number; z: number; title: string }[];
+  /**
+   * The moons the scene has: each one's id, where it is (world x, z) at the frame the hook is
+   * called, its title, and whether a memory it depends on has evolved since (the hollow ring).
+   */
+  moons?: () => {
+    id: string;
+    x: number;
+    z: number;
+    title: string;
+    dependencyChanged: boolean;
+  }[];
+  /** Where a world point (x, z) is in the window (client pixels), or null behind the camera. */
   point?: (x: number, z: number) => { x: number; y: number } | null;
   /** The planets the scene has: where each is (world x, z), its radius and name. */
   planets?: () => { id: string; name: string; x: number; z: number; radius: number }[];

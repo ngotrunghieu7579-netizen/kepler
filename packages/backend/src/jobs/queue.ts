@@ -8,7 +8,9 @@ export type JobKind =
   | "summarize_session"
   | "embed_skill"
   | "check_conflicts"
-  | "review_skill";
+  | "review_skill"
+  | "record_reference"
+  | "scan_session";
 
 /** Claim order: higher first. A backlog summary is queued with an explicit 5. */
 export const DEFAULT_PRIORITY: Record<JobKind, number> = {
@@ -19,6 +21,9 @@ export const DEFAULT_PRIORITY: Record<JobKind, number> = {
   embed_skill: 10,
   check_conflicts: 4,
   review_skill: 3,
+  record_reference: 6,
+  // The one-time read of older sessions' stored transcripts for their skills (0017).
+  scan_session: 2,
 };
 
 export interface EnqueueOptions {

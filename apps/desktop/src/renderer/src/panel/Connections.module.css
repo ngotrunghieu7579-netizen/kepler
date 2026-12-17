@@ -1,0 +1,290 @@
+.connections {
+  margin-top: 22px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+/* Add link: a quiet chip. */
+.head > button {
+  background: var(--tint-1);
+  color: var(--text);
+  box-shadow:
+    var(--rim-top),
+    0 0 0 var(--line-width) var(--edge-2);
+}
+
+.head > button:hover {
+  background: var(--raised);
+  box-shadow:
+    var(--rim-top),
+    0 0 0 var(--line-width) var(--edge-3);
+}
+
+.heading {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.empty {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+/* One group per type: a caption, then its rows. More room above a caption than below it. */
+.group {
+  margin-top: 16px;
+}
+
+.head + .group {
+  margin-top: 4px;
+}
+
+.groupHeading {
+  margin: 0 0 6px;
+  color: var(--text-secondary);
+  font-size: var(--size-caption);
+  font-weight: var(--weight-caption);
+}
+
+/* A group's rows sit in one lifted surface. */
+.list {
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border-radius: var(--radius-card);
+  background: var(--lifted);
+  box-shadow:
+    var(--rim-top),
+    0 0 0 var(--line-width) var(--edge-1),
+    var(--lift-1);
+}
+
+/* Kind on the left in sans, the connection's name in the memory type, remove on the right; the
+   state when recorded and now on a quieter line under the name. */
+.row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  padding: 2px 4px 2px 10px;
+  border-radius: var(--radius-row);
+}
+
+.row:hover,
+.row:focus-within {
+  background: var(--tint-2);
+}
+
+.kind {
+  grid-column: 1;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.title {
+  grid-column: 2;
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-family: var(--font-memory);
+  font-size: 14.5px;
+  text-align: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.title:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--hairline);
+  text-underline-offset: 3px;
+}
+
+.remove {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+/* A web link: the accent, with a faint accent underline at rest; both brighten on hover. */
+.web {
+  grid-column: 2;
+  min-width: 0;
+  padding: 6px 0;
+  color: var(--link);
+  font-family: var(--font-memory);
+  font-size: 14.5px;
+  text-decoration: underline 1px var(--accent-line);
+  text-underline-offset: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.web:hover {
+  color: var(--accent-strong);
+  text-decoration-color: var(--accent-strong);
+}
+
+/* The state when recorded first, the state now beside it; they wrap as a pair when narrow. */
+.state {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  margin: -2px 0 6px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.recorded {
+  color: var(--tertiary);
+}
+
+.now {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+/* Changed since, or gone: the words in full brightness after the hollow ring. */
+.now[data-state="changed"],
+.now[data-state="missing"] {
+  color: var(--text);
+}
+
+/* Kepler can't check it: quieter, and no ring. */
+.now[data-state="unavailable"] {
+  color: var(--tertiary);
+}
+
+/* The hollow ring: stuck or out of date, as on the status chip. */
+.ring {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--text);
+}
+
+/* A file: its picture or its card fills the name's column. */
+.preview {
+  grid-column: 2;
+  min-width: 0;
+  padding: 6px 0;
+}
+
+.image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-island);
+  box-shadow: 0 0 0 var(--line-width) var(--edge-1);
+}
+
+.card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-card);
+  background: var(--well);
+  box-shadow: var(--recess);
+}
+
+.card svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.cardText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cardName {
+  color: var(--text);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardMeta {
+  color: var(--tertiary);
+  font-size: 12px;
+}
+
+.kindPicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+
+.notice {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius-card);
+  background: var(--well);
+  box-shadow: var(--recess);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.inlineLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font-family: var(--font-memory);
+  font-size: 13.5px;
+  text-align: start;
+  text-decoration: underline 1px var(--accent-line);
+  text-underline-offset: 3px;
+}
+
+/* A link is the accent with a faint accent underline at rest; both brighten on hover. */
+.inlineLink:hover {
+  color: var(--accent-strong);
+  text-decoration-color: var(--accent-strong);
+}
+
+/* Windows' contrast themes remove box-shadow, so the edges and the selected states drawn with one
+   are drawn again as outlines, in system colours. Focus rings stay the app's own outline. The
+   hollow ring keeps its shape as a border. */
+/* The full address in the question before a web link opens: all of it, wrapped. */
+.address {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (forced-colors: active) {
+  .list,
+  .notice,
+  .card,
+  .image,
+  .head > button {
+    outline: 1px solid ButtonText;
+  }
+
+  .ring {
+    box-sizing: border-box;
+    border: 1.5px solid CanvasText;
+  }
+}

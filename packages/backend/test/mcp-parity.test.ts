@@ -58,3 +58,20 @@ describe("MCP tools", () => {
     }
   });
 });
+
+it("teach the version-or-new-memory rule where agents read it", () => {
+  const update = ALL_TOOLS.find((t) => t.name === "memory_update")?.description ?? "";
+  for (const word of [
+    "revision",
+    "evolution",
+    "reason",
+    "memory_merge",
+    "supersedes",
+    "derived_from",
+  ])
+    expect(update).toContain(word);
+  expect(ALL_TOOLS.find((t) => t.name === "memory_link")?.description).toMatch(
+    /depends_on.*supports|supports.*depends_on/,
+  );
+  expect(ALL_TOOLS.find((t) => t.name === "memory_save")?.description).toContain("references");
+});

@@ -3,6 +3,7 @@ import { FirstRunGate } from "./first-run/FirstRun";
 import { useHostState } from "./recovery/host-state";
 import { RecoveryScreen } from "./recovery/RecoveryScreen";
 import { Shell } from "./shell/Shell";
+import { devHook } from "./space/dev-hook";
 import { isWebGLAvailable } from "./space/webgl";
 import { AppStateProvider } from "./state/AppStateProvider";
 import { firstRunWelcome, initialState, spaceDimmed, useAppState } from "./state/app-state";
@@ -17,7 +18,13 @@ const SpaceCanvas = lazy(() =>
 
 export function App() {
   // Asked once per launch: the answer doesn't change while the window is open.
-  const [webgl] = useState(isWebGLAvailable);
+  const [webgl] = useState(() => {
+    const available = isWebGLAvailable();
+    // The space's dev hook exists from the first render, while its chunk may still be loading, so
+    // a check never takes a space still loading for no WebGL (test/e2e, main/dev-checks.ts).
+    if (available) devHook();
+    return available;
+  });
   // The back end can't serve the app (its data can't be opened, or it keeps stopping): say so.
   const host = useHostState();
   if (host.status === "failed") return <RecoveryScreen problem={host.problem} />;

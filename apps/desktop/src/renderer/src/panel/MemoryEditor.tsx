@@ -13,6 +13,13 @@ import { BY, CHOOSABLE_KINDS, KIND, quoted } from "./labels";
 import styles from "./MemoryEditor.module.css";
 
 type MemoryKind = Memory["kind"];
+type ChangeKind = NonNullable<Draft["change"]>;
+
+/** What an edit did: improved the wording of the same answer, or changed the answer itself. */
+const CHANGE_KINDS: { value: ChangeKind; label: string }[] = [
+  { value: "revision", label: "Better wording" },
+  { value: "evolution", label: "The answer changed" },
+];
 
 type Props =
   /** Editing a memory in place. */
@@ -119,8 +126,18 @@ export function MemoryEditor(props: Props) {
     if (body !== m.body) params.body = body;
     const reason = draft.reason?.trim();
     if (reason) params.reason = reason;
+    // The kind the user chose; an evolution can't be saved without its reason (the Save button).
+    params.change = draft.change ?? "revision";
     params.expected_updated_at = base;
-    if (params.title === undefined && params.body === undefined) return done();
+    if (params.title === undefined && params.body === undefined) {
+      // An evolution is a new answer: with the text unchanged there is none, and the reason the
+      // user wrote would be dropped without a word.
+      if (params.change === "evolution") {
+        setError("The text is the same. Change it to the new answer, or choose Better wording.");
+        return;
+      }
+      return done();
+    }
     try {
       await update.mutateAsync(params);
       done();
@@ -201,6 +218,10 @@ export function MemoryEditor(props: Props) {
   };
 
   const empty = draft.title.trim() === "" || draft.body.trim() === "";
+  // "The answer changed" says what changed: Save waits for it.
+  const evolution = !isNew && draft.change === "evolution";
+  const unexplained = evolution && !draft.reason?.trim();
+  const why = evolution ? "What changed (needed)" : "Why (optional)";
 
   return (
     <div className={styles.editor}>
@@ -214,6 +235,7 @@ export function MemoryEditor(props: Props) {
           onSaveOver={saveOver}
           onDiscard={done}
           busy={busy}
+          unexplained={unexplained}
         />
       )}
       <label className={controls.hidden} htmlFor={`${fieldId}-title`}>
@@ -244,17 +266,34 @@ export function MemoryEditor(props: Props) {
       {isNew ? (
         <NewFields draft={draft} onChange={change} />
       ) : (
-        <label className={styles.why}>
-          <span className={controls.hidden}>Why (optional)</span>
-          <input
-            className={controls.field}
-            type="text"
-            placeholder="Why (optional)"
-            value={draft.reason ?? ""}
-            maxLength={500}
-            onChange={(e) => change({ reason: e.target.value })}
-          />
-        </label>
+        <div className={styles.why}>
+          <div className={styles.changeKind} role="radiogroup" aria-label="Kind of change">
+            {CHANGE_KINDS.map((k) => (
+              <label key={k.value} className={styles.changeOption}>
+                <input
+                  type="radio"
+                  name={`${fieldId}-change`}
+                  value={k.value}
+                  checked={(draft.change ?? "revision") === k.value}
+                  onChange={() => change({ change: k.value })}
+                />
+                {k.label}
+              </label>
+            ))}
+          </div>
+          <label className={styles.reason}>
+            <span className={controls.hidden}>{why}</span>
+            <input
+              className={controls.field}
+              type="text"
+              placeholder={why}
+              value={draft.reason ?? ""}
+              maxLength={500}
+              aria-required={evolution || undefined}
+              onChange={(e) => change({ reason: e.target.value })}
+            />
+          </label>
+        </div>
       )}
       {duplicate && (
         <div className={styles.notice} role="alert">
@@ -295,7 +334,7 @@ export function MemoryEditor(props: Props) {
           type="button"
           className={controls.primary}
           onClick={onSave}
-          disabled={busy || empty || duplicate !== null || theirs !== null}
+          disabled={busy || empty || unexplained || duplicate !== null || theirs !== null}
         >
           Save
         </button>
@@ -359,6 +398,8 @@ interface ConflictProps {
   onSaveOver(): void;
   onDiscard(): void;
   busy: boolean;
+  /** "The answer changed" with no reason yet: saving over waits for it, as Save does. */
+  unexplained: boolean;
 }
 
 /** Someone saved this memory while it was being edited. The draft stays until the user chooses. */
@@ -371,6 +412,7 @@ function Conflict({
   onSaveOver,
   onDiscard,
   busy,
+  unexplained,
 }: ConflictProps) {
   const history = useMemoryHistory(memoryId);
   // The newest version says who made it. "You" here is another window or the command line.
@@ -398,7 +440,12 @@ function Conflict({
         >
           Compare
         </button>
-        <button type="button" className={controls.secondary} onClick={onSaveOver} disabled={busy}>
+        <button
+          type="button"
+          className={controls.secondary}
+          onClick={onSaveOver}
+          disabled={busy || unexplained}
+        >
           Save over it
         </button>
         <button type="button" className={controls.button} onClick={onDiscard} disabled={busy}>

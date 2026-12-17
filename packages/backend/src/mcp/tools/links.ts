@@ -33,7 +33,7 @@ export const linkTools: ToolDef[] = [
     name: "memory_link",
     title: "Link two memories",
     description:
-      "Connect two memories as related, superseding, derived from, or conflicting. supersedes: the old memory drops out of search and briefings but stays in history; it comes back if the newer one is archived or the link is removed. conflicts_with (either order): two memories claim different things and you cannot tell which is right. Search and the briefing show both: tell the user and ask which is right, never pick silently. For a tracked dispute use memory_review after the user decides. Otherwise link the winner with supersedes, or memory_unlink if they do not conflict.",
+      "Connect a memory to another memory, session, document, handoff, skill or attachment. supersedes: the old memory leaves search and briefings but stays in history, and returns if the newer one is archived or the link removed. conflicts_with (either order): two claims disagree and you cannot tell which is right; tell the user and ask, never pick silently, then use memory_review or link the winner with supersedes. depends_on: the memory relies on another and is flagged when that one evolves. supports: evidence for the memory. Linking again records the target's current version.",
     input: linkInput,
     op: linkMemories,
     writes: true,

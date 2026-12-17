@@ -6,6 +6,7 @@ import type {
   HostRequest,
   LinkView,
   Memory,
+  MemoryTrace,
   MemoryVersion,
 } from "@kepler/backend/protocol";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -103,6 +104,8 @@ class Store {
   memories = new Map<string, Memory>();
   versions = new Map<string, MemoryVersion[]>();
   links: { from: string; to: string; kind: LinkView["kind"] }[] = [];
+  /** What memoryTrace answers, by memory; none answers null, as an unknown call does. */
+  traces = new Map<string, MemoryTrace>();
   /** Where the changes go: the host the app is attached to now. */
   host: FakeHost | null = null;
 
@@ -124,6 +127,9 @@ class Store {
       archived: m.archived,
       changedBy: by,
       reason,
+      change: "revision",
+      sessionId: null,
+      attribution: null,
       createdAt: m.updatedAt,
     });
     this.versions.set(m.id, list);
@@ -187,6 +193,7 @@ class Store {
         };
       },
       memoryHistory: ({ id }: P) => this.versions.get(id) ?? [],
+      memoryTrace: ({ id }: P) => this.traces.get(id) ?? null,
       updateMemory: (p: P) => {
         const current = this.get(p.id);
         if (p.expected_updated_at !== undefined && p.expected_updated_at !== current.updatedAt) {
@@ -244,6 +251,11 @@ class Store {
         this.links.push(p);
         linked(p.from);
         return this.linksOf(p.from).find((l) => l.id === p.to);
+      },
+      restoreLinks: (p: { links: { from: string; to: string; kind: LinkView["kind"] }[] }) => {
+        for (const l of p.links) this.links.push(l);
+        for (const l of p.links) linked(l.from);
+        return { restored: p.links.length };
       },
       unlinkMemories: (p: { from: string; to: string }) => {
         const before = this.links.length;
@@ -460,10 +472,12 @@ describe("editing in place", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(shown().editing).toBe("none"));
+    // Better wording is the kind of change unless the user picks another.
     expect(host.last("updateMemory")).toEqual({
       id: "m1",
       body: "Uống mỗi sáng ☕ nhé",
       reason: "sửa lỗi",
+      change: "revision",
       expected_updated_at: T0,
     });
     expect(await screen.findByText("Uống mỗi sáng ☕ nhé")).toBeTruthy();
@@ -763,6 +777,210 @@ describe("editing in place", () => {
   });
 });
 
+describe("kind of change", () => {
+  const save = () => screen.getByRole("button", { name: "Save" });
+
+  it("starts on Better wording, with the why optional", async () => {
+    seed().start();
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "Cà phê sữa đá" });
+    await user.keyboard("e");
+    const group = screen.getByRole("radiogroup", { name: "Kind of change" });
+    const choices = within(group).getAllByRole("radio");
+    expect(choices.map((r) => r.getAttribute("value"))).toEqual(["revision", "evolution"]);
+    expect(within(group).getByRole("radio", { name: "Better wording" })).toHaveProperty(
+      "checked",
+      true,
+    );
+    expect(screen.getByPlaceholderText("Why (optional)")).toBeTruthy();
+    // The reason stays a one-line field: the panel's only textarea is the memory's text.
+    expect(document.querySelectorAll("aside textarea")).toHaveLength(1);
+  });
+
+  it("The answer changed needs a reason before Save, then saves an evolution with it", async () => {
+    const store = seed();
+    const host = store.start();
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "Cà phê sữa đá" });
+    await user.keyboard("e");
+    await user.clear(bodyBox());
+    await user.type(bodyBox(), "Trà đá mỗi sáng");
+    await user.click(screen.getByRole("radio", { name: "The answer changed" }));
+    expect(save()).toHaveProperty("disabled", true);
+    const why = screen.getByPlaceholderText("What changed (needed)");
+    expect(why.getAttribute("aria-required")).toBe("true");
+    await user.type(why, "   ");
+    expect(save()).toHaveProperty("disabled", true);
+    await user.type(why, "Switched to tea");
+    expect(save()).toHaveProperty("disabled", false);
+    await user.click(save());
+    await waitFor(() =>
+      expect(host.last("updateMemory")).toEqual({
+        id: "m1",
+        body: "Trà đá mỗi sáng",
+        reason: "Switched to tea",
+        change: "evolution",
+        expected_updated_at: T0,
+      }),
+    );
+    // Back to Better wording, the why is optional again.
+    await user.keyboard("e");
+    await user.click(screen.getByRole("radio", { name: "The answer changed" }));
+    await user.click(screen.getByRole("radio", { name: "Better wording" }));
+    expect(screen.getByPlaceholderText("Why (optional)")).toBeTruthy();
+  });
+
+  it("The answer changed with the text unchanged says so instead of closing", async () => {
+    const store = seed();
+    const host = store.start();
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "Cà phê sữa đá" });
+    await user.keyboard("e");
+    await user.click(screen.getByRole("radio", { name: "The answer changed" }));
+    await user.type(screen.getByPlaceholderText("What changed (needed)"), "Switched to tea");
+    await user.click(save());
+    expect(
+      await screen.findByText(
+        "The text is the same. Change it to the new answer, or choose Better wording.",
+      ),
+    ).toBeTruthy();
+    expect(shown().editing).toBe("existing");
+    expect(host.last("updateMemory")).toBeUndefined();
+  });
+
+  it("Save over it waits for the reason too", async () => {
+    const store = seed();
+    store.start();
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "Cà phê sữa đá" });
+    await user.keyboard("e");
+    await user.clear(bodyBox());
+    await user.type(bodyBox(), "Trà đá mỗi sáng");
+    await user.click(screen.getByRole("radio", { name: "The answer changed" }));
+    const why = screen.getByPlaceholderText("What changed (needed)");
+    await user.type(why, "Switched to tea");
+    store.change("m1", { body: "Uống mỗi sáng 🍵" }, "claude-code", null, false);
+    await user.click(save());
+    const over = await screen.findByRole("button", { name: "Save over it" });
+    expect(over).toHaveProperty("disabled", false);
+    await user.clear(why);
+    expect(over).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Discard draft" })).toHaveProperty("disabled", false);
+  });
+
+  it("the choice is kept with the draft", async () => {
+    seed().start();
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { name: "Cà phê sữa đá" });
+    await user.keyboard("e");
+    await user.type(bodyBox(), "!");
+    await user.click(screen.getByRole("radio", { name: "The answer changed" }));
+    expect(loadDraft("m1")?.change).toBe("evolution");
+  });
+});
+
+describe("from the session", () => {
+  type Traced = NonNullable<MemoryTrace["sessions"]>[number];
+  const traced = (
+    id: string,
+    title: string,
+    versions: number[],
+    skills: Traced["skills"] = [],
+  ) => ({
+    id,
+    title,
+    client: "claude-code",
+    versions,
+    attribution: "explicit" as const,
+    skills,
+    briefings: [],
+    commits: [],
+  });
+  const skill = (name: string, version: number | null) => ({
+    name,
+    skillId: null,
+    version,
+    invokedAt: T0,
+  });
+  const trace = (sessions: Traced[]): MemoryTrace => ({
+    id: "m2",
+    title: "Morning routine",
+    version: 1,
+    atVersion: null,
+    sessions,
+  });
+
+  it("without a saved-in session, shows the newest version’s session and the skills it used", async () => {
+    const store = seed();
+    store.traces.set(
+      "m2",
+      trace([
+        traced("s8", "Older session", [1]),
+        traced(
+          "s9",
+          "Release planning",
+          [2],
+          [skill("probe-skill", 1), skill("other-skill", null), skill("probe-skill", 1)],
+        ),
+      ]),
+    );
+    store.start();
+    const user = userEvent.setup();
+    renderApp({ selectedMemoryId: "m2" });
+    const line = await screen.findByText(/From the session/);
+    expect(line.textContent).toBe("From the session Release planning");
+    const toggle = screen.getByRole("button", { name: "Skills used, 2" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("list", { name: "Skills used" })).toBeNull();
+    await user.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const skills = screen.getByRole("list", { name: "Skills used" });
+    // Each skill once, in the order it was first used; the item says only that.
+    expect(
+      within(skills)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["probe-skill, version 1", "other-skill, version unknown"]);
+    // The session itself opens in the Sessions sheet, as before.
+    expect(screen.getByRole("button", { name: "Release planning" })).toBeTruthy();
+  });
+
+  it("the session it was saved in wins, with that session’s skills", async () => {
+    const store = seed();
+    store.traces.set("m1", {
+      ...trace([
+        traced("s1", "Planning the café", [1], [skill("brainstorm", 3)]),
+        traced("s9", "Later", [2]),
+      ]),
+      id: "m1",
+    });
+    store.start();
+    renderApp();
+    const line = await screen.findByText(/From the session/);
+    expect(line.textContent).toBe("From the session Planning the café");
+    expect(await screen.findByRole("button", { name: "Skills used, 1" })).toBeTruthy();
+  });
+
+  it("a session that used no skills has no toggle, and no session means no line", async () => {
+    const store = seed();
+    store.start();
+    renderApp();
+    expect((await screen.findByText(/From the session/)).textContent).toBe(
+      "From the session Planning the café",
+    );
+    expect(screen.queryByRole("button", { name: /Skills used/ })).toBeNull();
+    cleanup();
+    renderApp({ selectedMemoryId: "m3" });
+    await screen.findByRole("heading", { name: "Coffee order" });
+    expect(screen.queryByText(/From the session/)).toBeNull();
+  });
+});
+
 describe("history", () => {
   it("history lists versions with who and when; Compare shows diffWords; Restore calls restoreMemoryVersion", async () => {
     const store = seed();
@@ -975,7 +1193,7 @@ describe("links", () => {
     );
   });
 
-  it("removing a link has an Undo that puts it back with its kind (UI-17)", async () => {
+  it("removing a link has an Undo that puts it back with its kind and its recorded stamp (UI-17)", async () => {
     const store = seed();
     const host = store.start();
     const user = userEvent.setup();
@@ -985,9 +1203,14 @@ describe("links", () => {
     await waitFor(() => expect(host.last("unlinkMemories")).toEqual({ from: "m1", to: "m2" }));
     const toast = await screen.findByRole("status", { name: "Undo" });
     await user.click(within(toast).getByRole("button", { name: "Undo" }));
+    // restoreLinks, not linkMemories: linking again would record the target's state now.
     await waitFor(() =>
-      expect(host.last("linkMemories")).toEqual({ from: "m1", to: "m2", kind: "related" }),
+      expect(host.last("restoreLinks")).toEqual({
+        links: [{ from: "m1", to: "m2", kind: "related" }],
+      }),
     );
+    expect(host.last("linkMemories")).toBeUndefined();
+    expect(await screen.findByRole("button", { name: "Morning routine" })).toBeTruthy();
   });
 
   it("Esc in the link picker gives the focus back to Add link (UI-41)", async () => {

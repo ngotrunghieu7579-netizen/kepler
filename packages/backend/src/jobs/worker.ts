@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import os from "node:os";
-import { captureHandler } from "../capture/capture.js";
+import { captureHandler, scanSessionHandler } from "../capture/capture.js";
 import { sweepIfDue } from "../capture/sweep.js";
 import { checkConflicts } from "../contradictions/handler.js";
 import { paused as detectorPaused } from "../contradictions/settings.js";
@@ -12,6 +12,7 @@ import { embedHandlers, requeueIfModelChanged } from "../embed/handlers.js";
 import { embedderAvailable } from "../embed/model.js";
 import { appendLog } from "../logs.js";
 import { backupIfDue } from "../ops-app-only/backup.js";
+import { recordReferenceHandler } from "../ops-app-only/reference-records.js";
 import { skillHandlers } from "../skills/handlers.js";
 import { summarizeHandler } from "../summarize/handler.js";
 import { acquireLease, holderAlive, readLease, releaseLease, renewLease } from "./lease.js";
@@ -382,6 +383,8 @@ export async function runWorkerCli(options: { keplerScript: string }): Promise<D
         // The same process runs captures and summaries: only skill jobs run at a lower priority.
         embed_skill: atLowPriority(skillHandlers.embed_skill),
         review_skill: atLowPriority(skillHandlers.review_skill),
+        record_reference: recordReferenceHandler,
+        scan_session: atLowPriority(scanSessionHandler),
       },
       lingerMs: lingerMsFromEnv(),
       // The daily backup happens with the window closed too: every worker checks it, under the lease.

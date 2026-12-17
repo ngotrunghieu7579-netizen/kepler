@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { liveConflicts } from "../db/conflicts.js";
+import { dependencyChanged } from "../db/dependencies.js";
 import type { Store } from "../db/open.js";
 import { instruction, reviewWarnings } from "../db/reviews.js";
 import { liveReplacers } from "../db/supersedes.js";
@@ -17,6 +18,7 @@ import {
   type MemoryCandidate,
   type SearchFilter,
 } from "../search/fts.js";
+
 import { embedQuery } from "../search/query-vector.js";
 import { boost, rrf } from "../search/rank.js";
 import { vectorChunks, vectorMemories } from "../search/vector.js";
@@ -146,6 +148,7 @@ export async function searchMemory(
   const conflicts = liveConflicts(store.db, shown);
   const pending = reviewWarnings(store.db, shown);
   const disputed = new Set(pending.flatMap((r) => [r.a, r.b]));
+  const changed = dependencyChanged(store.db, shown);
   const notified = new Set<string>();
   // Secondary topics (issue #29): a memory hit names its home topic and the others it is in.
   const labels = topicLabels(
@@ -161,6 +164,7 @@ export async function searchMemory(
     if (h.type === "document") continue;
     const memoryId = memoryIdOf.get(h.id) ?? h.id;
     if (disputed.has(memoryId)) Object.assign(h, { disputed: true });
+    if (changed.has(memoryId)) Object.assign(h, { dependencyChanged: true });
     const reviews = pending
       .slice(0, 3)
       .filter((p) => (p.a === memoryId || p.b === memoryId) && !notified.has(p.id));

@@ -74,6 +74,7 @@ import {
 } from "../ops/sessions.js";
 import { getSkill, listSkills, searchSkills, setSkillCategory, skillStats } from "../ops/skills.js";
 import { editTopic, listTopics } from "../ops/topics.js";
+import { memoryTrace } from "../ops/trace.js";
 import {
   backupIfDue,
   backupNow,
@@ -114,6 +115,11 @@ import {
   summarizeAgain,
 } from "../ops-app-only/jobs.js";
 import { deleteMemoryForever } from "../ops-app-only/memory.js";
+import {
+  memoryAttachmentPart,
+  refreshReferences,
+  restoreLinks,
+} from "../ops-app-only/memory-references.js";
 import {
   archiveSkill,
   deleteSkillForever,
@@ -347,9 +353,14 @@ const methods: MethodTable = {
   archiveMemory: queuesJobs(({ store }, p) => forgetMemory(store, CALLER, p)),
   restoreMemory: queuesJobs(({ store }, p) => restoreMemory(store, CALLER, p)),
   memoryHistory: ({ store }, p) => memoryHistory(store, CALLER, p),
+  // Outside any MCP call scope, so local files are checked: they are the user's own.
+  memoryTrace: ({ store }, p) => memoryTrace(store, CALLER, p),
+  memoryAttachmentPart: ({ store }, p) => memoryAttachmentPart(store, p),
+  refreshReferences: async ({ store }, p) => refreshReferences(store, p),
   restoreMemoryVersion: queuesJobs(({ store }, p) => restoreMemoryVersion(store, CALLER, p)),
   linkMemories: ({ store }, p) => linkMemories(store, CALLER, p),
   unlinkMemories: ({ store }, p) => unlinkMemories(store, CALLER, p),
+  restoreLinks: ({ store }, p) => restoreLinks(store, CALLER, p),
   detectorStatus: ({ store }) => detectorStatus(store),
   selectDetector: async ({ store, kick }, p) => {
     await selectDetector(store, p);

@@ -54,10 +54,44 @@
   box-shadow: var(--recess-focus);
 }
 
-/* Bleeds like the fields above, so the three text starts line up. */
+/* The kind of change, then the why beside it (under it when the panel is narrow). Bleeds like the
+   fields above, so the three text starts line up. */
 .why {
-  display: block;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
   margin: 0 -10px;
+}
+
+.changeKind {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 0 10px;
+}
+
+/* A native radio: its checked dot is the accent (base.css), the chosen words are brighter. */
+.changeOption {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+
+.changeOption:has(input:checked) {
+  color: var(--text);
+}
+
+.changeOption input {
+  margin: 0;
+}
+
+.reason {
+  display: block;
+  flex: 1 1 220px;
+  min-width: 0;
 }
 
 .fields {

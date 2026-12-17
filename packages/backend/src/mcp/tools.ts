@@ -12,6 +12,7 @@ import { z } from "zod";
 import { NewerSchemaError, type Store } from "../db/open.js";
 import { editDistance } from "../db/project-rows.js";
 import { KeplerError } from "../errors.js";
+import { type CallScope, callScope, runInCallScope } from "../provenance/scope.js";
 import type { Caller } from "../types.js";
 import { describeFields } from "./tools/handoffs.js";
 
@@ -202,6 +203,19 @@ export interface RegisterOptions {
    * memory_save drops pinned and force, and a headless run should not stumble on them.
    */
   strict?: boolean;
+  /**
+   * The provenance scope of one call, built afresh for each: the automatic session and the
+   * connection's local-path access. The call's own tool use id is added here, from its `_meta`.
+   */
+  scope?: () => Omit<CallScope, "toolUseId">;
+}
+
+/** Claude Code's id for this tool call, `_meta["claudecode/toolUseId"]`, when it is text. */
+function toolUseIdOf(params: { _meta?: unknown }): string | null {
+  const meta = params._meta;
+  if (!meta || typeof meta !== "object") return null;
+  const id = (meta as Record<string, unknown>)["claudecode/toolUseId"];
+  return typeof id === "string" && id ? id : null;
 }
 
 export function registerTools(
@@ -210,7 +224,7 @@ export function registerTools(
   caller: () => Caller,
   defs: ToolDef[],
   onWrite: () => void,
-  { strict = true }: RegisterOptions = {},
+  { strict = true, scope = callScope }: RegisterOptions = {},
 ): void {
   const raw = server.server;
   const byName = new Map(defs.map((d) => [d.name, d]));
@@ -224,7 +238,7 @@ export function registerTools(
     if (!raw.getClientVersion()) {
       throw new McpError(ErrorCode.InvalidRequest, "Send initialize before calling a tool.");
     }
-    const p = (params ?? {}) as { name?: unknown; arguments?: unknown };
+    const p = (params ?? {}) as { name?: unknown; arguments?: unknown; _meta?: unknown };
     if (typeof params !== "object" || params === null || typeof p.name !== "string") {
       return refusal("A tool call needs params with the tool's name and its arguments.");
     }
@@ -250,7 +264,19 @@ export function registerTools(
           }
         : refusal(errorText(parsed.error));
     try {
-      let result = await def.op(store, caller(), parsed.data);
+      const who = caller();
+      // Only Claude Code's own calls: the summarizer's `claude -p` sends one too, but its
+      // transcript is never captured, so its writes could never be confirmed.
+      const toolUseId = who === "claude-code" ? toolUseIdOf(p) : null;
+      const found = scope();
+      // A Claude Code call without a tool id gets no automatic session: only a tool id lets the
+      // capture guard check the stamp against the transcript. An explicit session_id still works.
+      const callProvenance: CallScope = {
+        ...found,
+        automaticSession: who === "claude-code" && !toolUseId ? null : found.automaticSession,
+        toolUseId,
+      };
+      let result = await runInCallScope(callProvenance, () => def.op(store, who, parsed.data));
       if (def.writes) {
         try {
           onWrite(); // the write is committed; a failed worker start must not fail the call

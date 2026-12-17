@@ -65,5 +65,10 @@ export function linkLabel(link: LinkView): string {
       return link.direction === "out" ? "Derived from" : "Source of";
     case "conflicts_with":
       return "Conflicts with";
+    case "depends_on":
+      return link.direction === "out" ? "Depends on" : "Needed by";
+    case "supports":
+      // A supports link points from a memory to its evidence.
+      return link.direction === "out" ? "Supported by" : "Supports";
   }
 }

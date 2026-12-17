@@ -34,7 +34,7 @@
 }
 
 /* Compare and Restore are quiet chips; an open Compare is the chosen one (controls' own). */
-.version button:not([aria-expanded="true"]) {
+.actions button:not([aria-expanded="true"]) {
   background: var(--tint-1);
   color: var(--text);
   box-shadow:
@@ -42,19 +42,19 @@
     0 0 0 var(--line-width) var(--edge-2);
 }
 
-.version button:disabled {
+.actions button:disabled {
   background: transparent;
   box-shadow: none;
 }
 
-.version button:not([aria-expanded="true"]):hover:not(:disabled) {
+.actions button:not([aria-expanded="true"]):hover:not(:disabled) {
   background: var(--raised);
   box-shadow:
     var(--rim-top),
     0 0 0 var(--line-width) var(--edge-3);
 }
 
-.version button[aria-expanded="true"] {
+.actions button[aria-expanded="true"] {
   background: var(--raised);
   color: var(--text);
   box-shadow:
@@ -102,6 +102,93 @@
   font-size: 14px;
   font-style: italic;
   line-height: 1.45;
+}
+
+/* An evolution, the answer itself changed: the word, after a small filled dot. Revisions have none. */
+.changed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--text);
+}
+
+/* Where a timeline entry came from, and what arrived with it. */
+.context {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.inlineLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font-size: inherit;
+  text-align: start;
+  text-decoration: underline 1px var(--accent-line);
+  text-underline-offset: 3px;
+}
+
+/* A link is the accent with a faint accent underline at rest; both brighten on hover. */
+.inlineLink:hover {
+  color: var(--accent-strong);
+  text-decoration-color: var(--accent-strong);
+}
+
+/* The revisions between two entries, folded into the later one. */
+.fold {
+  margin-top: 6px;
+}
+
+.foldButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: -6px;
+  padding: 4px 8px 4px 6px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.foldButton:hover {
+  background: var(--tint-2);
+  color: var(--text);
+}
+
+.chevron {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 12px;
+  color: var(--muted);
+}
+
+.chevron[data-open] {
+  transform: rotate(90deg);
+}
+
+/* Unfolded: the revisions sit in a well under the entry, each with its own Compare and Restore. */
+.revisions {
+  margin: 6px 0 0;
+  padding: 0 4px;
+  list-style: none;
+  border-radius: var(--radius-card);
+  background: var(--well);
+  box-shadow: var(--recess);
 }
 
 .compare {
@@ -155,12 +242,18 @@
 @media (forced-colors: active) {
   .list,
   .compare,
-  .version button:not([aria-expanded="true"]):not(:focus-visible) {
+  .revisions,
+  .actions button:not([aria-expanded="true"]):not(:focus-visible) {
     outline: 1px solid ButtonText;
   }
 
+  /* The evolution's dot is a fill, which forced colours would drop. */
+  .dot {
+    background: CanvasText;
+  }
+
   .current,
-  .version button[aria-expanded="true"]:not(:focus-visible) {
+  .actions button[aria-expanded="true"]:not(:focus-visible) {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }

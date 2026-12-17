@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { type Store, writeTx } from "../db/open.js";
 import { findProject } from "../db/project-rows.js";
 import { KeplerError } from "../errors.js";
+import { attachmentReferenced } from "../references/referenced.js";
 import {
   type Detail,
   type EventRow,
@@ -421,13 +422,13 @@ export function deleteArchived(c: Context, i: Check) {
     const refs = c.store.db
       .prepare("select attachment_id from handoff_attachment where handoff_id=?")
       .pluck()
-      .all(d.id);
+      .all(d.id) as string[];
     c.store.db.prepare("delete from handoff where id=?").run(d.id);
-    c.store.db
-      .prepare(`delete from attachment where kind in ('local','url')
-      and id in (select value from json_each(?))
-      and not exists (select 1 from handoff_attachment where attachment_id=attachment.id)`)
-      .run(JSON.stringify(refs));
+    // A URL or path another handoff or any memory still cites (now or in its history) stays.
+    const drop = c.store.db.prepare(
+      "delete from attachment where id=? and kind in ('local','url')",
+    );
+    for (const ref of refs) if (!attachmentReferenced(c.store.db, ref)) drop.run(ref);
     return { id: d.id };
   });
 }

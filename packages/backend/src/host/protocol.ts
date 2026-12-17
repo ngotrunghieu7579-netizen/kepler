@@ -50,6 +50,7 @@ import type {
   ForgetMemoryInput,
   ListMemoriesInput,
   ListMemoryRowsInput,
+  MemoryHistoryInput,
   MemoryIdInput,
   MemoryListRow,
   RestoreMemoryVersionInput,
@@ -88,6 +89,7 @@ import type {
   SkillVersionInfo,
 } from "../ops/skills.js";
 import type { EditTopicInput, listTopics, TopicResult } from "../ops/topics.js";
+import type { MemoryTraceInput } from "../ops/trace.js";
 import type {
   BackupInfo,
   BackupSettingsInput,
@@ -113,6 +115,12 @@ import type { ExportInput } from "../ops-app-only/export.js";
 import type { ImportStatus, OutboundEntry, OutboundLogInput } from "../ops-app-only/import.js";
 import type { JobStatus, SessionJobInput } from "../ops-app-only/jobs.js";
 import type { DeleteMemoryForeverInput } from "../ops-app-only/memory.js";
+import type {
+  AttachmentPart,
+  MemoryAttachmentPartInput,
+  RefreshReferencesInput,
+  RestoreLinksInput,
+} from "../ops-app-only/memory-references.js";
 import type { SkillRefInput, SkillResync } from "../ops-app-only/skills.js";
 import type {
   MemoryNeighbours,
@@ -134,6 +142,7 @@ import type {
   LinkView,
   Memory,
   MemoryDetail,
+  MemoryTrace,
   MemoryVersion,
   Project,
   ProjectRamp,
@@ -144,6 +153,7 @@ import type {
 
 export type {
   ApplyConnectionInput,
+  AttachmentPart,
   BackupConfig,
   BackupInfo,
   BackupSettingsInput,
@@ -193,9 +203,12 @@ export type {
   ListSessionRowsInput,
   Memory,
   MemoryDetail,
+  MemoryHistoryInput,
   MemoryIdInput,
   MemoryListRow,
   MemoryNeighbours,
+  MemoryTrace,
+  MemoryTraceInput,
   MemoryVersion,
   MergeMemoriesInput,
   ModelHealth,
@@ -274,10 +287,18 @@ export interface HostApi {
   updateMemory(params: UpdateMemoryInput): Memory;
   archiveMemory(params: ForgetMemoryInput): Memory;
   restoreMemory(params: MemoryIdInput): Memory;
-  memoryHistory(params: MemoryIdInput): MemoryVersion[];
+  memoryHistory(params: MemoryHistoryInput): MemoryVersion[];
+  /** Evolutions, references (when recorded and now) and sessions, now or at a version. */
+  memoryTrace(params: MemoryTraceInput): MemoryTrace;
+  /** Up to 1 MiB of a stored file the memory cited at any version, base64. */
+  memoryAttachmentPart(params: MemoryAttachmentPartInput): AttachmentPart;
+  /** Re-checks the memory's PRs under the GitHub policy; how many were checked. */
+  refreshReferences(params: RefreshReferencesInput): Promise<{ checked: number }>;
   restoreMemoryVersion(params: RestoreMemoryVersionInput): Memory;
   linkMemories(params: LinkMemoriesInput): LinkView;
   unlinkMemories(params: UnlinkMemoriesInput): { removed: number };
+  /** The undo of a removal: each link back with its last recorded stamp, not today's. App only. */
+  restoreLinks(params: RestoreLinksInput): { restored: number };
   mergeMemories(params: MergeMemoriesInput): Memory;
   reviewCounts(params: NoParams): ReturnType<typeof reviewCounts>;
   reviewPage(params: { offset: number }): ReturnType<typeof reviewPage>;

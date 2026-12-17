@@ -191,9 +191,11 @@ export function LabelDriver({ scene, registry }: { scene: SpaceScene; registry: 
 
   useEffect(() => {
     devHook().moons = () =>
-      scene.moons.map(({ x, z, title, projectId }) => ({
+      scene.moons.map(({ id, x, z, title, projectId, dependencyChanged }) => ({
+        id,
         ...orbitClock.at(projectId, x, z),
         title,
+        dependencyChanged: dependencyChanged === true,
       }));
     devHook().planets = () =>
       scene.planets.map(({ projectId, name, x, z, radius }) => ({

@@ -1,5 +1,6 @@
 // Plain reads of the memory table. No zod, no ops: the session-start hook uses this directly.
-import type { Caller, Memory, MemoryVersion } from "../types.js";
+import { versionProvenance } from "../provenance/scope.js";
+import type { Attribution, Caller, ChangeTag, Memory, MemoryVersion } from "../types.js";
 import type { Db } from "./connection.js";
 
 interface MemoryRow {
@@ -62,26 +63,51 @@ export function getMemory(db: Db, id: string): Memory | undefined {
   return row ? rowToMemory(row) : undefined;
 }
 
-/** Appends the next history version from the memory's current row. Runs inside the caller's transaction. */
+/**
+ * Appends the next history version from the memory's current row, stamped with the call's
+ * provenance (session, attribution, tool use id; all null in the app). Runs inside the caller's transaction.
+ */
 export function writeVersion(
   db: Db,
   memoryId: string,
   caller: Caller,
   reason: string | null,
+  change: ChangeTag = "revision",
 ): void {
   db.prepare(
     `insert into memory_version
-       (memory_id, version, title, body, kind, scope, project_id, pinned, archived, changed_by, reason, created_at)
+       (memory_id, version, title, body, kind, scope, project_id, pinned, archived, changed_by, reason, change, session_id, attribution, tool_use_id, created_at)
      select m.id, (select coalesce(max(version), 0) + 1 from memory_version where memory_id = m.id),
-            m.title, m.body, m.kind, m.scope, m.project_id, m.pinned, m.archived, :caller, :reason, :now
+            m.title, m.body, m.kind, m.scope, m.project_id, m.pinned, m.archived, :caller, :reason, :change, :sessionId, :attribution, :toolUseId, :now
      from memory m where m.id = :id`,
-  ).run({ id: memoryId, caller, reason, now: new Date().toISOString() });
+  ).run({
+    id: memoryId,
+    caller,
+    reason,
+    change,
+    ...versionProvenance(),
+    now: new Date().toISOString(),
+  });
 }
 
-export function listVersions(db: Db, memoryId: string): MemoryVersion[] {
+/** Oldest first; every version unless filtered by change or paged by offset and limit. */
+export function listVersions(
+  db: Db,
+  memoryId: string,
+  page: { change?: ChangeTag; offset?: number; limit?: number } = {},
+): MemoryVersion[] {
   const rows = db
-    .prepare("select * from memory_version where memory_id = ? order by version")
-    .all(memoryId) as {
+    .prepare(
+      `select * from memory_version where memory_id = ? and (? is null or change = ?)
+        order by version limit ? offset ?`,
+    )
+    .all(
+      memoryId,
+      page.change ?? null,
+      page.change ?? null,
+      page.limit ?? -1,
+      page.offset ?? 0,
+    ) as {
     version: number;
     title: string;
     body: string;
@@ -91,6 +117,9 @@ export function listVersions(db: Db, memoryId: string): MemoryVersion[] {
     archived: 0 | 1;
     changed_by: Caller;
     reason: string | null;
+    change: ChangeTag;
+    session_id: string | null;
+    attribution: Attribution | null;
     created_at: string;
   }[];
   return rows.map((r) => ({
@@ -103,6 +132,9 @@ export function listVersions(db: Db, memoryId: string): MemoryVersion[] {
     archived: r.archived === 1,
     changedBy: r.changed_by,
     reason: r.reason,
+    change: r.change,
+    sessionId: r.session_id,
+    attribution: r.attribution,
     createdAt: r.created_at,
   }));
 }

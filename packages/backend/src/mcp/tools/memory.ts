@@ -1,4 +1,5 @@
 import { selectedModel } from "../../db/reviews.js";
+import { traceHint } from "../../db/trace-rows.js";
 import { embedderAvailable } from "../../embed/model.js";
 import { getBriefing, getBriefingInput } from "../../ops/briefing.js";
 import { keplerStats, keplerStatsInput } from "../../ops/counts.js";
@@ -10,6 +11,7 @@ import {
   getMemoryDetail,
   idInput,
   memoryHistory,
+  memoryHistoryInput,
   restoreMemory,
   restoreMemoryVersion,
   restoreVersionInput,
@@ -21,6 +23,7 @@ import {
   updateMemoryInput,
 } from "../../ops/memory.js";
 import { searchMemory, searchMemoryInput } from "../../ops/search.js";
+import { memoryTrace, memoryTraceInput } from "../../ops/trace.js";
 import { defineTool, type ToolDef } from "../tools.js";
 import { archivedMemoriesNote, archivedProjectNote, notes } from "./notes.js";
 
@@ -76,12 +79,14 @@ export const memoryTools: ToolDef[] = [
     input: idInput,
     op: getMemoryDetail,
     writes: false,
+    // At most one line, and only when there is more than memory_get shows.
+    note: (store, input) => traceHint(store.db, input.id),
   }),
   defineTool({
     name: "memory_save",
     title: "Save a memory",
     description:
-      "Save one thing worth remembering across sessions and clients: a fact about the user, a preference, a decision and why, or the outcome of a task. One idea per memory. Pass topic as a short subject hint, ideally an existing name from topic_list: Kepler files the memory under a matching topic or leaves it loose, never creates one, and says which in the result. Search first; if a near-duplicate exists the result says so, and you can pass force to save anyway.",
+      "Save one thing worth remembering across sessions and clients: a fact about the user, a preference, a decision and why, or the outcome of a task. One idea per memory. Pass topic as a short subject hint, ideally an existing name from topic_list: Kepler files the memory under a matching topic or leaves it loose, never creates one, and says which in the result. Search first; if a near-duplicate exists the result says so, and you can pass force to save anyway. Optionally pass references for evidence: memories, documents, PRs, commits, files or links.",
     input: saveMemoryInput,
     op: saveMemory,
     writes: true,
@@ -102,7 +107,7 @@ export const memoryTools: ToolDef[] = [
     name: "memory_update",
     title: "Update a memory",
     description:
-      "Change a memory's title, body, kind or project when it is out of date or wrong. Preserve conflicting claims until the user decides. Earlier versions stay in history.",
+      "Change a memory's title, body, kind or project. Same question, better wording: a revision (the default). Same question, new answer (a decision changed, the product moved on, a reversal): pass change evolution with a reason. A different question: save a new memory. Two memories answering one question: memory_merge. A newer independent memory replacing an older one: memory_link supersedes. One memory split in two: a new memory linked derived_from. Preserve conflicting claims until the user decides. Earlier versions stay in history.",
     input: updateMemoryInput,
     op: updateMemory,
     writes: true,
@@ -154,9 +159,18 @@ export const memoryTools: ToolDef[] = [
     name: "memory_history",
     title: "Show a memory's history",
     description:
-      "List the earlier versions of a memory with who changed it and when. Use it to see why a memory reads as it does before changing it or restoring a version.",
-    input: idInput,
+      "List the earlier versions of a memory with who changed it and when. Use it to see why a memory reads as it does before changing it or restoring a version. Pass change evolution to see only the versions where the answer changed, and offset and limit to page.",
+    input: memoryHistoryInput,
     op: memoryHistory,
+    writes: false,
+  }),
+  defineTool({
+    name: "memory_trace",
+    title: "Trace a memory",
+    description:
+      "See how a memory came to be: its evolutions (versions where the answer changed, with reasons), the references it rests on with their state when recorded and now, and the sessions and skills behind its versions. Pass at_version to rebuild what it said and cited then. Use it when memory_get notes there is more, or before relying on a memory whose dependency changed: that reference carries dependencyChanged.",
+    input: memoryTraceInput,
+    op: memoryTrace,
     writes: false,
   }),
   defineTool({

@@ -25,10 +25,22 @@ import { embed, embedderAvailable } from "../embed/model.js";
 import { KeplerError } from "../errors.js";
 import { enqueue } from "../jobs/queue.js";
 import { appendLog } from "../logs.js";
+import { attribute } from "../provenance/attribute.js";
+import { type VersionProvenance, withVersionProvenance } from "../provenance/scope.js";
+import {
+  applyReferences,
+  discardReferences,
+  type PreparedReference,
+  prepareReferences,
+  projectRepoDir,
+  referencesSchema,
+} from "../references/input.js";
+import { linkKindSchema } from "../references/link-kinds.js";
 import { DUPLICATE_SIMILARITY, nearestMemory } from "../search/vector.js";
 import {
   CALLERS,
   type Caller,
+  type ChangeTag,
   MEMORY_KINDS,
   type Memory,
   type MemoryDetail,
@@ -38,17 +50,14 @@ import {
 import { insertLink, listLinks } from "./links.js";
 import { resolveProject } from "./projects.js";
 
-const linkKindSchema = z
-  .enum(["related", "supersedes", "derived_from", "conflicts_with"])
-  .describe(
-    "related, supersedes (this one replaces the other), derived_from or conflicts_with (this one disagrees with the other)",
-  );
 /** The kind a memory tool may set. The enum lists session_summary too, so say why it is refused (B-20). */
 const KIND_TEXT =
   "fact, preference, decision, event or note. session_summary is written only by session_save_summary";
 const TITLE_TEXT = "A short title on one line; line breaks become spaces";
 const BODY_TEXT = "The memory itself, written to make sense later on its own";
 const MEMORY_ID_TEXT = "The memory's id, from a search, list or briefing";
+const SESSION_ID_TEXT =
+  "The session this comes from, if your client knows its id; Kepler checks it exists. Claude Code sessions are found automatically";
 
 function assertNotSummaryKind(kind: MemoryKind | undefined): void {
   if (kind === "session_summary") {
@@ -107,6 +116,8 @@ export const saveMemoryInput = z.object({
     .optional()
     .describe("Why this is being saved, kept in the history"),
   force: z.boolean().optional().describe("Save even when a near-duplicate exists"),
+  session_id: z.string().trim().min(1).max(200).optional().describe(SESSION_ID_TEXT),
+  references: referencesSchema,
 });
 export type SaveMemoryInput = z.input<typeof saveMemoryInput>;
 
@@ -117,6 +128,8 @@ export type SaveResult =
       topic: TopicPlacement;
       /** Only when also_topics was given: the secondary topics it led to (issue #29). */
       also?: SecondaryPlacement;
+      /** Only when the session_id passed was not the session Kepler found itself. */
+      warning?: string;
     }
   | { status: "duplicate"; existing: Memory; hint: string };
 
@@ -210,6 +223,10 @@ export async function saveMemory(
   const input = saveMemoryInput.parse(raw);
   input.title = oneLine(input.title);
   assertNotSummaryKind(input.kind);
+  // Summarizer mode: the bound session, never one the model names.
+  const { warning, ...provenance }: VersionProvenance & { warning?: string } = boundSessionId
+    ? { sessionId: boundSessionId, attribution: "automatic" }
+    : attribute(store, input.session_id);
   // Also made under force: topic placement needs it even when the duplicate check is skipped.
   let vector: Float32Array | null = null;
   if (vectorCheck && embedderAvailable(store.dataDir)) {
@@ -220,82 +237,111 @@ export async function saveMemory(
       vector = null; // no model right now: the title check still runs, topics match by name only
     }
   }
-  return writeTx(store, () => {
-    let projectId = input.project ? resolveProject(store, input.project).id : null;
-    if (boundSessionId) {
-      const session = store.db
-        .prepare("select project_id from session where id = ?")
-        .get(boundSessionId) as { project_id: string | null } | undefined;
-      if (!session) throw new KeplerError("not_found", `No session with id ${boundSessionId}.`);
-      if (!input.project && input.kind === "decision") projectId = session.project_id;
-    }
-    if (!input.force) {
-      const existing = findDuplicate(store.db, input.title, projectId);
-      if (existing)
-        return {
-          status: "duplicate",
-          existing,
-          hint: boundSessionId ? BOUND_HINT : DUPLICATE_HINT,
-        };
-      // Near-duplicates saved in quick succession aren't caught until embed_memory has run.
-      const near = vector ? nearestMemory(store.db, vector, projectId) : undefined;
-      if (near && near.similarity >= DUPLICATE_SIMILARITY) {
-        const similar = getMemory(store.db, near.id) as Memory;
-        return {
-          status: "duplicate",
-          existing: similar,
-          hint: boundSessionId ? BOUND_HINT : SIMILAR_HINT,
-        };
-      }
-    }
-    const memory = saveMemoryRow(store.db, caller, {
-      title: input.title,
-      body: input.body,
-      kind: input.kind,
-      pinned: input.pinned,
-      projectId,
-      reason: input.reason,
-      sessionId: boundSessionId,
-    });
-    // A savepoint: if placement fails, only it is undone and the memory stays saved, loose.
-    let topic: TopicPlacement;
-    try {
-      topic = store.db.transaction(() =>
-        placeMemory(store.db, {
+  // References are prepared before the write (a file copy cannot run inside it); none means none.
+  let prepared: PreparedReference[] = [];
+  if (input.references?.length) {
+    const refProject = input.project ? resolveProject(store, input.project).id : null;
+    prepared = prepareReferences(
+      store,
+      input.references,
+      projectRepoDir(store.db, refProject),
+      refProject,
+    );
+  }
+  let result: SaveResult;
+  try {
+    result = withVersionProvenance(provenance, () =>
+      writeTx(store, (): SaveResult => {
+        let projectId = input.project ? resolveProject(store, input.project).id : null;
+        if (boundSessionId) {
+          const session = store.db
+            .prepare("select project_id from session where id = ?")
+            .get(boundSessionId) as { project_id: string | null } | undefined;
+          if (!session) throw new KeplerError("not_found", `No session with id ${boundSessionId}.`);
+          if (!input.project && input.kind === "decision") projectId = session.project_id;
+        }
+        if (!input.force) {
+          const existing = findDuplicate(store.db, input.title, projectId);
+          if (existing)
+            return {
+              status: "duplicate",
+              existing,
+              hint: boundSessionId ? BOUND_HINT : DUPLICATE_HINT,
+            };
+          // Near-duplicates saved in quick succession aren't caught until embed_memory has run.
+          const near = vector ? nearestMemory(store.db, vector, projectId) : undefined;
+          if (near && near.similarity >= DUPLICATE_SIMILARITY) {
+            const similar = getMemory(store.db, near.id) as Memory;
+            return {
+              status: "duplicate",
+              existing: similar,
+              hint: boundSessionId ? BOUND_HINT : SIMILAR_HINT,
+            };
+          }
+        }
+        const memory = saveMemoryRow(store.db, caller, {
+          title: input.title,
+          body: input.body,
+          kind: input.kind,
+          pinned: input.pinned,
           projectId,
-          memoryId: memory.id,
-          hint: input.topic,
-          vector,
-          caller,
-        }),
-      )();
-    } catch (error) {
-      appendLog(store.dataDir, "topics.log", `placing ${memory.id} failed: ${String(error)}`);
-      topic = unassigned("failed");
-    }
-    // Its own savepoint, after the home's: a failure here leaves the memory and its home as they are.
-    let also: SecondaryPlacement | undefined;
-    const hints = input.also_topics;
-    if (hints?.length) {
-      try {
-        also = store.db.transaction(() =>
-          fileSecondary(store.db, { projectId, memoryId: memory.id, hints, caller }),
-        )();
-      } catch (error) {
-        appendLog(
-          store.dataDir,
-          "topics.log",
-          `secondary topics for ${memory.id} failed: ${String(error)}`,
-        );
-        also = { filed: [], skipped: hints.map((hint) => ({ hint, reason: "failed" })) };
-      }
-    }
-    if (boundSessionId) insertLink(store.db, caller, memory.id, boundSessionId, "derived_from");
-    for (const link of input.links ?? []) {
-      insertLink(store.db, caller, memory.id, link.to, link.kind);
-    }
-    return { status: "saved", memory, topic, ...(also ? { also } : {}) };
-  });
+          reason: input.reason,
+          sessionId: boundSessionId,
+        });
+        // A savepoint: if placement fails, only it is undone and the memory stays saved, loose.
+        let topic: TopicPlacement;
+        try {
+          topic = store.db.transaction(() =>
+            placeMemory(store.db, {
+              projectId,
+              memoryId: memory.id,
+              hint: input.topic,
+              vector,
+              caller,
+            }),
+          )();
+        } catch (error) {
+          appendLog(store.dataDir, "topics.log", `placing ${memory.id} failed: ${String(error)}`);
+          topic = unassigned("failed");
+        }
+        // Its own savepoint, after the home's: a failure here leaves the memory and its home as they are.
+        let also: SecondaryPlacement | undefined;
+        const hints = input.also_topics;
+        if (hints?.length) {
+          try {
+            also = store.db.transaction(() =>
+              fileSecondary(store.db, { projectId, memoryId: memory.id, hints, caller }),
+            )();
+          } catch (error) {
+            appendLog(
+              store.dataDir,
+              "topics.log",
+              `secondary topics for ${memory.id} failed: ${String(error)}`,
+            );
+            also = { filed: [], skipped: hints.map((hint) => ({ hint, reason: "failed" })) };
+          }
+        }
+        if (boundSessionId) insertLink(store.db, caller, memory.id, boundSessionId, "derived_from");
+        for (const link of input.links ?? []) {
+          insertLink(store.db, caller, memory.id, link.to, link.kind);
+        }
+        applyReferences(store.db, caller, memory.id, prepared, input.reason ?? null);
+        return {
+          status: "saved",
+          memory,
+          topic,
+          ...(also ? { also } : {}),
+          ...(warning ? { warning } : {}),
+        };
+      }),
+    );
+  } catch (e) {
+    discardReferences(prepared);
+    throw e;
+  }
+  // A duplicate stores nothing, so its references' copies go too.
+  if (result.status === "duplicate") discardReferences(prepared);
+  return result;
 }
 
 export const idInput = z.object({ id: z.string().trim().min(1).describe(MEMORY_ID_TEXT) });
@@ -349,6 +395,16 @@ export const updateMemoryInput = idInput.extend({
     .optional()
     .describe("Appears in every briefing; use for lasting facts the user wants always loaded"),
   reason: z.string().trim().max(500).optional().describe("Why it changed, kept in the history"),
+  session_id: z.string().trim().min(1).max(200).optional().describe(SESSION_ID_TEXT),
+  references: referencesSchema.describe(
+    `${referencesSchema.description}. Passing only references adds them to the current version without writing a new one`,
+  ),
+  change: z
+    .enum(["revision", "evolution"])
+    .optional()
+    .describe(
+      "revision (the default): better wording, same answer. evolution: the answer itself changed (decision, product or knowledge moved on); needs reason",
+    ),
   expected_updated_at: z
     .string()
     .optional()
@@ -379,6 +435,7 @@ export function applyMemoryUpdate(
   changes: MemoryChanges,
   reason: string | null,
   reviewed = false,
+  change: ChangeTag = "revision",
 ): Memory {
   const current = requireMemory(db, id);
 
@@ -424,7 +481,7 @@ export function applyMemoryUpdate(
     archived: next.archived ? 1 : 0,
     now: new Date().toISOString(),
   });
-  writeVersion(db, id, caller, reason);
+  writeVersion(db, id, caller, reason, change);
   if (textChanged || next.archived !== current.archived)
     enqueue(db, "embed_memory", { memoryId: id });
   return requireMemory(db, id);
@@ -450,36 +507,105 @@ function assertSummaryStays(current: Memory, changes: MemoryChanges): void {
   }
 }
 
-export function updateMemory(store: Store, caller: Caller, raw: UpdateMemoryInput): Memory {
-  const { id, project, reason, expected_updated_at, ...rest } = updateMemoryInput.parse(raw);
+export function updateMemory(
+  store: Store,
+  caller: Caller,
+  raw: UpdateMemoryInput,
+): Memory & { warning?: string } {
+  const { id, project, reason, change, expected_updated_at, session_id, references, ...rest } =
+    updateMemoryInput.parse(raw);
   if (rest.title !== undefined) rest.title = oneLine(rest.title);
   assertNotSummaryKind(rest.kind);
-  return writeTx(store, () => {
-    if (expected_updated_at !== undefined) {
-      const expected = Date.parse(expected_updated_at);
-      if (Number.isNaN(expected)) {
-        throw new KeplerError(
-          "invalid",
-          `expected_updated_at must be the updatedAt you read, such as 2026-12-08T10:00:00.000Z; got "${expected_updated_at}".`,
+  if (change === "evolution" && !reason) {
+    throw new KeplerError(
+      "invalid",
+      "An evolution needs a reason: say what changed in the product, decision or knowledge.",
+    );
+  }
+  const { warning, ...provenance } = attribute(store, session_id);
+  let prepared: PreparedReference[] = [];
+  if (references?.length) {
+    // The evolution rule is checked before any file is copied (it is checked again in the write).
+    const before = requireMemory(store.db, id);
+    if (
+      change === "evolution" &&
+      (rest.title ?? before.title) === before.title &&
+      (rest.body ?? before.body) === before.body
+    )
+      throw new KeplerError(
+        "invalid",
+        "An evolution changes the title or body. Use a revision for other changes.",
+      );
+    const refProject =
+      project === undefined
+        ? before.projectId
+        : project === null
+          ? null
+          : resolveProject(store, project).id;
+    prepared = prepareReferences(
+      store,
+      references,
+      projectRepoDir(store.db, refProject),
+      refProject,
+      id,
+    );
+  }
+  let updated: Memory;
+  try {
+    updated = withVersionProvenance(provenance, () =>
+      writeTx(store, () => {
+        if (expected_updated_at !== undefined) {
+          const expected = Date.parse(expected_updated_at);
+          if (Number.isNaN(expected)) {
+            throw new KeplerError(
+              "invalid",
+              `expected_updated_at must be the updatedAt you read, such as 2026-12-08T10:00:00.000Z; got "${expected_updated_at}".`,
+            );
+          }
+          const current = requireMemory(store.db, id);
+          // Compared as times: "…00Z" and "…00.000Z" are the same moment.
+          if (Date.parse(current.updatedAt) !== expected) {
+            throw new KeplerError(
+              "changed_elsewhere",
+              "This memory changed since you opened it. Nothing was saved.",
+              { current },
+            );
+          }
+        }
+        const changes: MemoryChanges = { ...rest };
+        if (project !== undefined) {
+          changes.projectId = project === null ? null : resolveProject(store, project).id;
+        }
+        const current = requireMemory(store.db, id);
+        assertSummaryStays(current, changes);
+        if (
+          change === "evolution" &&
+          (changes.title ?? current.title) === current.title &&
+          (changes.body ?? current.body) === current.body
+        ) {
+          throw new KeplerError(
+            "invalid",
+            "An evolution changes the title or body. Use a revision for other changes.",
+          );
+        }
+        const saved = applyMemoryUpdate(
+          store.db,
+          caller,
+          id,
+          changes,
+          reason ?? null,
+          false,
+          change,
         );
-      }
-      const current = requireMemory(store.db, id);
-      // Compared as times: "…00Z" and "…00.000Z" are the same moment.
-      if (Date.parse(current.updatedAt) !== expected) {
-        throw new KeplerError(
-          "changed_elsewhere",
-          "This memory changed since you opened it. Nothing was saved.",
-          { current },
-        );
-      }
-    }
-    const changes: MemoryChanges = { ...rest };
-    if (project !== undefined) {
-      changes.projectId = project === null ? null : resolveProject(store, project).id;
-    }
-    assertSummaryStays(requireMemory(store.db, id), changes);
-    return applyMemoryUpdate(store.db, caller, id, changes, reason ?? null);
-  });
+        applyReferences(store.db, caller, id, prepared, reason ?? null);
+        return saved;
+      }),
+    );
+  } catch (e) {
+    discardReferences(prepared);
+    throw e;
+  }
+  return warning ? { ...updated, warning } : updated;
 }
 
 export const forgetInput = idInput.extend({
@@ -500,10 +626,25 @@ export function restoreMemory(store: Store, caller: Caller, raw: MemoryIdInput):
   return writeTx(store, () => applyMemoryUpdate(store.db, caller, id, { archived: false }, null));
 }
 
-export function memoryHistory(store: Store, _caller: Caller, raw: MemoryIdInput): MemoryVersion[] {
-  const { id } = idInput.parse(raw);
+export const memoryHistoryInput = idInput.extend({
+  change: z
+    .enum(["revision", "evolution"])
+    .optional()
+    .describe("Only versions of this kind; evolution shows where the answer changed"),
+  offset: z.number().int().min(0).optional().describe("Versions to skip, oldest first"),
+  limit: z.number().int().min(1).max(200).optional().describe("Most versions to return"),
+});
+export type MemoryHistoryInput = z.input<typeof memoryHistoryInput>;
+
+/** Oldest first. With no filter or page, every version, as before. */
+export function memoryHistory(
+  store: Store,
+  _caller: Caller,
+  raw: MemoryHistoryInput,
+): MemoryVersion[] {
+  const { id, change, offset, limit } = memoryHistoryInput.parse(raw);
   requireMemory(store.db, id);
-  return listVersions(store.db, id);
+  return listVersions(store.db, id, { change, offset, limit });
 }
 
 export const restoreVersionInput = idInput.extend({

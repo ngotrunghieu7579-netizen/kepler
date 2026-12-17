@@ -93,9 +93,11 @@ const str = (v: unknown): string | undefined => (typeof v === "string" ? v : und
 export function scanEntries(buf: Buffer, fromByte = 0): Scan {
   const scan = scanLines(buf, fromByte);
   if (!isCodexRollout(buf)) return scan;
+  // The session's folder is on the first line; from the start, every entry carries it.
+  const cwd = fromByte === 0 && scan.entries[0] ? codexMetaOf(scan.entries[0])?.cwd : undefined;
   const entries: Entry[] = [];
   for (const e of scan.entries) {
-    const mapped = codexEntryToClaude(e);
+    const mapped = codexEntryToClaude(e, cwd);
     if (mapped) entries.push(mapped);
   }
   return { ...scan, entries };
