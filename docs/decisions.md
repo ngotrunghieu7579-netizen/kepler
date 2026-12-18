@@ -1,5 +1,9 @@
 # Decisions
 
+## 2026-12-18
+
+**Agreed.** [The redesign](specs/2026-12-18-redesign-design.md) replaces the galaxy. The app opens on All projects, memory works in the background inside projects, sessions and handoffs, and handoffs and the skill library are the main features. A handoff page leads with its lifecycle and one next step. The [clickable prototype](design/kepler-prototype.html) is the reference. Reading pushes, issues and tags, answering agent questions in the app and suggesting a project for unfiled chats are proposed additions.
+
 ## 2026-12-17
 
 **Agreed.** An update shows the installer's progress bar instead of installing silently: `quitAndInstall(false, true)`, with electron-builder skipping the other pages on `--updated` and Kepler's Finish page skipping itself and reopening Kepler ([architecture §10](architecture/README.md)). The click on Restart is still the only consent.
