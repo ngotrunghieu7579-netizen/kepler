@@ -13,15 +13,18 @@
   /* The width is set inline: 420px (640px for History) until the person drags the left edge. */
   max-width: 100%;
   background: var(--panel);
-  border-left: 1px solid var(--hairline);
+  border-left: 1px solid var(--divider);
   border-radius: var(--radius-flush);
   overflow: hidden;
   font-family: var(--font-sans);
-  animation: slide-in var(--dur-slow) var(--ease);
+  @starting-style {
+    opacity: 0;
+    transform: translateX(calc(100% * var(--motion)));
+  }
   transition:
     width var(--glide) var(--ease),
     opacity var(--dur) var(--ease),
-    transform var(--dur) var(--ease);
+    transform calc(var(--dur-surface) * var(--motion)) var(--settle);
 }
 
 /* Closing: it slides back out the way it came, one step faster (ReadingPanel's CLOSE_MS). */
@@ -31,15 +34,12 @@
 }
 
 .panel[data-closing] {
+  pointer-events: none;
+  transition:
+    opacity var(--dur-switch) var(--ease),
+    transform calc(var(--dur) * var(--motion)) var(--depart);
   opacity: 0;
   transform: translateX(calc(100% * var(--motion)));
-}
-
-@keyframes slide-in {
-  from {
-    opacity: 0;
-    transform: translateX(calc(100% * var(--motion)));
-  }
 }
 
 .header {
@@ -183,7 +183,7 @@
   margin: 0 0 10px;
   color: var(--text);
   font-family: var(--font-memory);
-  font-size: 24px;
+  font-size: 21px;
   font-weight: var(--weight-memory-title);
   line-height: 1.2;
   letter-spacing: -0.02em;
@@ -195,7 +195,7 @@
   margin: 0;
   color: var(--body);
   font-family: var(--font-memory);
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
@@ -204,7 +204,7 @@
   margin: 14px 0 6px;
   color: var(--text);
   font-family: var(--font-memory);
-  font-size: 20px;
+  font-size: 16px;
   font-weight: var(--weight-memory-title);
   line-height: 1.25;
   overflow-wrap: anywhere;
@@ -218,8 +218,8 @@
   gap: 8px;
   margin: 18px 0 0;
   padding: 12px 14px;
-  border-radius: var(--radius-card);
-  background: var(--well);
+  border-radius: var(--radius-island);
+  background: var(--group);
   box-shadow: var(--recess);
 }
 

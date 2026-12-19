@@ -1,0 +1,28 @@
+/* A project's icon (redesign Guidelines, Project icons). The colour comes in as `color`. */
+.icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+}
+
+.icon[data-size="md"] {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.icon[data-size="lg"] {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  box-shadow: inset 0 0 0 var(--line-width) color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.glyph {
+  fill: currentColor;
+}

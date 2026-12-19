@@ -1,21 +1,23 @@
 import type { ProjectRamp, ProjectSummary } from "@kepler/backend/protocol";
-import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import controls from "../components/controls.module.css";
-import { ClearIcon, PlusIcon, SearchIcon } from "../components/icons";
+import { IconPicker } from "../components/IconPicker";
+import { ChevronIcon, ClearIcon, PlusIcon, ProjectsIcon, SearchIcon } from "../components/icons";
+import { ProjectIcon } from "../components/ProjectIcon";
+import { SortMenu } from "../components/ViewOptions";
 import { useCreateProject, useRestoreProject } from "../data/mutations";
 import { useMemories, useProjects, useRefreshProjects, useSessions } from "../data/queries";
 import { projectStarIndex } from "../space/galaxy/stellar";
-import { useAppState } from "../state/app-state";
+import { NEW_PROJECT, useAppState } from "../state/app-state";
 import { RAMP_NAMES } from "../theme/tokens";
 import { ABOUT_ME } from "./BulkBar";
-import { DocumentsPage } from "./docs/DocumentsPage";
+
 import { parseDocTarget } from "./docs/tree-model";
-import { PlanetSwatch } from "./PlanetSwatch";
 import { ProjectPage } from "./ProjectPage";
 import styles from "./ProjectsSheet.module.css";
 import { dailyAdded, STRIP_DAYS } from "./projects/activity";
 import { PersonalRow, ProjectHeader, ProjectRow } from "./projects/ProjectRow";
-import { ProjectSystem } from "./projects/ProjectSystem";
+
 import {
   firstUnusedRamp,
   memoriesLabel,
@@ -23,7 +25,7 @@ import {
   sortForTiles,
   statsByProject,
 } from "./projects-model";
-import { RampPicker } from "./RampPicker";
+
 import { SheetFrame } from "./SheetFrame";
 
 const NO_STATS: ProjectStats = { memories: 0, sessions: 0, lastActivity: null };
@@ -53,28 +55,22 @@ function sortProjects<T extends { name: string; memoryCount: number; id: string 
 
 // Palette targets open the full page directly. In the index, rows expand in place.
 export function ProjectsSheet() {
-  const [{ sheetTarget, sheetSeq }] = useAppState();
-  const asked = sheetTarget ? parseDocTarget(sheetTarget) : null;
-  const [pageId, setPageId] = useState<string | null>(asked?.projectId ?? sheetTarget ?? null);
-  /** The project's Documents view is showing, at this document (null: none picked). */
-  const [docs, setDocs] = useState<{ path: string | null } | null>(
-    asked ? { path: asked.path } : null,
-  );
-  const [creating, setCreating] = useState(false);
+  const [{ sheetSeq }] = useAppState();
+  // Each explicit navigation (including a repeated palette target) starts at its own target.
+  return <ProjectRoute key={sheetSeq} />;
+}
+
+function ProjectRoute() {
+  const [{ sheetTarget }, dispatch] = useAppState();
+  // NEW_PROJECT opens the sheet on the New project form (the sidebar's + and All projects' button).
+  const target = sheetTarget === NEW_PROJECT ? undefined : sheetTarget;
+  const asked = target ? parseDocTarget(target) : null;
+  const [pageId, setPageId] = useState<string | null>(asked?.projectId ?? target ?? null);
+  const [creating, setCreating] = useState(sheetTarget === NEW_PROJECT);
   const [view, setView] = useState<View>("active");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("recent");
   const ids = useId();
-
-  // The palette may name a project while the sheet is already open, the same one again included
-  // (`sheetSeq`: after Back, opening the same document goes there).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: sheetSeq is the trigger
-  useEffect(() => {
-    if (!sheetTarget) return;
-    const doc = parseDocTarget(sheetTarget);
-    setPageId(doc?.projectId ?? sheetTarget);
-    setDocs(doc ? { path: doc.path } : null);
-  }, [sheetTarget, sheetSeq]);
 
   const projects = useProjects(true);
   const memories = useMemories();
@@ -85,21 +81,24 @@ export function ProjectsSheet() {
   );
   const series = useMemo(() => dailyAdded(memories.data ?? []), [memories.data]);
 
-  if (pageId !== null && docs) {
+  if (creating && sheetTarget === NEW_PROJECT) {
     return (
-      <SheetFrame title="Projects" wide>
-        <DocumentsPage projectId={pageId} initialPath={docs.path} onBack={() => setDocs(null)} />
-      </SheetFrame>
+      <NewProject
+        projects={projects.data ?? []}
+        onCreated={(id) => dispatch({ type: "focusProject", id })}
+        onCancel={() => dispatch({ type: "closeSheet" })}
+      />
     );
   }
   if (pageId !== null) {
-    // A project's page is a dashboard (chart, tables, tabs): it takes the wide stage, like Documents.
     return (
-      <SheetFrame title="Projects" wide>
+      <SheetFrame title="Projects" bare wide>
         <ProjectPage
+          key={pageId}
           id={pageId}
-          onBack={() => setPageId(null)}
-          onOpenDocs={(path) => setDocs({ path })}
+          // Opened from All projects, the sidebar or the palette: Back goes home (redesign).
+          onBack={() => (target ? dispatch({ type: "closeSheet" }) : setPageId(null))}
+          initialDoc={asked}
         />
       </SheetFrame>
     );
@@ -183,18 +182,16 @@ export function ProjectsSheet() {
           )}
         </label>
 
-        <label className={styles.sort}>
-          <span>Sort by</span>
-          <select
-            className={controls.select}
-            value={sort}
-            onChange={(event) => setSort(event.target.value as Sort)}
-          >
-            <option value="recent">Last active</option>
-            <option value="name">Name</option>
-            <option value="memories">Most memories</option>
-          </select>
-        </label>
+        <SortMenu
+          name="Sort projects"
+          value={sort}
+          change={setSort}
+          options={[
+            { value: "recent", label: "Last active" },
+            { value: "name", label: "Name" },
+            { value: "memories", label: "Most memories" },
+          ]}
+        />
       </div>
 
       <div className={styles.body} role="tabpanel" id={panelId} aria-labelledby={tabId(view)}>
@@ -331,6 +328,15 @@ function NewProject({
 }) {
   const create = useCreateProject();
   const refresh = useRefreshProjects();
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const node = dialog.current;
+    if (!node) return;
+    if (node.showModal) node.showModal();
+    else node.open = true;
+    node.querySelector("input")?.focus();
+    return () => node.close?.();
+  }, []);
   const nameId = useId();
   const descriptionId = useId();
   const [name, setName] = useState("");
@@ -343,7 +349,9 @@ function NewProject({
     firstUnusedRamp(projects) ??
     RAMP_NAMES[projects.length % RAMP_NAMES.length] ??
     "slate-blue";
-  const starIndex = projectStarIndex(projects.filter((p) => !p.archived).length);
+  const [icon, setIcon] = useState("folder");
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const draft = { name: name || "New project", surface: icon, color: ramp, id: "" };
 
   const submit = () => {
     if (name.trim() === "" || create.isPending) return;
@@ -351,7 +359,8 @@ function NewProject({
       {
         name: name.trim(),
         ...(description.trim() !== "" ? { description: description.trim() } : {}),
-        ...(picked ? { color: picked } : {}),
+        color: ramp,
+        surface: icon,
       },
       {
         onSuccess: (project) => {
@@ -363,72 +372,119 @@ function NewProject({
   };
 
   return (
-    <form
-      className={styles.form}
+    <dialog
+      ref={dialog}
+      data-arrive="dialog"
+      className={styles.dialog}
+      aria-modal="true"
       aria-label="New project"
-      onSubmit={(event) => {
-        event.preventDefault();
-        submit();
-      }}
-      onKeyDown={(event) => {
-        // Esc closes the form first; with no form, Esc is the window's again.
-        if (event.key === "Escape") {
-          event.stopPropagation();
-          onCancel();
-        }
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!create.isPending) onCancel();
       }}
     >
-      <div className={styles.preview}>
-        <ProjectSystem index={starIndex} ramp={ramp} />
-      </div>
-      <div className={styles.formWords}>
-        <div className={styles.nameGroup}>
-          <label htmlFor={nameId}>Name</label>
-          <input
-            id={nameId}
-            className={styles.nameField}
-            placeholder="Project name"
-            value={name}
-            autoComplete="off"
-            // biome-ignore lint/a11y/noAutofocus: the person just asked for this form
-            autoFocus
-            onChange={(event) => setName(event.target.value)}
-          />
+      <form
+        className={styles.form}
+        aria-label="New project"
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit();
+        }}
+        onKeyDown={(event) => {
+          // Esc closes the form first; with no form, Esc is the window's again.
+          if (event.key === "Escape") {
+            event.stopPropagation();
+            event.preventDefault();
+            if (!create.isPending) onCancel();
+          }
+        }}
+      >
+        <div className={styles.formHead}>
+          <ProjectsIcon /> Projects <ChevronIcon />
+          <h1>New project</h1>
+          <button
+            className={controls.icon}
+            type="button"
+            disabled={create.isPending}
+            aria-label="Close new project"
+            onClick={onCancel}
+          >
+            <ClearIcon />
+          </button>
         </div>
-        <div className={styles.descriptionGroup}>
-          <label htmlFor={descriptionId}>
-            Description <span aria-hidden="true">Optional</span>
-          </label>
-          <textarea
-            id={descriptionId}
-            className={styles.descriptionField}
-            placeholder="What’s this project about?"
-            rows={2}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-          />
-        </div>
-        <div className={styles.formFoot}>
-          <div className={styles.colourGroup}>
-            <span>Orbit colour</span>
-            <RampPicker value={ramp} onChange={setPicked} label="Ramp" />
+        <div className={styles.formWords}>
+          <button
+            type="button"
+            className={controls.button}
+            aria-label="Choose project icon and colour"
+            onClick={(e) => setAnchor(e.currentTarget)}
+          >
+            <ProjectIcon project={draft} size="lg" />
+          </button>
+          {anchor && (
+            <IconPicker
+              anchor={anchor}
+              project={draft}
+              onClose={() => setAnchor(null)}
+              onDraft={(c, i) => {
+                setPicked(c);
+                setIcon(i);
+              }}
+            />
+          )}
+          <div className={styles.nameGroup}>
+            <label className={styles.srOnly} htmlFor={nameId}>
+              Name
+            </label>
+            <input
+              id={nameId}
+              className={styles.nameField}
+              placeholder="Project name"
+              value={name}
+              autoComplete="off"
+              onChange={(event) => setName(event.target.value)}
+            />
           </div>
-          <div className={styles.formActions}>
-            <button type="button" className={controls.button} onClick={onCancel}>
-              Cancel
-            </button>
-            <button type="submit" className={controls.primary} disabled={name.trim() === ""}>
-              Create project
-            </button>
+          <div className={styles.descriptionGroup}>
+            <label className={styles.srOnly} htmlFor={descriptionId}>
+              Description <span aria-hidden="true">Optional</span>
+            </label>
+            <textarea
+              id={descriptionId}
+              className={styles.descriptionField}
+              placeholder="What’s this project about?"
+              rows={2}
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+            />
+          </div>
+          <div className={styles.formFoot}>
+            <div className={styles.formActions}>
+              <button
+                type="button"
+                className={controls.button}
+                disabled={create.isPending}
+                onClick={onCancel}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className={controls.primary}
+                disabled={create.isPending || name.trim() === ""}
+              >
+                Create project
+              </button>
+            </div>
           </div>
         </div>
-      </div>
-      {create.isError && (
-        <p className={controls.error} role="alert">
-          {`Couldn't create it. ${create.error.message}`}
-        </p>
-      )}
-    </form>
+        {create.isError && (
+          <p className={controls.error} role="alert">
+            {`Couldn't create it. ${create.error.message}`}
+          </p>
+        )}
+      </form>
+    </dialog>
   );
 }
 
@@ -445,7 +501,7 @@ function Archived({ projects, filtered }: { projects: ProjectSummary[]; filtered
         <ul className={styles.archivedList}>
           {projects.map((p) => (
             <li key={p.id} className={styles.archivedRow}>
-              <PlanetSwatch ramp={p.color} size={18} />
+              <ProjectIcon project={p} />
               <span className={styles.archivedName}>{p.name}</span>
               <span className={styles.help}>{memoriesLabel(p.memoryCount)}</span>
               <button

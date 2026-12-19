@@ -119,7 +119,7 @@ describe("edges and weights (visual rules)", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("font weights are the ones Chakra Petch draws (400, 500, 600, 700)", () => {
+  it("font weights are the ones bundled for Geist (400, 500, 600, 700)", () => {
     const offenders: string[] = [];
     for (const { file, selector, body } of RULES) {
       for (const [, w] of body.matchAll(/font-weight:\s*(\d+)/g)) {
@@ -315,7 +315,7 @@ describe("forced colours (Windows' contrast themes)", () => {
     expect([...missing]).toEqual([]);
   });
 
-  it("the status chip's marks, its open state and the search's key cap keep their shapes", () => {
+  it("the status chip's marks, its open state and the workspace buttons keep their shapes", () => {
     const forced = (name: string) => {
       const css = files.find((f) => f.name === name)?.css ?? "";
       const at = css.indexOf("@media (forced-colors: active)");
@@ -335,15 +335,25 @@ describe("forced colours (Windows' contrast themes)", () => {
       /outline:\s*1px solid ButtonText/,
     );
     const bar = forced("shell/TopBar.module.css");
-    expect(rule(bar, /\.search:not\(:focus-visible\)/)).toMatch(/outline:\s*1px solid ButtonText/);
-    expect(rule(bar, /^\s*\.key\s*$/)).toMatch(/outline:\s*1px solid CanvasText/);
+
+    expect(rule(bar, /\.workspace button:not\(:focus-visible\)/)).toMatch(
+      /outline:\s*1px solid ButtonText/,
+    );
   });
 
   it("nothing outside @media (forced-colors: active) changes for it: the block only adds outlines and status shapes", () => {
     for (const { name, css } of files) {
       const at = css.indexOf("@media (forced-colors: active)");
       if (at < 0) continue;
-      const block = css.slice(css.indexOf("{", at));
+      // Just this @media block, up to its matching brace: rules after it are not forced-colours rules.
+      const open = css.indexOf("{", at);
+      let depth = 0;
+      let end = open;
+      for (; end < css.length; end++) {
+        if (css[end] === "{") depth++;
+        else if (css[end] === "}" && --depth === 0) break;
+      }
+      const block = css.slice(open, end + 1);
       const props = [...block.matchAll(/\{([^{}]*)\}/g)].flatMap((m) =>
         [...(m[1] ?? "").matchAll(/([\w-]+)\s*:/g)].map((d) => d[1]),
       );

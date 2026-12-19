@@ -207,16 +207,15 @@ afterEach(() => {
 });
 
 describe("the Settings sheet", () => {
-  it("has every section, in order, in the index on the left, each its own page, with no all-caps headings", async () => {
+  it("has every section, in order, in the searchable index, each its own page, with no all-caps headings", async () => {
     renderSheet();
     expect(SETTINGS.map((s) => s.section)).toEqual([
-      "graphics",
+      "agents",
+      "handoff-access",
       "summaries",
       "background-work",
       "search-model",
       "conflicts",
-      "agents",
-      "handoff-access",
       "desktop-instructions",
       "ignored-folders",
       "import",
@@ -229,15 +228,16 @@ describe("the Settings sheet", () => {
     const index = await screen.findByRole("navigation", { name: "Settings sections" });
     const entries = within(index).getAllByRole("button");
     expect(entries.map((b) => b.textContent)).toEqual(SETTINGS.map((s) => s.short ?? s.title));
-    // It opens on the first page, and only that page shows.
-    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
-      SETTINGS[0]?.title,
-    ]);
-    for (const [i, s] of SETTINGS.entries()) {
-      fireEvent.click(entries[i] as HTMLElement);
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(SETTINGS[0]?.title);
+    for (const s of SETTINGS) {
+      await section(s.title);
+      expect(
+        within(index)
+          .getByRole("button", { name: s.short ?? s.title })
+          .getAttribute("aria-current"),
+      ).toBe("page");
       const headings = await screen.findAllByRole("heading", { level: 2 });
       expect(headings.map((h) => h.textContent)).toEqual([s.title]);
-      expect(entries[i]?.getAttribute("aria-current")).toBe("page");
       expect(s.title).not.toBe(s.title.toUpperCase());
     }
   });
@@ -266,13 +266,20 @@ describe("the Settings sheet", () => {
     expect(document.activeElement).toBe(entries[0]);
     // Enter opens the page, and that entry becomes the one Tab stop.
     await user.keyboard("{ArrowDown}{Enter}");
-    expect(entries[1]?.getAttribute("aria-current")).toBe("page");
-    expect(entries.map((b) => b.tabIndex)).toEqual(entries.map((_, i) => (i === 1 ? 0 : -1)));
+    expect(
+      await screen.findByRole("heading", { name: "Handoff permissions", level: 2 }),
+    ).toBeTruthy();
+    const returned = within(
+      screen.getByRole("navigation", { name: "Settings sections" }),
+    ).getAllByRole("button");
+    expect(returned.map((b) => b.tabIndex)).toEqual(returned.map((_, i) => (i === 1 ? 0 : -1)));
+    expect(returned[1]?.getAttribute("aria-current")).toBe("page");
   });
 
   it("renders through the shell's Settings slot", async () => {
-    renderSheet({}, true);
-    expect(await screen.findByRole("heading", { name: "Graphics quality", level: 2 })).toBeTruthy();
+    renderSheet({ sheetTarget: "agents" }, true);
+    expect(await screen.findByRole("dialog", { name: "Settings" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Connected agents", level: 2 })).toBeTruthy();
   });
 
   it("opens at its target's page and focuses its heading, again when the target changes", async () => {
@@ -298,27 +305,12 @@ describe("the Settings sheet", () => {
   });
 });
 
-describe("Graphics quality", () => {
-  it("graphics quality reads and writes the tier", async () => {
-    kepler.getGraphicsQuality.mockResolvedValue("balanced");
-    const user = userEvent.setup();
-    renderSheet();
-    const graphics = await section("Graphics quality");
-    await waitFor(() =>
-      expect(
-        (within(graphics).getByRole("radio", { name: "Balanced" }) as HTMLInputElement).checked,
-      ).toBe(true),
-    );
-    await user.click(within(graphics).getByRole("radio", { name: "Low" }));
-    expect(kepler.setGraphicsQuality).toHaveBeenCalledWith("low");
-    await waitFor(() =>
-      expect(
-        (within(graphics).getByRole("radio", { name: "Low" }) as HTMLInputElement).checked,
-      ).toBe(true),
-    );
-  });
+it("does not expose scene settings in the sidebar or palette", () => {
+  renderSheet();
+  expect(screen.queryByText("Graphics quality")).toBeNull();
+  expect(SETTINGS.some((s) => s.section === "graphics")).toBe(false);
+  expect(kepler.setGraphicsQuality).not.toHaveBeenCalled();
 });
-
 describe("Summaries", () => {
   it("offers haiku and sonnet and writes the choice", async () => {
     const user = userEvent.setup();
@@ -778,9 +770,8 @@ describe("no code in Settings", () => {
   it("every page, opened with its data in, has no <pre>, no <code> and no Kepler file or path", async () => {
     host.handlers.listIgnoredPaths = () => [];
     renderSheet();
-    const index = await screen.findByRole("navigation", { name: "Settings sections" });
     for (const s of SETTINGS) {
-      fireEvent.click(within(index).getByRole("button", { name: s.short ?? s.title }));
+      await section(s.title);
       const heading = await screen.findByRole("heading", { name: s.title, level: 2 });
       const page = heading.closest("section") as HTMLElement;
       // Let the page's own reads come back before looking.

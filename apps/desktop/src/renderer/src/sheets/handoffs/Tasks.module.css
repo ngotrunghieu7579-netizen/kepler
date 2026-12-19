@@ -1,8 +1,7 @@
 .card {
   margin-block: 20px 4px;
-  padding: 11px 16px 9px;
-  border-radius: var(--radius-window);
-  background: var(--sheet);
+  padding: 17px 0 10px;
+  border-block: 1px solid var(--divider);
 }
 .heading,
 .filters,
@@ -41,7 +40,7 @@
   appearance: none;
   border: 0;
   width: 100%;
-  height: 4px;
+  height: 3px;
   border-radius: var(--radius-pill);
   overflow: hidden;
   margin: 10px 0 7px;
@@ -50,7 +49,7 @@
   background: var(--edge-2);
 }
 .meter::-webkit-progress-value {
-  background: var(--handoff-green);
+  background: var(--workflow-complete);
   border-radius: var(--radius-pill);
 }
 .filters {
@@ -72,7 +71,7 @@
   gap: 0;
   align-items: stretch;
   color: var(--text);
-  font: 500 14px / 1.5 var(--font-sans);
+  font: 400 14px / 1.5 var(--font-sans);
 }
 .check,
 .expand {
@@ -136,7 +135,7 @@
   font-weight: 400;
 }
 .item[data-done="true"] .check svg {
-  color: var(--handoff-green);
+  color: var(--workflow-complete);
 }
 .row:hover .expand,
 .check:has(input:enabled:hover) {

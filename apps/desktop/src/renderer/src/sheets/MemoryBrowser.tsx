@@ -10,27 +10,31 @@ import {
   useRef,
   useState,
 } from "react";
+import { ActionMenu, groupByChoice } from "../components/ActionMenu";
 import controls from "../components/controls.module.css";
 import {
   ArchiveIcon,
   ChevronIcon,
+  ClearIcon,
   ClockIcon,
-  DecisionIcon,
+  ConnectIcon,
   DocIcon,
   EditIcon,
-  EventIcon,
-  FactIcon,
+  FilterIcon,
   LinkIcon,
   MemoryIcon,
-  NoteIcon,
+  MemoryKindIcon,
   PinIcon,
-  PreferenceIcon,
   SearchIcon,
   SessionsIcon,
   SummariesIcon,
 } from "../components/icons";
+import { PaneToggle } from "../components/PaneToggle";
+import { ProjectIcon } from "../components/ProjectIcon";
 import { PaneSplitter } from "../components/ResizeHandle";
 import { clampSize, fitSize, useElementWidth, useStoredSize } from "../components/sizes";
+import { useContentChange } from "../components/useContentChange";
+import { SortMenu } from "../components/ViewOptions";
 import { useMemories, useMemory, useProjects, useSearch } from "../data/queries";
 import { BY, formatDay, KIND, linkLabel, WHO } from "../panel/labels";
 import { projectStarIndex } from "../space/galaxy/stellar";
@@ -39,8 +43,7 @@ import { ABOUT_ME } from "./BulkBar";
 import { MemoryBody } from "./docs/MemoryBody";
 import { rangeIds, rankHits, type SortKey, sortMemories } from "./list-model";
 import styles from "./MemoryBrowser.module.css";
-import { PlanetSwatch } from "./PlanetSwatch";
-import { ProjectSystem } from "./projects/ProjectSystem";
+
 import { SheetFrame } from "./SheetFrame";
 import { useBulkWork } from "./useBulkWork";
 
@@ -67,14 +70,6 @@ type Place =
 type PaneName = "nav" | "list" | "read";
 
 const KINDS: Kind[] = ["preference", "decision", "fact", "event", "note", "session_summary"];
-const KIND_ICON: Record<Kind, ReactNode> = {
-  preference: <PreferenceIcon />,
-  decision: <DecisionIcon />,
-  fact: <FactIcon />,
-  event: <EventIcon />,
-  note: <NoteIcon />,
-  session_summary: <SummariesIcon />,
-};
 const SOURCES = Object.keys(WHO) as MemoryListRow["source"][];
 const SORTS: { value: SortKey; label: string }[] = [
   { value: "changed", label: "Last changed" },
@@ -109,12 +104,13 @@ export function listLayout(
   navStored: number | null,
   listStored: number | null,
   panelOpen: boolean,
+  showPlaces = true,
 ): ListLayout {
   // When only a few pixels are missing, shorten the default rail before losing the reader.
   // A deliberately resized rail keeps the user's width.
   const roomForNav = width - READ_MIN - LIST.min;
   const defaultNav = !panelOpen && roomForNav >= 204 ? Math.min(roomForNav, NAV.start) : NAV.start;
-  const wanted = clampSize(navStored ?? defaultNav, NAV.min, NAV.max);
+  const wanted = !showPlaces ? 0 : clampSize(navStored ?? defaultNav, NAV.min, NAV.max);
   // At the default minimum there must still be room to drag toward a wider reader.
   const minimum = clampSize(listStored ?? LIST.min, LIST.compact, LIST.min);
   if (!panelOpen && width - wanted - READ_MIN >= minimum) {
@@ -126,6 +122,7 @@ export function listLayout(
     );
     return { columns: "three", nav, list };
   }
+  if (!showPlaces) return { columns: "two", nav: 0 };
   // The places give up their extra width before the memories lose their column.
   const nav = Math.min(wanted, width - LIST.min);
   if (nav >= NAV.min) return { columns: "two", nav };
@@ -182,7 +179,9 @@ export function MemoryBrowser() {
   const [listStored, setList, resetList] = useStoredSize("list.memories");
   const [browser, setBrowser] = useState<HTMLDivElement | null>(null);
   const width = useElementWidth(browser) ?? UNMEASURED;
-  const layout = listLayout(width, navStored, listStored, panelOpen(state));
+  const [placesOverride, setPlaces] = useState<boolean>();
+  const places = placesOverride ?? (width >= 1040 || navStored !== null || focusPane === "nav");
+  const layout = listLayout(width, navStored, listStored, panelOpen(state), places);
   // The reader stepped aside (the panel opened, the sheet narrowed): the keys go back to the list.
   const readerShown = layout.columns === "three";
   useEffect(() => {
@@ -234,20 +233,13 @@ export function MemoryBrowser() {
             place: { type: "about" },
             label: "About me",
             count: count((m) => m.projectId === null),
-            icon: <ProjectSystem index={3} />,
+            icon: <ProjectIcon project={null} />,
           },
-          ...projectList.map((p, i) => ({
+          ...projectList.map((p) => ({
             place: { type: "project", id: p.id } as Place,
             label: p.name,
             count: count((m) => m.projectId === p.id),
-            icon: (
-              <ProjectSystem
-                index={projectStarIndex(i)}
-                projectId={p.id}
-                memories={p.memoryCount}
-                ramp={p.color}
-              />
-            ),
+            icon: <ProjectIcon project={p} />,
           })),
         ],
       },
@@ -257,7 +249,7 @@ export function MemoryBrowser() {
           place: { type: "kind", kind: k } as Place,
           label: KIND[k],
           count: count((m) => m.kind === k),
-          icon: KIND_ICON[k],
+          icon: <MemoryKindIcon kind={k} />,
         })).filter((i) => i.count > 0),
       },
       {
@@ -348,7 +340,7 @@ export function MemoryBrowser() {
         const project = m.projectId ? projectById.get(m.projectId) : undefined;
         map.set(key, {
           label: byKind ? KIND[m.kind] : (project?.name ?? "About me"),
-          icon: byKind ? undefined : <PlanetSwatch ramp={project?.color ?? "sun"} size={10} />,
+          icon: byKind ? undefined : <ProjectIcon project={project ?? null} />,
           rows: [],
         });
       }
@@ -489,13 +481,6 @@ export function MemoryBrowser() {
       search.current?.focus();
       return;
     }
-    if (document.activeElement === search.current) {
-      if (e.key === "ArrowDown" || e.key === "Enter") {
-        e.preventDefault();
-        moveTo("list");
-      }
-      return;
-    }
     const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
     if (focusPane === "nav" && step) {
       e.preventDefault();
@@ -518,7 +503,10 @@ export function MemoryBrowser() {
       else if (layout.columns === "three") moveTo("read");
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
-      moveTo(focusPane === "read" ? "list" : "nav");
+      if (focusPane === "list" && !places) {
+        setPlaces(true);
+        requestAnimationFrame(() => moveTo("nav"));
+      } else moveTo(focusPane === "read" ? "list" : "nav");
     } else if (e.key === "Enter") {
       e.preventDefault();
       if (focusPane === "nav") moveTo("list");
@@ -527,7 +515,47 @@ export function MemoryBrowser() {
   };
 
   return (
-    <SheetFrame title="Memories" wide>
+    <SheetFrame
+      title="Memories"
+      wide
+      actions={
+        <>
+          <label className={styles.search}>
+            <SearchIcon />
+            <input
+              ref={search}
+              type="search"
+              placeholder="Search memories"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown" || e.key === "Enter") {
+                  e.preventDefault();
+                  moveTo("list");
+                  return;
+                }
+                // Esc clears the field first; with it empty, Esc is the window's again.
+                if (e.key === "Escape" && query !== "") {
+                  e.stopPropagation();
+                  setQuery("");
+                }
+              }}
+              aria-label="Search memories"
+            />
+            {!searching && <kbd>/</kbd>}
+          </label>
+          <PaneToggle
+            name="Memory places"
+            side="left"
+            open={places}
+            toggle={(next) => {
+              setPlaces(next);
+              if (!next) setFocusPane("list");
+            }}
+          />
+        </>
+      }
+    >
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys move between the three panes, each of which is focusable */}
       <div
         ref={setBrowser}
@@ -544,138 +572,147 @@ export function MemoryBrowser() {
         }
         onKeyDown={onKeyDown}
       >
-        <div ref={navPane} className={styles.nav} data-active={focusPane === "nav"}>
-          <label className={styles.search}>
-            <SearchIcon />
-            <input
-              ref={search}
-              type="search"
-              placeholder="Search memories"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                // Esc clears the field first; with it empty, Esc is the window's again.
-                if (e.key === "Escape" && query !== "") {
-                  e.stopPropagation();
-                  setQuery("");
-                }
-              }}
-              aria-label="Search memories"
-              onFocus={() => setFocusPane("nav")}
-            />
-            {!searching && <kbd>/</kbd>}
-          </label>
-          <div
-            ref={navBox}
-            className={styles.box}
-            role="listbox"
-            aria-label="Places"
-            aria-activedescendant={activePlace}
-            tabIndex={0}
-            onFocus={() => setFocusPane("nav")}
-          >
-            {groups.map((g, i) => (
+        {places && (
+          <>
+            <div ref={navPane} className={styles.nav} data-active={focusPane === "nav"}>
               <div
-                key={g.heading ?? i}
-                className={styles.navGroup}
-                {...(g.heading
-                  ? { role: "group", "aria-label": g.heading }
-                  : { role: "presentation" })}
+                ref={navBox}
+                className={styles.box}
+                role="listbox"
+                aria-label="Places"
+                aria-activedescendant={activePlace}
+                tabIndex={0}
+                onFocus={() => setFocusPane("nav")}
               >
-                {g.heading && (
-                  <div className={styles.navHeading} aria-hidden="true">
-                    {g.heading}
+                {groups.map((g, i) => (
+                  <div
+                    key={g.heading ?? i}
+                    className={styles.navGroup}
+                    {...(g.heading
+                      ? { role: "group", "aria-label": g.heading }
+                      : { role: "presentation" })}
+                  >
+                    {g.heading && (
+                      <div className={styles.navHeading} aria-hidden="true">
+                        {g.heading}
+                      </div>
+                    )}
+                    {g.items.map((item) => {
+                      const selected = !searching && placeKey(item.place) === placeKey(place);
+                      return (
+                        <button
+                          key={placeKey(item.place)}
+                          id={optionId("place", placeKey(item.place))}
+                          type="button"
+                          role="option"
+                          aria-selected={selected}
+                          tabIndex={-1}
+                          className={styles.navItem}
+                          onMouseDown={keepOnBox}
+                          onClick={() => {
+                            setQuery("");
+                            setPlace(item.place);
+                            moveTo("nav");
+                          }}
+                        >
+                          <span className={styles.navIcon}>{item.icon}</span>
+                          <span className={styles.navLabel}>{item.label}</span>
+                          <span className={styles.count}>{item.count}</span>
+                        </button>
+                      );
+                    })}
                   </div>
-                )}
-                {g.items.map((item) => {
-                  const selected = !searching && placeKey(item.place) === placeKey(place);
-                  return (
-                    <button
-                      key={placeKey(item.place)}
-                      id={optionId("place", placeKey(item.place))}
-                      type="button"
-                      role="option"
-                      aria-selected={selected}
-                      tabIndex={-1}
-                      className={styles.navItem}
-                      onMouseDown={keepOnBox}
-                      onClick={() => {
-                        setQuery("");
-                        setPlace(item.place);
-                        moveTo("nav");
-                      }}
-                    >
-                      <span className={styles.navIcon}>{item.icon}</span>
-                      <span className={styles.navLabel}>{item.label}</span>
-                      <span className={styles.count}>{item.count}</span>
-                    </button>
-                  );
-                })}
+                ))}
               </div>
-            ))}
-          </div>
-        </div>
-        <PaneSplitter
-          pane={navPane}
-          width={navW}
-          min={NAV.min}
-          max={Math.min(
-            NAV.max,
-            layout.columns === "three" ? width - READ_MIN - listW : width - LIST.min,
-          )}
-          onChange={setNav}
-          onReset={resetNav}
-          label="Resize the places"
-          className={styles.navSplitter}
-        />
-        <div ref={listPane} className={styles.list} data-active={focusPane === "list"}>
+            </div>
+            <PaneSplitter
+              pane={navPane}
+              width={navW}
+              min={NAV.min}
+              max={Math.min(
+                NAV.max,
+                layout.columns === "three" ? width - READ_MIN - listW : width - LIST.min,
+              )}
+              onChange={setNav}
+              onReset={resetNav}
+              label="Resize the places"
+              className={styles.navSplitter}
+            />
+          </>
+        )}
+        <div
+          ref={listPane}
+          style={!places ? { gridColumn: 2 } : undefined}
+          className={styles.list}
+          data-active={focusPane === "list"}
+        >
           <header className={styles.listHeader}>
-            {tickedRows.length > 0 ? (
-              work.bar
-            ) : (
+            <div className={styles.listToolbar}>
               <div className={styles.listTitle}>
                 <h2>{searching ? `Matching “${query.trim()}”` : placeLabel}</h2>
                 <span className={styles.count}>{shown.length}</span>
               </div>
-            )}
-            <div className={styles.listTools}>
-              <select
-                className={`${controls.select} ${styles.tool}`}
-                aria-label="Sort by"
+              <ActionMenu
+                name="Memory filters"
+                icon={<FilterIcon />}
+                active={!!source || pinnedOnly}
+                entries={[
+                  groupByChoice("Saved by", <ConnectIcon />, source, setSource, [
+                    { value: "", label: "Anyone" },
+                    ...SOURCES.map((o) => ({ value: o, label: WHO[o] })),
+                  ]),
+                  {
+                    label: "Pinned only",
+                    icon: <PinIcon />,
+                    checked: pinnedOnly,
+                    run: () => setPinnedOnly(!pinnedOnly),
+                  },
+                  ...(source || pinnedOnly
+                    ? [
+                        {
+                          label: "Clear filters",
+                          icon: <ClearIcon />,
+                          separator: true,
+                          run: () => {
+                            setSource("");
+                            setPinnedOnly(false);
+                          },
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+              <SortMenu
+                name="Sort by"
                 value={sort}
-                onChange={(e) => setSortChoice(e.target.value as SortKey)}
-              >
-                {SORTS.filter((o) => o.value !== "relevance" || searching).map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-              <select
-                className={`${controls.select} ${styles.tool}`}
-                aria-label="Saved by"
-                value={source}
-                onChange={(e) => setSource(e.target.value as typeof source)}
-              >
-                <option value="">Anyone</option>
-                {SOURCES.map((o) => (
-                  <option key={o} value={o}>
-                    {WHO[o]}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className={`${controls.button} ${styles.tool} ${styles.toggle}`}
-                aria-label="Pinned only"
-                title="Pinned only"
-                aria-pressed={pinnedOnly}
-                onClick={() => setPinnedOnly((on) => !on)}
-              >
-                <PinIcon />
-                <span>Pinned only</span>
-              </button>
+                change={setSortChoice}
+                options={SORTS.filter((o) => o.value !== "relevance" || searching)}
+              />
             </div>
+            {(source || pinnedOnly) && (
+              <div className={styles.listTools}>
+                {source && (
+                  <button
+                    className={controls.secondary}
+                    type="button"
+                    onClick={() => setSource("")}
+                  >
+                    Saved by {WHO[source]} <ClearIcon />
+                  </button>
+                )}
+                {pinnedOnly && (
+                  <button
+                    type="button"
+                    className={controls.secondary}
+                    onClick={() => setPinnedOnly(false)}
+                  >
+                    <PinIcon />
+                    Pinned only
+                    <ClearIcon />
+                  </button>
+                )}
+              </div>
+            )}
             {work.note}
             {capped && (
               <p className={styles.capped}>
@@ -802,6 +839,7 @@ export function MemoryBrowser() {
             if (row) work.askDelete([row]);
           }}
         />
+        {tickedRows.length > 0 && work.bar}
       </div>
       {work.dialogs}
     </SheetFrame>
@@ -834,6 +872,7 @@ function MemoryPane({
   onRestore: () => void;
   onDelete: () => void;
 }) {
+  useContentChange(ref, id);
   // Keep keyboard focus on the reader, but start each new memory at its title.
   useLayoutEffect(() => {
     if (ref.current && id) ref.current.scrollTop = 0;
@@ -871,16 +910,11 @@ function MemoryPane({
           <header className={styles.readerHeader}>
             <div className={styles.location}>
               {project ? (
-                <ProjectSystem
-                  index={project.starIndex}
-                  projectId={project.id}
-                  ramp={project.color}
-                  memories={project.memoryCount}
-                />
+                <ProjectIcon project={project} />
               ) : memory.projectId ? (
                 <ArchiveIcon />
               ) : (
-                <ProjectSystem index={3} />
+                <ProjectIcon project={null} />
               )}
               <span title={owner}>{owner}</span>
             </div>
@@ -912,7 +946,7 @@ function MemoryPane({
           <div className={styles.page}>
             <div className={styles.context}>
               <span>
-                {KIND_ICON[memory.kind]} {KIND[memory.kind]}
+                <MemoryKindIcon kind={memory.kind} /> {KIND[memory.kind]}
               </span>
               <span>
                 {memory.pinned ? <PinIcon /> : <SummariesIcon />}
@@ -957,14 +991,9 @@ function MemoryPane({
                     const content = (
                       <>
                         {target ? (
-                          <ProjectSystem
-                            index={target.starIndex}
-                            projectId={target.id}
-                            ramp={target.color}
-                            memories={target.memoryCount}
-                          />
+                          <ProjectIcon project={target} />
                         ) : row?.projectId === null ? (
-                          <ProjectSystem index={3} />
+                          <ProjectIcon project={null} />
                         ) : link.type === "session" ? (
                           <SessionsIcon />
                         ) : link.type === "document" ? (

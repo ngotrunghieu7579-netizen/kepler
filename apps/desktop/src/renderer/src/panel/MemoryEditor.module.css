@@ -18,12 +18,13 @@
   caret-color: var(--text);
   width: calc(100% + 20px);
   transition: box-shadow var(--dur-fast) var(--ease);
+  font-size: 14px;
 }
 
 .title {
   font-family: var(--font-memory);
   font-weight: var(--weight-memory-title);
-  font-size: 24px;
+  font-size: 21px;
   line-height: 1.2;
   letter-spacing: -0.01em;
 }

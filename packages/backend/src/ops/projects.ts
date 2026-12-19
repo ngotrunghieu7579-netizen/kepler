@@ -25,7 +25,9 @@ const colorSchema = z
 const surfaceSchema = z
   .string()
   .regex(/^[a-z0-9-]{1,40}$/, "A surface name is 1 to 40 lowercase letters, digits or hyphens")
-  .describe("Planet surface chosen by hand. Leave it out to let the app pick one");
+  .describe(
+    "The project's icon, by name (for example code, book or orbit). Leave it out for the folder",
+  );
 const briefWithSchema = z
   .array(z.string().trim().min(1))
   .max(50)
@@ -66,7 +68,7 @@ export const updateProjectInput = refInput.extend({
     .optional()
     .describe("A new description, replacing the old one"),
   color: colorSchema.optional(),
-  surface: surfaceSchema.nullable().optional().describe("Pass null to go back to the app's pick"),
+  surface: surfaceSchema.nullable().optional().describe("Pass null to go back to the folder icon"),
   brief_with: briefWithSchema.optional().describe("Replaces the list; pass [] to clear it"),
 });
 export type UpdateProjectInput = z.input<typeof updateProjectInput>;

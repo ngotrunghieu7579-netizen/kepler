@@ -1,0 +1,26 @@
+.sort {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: var(--raised);
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.sort:hover,
+.sort[aria-expanded="true"] {
+  background: var(--hairline);
+  color: var(--text);
+}
+@media (forced-colors: active) {
+  .sort:not(:focus-visible) {
+    outline: 1px solid ButtonText;
+  }
+  .sort[aria-expanded="true"] {
+    outline: 2px solid Highlight;
+  }
+}

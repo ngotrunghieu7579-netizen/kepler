@@ -27,9 +27,12 @@ export function SummariesSection() {
   const waiting = status.data?.waitingForClaude ?? 0;
 
   return (
-    <Section id="summaries">
+    <Section
+      id="summaries"
+      description="Kepler uses Claude Code on your subscription to summarize sessions in the background."
+    >
       <Rows>
-        <SettingRow title="Model" titleFor={modelId} hint={SUMMARIES_COPY.modelHint}>
+        <SettingRow title="Model" titleFor={modelId} help={SUMMARIES_COPY.modelHint}>
           <select
             id={modelId}
             className={controls.select}
@@ -82,7 +85,7 @@ export function SummariesSection() {
       <ErrorText error={setModel.error ?? retry.error} />
       <ReadError what="the summary settings" queries={[model, status]} />
 
-      <MoreOptions>
+      <MoreOptions help="Choose where Kepler looks for Claude Code.">
         <SettingRow title={SUMMARIES_COPY.locateTitle}>
           <button type="button" className={controls.secondary} onClick={locate}>
             {SUMMARIES_COPY.locateButton}

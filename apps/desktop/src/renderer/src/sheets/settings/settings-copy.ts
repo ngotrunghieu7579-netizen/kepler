@@ -75,7 +75,7 @@ export const IMPORT_COPY = {
 };
 
 export const DATA_FOLDER_COPY = {
-  title: "Data folder",
+  title: "Local storage",
   open: "Open data folder",
 };
 
@@ -87,9 +87,9 @@ export const TOPIC_COPY = {
 
 export const BACKUP_COPY = {
   /** What a backup leaves out: the one thing nobody should count on it for. */
-  excludes: "Not included: project documents and transcripts.",
-  dailyHint: "One copy a day, made by itself.",
-  keepHint: "The oldest goes when a new one would pass this number.",
+  excludes: "They do not include project documents or transcripts.",
+  dailyHint: "Kepler creates one backup each day.",
+  keepHint: "When a new backup exceeds this limit, Kepler removes the oldest one.",
   backedUp: "Backed up.",
   backupStillRunning:
     "This backup may still be running. When it's done, it shows in the list below.",

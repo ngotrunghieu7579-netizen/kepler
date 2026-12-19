@@ -1,0 +1,168 @@
+.trigger {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  color: var(--text-secondary);
+  background: var(--tool-face);
+  border-radius: var(--radius-pill);
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.trigger:hover,
+.trigger[aria-expanded="true"] {
+  background: var(--hairline);
+  color: var(--text);
+}
+.trigger[data-active] {
+  color: var(--accent-strong);
+  background: var(--accent-tint);
+}
+.menu {
+  position: fixed;
+  z-index: var(--layer-popover);
+  width: max-content;
+  min-width: 232px;
+  max-width: min(310px, calc(100vw - 16px));
+  max-height: min(440px, calc(100vh - 16px));
+  padding: 5px;
+  border-radius: var(--radius-card);
+  background: var(--popover);
+  box-shadow: var(--elevation-popover);
+  overflow: auto;
+  overscroll-behavior: contain;
+  font: 400 13px / 1.35 var(--font-sans);
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform calc(var(--dur-switch) * var(--motion)) var(--settle);
+  @starting-style {
+    opacity: 0;
+    transform: scale(var(--window-scale));
+  }
+}
+.menu:where([id$="-choices"]) {
+  min-width: 184px;
+}
+.item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  min-height: 31px;
+  padding: 5px 9px;
+  gap: 9px;
+  border: 0;
+  background: none;
+  color: var(--body);
+  border-radius: var(--radius-row);
+  cursor: default;
+}
+.item > svg {
+  flex: none;
+  color: var(--tertiary);
+  width: 13px;
+  height: 13px;
+}
+.symbol {
+  flex: none;
+  width: 16px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  color: var(--text-secondary);
+}
+.symbol > svg {
+  width: 15px;
+  height: 15px;
+}
+.title,
+.hint {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.title {
+  flex: 1 1 auto;
+}
+.hint {
+  font-size: 12px;
+  color: var(--tertiary);
+  max-width: 108px;
+  margin-left: 14px;
+}
+.item[data-divider] {
+  margin-top: 9px;
+}
+.item[data-divider]::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  inset-inline: -1px;
+  height: 1px;
+  background: var(--hairline);
+}
+.item[aria-checked="true"] > svg {
+  color: var(--text);
+}
+.item:where(:enabled):hover,
+.item[aria-expanded="true"],
+.item:focus-visible {
+  background: var(--tint-2);
+  color: var(--text);
+}
+.item:focus-visible {
+  outline: 1px solid var(--line-strong);
+  outline-offset: -1px;
+}
+.item[data-danger] {
+  color: var(--failure-text);
+}
+.item:disabled {
+  color: var(--muted);
+}
+.find {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 7px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--tertiary);
+}
+.find input {
+  border: 0;
+  background: none;
+  padding: 2px 0;
+  width: 160px;
+  color: var(--text);
+}
+.find input::placeholder {
+  color: var(--tertiary);
+}
+.find input:focus-visible {
+  box-shadow: none;
+}
+.none {
+  margin: 10px;
+  color: var(--tertiary);
+  font-size: 12px;
+}
+@media (forced-colors: active) {
+  .menu,
+  .trigger:not(:focus-visible) {
+    outline: 1px solid ButtonText;
+  }
+  .item:focus-visible,
+  .find input:focus-visible {
+    outline: 2px solid Highlight;
+  }
+  .trigger[aria-expanded="true"] {
+    outline: 2px solid Highlight;
+  }
+}

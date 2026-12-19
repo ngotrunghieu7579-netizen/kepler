@@ -17,10 +17,10 @@
   flex-direction: column;
   gap: 10px;
   width: 100%;
-  max-width: 400px;
-  padding: 24px 24px 20px;
-  background: var(--panel);
-  border-radius: var(--radius-card);
+  max-width: 420px;
+  padding: 22px 22px 16px;
+  background: var(--popover);
+  border-radius: var(--radius-window);
   box-shadow: var(--elevation-window);
   font-family: var(--font-sans);
   animation: arrive var(--dur) var(--ease);
@@ -29,7 +29,7 @@
 .title {
   margin: 0;
   color: var(--text);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.35;
   text-wrap: balance;

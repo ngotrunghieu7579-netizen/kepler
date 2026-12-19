@@ -2,12 +2,12 @@ import type { MemoryListRow, ProjectSummary } from "@kepler/backend/protocol";
 import { useId, useMemo, useState } from "react";
 import controls from "../../components/controls.module.css";
 import { ChevronIcon } from "../../components/icons";
+import { ProjectIcon } from "../../components/ProjectIcon";
 import { KINDS_PLURAL } from "../project/OverviewTab";
 import { kindCounts } from "../project-stats";
 import { memoriesLabel, type ProjectStats, sessionsLabel } from "../projects-model";
 import { ago, STRIP_DAYS } from "./activity";
 import styles from "./ProjectRow.module.css";
-import { ProjectSystem } from "./ProjectSystem";
 
 export function ProjectHeader({ id, count }: { id: string; count: number }) {
   return (
@@ -44,7 +44,7 @@ export function PersonalRow({ stats, onOpen }: { stats: ProjectStats; onOpen(): 
       onClick={onOpen}
     >
       <span className={styles.emblem}>
-        <ProjectSystem index={3} />
+        <ProjectIcon project={null} />
       </span>
       <span className={styles.identity}>
         <span className={styles.name}>About me</span>
@@ -59,7 +59,6 @@ export function PersonalRow({ stats, onOpen }: { stats: ProjectStats; onOpen(): 
 
 export function ProjectRow({
   project,
-  starIndex,
   stats,
   series,
   rows,
@@ -89,12 +88,7 @@ export function ProjectRow({
         onClick={() => setOpen(!expanded)}
       >
         <span className={styles.emblem}>
-          <ProjectSystem
-            index={starIndex}
-            ramp={project.color}
-            projectId={project.id}
-            memories={memoryCount}
-          />
+          <ProjectIcon project={project} />
         </span>
         <span className={styles.identity}>
           <span className={styles.name} id={id}>

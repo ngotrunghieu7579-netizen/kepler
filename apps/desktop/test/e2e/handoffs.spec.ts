@@ -19,7 +19,8 @@ test("a local handoff survives restart and changes hands via MCP", async () => {
     try {
       const w = await app.firstWindow();
 
-      await w.getByRole("button", { name: /^Handoffs\b/ }).click();
+      await w.getByRole("button", { name: "You & General" }).click();
+      await w.getByRole("tab", { name: "Handoffs" }).click();
       await expect(w.getByText("No handoffs yet")).toBeVisible();
       await w.getByRole("button", { name: "New handoff", exact: true }).click();
       await w.getByLabel("Title", { exact: true }).fill("Research report");
@@ -45,7 +46,9 @@ test("a local handoff survives restart and changes hands via MCP", async () => {
           },
         });
       });
-      const copy = w.getByRole("button", { name: "Copy continuation prompt" });
+      const copy = w
+        .getByRole("complementary")
+        .getByRole("button", { name: "Copy continuation prompt" });
       await copy.focus();
       await w.keyboard.press("Enter");
       await expect(w.getByText("Continuation prompt copied")).toBeAttached();
@@ -63,7 +66,7 @@ test("a local handoff survives restart and changes hands via MCP", async () => {
       await w.getByRole("checkbox", { name: "Check page 2" }).click();
       await expect(w.getByText("1 of 1", { exact: true })).toBeVisible();
       await expect(w.getByRole("checkbox", { name: "Check page 2" })).toBeFocused();
-      await w.getByRole("button", { name: "Attachments", exact: true }).click();
+      await w.getByRole("button", { name: "Context", exact: true }).click();
       await w.getByLabel("Upload attachment").setInputFiles({
         name: "notes.md",
         mimeType: "text/markdown",
@@ -93,7 +96,7 @@ test("a local handoff survives restart and changes hands via MCP", async () => {
       await expect(w.getByText("Verified excerpt", { exact: true })).toBeVisible();
       await w.keyboard.press("Escape");
       await expect(openNote).toBeFocused();
-      await w.getByRole("button", { name: "Attachments", exact: true }).click();
+      await w.getByRole("button", { name: "Context", exact: true }).click();
       // One second of 16x16 black VP8 frames, generated locally with ffmpeg.
       const video = Buffer.from(
         "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAI5EU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEyTbuMU6uEHFO7a1OsggIj7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjMuMS4xMDJXQYxMYXZmNjMuMS4xMDJEiYhAj0AAAAAAABZUrmvXrgEAAAAAAABO14EBc8WIsAk4VAaIMnqcgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QO5rKA4JCwgRC6gRCagQJVsIRVuYEBVe6BAOwBAAAAAAAAAgAAElTDZ/pzc59jwIBnyJlFo4dFTkNPREVSRIeMTGF2ZjYzLjEuMTAyc3PVY8CLY8WIsAk4VAaIMnpnyKBFo4dFTkNPREVSRIeTTGF2YzYzLjEuMTAyIGxpYnZweGfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDEuMDAwMDAwMDAwAB9DtnXt54EAo6OBAACAEAIAnQEqEAAQAABHCIWFiIWEiAICAAwNYAD+/6tQgKOVgQD6ALEBAAUQrAAYABhYL/QACAAAo5WBAfQAsQEABRCsABgAGFgv9AAIAACjlYEC7gCxAQAFEKwAGAAYWC/0AAgAABxTu2uRu4+zgQC3iveBAfGCAbHwgQM=",
@@ -215,7 +218,8 @@ test("a local handoff survives restart and changes hands via MCP", async () => {
     const again = await launch();
     try {
       const w = await again.firstWindow();
-      await w.getByRole("button", { name: /^Handoffs\b/ }).click();
+      await w.getByRole("button", { name: "You & General" }).click();
+      await w.getByRole("tab", { name: "Handoffs" }).click();
       await w.getByRole("button", { name: /Publish findings/ }).click();
       await w.getByRole("button", { name: "History", exact: true }).click();
       await w.getByRole("button", { name: /Continued from previous/ }).click();

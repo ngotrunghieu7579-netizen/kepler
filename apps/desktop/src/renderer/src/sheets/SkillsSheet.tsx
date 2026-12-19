@@ -24,16 +24,24 @@ import {
   OwnSkillsIcon,
   PluginIcon,
   RescanIcon,
+  RestoreIcon,
   SearchIcon,
   SkillCategoryIcon,
   SortedIcon,
+  TrashIcon,
 } from "../components/icons";
+import { PaneToggle } from "../components/PaneToggle";
 import { PaneSplitter } from "../components/ResizeHandle";
+import { SelectionGlide } from "../components/SelectionGlide";
 import { fitSize, useElementWidth, useStoredSize } from "../components/sizes";
-import { keys, useSkill, useSkillSearch, useSkills } from "../data/queries";
+import { useContentChange } from "../components/useContentChange";
+import { SortMenu } from "../components/ViewOptions";
+import { keys, useSessions, useSkill, useSkillSearch, useSkills } from "../data/queries";
 import { useUndo } from "../data/undo";
 import { rpc } from "../host";
 import { errorSentence } from "../rpc";
+import { reducedMotion } from "../shell/useLinger";
+import { useAppState } from "../state/app-state";
 import lb from "./MemoryBrowser.module.css";
 import { SheetFrame } from "./SheetFrame";
 import styles from "./SkillsSheet.module.css";
@@ -72,15 +80,15 @@ import {
  */
 
 /** Pane widths: the places fold to RAIL below SNAP; the skill keeps READ_MIN. */
-const NAV = { start: 240, min: 200, max: 360 };
+const NAV = { start: 212, min: 165, max: 340 };
 const RAIL = 60;
 const SNAP = 150;
 const LIST = { start: 380, min: 280, max: 620 };
-const READ_MIN = 420;
+const READ_MIN = 360;
 const UNMEASURED = 1200;
 const FOLD_KEY = "kepler.skills.folded";
 
-type Tab = "file" | "installs" | "history";
+type Tab = "overview" | "file" | "history";
 
 export function SkillsSheet() {
   const skillsQuery = useSkills();
@@ -88,8 +96,28 @@ export function SkillsSheet() {
   const [place, setPlace] = useState<Place>({ type: "all" });
   const [query, setQuery] = useState("");
   const [showWeak, setShowWeak] = useState(false);
-  const [chosen, setChosen] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("file");
+  const [{ sheetTarget }] = useAppState();
+  const [chosen, setChosen] = useState<string | null>(sheetTarget ?? null);
+  const [agent, setAgent] = useState("");
+  const [order, setOrder] = useState("used");
+  const sessions = useSessions().data;
+  const usage = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const row of sessions ?? [])
+      for (const used of row.skills ?? []) {
+        if (used.skillId) counts.set(used.skillId, (counts.get(used.skillId) ?? 0) + 1);
+      }
+    return counts;
+  }, [sessions]);
+  useEffect(() => {
+    if (sheetTarget) {
+      setChosen(sheetTarget);
+      setQuery("");
+      setAgent("");
+      setPlace({ type: "all" });
+    }
+  }, [sheetTarget]);
+  const [tab, setTab] = useState<Tab>("overview");
   const [scanning, setScanning] = useState(false);
   const [scannedAt, setScannedAt] = useState(() => new Date().toISOString());
   const [confirm, setConfirm] = useState<SkillEntry | null>(null);
@@ -104,17 +132,29 @@ export function SkillsSheet() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new search starts folded
   useEffect(() => setShowWeak(false), [query]);
 
-  const shown: SkillEntry[] = useMemo(() => {
+  const matches: SkillEntry[] = useMemo(() => {
     if (!searching) return skills.filter((s) => inPlace(s, place));
     const ids = (showWeak ? [...hits.close, ...hits.weak] : hits.close).map((h) => h.id);
     return ids.map((id) => byId.get(id)).filter((s): s is SkillEntry => !!s && inPlace(s, place));
   }, [searching, skills, place, hits, showWeak, byId]);
+  const shown = useMemo(() => {
+    const filtered = matches.filter((s) => !agent || s.agents.includes(agent));
+    if (searching || order === "category") return filtered;
+    return filtered.sort(
+      (a, b) =>
+        (order === "used"
+          ? (usage.get(b.id) ?? 0) - (usage.get(a.id) ?? 0)
+          : order === "changed"
+            ? b.updatedAt.localeCompare(a.updatedAt)
+            : 0) || a.name.localeCompare(b.name),
+    );
+  }, [agent, matches, order, searching, usage]);
   const groups = useMemo(
     () =>
-      searching
+      searching || order !== "category"
         ? [{ key: "hits", kind: "category" as const, label: "", items: shown }]
         : groupSkills(shown, place),
-    [searching, shown, place],
+    [searching, shown, place, order],
   );
   const ordered = useMemo(() => groups.flatMap((g) => g.items), [groups]);
 
@@ -128,15 +168,24 @@ export function SkillsSheet() {
   const [browser, setBrowser] = useState<HTMLDivElement | null>(null);
   const width = useElementWidth(browser) ?? UNMEASURED;
   const [folded, setFoldedState] = useState(() => localStorage.getItem(FOLD_KEY) === "1");
-  const setFolded = (f: boolean) => {
+  const [folding, setFolding] = useState(false);
+  const setFolded = (f: boolean, animate = false) => {
+    setFolding(animate && width >= 800 && !reducedMotion());
     localStorage.setItem(FOLD_KEY, f ? "1" : "0");
     setFoldedState(f);
   };
   const [navStored, setNav, resetNav] = useStoredSize("skills.places");
   const [listStored, setList, resetList] = useStoredSize("skills.list");
-  const navW = folded ? RAIL : fitSize(navStored ?? NAV.start, NAV.min, NAV.max);
+  const navW = folded || width < 800 ? RAIL : fitSize(navStored ?? NAV.start, NAV.min, NAV.max);
   const listMax = Math.max(LIST.min, Math.min(LIST.max, width - navW - READ_MIN));
-  const listW = fitSize(listStored ?? LIST.start, LIST.min, listMax);
+  const listW =
+    width < 700
+      ? Math.max(175, Math.round(width * 0.36))
+      : fitSize(
+          listStored ?? Math.max(LIST.start, Math.round((width - navW) * 0.4)),
+          LIST.min,
+          listMax,
+        );
   const navPane = useRef<HTMLElement>(null);
   const listPane = useRef<HTMLElement>(null);
 
@@ -271,13 +320,13 @@ export function SkillsSheet() {
     { label: "Copy name", icon: <CopiesIcon />, run: () => void copy(s.ref, `Copied ${s.ref}`) },
     "sep" as const,
     s.archived
-      ? { label: "Restore", icon: <ArchiveIcon />, run: () => void restore(s) }
+      ? { label: "Restore", icon: <RestoreIcon />, run: () => void restore(s) }
       : { label: "Archive", icon: <ArchiveIcon />, run: () => void archive(s) },
     ...(s.removed
       ? [
           {
             label: "Delete forever…",
-            icon: <GoneIcon size={14} />,
+            icon: <TrashIcon />,
             danger: true,
             run: () => setConfirm(s),
           },
@@ -291,10 +340,10 @@ export function SkillsSheet() {
     const typing = e.target instanceof HTMLInputElement;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
       e.preventDefault();
-      setFolded(!folded);
+      setFolded(!folded, true);
     } else if (e.key === "/" && !typing) {
       e.preventDefault();
-      if (folded) setFolded(false);
+      if (folded) setFolded(false, true);
       requestAnimationFrame(() => searchBox.current?.focus());
     }
   };
@@ -320,7 +369,6 @@ export function SkillsSheet() {
           items: moreItems(entry, detail),
           x: r.left + 24,
           y: r.bottom - 4,
-          instant: true,
         });
       return;
     } else return;
@@ -344,6 +392,27 @@ export function SkillsSheet() {
       wide
       actions={
         <>
+          <label className={styles.search}>
+            <SearchIcon />
+            <input
+              ref={searchBox}
+              type="search"
+              placeholder="Search skills"
+              aria-label="Search skills"
+              autoComplete="off"
+              spellCheck={false}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && query) {
+                  e.stopPropagation();
+                  setQuery("");
+                }
+              }}
+            />
+            <kbd>/</kbd>
+          </label>
+
           <span className={styles.scanned}>Scanned {ago(scannedAt)}</span>
           <button
             type="button"
@@ -358,10 +427,47 @@ export function SkillsSheet() {
         </>
       }
     >
+      <div className={styles.filters}>
+        {["", ...SKILL_AGENTS].map((a) => (
+          <button type="button" key={a} aria-pressed={agent === a} onClick={() => setAgent(a)}>
+            {a && <SkillAgentMark agent={a} />}
+            {a ? AGENT_NAME[a] : "All agents"}
+          </button>
+        ))}
+        <SelectionGlide />
+        <span className={styles.spacer} />
+        {width >= 800 && (
+          <PaneToggle
+            name="Skill categories"
+            side="left"
+            open={!folded}
+            toggle={(show) => setFolded(!show, true)}
+          />
+        )}
+        <SortMenu
+          name="Sort skills"
+          value={order}
+          change={setOrder}
+          options={[
+            { value: "used", label: "Most used" },
+            { value: "changed", label: "Recently changed" },
+            { value: "name", label: "Name" },
+            { value: "category", label: "Category" },
+          ]}
+        />
+      </div>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys move between the panes, each of which is focusable */}
       <div
         ref={setBrowser}
-        className={lb.browser}
+        className={`${lb.browser} ${styles.browser}`}
+        data-folding={folding || undefined}
+        onTransitionEnd={(event) => {
+          if (
+            event.target === event.currentTarget &&
+            event.propertyName === "grid-template-columns"
+          )
+            setFolding(false);
+        }}
         style={
           {
             "--nav-w": `${navW}px`,
@@ -375,17 +481,10 @@ export function SkillsSheet() {
           paneRef={navPane}
           skills={skills}
           place={place}
-          folded={folded}
-          query={query}
-          searchBox={searchBox}
-          onQuery={setQuery}
+          folded={folded || width < 800}
           onPlace={(p) => {
             setPlace(p);
             setChosen(null);
-          }}
-          onUnfold={() => {
-            setFolded(false);
-            requestAnimationFrame(() => searchBox.current?.focus());
           }}
         />
         <PaneSplitter
@@ -458,6 +557,7 @@ export function SkillsSheet() {
                     <SkillRow
                       key={s.id}
                       skill={s}
+                      used={usage.get(s.id) ?? 0}
                       selected={s.id === current}
                       query={searching ? query : ""}
                       onChoose={() => choose(s.id)}
@@ -509,6 +609,7 @@ export function SkillsSheet() {
       {confirm && (
         <ConfirmDialog
           title={`Delete ${confirm.name} forever?`}
+          destructive
           confirmLabel="Delete forever"
           onConfirm={() => void deleteForever(confirm)}
           onCancel={() => setConfirm(null)}
@@ -530,21 +631,13 @@ function Places({
   skills,
   place,
   folded,
-  query,
-  searchBox,
-  onQuery,
   onPlace,
-  onUnfold,
 }: {
   paneRef: React.RefObject<HTMLElement | null>;
   skills: SkillEntry[];
   place: Place;
   folded: boolean;
-  query: string;
-  searchBox: React.RefObject<HTMLInputElement | null>;
-  onQuery: (q: string) => void;
   onPlace: (p: Place) => void;
-  onUnfold: () => void;
 }) {
   const count = (p: Place) => skills.filter((s) => inPlace(s, p)).length;
   const plugins = pluginsOf(skills);
@@ -579,40 +672,6 @@ function Places({
       data-folded={folded || undefined}
       {...tip.handlers}
     >
-      {folded ? (
-        <button
-          type="button"
-          className={`${lb.navItem} ${styles.navRow} ${styles.foldedSearch}`}
-          aria-label="Search skills"
-          data-tip="Search  /"
-          onClick={onUnfold}
-        >
-          <span className={lb.navIcon}>
-            <SearchIcon />
-          </span>
-        </button>
-      ) : (
-        <label className={lb.search}>
-          <SearchIcon />
-          <input
-            ref={searchBox}
-            type="search"
-            placeholder="Search skills"
-            aria-label="Search skills"
-            autoComplete="off"
-            spellCheck={false}
-            value={query}
-            onChange={(e) => onQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape" && query) {
-                e.stopPropagation();
-                onQuery("");
-              }
-            }}
-          />
-          <kbd>/</kbd>
-        </label>
-      )}
       <div role="listbox" aria-label="Places" className={lb.box} tabIndex={0}>
         <div className={`${lb.navGroup} ${styles.group}`}>
           {item({ type: "all" }, <AllSkillsIcon />)}
@@ -622,10 +681,6 @@ function Places({
         <div className={`${lb.navGroup} ${styles.group}`}>
           <div className={`${lb.navHeading} ${styles.hideFolded}`}>Categories</div>
           {CATEGORIES.map(([id]) => item({ type: "category", id }, <SkillCategoryIcon id={id} />))}
-        </div>
-        <div className={`${lb.navGroup} ${styles.group}`}>
-          <div className={`${lb.navHeading} ${styles.hideFolded}`}>Agents</div>
-          {SKILL_AGENTS.map((a) => item({ type: "agent", id: a }, <SkillAgentMark agent={a} />))}
         </div>
         {plugins.length > 0 && (
           <div className={`${lb.navGroup} ${styles.group}`}>
@@ -723,12 +778,14 @@ function Marked({ text, query }: { text: string; query: string }) {
 
 function SkillRow({
   skill: s,
+  used,
   selected,
   query,
   onChoose,
   onMenu,
 }: {
   skill: SkillEntry;
+  used: number;
   selected: boolean;
   query: string;
   onChoose: () => void;
@@ -759,6 +816,9 @@ function SkillRow({
         className={styles.agents}
         title={s.agents.map((a) => AGENT_NAME[a] ?? a).join(", ") || "No agent"}
       >
+        <small className={styles.used} title={`${used} sessions`}>
+          {used}
+        </small>
         {s.agents.map((a) => (
           <SkillAgentMark key={a} agent={a} size={13} />
         ))}
@@ -808,9 +868,9 @@ function Empty({
 // ---- The skill ----
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: "file", label: "Skill file" },
-  { id: "installs", label: "Installed in" },
-  { id: "history", label: "History" },
+  { id: "overview", label: "Overview" },
+  { id: "file", label: "SKILL.md" },
+  { id: "history", label: "Versions" },
 ];
 
 function SkillPane({
@@ -834,6 +894,8 @@ function SkillPane({
   onRestore: () => void;
   onCopy: (text: string, said: string) => Promise<void>;
 }) {
+  const pane = useRef<HTMLElement>(null);
+  useContentChange(pane, s && `${s.id}/${tab}`);
   if (!s)
     return (
       <article className={`${lb.read} ${styles.read}`} aria-label="Skill">
@@ -842,7 +904,7 @@ function SkillPane({
     );
   const cat = s.category ?? UNSORTED;
   return (
-    <article className={`${lb.read} ${styles.read}`} aria-label="Skill" tabIndex={-1}>
+    <article ref={pane} className={`${lb.read} ${styles.read}`} aria-label="Skill" tabIndex={-1}>
       <div className={styles.head}>
         <div className={lb.readTop}>
           <button
@@ -918,11 +980,7 @@ function SkillPane({
           </li>
         </ul>
       </div>
-      <TabBar
-        tab={tab}
-        onTab={onTab}
-        counts={{ installs: d?.installs.length, history: d?.versions.length }}
-      />
+      <TabBar tab={tab} onTab={onTab} counts={{ history: d?.versions.length }} />
       <div
         className={styles.panel}
         role="tabpanel"
@@ -933,8 +991,8 @@ function SkillPane({
           <p className={styles.hint}>Loading…</p>
         ) : tab === "file" ? (
           <SkillFile detail={d} onCopy={onCopy} />
-        ) : tab === "installs" ? (
-          <Installs detail={d} />
+        ) : tab === "overview" ? (
+          <SkillOverview detail={d} />
         ) : (
           <History key={d.id} detail={d} />
         )}
@@ -953,16 +1011,7 @@ function TabBar({
   counts: Partial<Record<Tab, number>>;
 }) {
   const list = useRef<HTMLDivElement>(null);
-  const [thumb, setThumb] = useState<{ x: number; w: number } | null>(null);
-  // From the keyboard the underline moves at once (keyboard actions never animate).
-  const instant = useRef(true);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a count arriving widens its tab, so the underline is measured again
-  useLayoutEffect(() => {
-    const b = list.current?.querySelector<HTMLElement>(`#skill-tab-${tab}`);
-    if (b) setThumb({ x: b.offsetLeft, w: b.offsetWidth });
-  }, [tab, counts.installs, counts.history]);
   const go = (t: Tab, viaKeys: boolean) => {
-    instant.current = viaKeys;
     onTab(t);
     if (viaKeys)
       requestAnimationFrame(() =>
@@ -984,14 +1033,7 @@ function TabBar({
           if (next) go(next.id, true);
         }}
       >
-        {thumb && (
-          <span
-            className={styles.thumb}
-            data-instant={instant.current || undefined}
-            style={{ width: thumb.w, transform: `translateX(${thumb.x}px)` }}
-            aria-hidden="true"
-          />
-        )}
+        <SelectionGlide />
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -1253,8 +1295,6 @@ interface MenuState {
   x?: number;
   y?: number;
   align?: "end";
-  /** Opened from the keyboard: it appears at once. */
-  instant?: boolean;
 }
 
 /** A popover menu from its trigger (or the pointer): arrows move, Esc and Tab close it. */
@@ -1317,9 +1357,9 @@ function Menu({ state, onClose }: { state: MenuState; onClose: () => void }) {
     <div
       ref={ref}
       role="menu"
+      data-arrive="menu"
       className={styles.menu}
       data-align={state.align}
-      data-instant={state.instant || undefined}
       style={pos ? { left: pos.left, top: pos.top } : { visibility: "hidden", left: 0, top: 0 }}
       onKeyDown={(e) => {
         const items = [...(ref.current?.querySelectorAll<HTMLElement>("button") ?? [])];
@@ -1368,5 +1408,43 @@ function Menu({ state, onClose }: { state: MenuState; onClose: () => void }) {
         ),
       )}
     </div>
+  );
+}
+
+function SkillOverview({ detail }: { detail: SkillDetail }) {
+  const [, dispatch] = useAppState();
+  const sessions =
+    useSessions().data?.filter((row) => row.skills?.some((skill) => skill.skillId === detail.id)) ??
+    [];
+  const projects = new Set(sessions.flatMap((r) => (r.projectId ? [r.projectId] : [])));
+  return (
+    <>
+      <div className={styles.usage}>
+        <div>
+          Sessions<strong>{sessions.length}</strong>
+        </div>
+        <div>
+          Projects<strong>{projects.size}</strong>
+        </div>
+        <div>
+          Versions<strong>{detail.versions.length}</strong>
+        </div>
+      </div>
+      <h3>Installed in</h3>
+      <Installs detail={detail} />
+      <h3>Recent sessions</h3>
+      {!sessions.length && <p className={styles.hint}>No recorded sessions yet.</p>}
+      {sessions.slice(0, 6).map((r) => (
+        <button
+          type="button"
+          key={r.id}
+          className={styles.session}
+          onClick={() => dispatch({ type: "openSheet", sheet: "sessions", target: r.id })}
+        >
+          <AgentGlyph client={r.client} />
+          {r.title || "Untitled session"}
+        </button>
+      ))}
+    </>
   );
 }

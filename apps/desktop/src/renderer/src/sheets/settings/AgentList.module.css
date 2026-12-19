@@ -10,7 +10,7 @@
   align-items: center;
   gap: 12px;
   min-height: 32px;
-  margin: 16px 0 10px;
+  margin: 16px 16px 10px;
 }
 
 /* With the banner closed, the head sits straight under the section title. */
@@ -45,8 +45,8 @@
 
   /* Room inside the clip for the banner's ring and lift; the negative margin takes it back out of
      the layout, so the height still opens from exactly 0 (the banner only exists while open). */
-  padding: 8px;
-  margin: -8px;
+  padding: 8px 0;
+  margin: -8px 0;
 }
 
 .banner {
@@ -140,11 +140,7 @@
 
 .list {
   border-radius: var(--radius-card);
-  background: var(--lifted);
-  box-shadow:
-    var(--rim-top),
-    0 0 0 var(--line-width) var(--edge-2),
-    var(--lift-1);
+  background: var(--group);
 }
 
 .rows {
@@ -158,12 +154,12 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 12px;
-  min-height: 52px;
+  min-height: 60px;
   padding: 10px 16px;
 }
 
 .row + .row {
-  border-top: 1px solid var(--edge-1);
+  border-top: 1px solid var(--divider);
 }
 
 /* An agent's mark, bare, drawn in a text colour (brand/README.md). A failed one has a red dot on its
@@ -564,7 +560,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 12px;
+  margin: 12px 16px 24px;
 }
 
 /* A link to a popover: the accent, underlined, a little under the pointer. */
@@ -623,5 +619,32 @@
 
   .tieLine {
     background: CanvasText;
+  }
+}
+
+.capability {
+  display: block;
+  margin-top: 2px;
+  font: 400 12px / 1.5 var(--font-sans);
+  color: var(--tertiary);
+}
+.row .mark[data-size="default"] {
+  width: 30px;
+  height: 30px;
+  background: var(--raised);
+  border-radius: var(--radius-well);
+}
+@container (max-width: 410px) {
+  .row {
+    column-gap: 8px;
+    padding: 12px;
+  }
+  .row .right {
+    min-width: 0;
+  }
+  .row .right :is(button, a) {
+    white-space: normal;
+    text-align: center;
+    max-width: 125px;
   }
 }

@@ -1,11 +1,11 @@
-// Chakra Petch and Martian Mono (SIL OFL), bundled. Chakra Petch is static (400 to 700, italic
-// 400); Martian Mono is variable in weight and width.
-import "@fontsource/chakra-petch/400.css";
-import "@fontsource/chakra-petch/400-italic.css";
-import "@fontsource/chakra-petch/500.css";
-import "@fontsource/chakra-petch/600.css";
-import "@fontsource/chakra-petch/700.css";
-import "@fontsource-variable/martian-mono/standard.css";
+// Geist and Geist Mono (SIL OFL), bundled (redesign 2026-12-18): Geist for text, Geist Mono for
+// counts, paths, hashes and metadata.
+import "@fontsource/geist/400.css";
+import "@fontsource/geist/500.css";
+import "@fontsource/geist/600.css";
+import "@fontsource/geist/700.css";
+import "@fontsource/geist-mono/400.css";
+import "@fontsource/geist-mono/500.css";
 import "./tokens.css";
 import "./base.css";
 import { QueryClientProvider } from "@tanstack/react-query";

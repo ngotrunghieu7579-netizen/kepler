@@ -303,8 +303,8 @@ describe("the tour", () => {
       waitFor(() => expect(title().textContent).toBe(chrome[n]?.title), { timeout: 2000 });
     await atChrome(0);
     expect(within(coach()).getByText("1 of 3")).toBeTruthy();
-    // The List stays the floor; no sheet over it hides the chrome.
-    expect(shown().sheet).toBe("list");
+    // All projects stays the floor; no sheet over it hides the chrome.
+    expect(shown().sheet).toBeNull();
     for (let n = 1; n < chrome.length; n++) {
       await user.click(within(coach()).getByRole("button", { name: "Next" }));
       await atChrome(n);

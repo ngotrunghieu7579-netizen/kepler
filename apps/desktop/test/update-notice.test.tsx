@@ -42,7 +42,7 @@ describe("the update notice", () => {
       push(snap({ status: "downloading", version: "0.1.0-beta.2", percent: 40, manual: false })),
     );
     expect(screen.getByRole("status", { name: "Update" }).textContent).toContain(
-      "Kepler 0.1.0-beta.2 is available. Downloading… 40%",
+      "Version 0.1.0-beta.2 is available. Downloading… 40%",
     );
     expect(screen.queryByRole("button", { name: "Restart" })).toBeNull();
     expect(screen.getByRole("button", { name: "Dismiss the update notice" })).toBeTruthy();
@@ -54,7 +54,7 @@ describe("the update notice", () => {
     await act(async () => {});
     act(() => push(snap({ status: "available", version: "0.2.0" })));
     expect(screen.getByRole("status", { name: "Update" }).textContent).toContain(
-      "Kepler 0.2.0 is available",
+      "Version 0.2.0 is available",
     );
     expect(screen.queryByRole("button", { name: "Restart" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Download" }));
@@ -76,7 +76,7 @@ describe("the update notice", () => {
     await act(async () => {});
     act(() => push(snap({ status: "ready", version: "0.1.0-beta.2" })));
     expect(screen.getByRole("status", { name: "Update" }).textContent).toContain(
-      "Kepler 0.1.0-beta.2 is ready. Restart to update",
+      "Version 0.1.0-beta.2 is ready. Restart to update",
     );
     expect(bridge.restart).not.toHaveBeenCalled();
 
@@ -99,7 +99,7 @@ describe("the update notice", () => {
     await act(async () => {});
     act(() => push(snap({ status: "restarting", version: "0.2.0" })));
     expect(screen.getByRole("status", { name: "Update" }).textContent).toContain(
-      "Restarting to install Kepler 0.2.0",
+      "Restarting to install version 0.2.0",
     );
     expect(screen.queryByRole("button", { name: "Restart" })).toBeNull();
   });
@@ -160,13 +160,13 @@ describe("Settings → Updates", () => {
     expect(screen.queryByRole("status")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Check for updates" }));
     expect(bridge.check).toHaveBeenCalledOnce();
-    expect(screen.getByText("Kepler is up to date.")).toBeTruthy();
+    expect(screen.getByText("The app is up to date.")).toBeTruthy();
   });
 
   it("can't check again while downloading, and shows the percentage", async () => {
     await renderUpdates();
     act(() => push(snap({ status: "downloading", version: "0.2.0", percent: 57, manual: true })));
-    expect(screen.getByText("Downloading Kepler 0.2.0: 57%")).toBeTruthy();
+    expect(screen.getByText("Downloading version 0.2.0: 57%")).toBeTruthy();
     const check = screen.getByRole("button", { name: "Check for updates" });
     expect(check.getAttribute("aria-disabled")).toBe("true");
     expect((check as HTMLButtonElement).disabled).toBe(false);

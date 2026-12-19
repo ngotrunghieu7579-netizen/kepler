@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import { captureSession, scanStoredSession } from "../src/capture/capture.js";
 import { migrate } from "../src/db/migrate.js";
 import { recordSessionCommits, sessionCommitsOf } from "../src/db/session-commits.js";
+import { withGists, withSummaryStates } from "../src/jobs/summary-state.js";
+import { listSessionRows } from "../src/ops/sessions.js";
 import { sessionCommits } from "../src/transcripts/commits.js";
 import { freshStore } from "./helpers.js";
 
@@ -149,6 +151,12 @@ describe("session commits at capture", () => {
     ]);
     captureSession(store, { sessionId }, { projectsDir: projects });
     captureSession(store, { sessionId }, { projectsDir: projects });
+    const timeline = withGists(
+      store.db,
+      withSummaryStates(store.db, listSessionRows(store, "user")),
+    );
+    const output = timeline.find((row) => row.id === sessionId);
+    expect(output?.code).toEqual(sessionCommitsOf(store.db, sessionId));
     expect(sessionCommitsOf(store.db, sessionId)).toEqual([
       {
         kind: "commit",

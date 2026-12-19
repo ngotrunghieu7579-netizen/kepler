@@ -412,6 +412,7 @@ export function Files(props: Props) {
       {confirm && (
         <ConfirmDialog
           title="Detach this attachment?"
+          destructive
           confirmLabel="Detach"
           busy={!!progress}
           onCancel={() => setConfirm(undefined)}

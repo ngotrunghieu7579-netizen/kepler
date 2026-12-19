@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -85,6 +85,9 @@ describe("rail", () => {
     }
 
     await user.click(screen.getByRole("button", { name: "Space" }));
+    // Settings now restores the sheet underneath it.
+    expect(shown().sheet).toBe("projects");
+    await user.click(screen.getByRole("button", { name: "Space" }));
     expect(shown().sheet).toBeNull();
     expect(current("Space")).toBe("page");
   });
@@ -169,9 +172,12 @@ describe("shell", () => {
   it("counts with one count call", async () => {
     call.mockImplementation(async (method: string) => answer(method));
     renderIn(<Shell />);
-    expect(await screen.findByRole("button", { name: "List, 128 memories" })).toBeTruthy();
-    expect(await screen.findByRole("button", { name: "Sessions, 1 session" })).toBeTruthy();
-    expect(await screen.findByRole("button", { name: "Projects, 0 projects" })).toBeTruthy();
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(await screen.findByText(/128 memories saved/)).toBeTruthy();
+    expect(within(nav).queryByText(/^(More|Kepler)$/)).toBeNull();
+    for (const label of ["Memories", "Sessions", "Handoffs", "New memory", "Search everything"]) {
+      expect(within(nav).getByRole("button", { name: label })).toBeTruthy();
+    }
     expect(callsTo("countAll")).toBe(1);
   });
 

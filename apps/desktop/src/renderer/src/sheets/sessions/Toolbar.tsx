@@ -1,6 +1,15 @@
 import type { ConnectClient } from "@kepler/backend/protocol";
-import { type KeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
-import { ClearIcon, SearchIcon } from "../../components/icons";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import { ArchiveIcon, ClearIcon, SearchIcon } from "../../components/icons";
+import { SelectionGlide } from "../../components/SelectionGlide";
 import { AGENT_INFO } from "../../data/agents";
 import styles from "../SessionsSheet.module.css";
 import { AgentGlyph } from "./AgentGlyph";
@@ -14,6 +23,7 @@ const count = (n: number) => n.toLocaleString();
  * are one radio group: one Tab stop, the arrows move the choice.
  */
 export function Toolbar({
+  projectTools,
   agents,
   counts,
   total,
@@ -27,6 +37,7 @@ export function Toolbar({
   onArchived,
   searchRef,
 }: {
+  projectTools?: ReactNode;
   /** The agents with a chip, in order. */
   agents: ConnectClient[];
   /** How many sessions each agent has under the other filters (project, search). */
@@ -92,9 +103,11 @@ export function Toolbar({
               </button>
             );
           })}
+          <SelectionGlide />
         </div>
         {idle.length > 0 && <IdleAgents idle={idle} />}
       </div>
+      {projectTools}
       <Search query={query} onQuery={onQuery} found={found} inputRef={searchRef} />
       <button
         type="button"
@@ -102,7 +115,7 @@ export function Toolbar({
         aria-pressed={archived}
         onClick={() => onArchived(!archived)}
       >
-        Archived
+        <ArchiveIcon /> Archived
       </button>
     </div>
   );

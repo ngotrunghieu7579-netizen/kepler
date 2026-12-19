@@ -9,21 +9,22 @@
 
 .views {
   display: flex;
-  gap: 22px;
+  gap: 5px;
   margin-right: auto;
 }
 .view {
-  padding: 0 2px;
-  height: 36px;
+  padding: 0 12px;
+  height: 29px;
   color: var(--tertiary);
   font: 500 13px var(--font-sans);
   background: transparent;
-  border: 0;
-  border-bottom: 2px solid transparent;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-pill);
 }
 .view[aria-selected="true"] {
-  border-color: currentColor;
+  border-color: var(--hairline);
   color: var(--text);
+  background: var(--raised);
 }
 .view:focus-visible {
   outline: 2px solid var(--focus);
@@ -109,24 +110,9 @@
   outline-offset: 1px;
 }
 
-.sort {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--tertiary);
-  font-size: 13px;
-}
-.sort select {
-  height: var(--height-search);
-  font-size: 13px;
-}
 @media (max-width: 680px) {
   .views {
     width: 100%;
-  }
-  .sort span {
-    position: absolute;
-    clip-path: inset(50%);
   }
   .search {
     max-width: none;
@@ -159,80 +145,75 @@
   margin: 0;
   list-style: none;
 }
-@keyframes appear {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-}
 
-/* New project shares the active list's left edge and the same orbit artwork. */
-.form {
-  animation: appear var(--dur-fast) var(--ease);
-  display: grid;
-  grid-template-columns: clamp(128px, 20cqi, 238px) minmax(0, 1fr);
-  flex: none;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-well);
-  background: var(--lifted);
+.dialog {
+  padding: 0;
+  width: min(720px, calc(100vw - 64px));
+  max-height: calc(100vh - 72px);
+  margin: auto;
+  border: 0;
+  border-radius: var(--radius-window);
+  background: var(--sheet);
+  color: var(--text);
+  box-shadow: var(--elevation-window);
+  overflow: auto;
 }
-.preview {
-  --system-size: min(18cqi, 186px);
-  display: grid;
-  place-items: center;
-  background: var(--galaxy-void);
-  border-radius: var(--radius-well) 0 0 var(--radius-well);
-  border-right: 1px solid var(--hairline);
+.dialog::backdrop {
+  background: var(--dim);
+}
+.formHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 8px 12px 8px 20px;
+  color: var(--tertiary);
+}
+.formHead h1 {
+  margin: 0 auto 0 0;
+  font: 500 13px var(--font-sans);
+  color: var(--text);
+}
+.formHead > svg {
+  width: 15px;
+  height: 15px;
 }
 .formWords {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  padding: 20px 24px;
-  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 12px 26px 0;
 }
-.nameGroup,
-.descriptionGroup,
-.colourGroup {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-}
-.formWords label,
-.colourGroup > span {
-  color: var(--text-secondary);
-  font: 500 13px var(--font-sans);
-}
-.descriptionGroup label span {
-  color: var(--tertiary);
-  font-size: 12px;
-  font-weight: 400;
-  margin-left: 5px;
+.formWords > button {
+  align-self: flex-start;
+  padding: 0;
+  margin-bottom: 10px;
+  border-radius: var(--radius-card);
 }
 .nameField,
 .descriptionField {
-  width: 100%;
-  padding: 8px 12px;
+  display: block;
+  margin-left: -7px;
+  width: calc(100% + 14px);
   border: 0;
-  border-radius: var(--radius-button);
-  background: var(--well);
-  box-shadow: var(--recess);
+  background: none;
   color: var(--text);
-  font: 14px / 1.45 var(--font-sans);
+  border-radius: var(--radius-row);
+  padding: 5px 7px;
   resize: none;
-  transition: box-shadow var(--dur-fast) var(--ease);
+}
+.nameField {
+  font: 600 23px / 1.3 var(--font-sans);
+  letter-spacing: -0.025em;
 }
 .descriptionField {
-  resize: vertical;
-  min-height: 54px;
+  font: 14px / 1.55 var(--font-sans);
+  min-height: clamp(106px, 22vh, 220px);
+  margin-top: 8px;
 }
 .nameField::placeholder,
 .descriptionField::placeholder {
   color: var(--tertiary);
-}
-.nameField:hover,
-.descriptionField:hover {
-  box-shadow: var(--recess-on);
 }
 .nameField:focus-visible,
 .descriptionField:focus-visible {
@@ -241,59 +222,20 @@
 }
 .formFoot {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 16px;
-  justify-content: space-between;
-}
-.colourGroup {
-  flex: 1 1 415px;
-  container-type: inline-size;
+  justify-content: flex-end;
+  margin: 18px -26px 0;
+  padding: 13px 18px;
+  border-top: 1px solid var(--divider);
 }
 .formActions {
   display: flex;
-  gap: 8px;
-  margin-left: auto;
+  align-items: center;
+  gap: 6px;
 }
 .form > p {
-  grid-column: 1 / -1;
   margin: 0;
-  padding: 12px 20px;
+  padding: 0 24px 18px;
 }
-@container (max-width: 760px) {
-  .form {
-    grid-template-columns: 116px minmax(0, 1fr);
-  }
-  .preview {
-    --system-size: 108px;
-  }
-  .formWords {
-    padding: 16px;
-  }
-}
-@container (max-width: 590px) {
-  .form {
-    display: block;
-    position: relative;
-  }
-  .nameGroup {
-    margin-left: 78px;
-  }
-  .preview {
-    position: absolute;
-    top: 20px;
-    left: 8px;
-    background: none;
-    border: none;
-    --system-size: 76px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .form {
-    animation: none;
-  }
-}
-
 .srOnly {
   position: absolute;
   width: 1px;
@@ -361,6 +303,7 @@
     outline-offset: 0;
   }
 
+  .dialog,
   .views,
   .search:not(:focus-within),
   .nameField:not(:focus-visible),

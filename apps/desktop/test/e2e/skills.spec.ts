@@ -28,13 +28,14 @@ test("Skills shares Codex installs, rescans and version history with the back en
       const page = await app.firstWindow();
       await page.getByRole("button", { name: /^Skills\b/ }).click();
       const reader = page.getByRole("article", { name: "Skill" });
+      await reader.getByRole("tab", { name: "SKILL.md" }).click();
       await expect(reader).toContainText("Check the build.");
-      await reader.getByRole("tab", { name: "Installed in" }).click();
+      await reader.getByRole("tab", { name: "Overview" }).click();
       await expect(reader).toContainText("Codex");
       const revised = `${header}Verify the installer.\n`;
       writeFileSync(file, revised);
       await page.getByRole("button", { name: "Rescan agent folders" }).click();
-      await reader.getByRole("tab", { name: "History" }).click();
+      await reader.getByRole("tab", { name: "Versions" }).click();
       const changes = reader.getByRole("figure", { name: "Changes" });
       await expect(changes).toContainText("Check the build.");
       await expect(changes).toContainText("Verify the installer.");

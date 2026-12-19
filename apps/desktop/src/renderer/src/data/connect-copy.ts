@@ -346,7 +346,7 @@ export const CHIP_TEXT = {
   outOfDate: "Claude needs reconnecting",
   agentOutOfDate: (name: string) => `${name} needs reconnecting`,
   // Claude Code's folder is here but not its program: the action only opens Settings (Locate).
-  codeUnfound: "Kepler can't find Claude Code",
+  codeUnfound: "Claude Code not found",
   connect: "Connect",
   reconnect: "Reconnect",
   openSettings: "Open Settings",

@@ -1,56 +1,155 @@
-/* One project's page, inside the Projects sheet. Sans for the app (headings, controls, help);
-   the memory type for what is the person's (the description, memory titles, session titles). The page
-   scrolls; under the name it has four tabs (Overview, Memories, Sessions, Settings), whose
-   own styles are in project/tabs.module.css. */
 .page {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  /* In the wide stage the page stays a readable 1180px column, centred, never a 1440px stretch. */
-  padding: 0 max(24px, calc((100% - 1180px) / 2)) 36px max(16px, calc((100% - 1180px) / 2));
+  min-width: 0;
+  overflow: hidden;
   container-type: inline-size;
+  background: var(--panel);
 }
-
-.top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-
-.empty {
-  margin: 24px 8px;
-  color: var(--text-secondary);
-}
-
 .identity {
   display: flex;
-  --system-size: 96px;
-  gap: 18px;
   align-items: center;
-  margin: 0 0 8px 8px;
+  gap: 7px;
+  padding: 6px 13px;
+  min-height: var(--header-height);
+  flex: none;
+  border-bottom: 1px solid var(--subtle-line);
+  font-size: 13px;
+  line-height: 1.3;
 }
-
+.identity > svg {
+  color: var(--muted);
+  width: 13px;
+  flex: none;
+}
+.crumb,
 .words {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 3px;
   min-width: 0;
 }
-
+.crumb {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.words {
+  flex: 0 1 auto;
+}
+.end {
+  flex: 1;
+}
+.parent,
+.more,
+.newWork {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 0;
+  color: var(--text-secondary);
+  border-radius: var(--radius-row);
+  padding: 5px;
+  gap: 7px;
+  flex: none;
+  font: inherit;
+}
+.parent svg,
+.more svg {
+  color: var(--tertiary);
+}
+.more,
+.newWork {
+  height: 28px;
+  font-size: 12px;
+}
+.more {
+  width: 28px;
+}
+.more:where([aria-expanded="true"], [aria-pressed="true"]),
+.more:hover,
+.parent:hover,
+.newWork:hover {
+  background: var(--raised);
+  color: var(--text);
+}
 .name {
   margin: 0;
-  font-family: var(--font-sans);
-  font-size: var(--size-detail-title);
-  font-weight: var(--weight-detail-title);
-  line-height: 1.25;
+  font: 500 13px / 1.35 var(--font-sans);
+  min-width: 0;
 }
-
+.name input {
+  max-width: 100%;
+}
+.summary {
+  padding: 0 14px 0;
+}
+.summary .name {
+  font: 600 24px / 1.28 var(--font-sans);
+  letter-spacing: -0.03em;
+  margin: 14px 0 5px;
+}
+.summary .name :where(.text) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.summary .description {
+  margin: 0 0 18px;
+}
+.property {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 9px 0;
+}
+.propertyKey {
+  flex: none;
+  width: 85px;
+  font-size: 13px;
+  color: var(--tertiary);
+}
+.values {
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.values > :is(button, span) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: none;
+  border-radius: var(--radius-row);
+  padding: 5px 6px;
+  background: none;
+  color: var(--body);
+  font: 400 13px / 1.35 var(--font-sans);
+  min-width: 0;
+}
+.values button:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+.values svg {
+  flex: none;
+}
+.values :where(button) svg {
+  color: var(--tertiary);
+}
+.folder {
+  max-width: 100%;
+}
+.folder span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.empty {
+  margin: 24px;
+  color: var(--tertiary);
+}
 /* Text that edits where it stands: it looks like text until the pointer says otherwise. */
 .text {
   display: block;
@@ -68,6 +167,12 @@
 }
 
 .name .text {
+  width: 100%;
+  margin: 0;
+  padding-inline: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-weight: inherit;
 }
 
@@ -109,96 +214,152 @@ textarea.edit {
   margin: 0 8px 12px;
 }
 
-/* Project navigation matches the Projects overview. */
-.identity > :last-child:not(.words) {
-  flex: none;
-}
-
-.tabs {
+.strip {
   display: flex;
+  align-items: center;
   flex: none;
-  gap: 24px;
-  margin: 0 0 20px 8px;
-  border-bottom: 1px solid var(--hairline);
+  padding: 7px var(--list-inset);
+  gap: 6px;
+  min-width: 0;
+}
+.tabs {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
   overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
+}
+.tools {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 5px;
+}
+.tools:empty {
+  display: none;
 }
 .tab {
+  display: inline-flex;
   flex: none;
-  background: transparent;
-  border: 0;
-  border-bottom: 2px solid transparent;
+  gap: 6px;
+  align-items: center;
+  cursor: pointer;
+  height: var(--view-height);
+  padding: 0 11px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-pill);
+  font: 500 13px / 1 var(--font-sans);
   color: var(--tertiary);
-  font: 500 13px var(--font-sans);
-  padding: 0 2px;
-  height: 39px;
-  transition: color var(--dur-fast) var(--ease);
+  background: transparent;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
 }
+.tab small {
+  font: 11px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--tertiary);
+}
+.tab:hover,
 .tab[aria-selected="true"] {
   color: var(--text);
-  border-bottom-color: currentColor;
+  background: var(--raised);
 }
-@container (max-width: 620px) {
-  .identity {
-    --system-size: 72px;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-  .words {
-    flex: 1 0 min(190px, 100%);
-  }
-  .tabs {
-    gap: 16px;
-  }
-}
-@container (max-width: 350px) {
-  .tabs {
-    gap: 4px;
-    justify-content: space-between;
-    flex-wrap: wrap;
-  }
-  .tab {
-    font-size: 12px;
-    padding: 0 1px;
-    height: 36px;
-  }
-  .words {
-    flex: 1 0 130px;
-  }
+.tab[aria-selected="true"] {
+  border-color: var(--hairline);
 }
 .tab:focus-visible {
-  outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
-
-@media (hover: hover) and (pointer: fine) {
-  .tab:hover:not([aria-selected="true"]) {
-    color: var(--text);
-  }
-}
-
-/* A tab's content fades in when it changes; a click is answered, nothing slides. */
 .panel {
-  padding-left: 8px;
-  animation: panel-in var(--dur-fast) var(--ease);
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  flex-direction: column;
+  overflow: auto;
+}
+.settings {
+  overflow: auto;
+  padding: 0 24px 50px;
 }
 
-@keyframes panel-in {
-  from {
-    opacity: 0;
+.sectionTitle {
+  margin: 0;
+  padding: 24px 14px 12px;
+  font: 500 15px var(--font-sans);
+}
+@container (max-width: 895px) {
+  .tab small {
+    display: none;
   }
 }
-
-/* One grid for all settings. Only interactive collections have a recessed surface. */
-.settings {
-  display: flex;
-  flex-direction: column;
+@container (max-width: 740px) {
+  .tab {
+    font-size: 12px;
+    padding-inline: 8px;
+  }
+  .tabs {
+    gap: 3px;
+  }
+  .strip {
+    padding-inline: 7px;
+  }
+  .settings {
+    padding-inline: 14px;
+  }
 }
+@container (max-width: 645px) {
+  .tab {
+    padding-inline: 6px;
+  }
+}
+@container (max-width: 545px) {
+  .strip {
+    flex-wrap: wrap;
+  }
+  .tabs {
+    flex-basis: 100%;
+  }
+  .tools {
+    margin-left: auto;
+  }
+}
+@container (max-width: 645px) {
+  .parent span,
+  .newWork span {
+    display: none;
+  }
+  .identity {
+    gap: 4px;
+  }
+  .property {
+    display: block;
+  }
+  .propertyKey {
+    display: block;
+    margin-bottom: 4px;
+  }
+  .values {
+    margin-left: -6px;
+  }
+  .summary .name {
+    font-size: 21px;
+  }
+}
+/* One grid for all settings. Only interactive collections have a recessed surface. */
+
 .group {
   min-width: 0;
 }
+.settings .group {
+  width: min(100%, 780px);
+  margin-inline: auto;
+}
 .group + .group {
-  border-top: 1px solid var(--hairline);
-  margin-top: 0;
+  margin-top: 12px;
 }
 .row {
   display: grid;
@@ -207,16 +368,15 @@ textarea.edit {
   gap: 12px clamp(24px, 5cqi, 64px);
   min-width: 0;
   margin: 0;
-  padding: 16px 0;
+  padding: 14px 16px;
   border: 0;
   border-top: 1px solid var(--divider);
+  background: var(--group);
 }
 .row:first-child {
   border-top: 0;
 }
-.group:first-child .row:first-child {
-  padding-top: 0;
-}
+
 .rowWords {
   display: flex;
   flex-direction: column;
@@ -227,13 +387,13 @@ textarea.edit {
 .rowTitle {
   margin: 0;
   color: var(--text);
-  font: 600 14px / 1.4 var(--font-sans);
+  font: 500 13px / 1.4 var(--font-sans);
 }
 .rowHelp {
   max-width: 43ch;
   margin: 0;
   color: var(--tertiary);
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.5;
 }
 .rowControl {
@@ -259,7 +419,7 @@ textarea.edit {
 @container (max-width: 620px) {
   .row {
     grid-template-columns: minmax(0, 1fr);
-    padding: 16px 0;
+    padding: 14px;
   }
   .rowHelp {
     max-width: 62ch;
@@ -403,7 +563,7 @@ textarea.edit {
   height: 30px;
   padding: 0 10px;
   border: 0;
-  border-radius: var(--radius-button);
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-sans);
@@ -465,6 +625,28 @@ textarea.edit {
   }
 }
 
+/* The project's icon (redesign 2026-12-18): a click opens the icon picker. */
+.iconButton {
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.iconButton:hover {
+  outline: var(--line-width) solid var(--hairline);
+  outline-offset: 3px;
+}
+
+.iconButton:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
 /* Windows' contrast themes remove box-shadow, so the edges and the selected states drawn with one
    are drawn again as outlines, in system colours. Focus rings stay the app's own outline. */
 @media (forced-colors: active) {
@@ -485,5 +667,20 @@ textarea.edit {
 
   .tick:checked:not(:focus-visible) {
     outline: 2px solid Highlight;
+  }
+}
+
+.settings .row:where(:first-child, .sectionTitle + .row) {
+  border-radius: var(--radius-island) var(--radius-island) 0 0;
+  border-top: 0;
+}
+.settings .row:where(:last-child, :has(+ .sectionTitle)) {
+  border-bottom-left-radius: var(--radius-island);
+  border-bottom-right-radius: var(--radius-island);
+}
+
+@container (max-width: 849px) {
+  .inspectorSwitch {
+    display: none;
   }
 }

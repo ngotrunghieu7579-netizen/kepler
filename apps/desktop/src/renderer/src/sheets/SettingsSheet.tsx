@@ -2,14 +2,15 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
-  useCallback,
   useEffect,
   useRef,
   useState,
 } from "react";
+import { ClearIcon, SearchIcon } from "../components/icons";
 import { PaneSplitter } from "../components/ResizeHandle";
+import { SelectionGlide } from "../components/SelectionGlide";
 import { SectionIcon } from "../components/section-icons";
-import { useStoredSize } from "../components/sizes";
+import { useElementWidth, useStoredSize } from "../components/sizes";
 import { SETTINGS } from "../palette/commands";
 import { useAppState } from "../state/app-state";
 import { Permissions } from "./handoffs/Permissions";
@@ -22,7 +23,7 @@ import { BackupSection } from "./settings/BackupSection";
 import { ConflictSection } from "./settings/ConflictSection";
 import { DataFolderSection } from "./settings/DataFolderSection";
 import { DesktopInstructionsSection } from "./settings/DesktopInstructionsSection";
-import { GraphicsSection } from "./settings/GraphicsSection";
+
 import { IgnoredFoldersSection } from "./settings/IgnoredFoldersSection";
 import { ImportSection } from "./settings/ImportSection";
 import { OutboundSection } from "./settings/OutboundSection";
@@ -36,7 +37,6 @@ const GROUPS = [...new Set(SETTINGS.map((s) => s.group))];
 
 /** Each section's page. */
 const PAGES: Record<string, () => ReactNode> = {
-  graphics: () => <GraphicsSection />,
   summaries: () => <SummariesSection />,
   "background-work": () => <BackgroundWorkSection />,
   "search-model": () => <SearchModelSection />,
@@ -52,7 +52,7 @@ const PAGES: Record<string, () => ReactNode> = {
   updates: () => <UpdatesSection />,
   about: () => <AboutSection />,
 };
-const FIRST = SETTINGS[0]?.section ?? "graphics";
+const FIRST = SETTINGS[0]?.section ?? "agents";
 const pageFor = (id: string | undefined) => (id && id in PAGES ? id : FIRST);
 
 /** A group's heading id: lower case, no spaces, so aria-labelledby can name it. */
@@ -85,102 +85,156 @@ function focusHeading(id: string) {
   document.getElementById(`${sectionDomId(id)}-title`)?.focus({ preventScroll: true });
 }
 
-/**
- * The Settings sheet: an index on the left, and one section at a time on the right, as its own
- * page (each menu its own page). `sheetTarget` names the page to open at; the
- * palette and the status chip send you to a page the same way.
- */
-/** The index's default width, and how far its edge may be dragged. */
-const INDEX_WIDTH = 256;
-const INDEX_MIN = 180;
-const INDEX_MAX = 340;
+// Search by the controls and agents inside each section as well as the title.
+const keywords: Record<string, string> = {
+  agents: "Claude, Codex, Gemini, Antigravity, Cursor, Copilot, Zed, connections and topic names",
+  "handoff-access": "MCP access, GitHub and claim recovery",
+  summaries: "Claude model Haiku Sonnet location",
+  "background-work": "Job queue and failed summaries",
+  "search-model": "Download and manage local search",
+  conflicts: "Check for conflicting memories",
+  "desktop-instructions": "Copy preferences for Claude Desktop",
+  "ignored-folders": "Review excluded project folders",
+  import: "Scan and summarize previous sessions",
+  "data-folder": "Open local storage",
+  backup: "Schedule, restore and export",
+  outbound: "Network activity and privacy",
+  updates: "Releases and usage reporting",
+  about: "Version, diagnostics, tour and credits",
+};
 
 export function SettingsSheet() {
-  const [{ sheetTarget, sheetSeq }] = useAppState();
-  const [current, setCurrent] = useState<string>(() => pageFor(sheetTarget));
-  const [stored, setIndexWidth, resetIndexWidth] = useStoredSize("settings.index", {
-    min: INDEX_MIN,
-    max: INDEX_MAX,
-  });
-  const indexWidth = stored ?? INDEX_WIDTH;
+  const [{ sheetTarget, sheetSeq }, dispatch] = useAppState();
+  const [current, setCurrent] = useState(() => pageFor(sheetTarget));
+  const [query, search] = useState("");
   const index = useRef<HTMLElement>(null);
-
-  const body = useRef<HTMLDivElement>(null);
-  const [focusPending, setFocusPending] = useState(false);
-  const goTo = useCallback((id: string) => {
-    setCurrent(pageFor(id));
-    setFocusPending(true);
-  }, []);
-  // A new page starts at its top, with focus on its heading.
+  const side = useRef<HTMLDivElement>(null);
+  const [container, attach] = useState<HTMLDivElement | null>(null);
+  const width = useElementWidth(container) ?? 904;
+  const max = Math.min(320, width - 440);
+  const [stored, resize, reset] = useStoredSize("settings.index", { min: 180, max });
+  const sidebarWidth = stored ?? Math.min(238, Math.max(180, Math.round(width * 0.27)));
+  const matches = SETTINGS.filter((s) =>
+    [s.group, s.title, keywords[s.section]]
+      .join(" ")
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  );
+  const tabStop = matches.some((s) => s.section === current) ? current : matches[0]?.section;
+  function goTo(id: string) {
+    search("");
+    setCurrent(id);
+    requestAnimationFrame(() => {
+      index.current
+        ?.querySelector('[aria-current="page"]')
+        ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      focusHeading(id);
+    });
+  }
+  // Keep explicit links from the palette, including repeated visits to the same page.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: sheetSeq identifies a new navigation.
   useEffect(() => {
-    body.current?.scrollTo?.({ top: 0 });
-    if (!focusPending) return;
-    focusHeading(current);
-    setFocusPending(false);
-  }, [current, focusPending]);
-
-  // SheetFrame focuses the sheet when it opens, after this effect would run: wait a frame so the
-  // heading gets focus last. A new target while the sheet is open lands there too, and so does
-  // the same one asked for again (`sheetSeq`).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: sheetSeq is the trigger
-  useEffect(() => {
-    if (!sheetTarget) return;
-    const frame = requestAnimationFrame(() => goTo(sheetTarget));
-    return () => cancelAnimationFrame(frame);
-  }, [sheetTarget, sheetSeq, goTo]);
-
+    if (sheetTarget) goTo(pageFor(sheetTarget));
+  }, [sheetTarget, sheetSeq]);
   return (
-    <SheetFrame title="Settings">
-      <div className={styles.container}>
-        <div
-          className={styles.layout}
-          style={{ "--pane-width": `${indexWidth}px` } as CSSProperties}
-        >
-          <PaneSplitter
-            pane={index}
-            width={indexWidth}
-            min={INDEX_MIN}
-            max={INDEX_MAX}
-            onChange={setIndexWidth}
-            onReset={resetIndexWidth}
-            label="Resize the Settings index"
-            className={styles.splitter}
-          />
+    <SheetFrame title="Settings" bare>
+      <div
+        ref={attach}
+        className={styles.container}
+        style={{ "--pane-width": `${sidebarWidth}px` } as CSSProperties}
+      >
+        <div className={styles.side} ref={side}>
+          <header className={styles.header}>
+            <button
+              type="button"
+              className={styles.close}
+              aria-label="Close Settings"
+              title="Close Settings (Esc)"
+              onClick={() => dispatch({ type: "closeSheet" })}
+            >
+              <ClearIcon />
+            </button>
+            <h1>Settings</h1>
+          </header>
+          <label className={styles.search}>
+            <SearchIcon />
+            <input
+              type="search"
+              aria-label="Search settings"
+              placeholder="Search settings"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && query) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  search("");
+                }
+                if (e.key === "Enter" && matches[0]) {
+                  e.preventDefault();
+                  goTo(matches[0].section);
+                }
+                if (e.key === "ArrowDown") {
+                  e.preventDefault();
+                  index.current?.querySelector("button")?.focus();
+                }
+              }}
+            />
+          </label>
           <nav
             ref={index}
             className={styles.index}
             aria-label="Settings sections"
             onKeyDown={moveInIndex}
           >
-            {GROUPS.map((group) => (
-              <div key={group}>
-                <h3 className={styles.groupHeading} id={groupId(group)}>
-                  {group}
-                </h3>
-                <ul aria-labelledby={groupId(group)}>
-                  {SETTINGS.filter((s) => s.group === group).map((s) => (
-                    <li key={s.section}>
-                      <button
-                        type="button"
-                        className={styles.entry}
-                        aria-current={current === s.section ? "page" : undefined}
-                        tabIndex={current === s.section ? 0 : -1}
-                        onClick={() => goTo(s.section)}
-                      >
-                        <SectionIcon section={s.section} />
-                        {s.short ?? s.title}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+            {!matches.length && (
+              <p role="status" className={styles.noMatch}>
+                No matching settings
+              </p>
+            )}
+            {GROUPS.map((group) => {
+              const items = matches.filter((s) => s.group === group);
+              if (!items.length) return null;
+              return (
+                <div key={group}>
+                  <h3 className={styles.groupHeading} id={groupId(group)}>
+                    {group}
+                  </h3>
+                  <ul aria-labelledby={groupId(group)}>
+                    {items.map((s) => (
+                      <li key={s.section}>
+                        <button
+                          type="button"
+                          className={styles.entry}
+                          aria-current={current === s.section ? "page" : undefined}
+                          tabIndex={tabStop === s.section ? 0 : -1}
+                          onClick={() => goTo(s.section)}
+                        >
+                          <SectionIcon section={s.section} />
+                          {s.short ?? s.title}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+            <SelectionGlide shape="setting" />
           </nav>
-          <div ref={body} className={styles.body}>
-            <div key={current} className={styles.page}>
-              {PAGES[current]?.()}
-            </div>
-          </div>
+        </div>
+        {width > 670 && (
+          <PaneSplitter
+            label="Resize the Settings index"
+            pane={side}
+            width={sidebarWidth}
+            min={180}
+            max={max}
+            onChange={resize}
+            onReset={reset}
+          />
+        )}
+        <div key={current} data-arrive="page" className={styles.body}>
+          <div className={styles.page}>{PAGES[current]?.()}</div>
         </div>
       </div>
     </SheetFrame>

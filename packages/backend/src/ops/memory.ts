@@ -715,6 +715,7 @@ export type ListMemoryRowsInput = z.input<typeof listMemoryRowsInput>;
 export type MemoryListRow = Omit<Memory, "body" | "scope"> & {
   /** The body's first non-empty line, at most SNIPPET_MAX characters. */
   snippet: string;
+  topic?: string;
 };
 
 /** The body's first non-empty line, cut to SNIPPET_MAX characters with an ellipsis. */
@@ -748,7 +749,7 @@ export function listMemoryRows(
   // characters always hold the first line's first SNIPPET_MAX.
   const rows = store.db
     .prepare(
-      `select id, title, substr(body, 1, 400) as head, kind, project_id, source, session_id,
+      `select id, title, (select t.name from topic_member tm join topic t on t.id=tm.topic_id where tm.memory_id=memory.id) as topic, substr(body, 1, 400) as head, kind, project_id, source, session_id,
               pinned, archived, created_at, updated_at
        from memory where ${where.join(" and ")}
        order by updated_at desc, rowid desc limit :limit`,
@@ -757,6 +758,7 @@ export function listMemoryRows(
     id: string;
     title: string;
     head: string;
+    topic: string | null;
     kind: Memory["kind"];
     project_id: string | null;
     source: Memory["source"];
@@ -770,6 +772,7 @@ export function listMemoryRows(
     id: r.id,
     title: r.title,
     snippet: snippetOf(r.head),
+    ...(r.topic ? { topic: r.topic } : {}),
     kind: r.kind,
     projectId: r.project_id,
     source: r.source,

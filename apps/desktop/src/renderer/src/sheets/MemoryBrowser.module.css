@@ -10,33 +10,32 @@
 .nav,
 .list,
 .read {
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--muted) transparent;
 }
 
-/* Three layers, as in the Sessions sheet: the places in a sunken well, the memories on the sheet
-   itself, and the memory being read on a lifted pane. Margins inset the well and the pane inside
-   their grid columns, so the splitters stay on the column lines between them. */
+/* Pane seams stay straight, while the content and controls have their own corners. */
 .nav {
   container-type: inline-size;
-  margin: 0 6px 12px 12px;
   padding: 10px 8px 16px;
-  border-radius: var(--radius-well);
-  background: var(--well);
-  box-shadow: var(--recess);
+  margin: 0;
+  border-right: 1px solid var(--divider);
 }
 
 .search {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: var(--height-search);
-  margin: 0 0 14px;
+  height: var(--view-height);
+  width: clamp(145px, 21vw, 288px);
+  margin: 0 6px 0 0;
+  max-width: 100%;
   padding: 0 6px 0 10px;
   border-radius: var(--radius-button);
-  background: var(--lifted);
+  background: var(--panel);
   box-shadow:
     var(--rim-top),
     0 0 0 var(--line-width) var(--edge-2);
@@ -102,7 +101,7 @@
 .navHeading {
   margin: 0 0 4px;
   padding: 0 10px;
-  font: var(--weight-caption) var(--size-caption) / 1.4 var(--font-sans);
+  font: 500 var(--size-caption) / 1.4 var(--font-sans);
   color: var(--tertiary);
 }
 
@@ -111,13 +110,13 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  height: 34px;
+  height: 30px;
   padding: 0 10px;
   border: 0;
   border-radius: var(--radius-row);
   background: none;
   color: var(--text-secondary);
-  font: var(--weight-index-row) var(--size-index-row) / 1.3 var(--font-sans);
+  font: 400 13px / 1.3 var(--font-sans);
   text-align: left;
   cursor: pointer;
 }
@@ -138,21 +137,15 @@
     overflow-wrap: anywhere;
   }
 }
-/* The selected row keeps a full ring. */
+/* The current row stays filled when focus moves into another pane. */
 .navItem[aria-selected="true"] {
   background: var(--raised);
-  box-shadow:
-    var(--rim-top),
-    inset 0 0 0 var(--line-width) var(--selected-ring),
-    var(--lift-1);
+  font-weight: 500;
   color: var(--text);
 }
 /* The pane that has the keys shows it by a stronger ring on its selection, never a white fill. */
 .nav[data-active="true"] .navItem[aria-selected="true"] {
-  box-shadow:
-    var(--rim-top),
-    inset 0 0 0 var(--line-width) var(--text-secondary),
-    var(--lift-1);
+  box-shadow: inset 0 0 0 var(--line-width) var(--hairline);
 }
 
 .navIcon {
@@ -188,7 +181,7 @@
 /* ---- The memories ---- */
 .list {
   padding: 0 8px 24px;
-  background: var(--sheet);
+  background: var(--panel);
 }
 
 /* The ring of a pane whose listbox has the focus (see .box), here so it follows both panes' own rules. */
@@ -218,52 +211,41 @@
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 16px 10px 10px;
-  background: var(--sheet);
+  gap: 6px;
+  padding: 10px 10px 8px;
+  background: var(--panel);
 }
 .listTitle {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  min-height: 32px;
+  min-height: 24px;
 }
 
-/* Sort, who saved it, pinned only: one quiet row of small controls under the title. */
+.listToolbar,
 .listTools {
   display: flex;
-  gap: 6px;
+  gap: 5px;
+  align-items: center;
 }
-/* The two fields share what the pane leaves after Pinned only, and shrink with it. */
-.listTools > select {
-  flex: 1 1 0;
+.listToolbar .listTitle {
   min-width: 0;
+  flex: 1;
+  min-height: 0;
+  align-items: center;
 }
-.listTools > button {
-  flex: none;
+.listTitle h2 {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-.listTools > button svg {
-  display: none;
+.listTools {
+  flex-wrap: wrap;
 }
-@container (max-width: 330px) {
-  .listTools > select:first-child {
-    flex: 0 0 110px;
-    padding-inline: 5px;
-  }
-  .listTools > button {
-    width: 32px;
-    padding: 0;
-  }
-  .listTools > button svg {
-    display: block;
-  }
-  .listTools > button span {
-    display: none;
-  }
-}
-.tool {
-  height: 28px;
-  font-size: 13px;
+.listTools button {
+  font-size: 12px;
+  min-height: 25px;
+  padding: 3px 8px;
 }
 .toggle {
   box-shadow: var(--ring-hairline);
@@ -276,7 +258,7 @@
   text-align: start;
 }
 
-/* The bulk bar takes the title's place while memories are ticked. */
+/* The bulk bar floats above the panes while memories are ticked. */
 /* The bar wraps onto a second line in a narrow column rather than run past it (UI-21). */
 .bulk {
   display: flex;
@@ -284,6 +266,17 @@
   align-items: center;
   gap: 4px;
   min-height: 32px;
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  background: var(--popover);
+  border-radius: var(--radius-pill);
+  padding: 7px 10px;
+  box-shadow: var(--elevation-popover);
 }
 .bulk > select {
   flex: 0 1 auto;
@@ -301,7 +294,7 @@
 .bulkCount {
   flex: none;
   margin: 0;
-  font: 500 14px / 1.3 var(--font-sans);
+  font: 500 13px / 1.3 var(--font-sans);
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
@@ -338,7 +331,7 @@
 }
 .listHeader h2 {
   margin: 0;
-  font: var(--weight-detail-title) var(--size-detail-title) / 1.2 var(--font-sans);
+  font: 500 14px / 1.3 var(--font-sans);
   letter-spacing: -0.015em;
   color: var(--text);
 }
@@ -352,9 +345,11 @@
   align-items: center;
   gap: 7px;
   margin: 6px 0 4px;
-  padding: 0 10px;
+  padding: 7px 10px;
   font: var(--weight-caption) var(--size-caption) / 1.4 var(--font-sans);
-  color: var(--tertiary);
+  color: var(--text-secondary);
+  background: var(--group);
+  border-radius: var(--radius-well);
 }
 .groupHeading .count {
   margin-left: auto;
@@ -366,7 +361,7 @@
   column-gap: 10px;
   row-gap: 3px;
   width: 100%;
-  padding: 11px 12px;
+  padding: 9px 11px;
   border: 0;
   border-radius: var(--radius-row);
   background: none;
@@ -381,16 +376,10 @@
 }
 .row[aria-selected="true"] {
   background: var(--raised);
-  box-shadow:
-    var(--rim-top),
-    inset 0 0 0 var(--line-width) var(--selected-ring),
-    var(--lift-1);
+  font-weight: 500;
 }
 .list[data-active="true"] .row[aria-selected="true"] {
-  box-shadow:
-    var(--rim-top),
-    inset 0 0 0 var(--line-width) var(--text-secondary),
-    var(--lift-1);
+  box-shadow: inset 0 0 0 var(--line-width) var(--hairline);
 }
 
 .rowTitle {
@@ -399,7 +388,7 @@
   gap: 6px;
   min-width: 0;
   overflow: hidden;
-  font: 500 15px / 1.3 var(--font-sans);
+  font: 500 13px / 1.35 var(--font-sans);
   color: var(--text);
   white-space: nowrap;
 }
@@ -416,6 +405,7 @@
   color: var(--tertiary);
   white-space: nowrap;
   text-overflow: ellipsis;
+  font-size: 12.5px;
 }
 .tag {
   grid-column: 2;
@@ -450,14 +440,9 @@
 
 /* ---- The memory ---- */
 .read {
-  margin: 0 12px 12px 6px;
   padding: 18px clamp(20px, 4vw, 44px) 32px;
-  border-radius: var(--radius-well);
-  background: var(--lifted);
-  box-shadow:
-    var(--rim-top),
-    0 0 0 var(--line-width) var(--edge-1),
-    var(--lift-1);
+  background: var(--panel);
+  border-left: 1px solid var(--divider);
 }
 .readActions {
   display: flex;
@@ -480,7 +465,7 @@
   height: 32px;
   padding: 0 14px;
   border: 0;
-  border-radius: var(--radius-button);
+  border-radius: var(--radius-pill);
   background: var(--tint-1);
   box-shadow:
     var(--rim-top),
@@ -523,13 +508,13 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--lifted);
+  background: var(--panel);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
-  padding: 10px clamp(16px, 4cqi, 32px);
-  border-bottom: 1px solid var(--hairline);
+  padding: 8px clamp(16px, 4cqi, 32px);
+  border-bottom: 1px solid var(--divider);
 }
 .location {
   --system-size: 44px;
@@ -592,7 +577,7 @@
   overflow-wrap: anywhere;
 }
 .page .prose {
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1.65;
   max-width: none;
 }
@@ -731,7 +716,23 @@ button.connection:active {
   .toggle:not(:focus-visible),
   .nav,
   .read,
-  .search {
+  .search:not(:focus-within) {
     outline: 1px solid ButtonText;
+  }
+}
+
+.browser:has(.bulk) .list {
+  padding-bottom: 120px;
+  scroll-padding-bottom: 120px;
+}
+@media (forced-colors: active) {
+  .bulk {
+    outline: 1px solid CanvasText;
+  }
+}
+
+@container (max-width: 720px) {
+  .browser .bulk {
+    border-radius: var(--radius-island);
   }
 }

@@ -2,8 +2,7 @@
    Save at the foot. Layered as the Sessions sheet is (2026-12-13): the title, the mode track, the
    kind list and the tick are sunken wells; the composing area and the preview are a lifted card;
    the project chips and links are quiet buttons. A picked choice is a raised fill with a full
-   ring (never colour alone). Opens without an entrance: it is a frequent, often
-   keyboard-started action, so it is there at once. Only presses answer, with a small scale. */
+   ring (never colour alone). The title takes focus as soon as the form opens. */
 
 .page {
   display: grid;
@@ -11,8 +10,8 @@
   grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
   grid-template-rows: minmax(0, 1fr) auto;
   min-height: 0;
-  column-gap: 40px;
-  padding: 8px max(24px, calc((100% - 1180px) / 2)) 0;
+  column-gap: 28px;
+  padding: 0 22px;
 }
 
 .srOnly {
@@ -37,14 +36,14 @@
 
 .title {
   width: 100%;
-  padding: 12px 16px;
+  padding: 9px 12px;
   border: 0;
   border-radius: var(--radius-card);
-  background: var(--well);
-  box-shadow: var(--recess);
+  background: var(--panel);
+  box-shadow: none;
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: var(--size-memory-title);
+  font-size: 22px;
   font-weight: var(--weight-memory-title);
   line-height: 1.25;
 }
@@ -75,18 +74,17 @@
   gap: 2px;
   min-width: 0;
   margin: 0;
-  padding: 4px;
+  padding: 2px;
   border: 0;
-  border-radius: var(--radius-button);
-  background: var(--well);
-  box-shadow: var(--recess);
+  border-radius: var(--radius-pill);
+  background: none;
 }
 
 .mode {
   height: 28px;
   padding: 0 14px;
   border: 0;
-  border-radius: var(--radius-row);
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-sans);
@@ -159,7 +157,7 @@
 .side {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 18px;
   min-height: 0;
   padding: 16px 2px 24px;
   overflow-y: auto;
@@ -185,8 +183,8 @@
   flex-direction: column;
   gap: 4px;
   padding: 6px;
-  border-radius: var(--radius-well);
-  background: var(--well);
+  border-radius: var(--radius-island);
+  background: var(--group);
   box-shadow: var(--recess);
 }
 
@@ -196,7 +194,7 @@
   gap: 2px;
   align-items: flex-start;
   width: 100%;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border: 0;
   border-radius: var(--radius-row);
   background: transparent;
@@ -219,7 +217,7 @@
 .kindHelp {
   display: block;
   color: var(--tertiary);
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.4;
 }
 
@@ -231,7 +229,7 @@
     var(--lift-1);
 }
 
-.kind[aria-pressed="true"] .kindHelp {
+.kind:where([aria-pressed="true"]) .kindHelp {
   color: var(--text-secondary);
 }
 
@@ -248,7 +246,7 @@
   min-height: 32px;
   padding: 0 12px 0 9px;
   border: 0;
-  border-radius: var(--radius-button);
+  border-radius: var(--radius-pill);
   background: var(--tint-1);
   box-shadow:
     var(--rim-top),
@@ -371,7 +369,7 @@
   min-height: 32px;
   padding: 0 12px 0 10px;
   border: 0;
-  border-radius: var(--radius-button);
+  border-radius: var(--radius-pill);
   background: var(--tint-1);
   box-shadow:
     var(--rim-top),
@@ -528,4 +526,17 @@
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
+}
+
+.kindName {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.kindName svg {
+  color: var(--tertiary);
+}
+.kind .kindHelp {
+  margin-left: 24px;
 }

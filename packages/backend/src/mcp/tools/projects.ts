@@ -36,7 +36,7 @@ export const projectTools: ToolDef[] = [
     name: "project_get",
     title: "Read a project",
     description:
-      "Read one project: the project itself (description, color ramp, surface, briefed-with projects), its linked folders, its pinned memories and its documents. Use it when starting work on a project.",
+      "Read one project: the project itself (description, color ramp, icon as surface, briefed-with projects), its linked folders, its pinned memories and its documents. Use it when starting work on a project.",
     input: refInput,
     op: getProject,
     writes: false,
@@ -54,7 +54,7 @@ export const projectTools: ToolDef[] = [
     name: "project_update",
     title: "Update a project",
     description:
-      "Rename a project or change its description, color ramp name, planet surface or briefed-with projects when the user asks. Pass only what should change.",
+      "Rename a project or change its description, color ramp name, icon (surface) or briefed-with projects when the user asks. Pass only what should change.",
     input: updateProjectInput,
     op: updateProject,
     writes: true,

@@ -193,7 +193,7 @@
 
 .hero {
   margin-top: 30px;
-  font-size: 34px;
+  font-size: 28px;
   font-weight: 600;
   line-height: 1.12;
   letter-spacing: -0.015em;
@@ -222,7 +222,7 @@
   width: 100%;
   padding: 10px 12px 10px 10px;
   border: 0;
-  border-radius: var(--radius-row);
+  border-radius: var(--radius-well);
   background: transparent;
   color: var(--tertiary);
   font: inherit;
@@ -369,8 +369,8 @@
   gap: 14px;
   margin-bottom: 10px;
   padding: 14px 16px;
-  border-radius: var(--radius-card);
-  background: var(--well);
+  border-radius: var(--radius-island);
+  background: var(--group);
   box-shadow: var(--recess);
 }
 
@@ -404,7 +404,7 @@
   padding: 0;
   border: var(--line-width) solid var(--line-strong);
   border-radius: var(--radius-pill); /* check-ui-ignore: a toggle switch */
-  background: var(--raised);
+  background: var(--switch-off);
   cursor: pointer;
   transition:
     background-color var(--dur-fast) var(--ease),
@@ -419,7 +419,7 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--tertiary);
+  background: var(--on-primary);
   content: "";
   transition:
     transform var(--dur-fast) var(--ease),
@@ -427,8 +427,8 @@
 }
 
 .switch[aria-checked="true"] {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--primary);
+  background: var(--primary);
 }
 
 .switch[aria-checked="true"]::after {
@@ -478,7 +478,7 @@
 .barFill {
   display: block;
   height: 100%;
-  background: var(--text);
+  background: var(--primary);
   transform: scaleX(0);
   transform-origin: left;
   transition: transform var(--dur) var(--ease);
@@ -550,7 +550,7 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: var(--success);
+  background: var(--primary);
   color: var(--on-primary);
 }
 

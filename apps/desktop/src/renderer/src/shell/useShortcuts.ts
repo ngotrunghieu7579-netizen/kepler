@@ -46,7 +46,13 @@ const confirmDialogShown = () =>
  * key asks.
  */
 export function behindModal(s: AppState): boolean {
-  return s.confirmDiscard || s.paletteOpen || tourOpen(s) || confirmDialogShown();
+  return (
+    s.sheet === "settings" ||
+    s.confirmDiscard ||
+    s.paletteOpen ||
+    tourOpen(s) ||
+    confirmDialogShown()
+  );
 }
 
 /** Keys pressed on a resize edge or inside the reading panel are theirs: Home there is no shortcut. */
@@ -126,6 +132,18 @@ export function useShortcuts(): void {
       if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
       const key = event.key.toLowerCase();
       if (!["k", "n", ",", "z"].includes(key)) return;
+      // Switch to search instead of opening the palette behind the modal.
+      if (
+        key === "k" &&
+        current.current.sheet === "settings" &&
+        !confirmDialogShown() &&
+        !current.current.confirmDiscard
+      ) {
+        event.preventDefault();
+        dispatch({ type: "closeSheet" });
+        dispatch({ type: "openPalette" });
+        return;
+      }
       // Nothing happens unseen behind a dialog or the palette (its own Ctrl+K included).
       if (behindModal(current.current)) {
         // A search box in front keeps its own undo of what was typed in it.
