@@ -31,13 +31,13 @@ export const TOUR: readonly TourStop[] = [
   },
   {
     id: "rail",
-    title: "The rail",
-    text: "Space, List, Sessions, Projects and Settings, and a button to write a memory yourself.",
+    title: "The sidebar",
+    text: "Open a project for its handoffs and knowledge. Find your personal notes in You & General, and the full library under Memories in the sidebar.",
   },
   {
     id: "status",
     title: "Status",
-    text: "When an app needs you or Kepler is busy, a short note shows here, beside the name. Click it for the details.",
+    text: "When an agent needs you or a job is running, a short note shows here, above Settings. Click it for the details.",
   },
 ];
 
@@ -49,7 +49,7 @@ export const TOUR_COPY = {
   commandKeywords: "tour help guide onboarding",
   /** Settings → About's row. */
   settingsTitle: "Tour",
-  settingsText: "A short tour of the space, search, the rail and the status.",
+  settingsText: "A short tour of search, the sidebar and the status.",
   settingsButton: "Show me around",
   /** The popover's controls. */
   next: "Next",

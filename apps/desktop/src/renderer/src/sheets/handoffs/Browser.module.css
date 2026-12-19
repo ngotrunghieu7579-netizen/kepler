@@ -132,13 +132,13 @@ a.pull {
   min-width: 0;
 }
 .pull[data-state="merged"] {
-  --git: var(--handoff-purple);
+  --git: var(--dev-merged);
 }
 .pull[data-state="open"] {
-  --git: var(--handoff-green);
+  --git: var(--dev-positive);
 }
 .pull[data-state="closed"] {
-  --git: var(--failure);
+  --git: var(--dev-negative);
 }
 .pull > svg:first-child,
 .pull[data-variant="compact"],
@@ -238,10 +238,10 @@ aside.sidebar {
   gap: 8px;
 }
 .status[data-state="completed"] svg {
-  color: var(--handoff-green);
+  color: var(--workflow-complete);
 }
 .status[data-state="in_progress"] svg {
-  color: var(--handoff-purple);
+  color: var(--workflow-active);
 }
 .status[data-state="draft"] svg,
 .status[data-state="archived"] svg {

@@ -1,5 +1,14 @@
 # Decisions
 
+## 2026-12-19
+
+**Agreed.** The desktop UI uses smooth motion for both shortcuts and pointer input.
+[Desktop motion](../apps/desktop/DESIGN.md#desktop-motion) covers interruption, immediate focus and reduced motion.
+
+## 2026-12-18
+
+**Agreed.** [The redesign](specs/2026-12-18-redesign-design.md) replaces the galaxy. The app opens on All projects, memory works in the background inside projects, sessions and handoffs, and handoffs and the skill library are the main features. A handoff page leads with its lifecycle and one next step. The [clickable prototype](design/kepler-prototype.html) is the reference. Reading pushes, issues and tags, answering agent questions in the app and suggesting a project for unfiled chats are proposed additions.
+
 ## 2026-12-17
 
 **Agreed.** An update shows the installer's progress bar instead of installing silently: `quitAndInstall(false, true)`, with electron-builder skipping the other pages on `--updated` and Kepler's Finish page skipping itself and reopening Kepler ([architecture §10](architecture/README.md)). The click on Restart is still the only consent.
@@ -58,3 +67,17 @@
 - 2026-12-17 (Agreed) Settings → Graphics quality gains a **Contrast** slider, 0% to 150%. 0% is the standard pure-black look; higher widens the spread between black and white (150% doubles it). Nothing goes below the standard, because lower settings turned the menus grey. It is stored per computer in the window (localStorage), not in config.json.
 - 2026-12-17 (Agreed) Agent logos keep their brand colour everywhere they appear, not only the Claude spark on the project page. One `--brand-*` token per brand; OpenAI, Cursor and GitHub Copilot are black and white, so they draw white; Zed's blue is lightened to show on black. Replaces the 2026-12-14 rule that other marks stay neutral.
 - 2026-12-17 (Agreed) macOS is off for good in CI and releases. CI runs lint, typecheck and tests on Windows instead; the Mac test build and the release's Mac job stay off until the user turns them back on.
+- 2026-12-19 (Agreed) Build the redesign (PR #52's prototype and `docs/specs/2026-12-18-redesign-design.md`) in the Electron app. The window opens on All projects; a sidebar replaces the rail; the 3D space is no longer mounted (its code stays until a later cleanup removes it and the three.js dependencies).
+- 2026-12-19 (Proposed) A project's icon name is stored in the existing `surface` field (`^[a-z0-9-]{1,40}$`, null for the default folder), so no schema migration is needed; its colour stays the project's `color` ramp, drawn through a new `--ramp-<name>-icon` token per ramp.
+- 2026-12-19 (Proposed) The home page shows only data the store has: no invented activity sparkline, "told N times" counts or handoff activity feed from the prototype. Each card's 7-day strip counts that project's real sessions per day.
+- 2026-12-19 (Agreed) The desktop sidebar starts with Search. Remove More and the product logo and name from the chrome. Project icons offer the eight supplied colours and a crossed-out neutral choice. The underlying product identifier and user data stay in place. See [desktop interface audit](design/2026-12-19-desktop-parity.md).
+
+- 2026-12-19 (Agreed) The desktop redesign uses a black canvas and neutral grey surfaces. White is the interface accent. Keep colour on project icons, agent marks, pull requests, test results and file changes. See [the desktop design system](../apps/desktop/DESIGN.md).
+
+- 2026-12-19 (Agreed) Project detail fills the desktop workspace. Keep seven tabs above independent browsing and reading panes. Show open work first and give Knowledge a collapsible topic explorer. See [project workspace](specs/2026-12-19-project-workspace-design.md).
+
+- 2026-12-19 (Agreed) Use [Linear’s dark desktop interface](plans/kepler-desktop-references/mobbin.md) as the shared reference. This supersedes the white-only accent rule and the project card proposal. Use an inset workspace, pill controls, grouped rows and selective colour for action and state. Keep project, agent and development colours. See the [desktop design system](../apps/desktop/DESIGN.md).
+
+- 2026-12-19 (Implemented) The second desktop pass combines the window header with page navigation. Project Overview is a readable summary with expandable records. Shared menus provide project shortcuts, nested filters, grouping, ordering and document actions. The app keeps native caption controls and existing permission checks. See the [workspace design](specs/2026-12-19-project-workspace-design.md).
+
+- 2026-12-19 (Implemented) Settings opens in a floating window with a searchable sidebar and one independently scrolling page. Keep the underlying workspace mounted and inert. The project sidebar expands into tab shortcuts and supports local favorites. Use the multicolour LobeHub SVGs for Gemini and Antigravity. See [desktop layout](../apps/desktop/DESIGN.md) and [project navigation](specs/2026-12-19-project-workspace-design.md).

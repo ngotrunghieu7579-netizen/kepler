@@ -13,7 +13,7 @@ import {
   useSummarizeAgain,
   useUpdateSession,
 } from "../data/mutations";
-import { useProjects, useSession } from "../data/queries";
+import { useProjects, useSession, useSessions } from "../data/queries";
 import { formatMoment, KIND, quoted, WHO } from "../panel/labels";
 import { RpcError } from "../rpc";
 import { useBackStep } from "../shell/back-steps";
@@ -33,21 +33,30 @@ const firstLine = (text: string) => text.split("\n").find((line) => line.trim() 
  * from it, and for Claude Code the transcript. The summary's state is said at the top; Retry,
  * Summarize again, the project picker, Open folder and Archive are here.
  */
-export function SessionPage({ id, onBack }: { id: string; onBack(): void }) {
+export function SessionPage({
+  id,
+  onBack,
+  embedded = false,
+}: {
+  id: string;
+  onBack(): void;
+  embedded?: boolean;
+}) {
   const [, dispatch] = useAppState();
-  useBackStep(onBack);
+
   // Page 1 always: without a page a summarized session sends no transcript, and whether there
   // is one (and how many pages) would be unknown. It is the first page the transcript shows too.
   const query = useSession(id, 1);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const detail = query.data;
+  const output = useSessions().data?.find((r) => r.id === id);
 
   if (!detail) {
     const gone = query.error instanceof RpcError && query.error.code === "not_found";
     return (
-      <div className={styles.page}>
-        <div className={styles.bar}>
-          <BackButton onBack={onBack} />
+      <div className={styles.page} data-embedded={embedded || undefined}>
+        <div data-caption={embedded ? undefined : ""} className={styles.bar}>
+          {!embedded && <BackButton onBack={onBack} />}
         </div>
         <p className={styles.state} role={query.isError ? "alert" : "status"}>
           {gone
@@ -67,9 +76,9 @@ export function SessionPage({ id, onBack }: { id: string; onBack(): void }) {
   const code = session.client === "claude-code" || session.client === "codex";
 
   return (
-    <div className={styles.page}>
-      <div className={styles.bar}>
-        <BackButton onBack={onBack} />
+    <div className={styles.page} data-embedded={embedded || undefined}>
+      <div data-caption={embedded ? undefined : ""} className={styles.bar}>
+        {!embedded && <BackButton onBack={onBack} />}
         <Actions session={session} status={status} canSummarize={transcriptThere} onBack={onBack} />
       </div>
       <div className={styles.scroller} ref={setScroller} data-session-scroller="">
@@ -89,6 +98,54 @@ export function SessionPage({ id, onBack }: { id: string; onBack(): void }) {
           />
           {summary && <Summary summary={summary} />}
           <Memories memories={detail.memories} />
+          {!!output?.code?.length && (
+            <section className={styles.section}>
+              <h2 className={styles.sectionTitle}>Code</h2>
+              {output.code.map((c) => (
+                <p key={c.kind + c.ref}>
+                  <code>
+                    {c.kind === "pr" ? "#" : ""}
+                    {c.ref}
+                  </code>{" "}
+                  {c.title} {c.repo}
+                </p>
+              ))}
+            </section>
+          )}
+          {!!output?.skills?.length && (
+            <section className={styles.section}>
+              <h2 className={styles.sectionTitle}>Skills used</h2>
+              {output.skills.map((skill) => (
+                <button
+                  type="button"
+                  className={controls.secondary}
+                  key={skill.name + skill.skillId}
+                  onClick={() =>
+                    dispatch({
+                      type: "openSheet",
+                      sheet: "skills",
+                      target: skill.skillId ?? undefined,
+                    })
+                  }
+                >
+                  {skill.name}
+                </button>
+              ))}
+            </section>
+          )}
+          <details className={styles.briefing}>
+            <summary>What it knew</summary>
+            {detail.briefings?.length ? (
+              detail.briefings.map((b) => (
+                <section key={b.at + b.source}>
+                  <small>{formatMoment(b.at)}</small>
+                  <pre>{b.text}</pre>
+                </section>
+              ))
+            ) : (
+              <p>No briefing was recorded for this session.</p>
+            )}
+          </details>
           {code && (
             <section className={styles.section} aria-labelledby={`${id}-transcript`}>
               <h2 className={styles.sectionTitle} id={`${id}-transcript`}>
@@ -105,12 +162,14 @@ export function SessionPage({ id, onBack }: { id: string; onBack(): void }) {
 
 /** Focus lands on it when the page opens: the row that was clicked is gone. */
 function BackButton({ onBack }: { onBack(): void }) {
+  useBackStep(onBack);
+  const [{ sessionParent }] = useAppState();
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => button.current?.focus(), []);
   return (
     <button ref={button} type="button" className={controls.button} onClick={onBack}>
       <BackIcon />
-      All sessions
+      {sessionParent ? "Project sessions" : "All sessions"}
     </button>
   );
 }

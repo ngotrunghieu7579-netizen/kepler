@@ -186,7 +186,10 @@ async function openThesis(
   await user.click(await screen.findByRole("button", { name: "Thesis" }));
   await user.click(screen.getByRole("button", { name: "Open project" }));
   await screen.findByRole("heading", { name: "Thesis", level: 2 });
-  if (tab) await user.click(screen.getByRole("tab", { name: tab }));
+  if (tab === "Settings")
+    await user.click(screen.getByRole("button", { name: "Project settings" }));
+  else if (tab)
+    await user.click(screen.getByRole("tab", { name: tab === "Memories" ? "Knowledge" : tab }));
 }
 
 beforeEach(() => {
@@ -211,7 +214,7 @@ describe("the Projects overview", () => {
     // The memories and sessions load after the projects.
     await waitFor(() => expect(sun.textContent).toContain("2 memories"));
     expect(grid.queryByRole("button", { name: "About me" })).toBeNull();
-    expect(sun.querySelector('svg[data-star="cloud"]')).toBeTruthy();
+    expect(sun.querySelector('[data-project-icon="user"]')).toBeTruthy();
 
     // The caption counts the projects.
     expect(
@@ -226,7 +229,7 @@ describe("the Projects overview", () => {
     await waitFor(() => expect(thesis.textContent).toContain("Active yesterday"));
     // The description is one line on the row; a project without one shows nothing there.
     expect(thesis.textContent).toContain("Chapters, sources and the argument.");
-    expect(thesis.querySelector('svg[data-star="blue"]')).toBeTruthy();
+    expect(thesis.querySelector("[data-project-icon]")).toBeTruthy();
     // The row's name is the project's; its figures describe it.
     expect(thesis.getAttribute("aria-describedby")).toBeTruthy();
     expect(
@@ -234,7 +237,7 @@ describe("the Projects overview", () => {
     ).toContain("20 memories");
 
     const quan = grid.getByRole("button", { name: "Quán" });
-    expect(quan.querySelector('svg[data-star="ivory"]')).toBeTruthy();
+    expect(quan.querySelector("[data-project-icon]")).toBeTruthy();
     expect(quan.textContent).toContain("1 memory");
     expect(quan.textContent).toContain("0 sessions");
     // Recent first by default: Thesis was active yesterday, Quán 40 days ago.
@@ -283,11 +286,13 @@ describe("the Projects overview", () => {
     const user = userEvent.setup();
     renderSheet();
     const grid = within(await screen.findByRole("list", { name: "Projects" }));
-    await user.selectOptions(screen.getByRole("combobox"), "Name");
+    await user.click(screen.getByRole("button", { name: "Sort projects" }));
+    await user.click(screen.getByRole("menuitemradio", { name: "Name" }));
     const order = () => grid.getAllByRole("button").map((b) => b.textContent ?? "");
     expect(order()[0]).toMatch(/^Quán/);
     expect(order()[1]).toMatch(/^Thesis/);
-    await user.selectOptions(screen.getByRole("combobox"), "Most memories");
+    await user.click(screen.getByRole("button", { name: "Sort projects" }));
+    await user.click(screen.getByRole("menuitemradio", { name: "Most memories" }));
     expect(order()[0]).toMatch(/^Thesis/);
 
     const field = screen.getByRole("searchbox", { name: "Filter projects" });
@@ -295,7 +300,7 @@ describe("the Projects overview", () => {
     expect(grid.getAllByRole("button")).toHaveLength(1);
     // Filtering the first star out must not recolor the remaining one.
     expect(
-      grid.getByRole("button", { name: "Quán" }).querySelector('svg[data-star="ivory"]'),
+      grid.getByRole("button", { name: "Quán" }).querySelector("[data-project-icon]"),
     ).toBeTruthy();
     // About me is not a project: a filter that isn't part of its name hides it.
     expect(screen.queryByRole("region", { name: "You" })).toBeNull();
@@ -338,15 +343,15 @@ describe("the Projects overview", () => {
     renderSheet();
     await user.click(await screen.findByRole("button", { name: "About me" }));
     expect(shown().sheet).toBe("projects");
-    expect(await screen.findByRole("heading", { name: "About me", level: 2 })).toBeTruthy();
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
-      "Overview",
-      "Memories",
+    expect(await screen.findByRole("heading", { name: "You & General", level: 2 })).toBeTruthy();
+    expect(screen.getAllByRole("tab").map((t) => t.getAttribute("aria-label"))).toEqual([
       "Sessions",
+      "Knowledge",
+      "Handoffs",
     ]);
     // No documents for About me.
     expect(screen.queryByText("Documents", { selector: "dt" })).toBeNull();
-    await user.click(screen.getByRole("tab", { name: "Memories" }));
+    await user.click(screen.getByRole("tab", { name: "Knowledge" }));
     expect(await screen.findByRole("button", { name: /Memory a/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Memory b/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Memory c/ })).toBeNull();
@@ -375,14 +380,19 @@ describe("New project", () => {
     renderSheet();
     await user.click(await screen.findByRole("button", { name: "New project" }));
     await user.type(screen.getByLabelText("Name"), "  Garden  ");
-    // Slate blue and sage are taken: the form shows the next one.
-    await waitFor(() =>
-      expect((screen.getByRole("radio", { name: "Mauve" }) as HTMLInputElement).checked).toBe(true),
+    await user.click(screen.getByRole("button", { name: "Choose project icon and colour" }));
+    expect(screen.getByRole("button", { name: "Orange" }).getAttribute("aria-pressed")).toBe(
+      "true",
     );
+    await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Create project" }));
-    await waitFor(() => expect(called("createProject")).toHaveLength(1));
-    // No colour is sent: the host takes the first unused ramp.
-    expect(called("createProject")[0]?.params).toEqual({ name: "Garden" });
+    await waitFor(() =>
+      expect(called("createProject")[0]?.params).toMatchObject({
+        name: "Garden",
+        color: "mauve",
+        surface: "folder",
+      }),
+    );
     // The new project's page opens.
     expect(await screen.findByRole("button", { name: "Edit name" })).toBeTruthy();
     expect(called("getProject").map((c) => c.params.project)).toContain("new");
@@ -396,10 +406,17 @@ describe("New project", () => {
     renderSheet();
     await user.click(await screen.findByRole("button", { name: "New project" }));
     await user.type(screen.getByLabelText("Name"), "Thesis");
-    await user.click(screen.getByRole("radio", { name: "Moss" }));
+    await user.click(screen.getByRole("button", { name: "Choose project icon and colour" }));
+    await user.click(screen.getByRole("button", { name: "Yellow" }));
+    await user.click(screen.getByRole("button", { name: "book" }));
+    await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Create project" }));
     expect((await screen.findByRole("alert")).textContent).toContain("already exists");
-    expect(called("createProject")[0]?.params).toEqual({ name: "Thesis", color: "moss" });
+    expect(called("createProject")[0]?.params).toEqual({
+      name: "Thesis",
+      color: "moss",
+      surface: "book",
+    });
   });
 
   it("keeps Create off until there is a name, and Esc closes the form only", async () => {
@@ -415,61 +432,29 @@ describe("New project", () => {
 });
 
 describe("a project's page", () => {
-  it("Show in space closes the sheet and focuses the planet", async () => {
-    const user = userEvent.setup();
-    renderSheet();
-    await openThesis(user);
-    await user.click(screen.getByRole("button", { name: "Show in space" }));
-    expect(shown()).toMatchObject({ sheet: null, focus: { kind: "planet", projectId: "thesis" } });
-  });
-
-  it("has no Show in space where the space can't be drawn", async () => {
-    const user = userEvent.setup();
-    renderSheet({ webgl: false });
-    await openThesis(user);
-    expect(screen.queryByRole("button", { name: "Show in space" })).toBeNull();
-  });
-
-  it("the ramp picker shows the ten ramps and saves the choice", async () => {
+  it("replaces the scene controls with the project icon picker", async () => {
     const user = userEvent.setup();
     renderSheet();
     await openThesis(user, "Settings");
-    const picker = screen.getByRole("radiogroup", { name: "Ramp" });
-    expect(within(picker).getAllByRole("radio")).toHaveLength(10);
+    expect(screen.queryByText(/Show in space|Orbit colour|^Surface$/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Change icon and colour" }));
     expect(
-      (within(picker).getByRole("radio", { name: "Slate blue" }) as HTMLInputElement).checked,
-    ).toBe(true);
-    await user.click(within(picker).getByRole("radio", { name: "Mauve" }));
-    await waitFor(() => expect(called("updateProject")).toHaveLength(1));
-    expect(called("updateProject")[0]?.params).toEqual({ project: "thesis", color: "mauve" });
-  });
-
-  it("surface shows Automatic and is saved as null", async () => {
-    serve([{ ...THESIS, surface: "granite" }, QUAN, OLD]);
-    const user = userEvent.setup();
-    renderSheet();
-    await openThesis(user, "Settings");
-    const surface = screen.getByLabelText("Surface") as HTMLSelectElement;
-    // A surface set elsewhere is shown, not lost.
-    expect(surface.value).toBe("granite");
-    expect(within(surface).getByRole("option", { name: "Automatic" })).toBeTruthy();
-    await user.selectOptions(surface, "Automatic");
-    await waitFor(() => expect(called("updateProject")).toHaveLength(1));
-    expect(called("updateProject")[0]?.params).toEqual({ project: "thesis", surface: null });
-  });
-
-  it("surface offers only Automatic until milestone 4 adds the set", async () => {
-    const user = userEvent.setup();
-    renderSheet();
-    await openThesis(user, "Settings");
-    const surface = screen.getByLabelText("Surface");
+      within(screen.getByRole("group", { name: "Colour" })).getAllByRole("button"),
+    ).toHaveLength(9);
     expect(
-      within(surface)
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).toEqual(["Automatic"]);
-  });
+      within(screen.getByRole("group", { name: "Colour" }))
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink", "No colour"]);
 
+    await user.click(screen.getByRole("button", { name: "book" }));
+    await waitFor(() =>
+      expect(called("updateProject")[0]?.params).toMatchObject({
+        project: "thesis",
+        surface: "book",
+      }),
+    );
+  });
   it("briefing scope adds and removes other projects", async () => {
     const user = userEvent.setup();
     renderSheet();
@@ -527,12 +512,14 @@ describe("a project's page", () => {
     const user = userEvent.setup();
     renderSheet();
     await openThesis(user, "Settings");
-    await user.click(screen.getByRole("radio", { name: /Sage/ }));
+    await user.click(screen.getByRole("button", { name: "Change icon and colour" }));
+    await user.click(screen.getByRole("button", { name: "Green" }));
+    await user.keyboard("{Escape}");
     const toast = await screen.findByRole("status", { name: "Undo" });
     expect(within(toast).getByText("Changed “Thesis”")).toBeTruthy();
     await user.click(within(toast).getByRole("button", { name: "Undo" }));
     await waitFor(() =>
-      expect(called("updateProject").at(-1)?.params).toEqual({
+      expect(called("updateProject").at(-1)?.params).toMatchObject({
         project: "thesis",
         color: "slate-blue",
       }),
@@ -692,100 +679,47 @@ describe("a project's page", () => {
     ).map((el) => el.textContent);
     expect(titles).toEqual(["Outline the chapters", "Fix the bibliography"]);
     expect(called("listSessionRows").at(-1)?.params).toEqual({ project: "thesis" });
-    // A session opens in place, and Open session goes to its page.
-    const row = screen.getByRole("button", { name: /Outline the chapters/ });
-    expect(row.getAttribute("aria-expanded")).toBe("false");
-    await user.click(row);
-    expect(row.getAttribute("aria-expanded")).toBe("true");
-    // Closed cards stay in the page (inert) so they can animate shut; jsdom ignores inert.
-    const card = within(row.closest("li") as HTMLElement);
-    await user.click(card.getByRole("button", { name: "Open session" }));
-    expect(shown()).toMatchObject({ sheet: "sessions", sheetTarget: "s1" });
-  });
-
-  it("Overview counts the project's memories and sessions; a kind opens Memories at that kind", async () => {
-    const user = userEvent.setup();
-    renderSheet();
-    await openThesis(user);
-    expect(screen.getByRole("tab", { name: "Overview" }).getAttribute("aria-selected")).toBe(
-      "true",
-    );
-    const totals = await screen.findByText("Memories", { selector: "dt" });
-    expect(totals.nextElementSibling?.textContent).toBe("2");
-    expect(screen.getByText("Sessions", { selector: "dt" }).nextElementSibling?.textContent).toBe(
-      "2",
-    );
+    await user.click(screen.getByRole("button", { name: /Outline the chapters/ }));
+    expect(shown().sheet).toBe("projects");
     expect(
-      screen.getByRole("group", { name: /2 memories added in the last 90 days/ }),
-    ).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: /^Decisions, 1/ }));
-    expect(screen.getByRole("tab", { name: "Memories" }).getAttribute("aria-selected")).toBe(
-      "true",
-    );
-    expect(screen.getByRole("button", { name: /Decisions/, pressed: true })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Memory c/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Memory e/ })).toBeNull();
+      screen.getByRole("button", { name: /Outline the chapters/ }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    await user.keyboard("{ArrowDown}");
+    expect(
+      screen.getByRole("button", { name: /Fix the bibliography/ }).getAttribute("aria-pressed"),
+    ).toBe("true");
   });
 
-  it("Overview includes hand-saved memories and its totals clear chart filters", async () => {
+  it("presents all seven destinations and links overview facts to the reader", async () => {
     const user = userEvent.setup();
     renderSheet();
     await openThesis(user);
-    await user.click(await screen.findByRole("button", { name: "7 days" }));
-    expect(screen.getByText("Up from 0").parentElement?.textContent).toBe(
-      "Up from 0 in the previous 7 days",
-    );
-    expect(screen.getByText("2 summarized")).toBeTruthy();
-    const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" }).format(
-      new Date(iso(4)),
-    );
-    const manual = screen.getByRole("button", { name: `${day}: 1 memory. Show them` });
-    expect(manual.getAttribute("aria-description")).toBe("You 1");
-    await user.click(manual);
-    expect(screen.getByRole("button", { name: /Memory e/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Memory c/ })).toBeNull();
-    await user.click(screen.getByRole("tab", { name: "Overview" }));
-    await user.click(screen.getByRole("button", { name: "View all memories (2)" }));
-    expect(screen.getByRole("button", { name: /Memory c/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Memory e/ })).toBeTruthy();
-    await user.click(screen.getByRole("tab", { name: "Overview" }));
-    await user.click(screen.getByRole("button", { name: "View all sessions (2)" }));
+    expect(screen.getAllByRole("tab").map((t) => t.getAttribute("aria-label"))).toEqual([
+      "Overview",
+      "Sessions",
+      "Knowledge",
+      "Handoffs",
+      "Code",
+      "Skills",
+      "Docs",
+    ]);
+    expect(await screen.findByRole("heading", { name: /Project knowledge/ })).toBeTruthy();
+    const [fact] = await screen.findAllByRole("button", { name: /Memory c/ });
+    if (!fact) throw Error("Missing overview fact");
+    await user.click(fact);
+    await user.click(screen.getByRole("button", { name: "Open in Knowledge" }));
+    expect(screen.getByRole("tab", { name: "Knowledge", selected: true })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Open memory" }));
+    expect(shown().selectedMemoryId).toBe("c");
+  });
+  it("lets people open the session feed without the former chart filters", async () => {
+    const user = userEvent.setup();
+    renderSheet();
+    await openThesis(user);
+    await user.click(await screen.findByRole("button", { name: /All sessions/ }));
     expect(screen.getByRole("tab", { name: "Sessions", selected: true })).toBeTruthy();
+    expect(await screen.findByText("Outline the chapters")).toBeTruthy();
   });
-
-  it("a bar of the chart opens the memories added that day, and the chip clears it", async () => {
-    const user = userEvent.setup();
-    renderSheet();
-    await openThesis(user);
-    await user.click(await screen.findByRole("button", { name: "7 days" }));
-    const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" }).format(
-      new Date(NOW - 2 * 86_400_000),
-    );
-    await user.click(screen.getByRole("button", { name: `${day}: 1 memory. Show them` }));
-    expect(screen.getByRole("tab", { name: "Memories" }).getAttribute("aria-selected")).toBe(
-      "true",
-    );
-    // Memory c was added two days ago; memory e four days ago is left out.
-    expect(screen.getByRole("button", { name: /Memory c/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Memory e/ })).toBeNull();
-    await user.click(screen.getByRole("button", { name: `Added ${day}. Clear` }));
-    expect(screen.getByRole("button", { name: /Memory e/ })).toBeTruthy();
-  });
-
-  it("an empty bar opens nothing", async () => {
-    const user = userEvent.setup();
-    renderSheet();
-    await openThesis(user);
-    await user.click(await screen.findByRole("button", { name: "7 days" }));
-    const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" }).format(
-      new Date(NOW - 5 * 86_400_000),
-    );
-    await user.click(screen.getByRole("button", { name: `${day}: 0 memories` }));
-    expect(screen.getByRole("tab", { name: "Overview" }).getAttribute("aria-selected")).toBe(
-      "true",
-    );
-  });
-
   it("Memories searches and opens a memory in the reading panel", async () => {
     const user = userEvent.setup();
     renderSheet();
@@ -794,7 +728,52 @@ describe("a project's page", () => {
     await user.type(screen.getByRole("searchbox"), "memory c");
     expect(screen.queryByRole("button", { name: /Memory e/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: /Memory c/ }));
+    expect(shown().selectedMemoryId).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "Code" }));
+    await user.click(screen.getByRole("tab", { name: "Knowledge" }));
+    expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("memory c");
+    await user.click(screen.getByRole("button", { name: "Open memory" }));
     expect(shown()).toMatchObject({ selectedMemoryId: "c" });
+  });
+
+  it("traces recorded commits and skills back to the right project session", async () => {
+    const user = userEvent.setup();
+    host.handlers.listSessionRows = () => [
+      {
+        id: "session-1",
+        title: "Read the spec",
+        projectId: "thesis",
+        client: "codex",
+        startedAt: iso(1),
+        endedAt: iso(1),
+        archived: false,
+        summaryState: "summarized",
+        code: [
+          {
+            kind: "commit",
+            ref: "beef1234",
+            repo: "local",
+            title: "Document shortcuts",
+            url: null,
+            at: iso(1),
+          },
+        ],
+        skills: [{ name: "navigation-review", skillId: null }],
+      },
+    ];
+    renderSheet();
+    await openThesis(user);
+    await user.click(screen.getByRole("tab", { name: "Code" }));
+    expect(await screen.findByRole("heading", { name: "Document shortcuts" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Open session" }));
+    expect(screen.getByRole("tab", { name: "Sessions", selected: true })).toBeTruthy();
+    await user.click(screen.getByRole("tab", { name: "Skills" }));
+    expect(await screen.findByRole("heading", { name: "navigation-review" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /Read the spec/ }));
+    expect(screen.getByRole("tab", { name: "Sessions", selected: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Read the spec/ }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
   });
 
   it("the tabs move with the arrow keys", async () => {
@@ -803,13 +782,11 @@ describe("a project's page", () => {
     await openThesis(user);
     screen.getByRole("tab", { name: "Overview" }).focus();
     await user.keyboard("{ArrowRight}");
-    expect(document.activeElement?.textContent).toBe("Memories");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Sessions");
     await user.keyboard("{End}");
-    expect(screen.getByRole("tab", { name: "Settings" }).getAttribute("aria-selected")).toBe(
-      "true",
-    );
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Docs");
     await user.keyboard("{ArrowRight}");
-    expect(document.activeElement?.textContent).toBe("Overview");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Overview");
   });
 });
 

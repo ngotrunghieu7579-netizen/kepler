@@ -283,12 +283,12 @@ describe("the welcome", () => {
     const user = userEvent.setup();
     renderApp();
     const step = await setup();
-    const list = step.getByRole("list", { name: "How the space works" });
+    const list = step.getByRole("list", { name: "How projects work" });
     const beats = within(list).getAllByRole("button");
     expect(beats.map((b) => b.textContent)).toEqual([
-      "You’re at the centreAbout me holds what every AI app should know about you.",
-      "Each star is a projectPlanets group a project’s memories by topic. Drag to rotate and scroll to zoom.",
-      "Moons are memoriesOpen a moon to read its history. Loose memories travel in the asteroid belt.",
+      "You & GeneralKeep personal preferences and work outside projects here.",
+      "All projectsOpen a project to see its sessions, knowledge, code and documents.",
+      "Continue where you left offA handoff tells the next agent what changed and what to do next.",
     ]);
     expect(beats[0]?.getAttribute("aria-current")).toBe("step");
     await user.click(beats[2] as HTMLElement);
@@ -296,11 +296,11 @@ describe("the welcome", () => {
     expect(beats[0]?.hasAttribute("aria-current")).toBe(false);
   });
 
-  it("plays the beats once: on the moons they stop, and a beat picked after that has no timer", async () => {
+  it("plays the beats once: they stop at the last step, and a beat picked after that has no timer", async () => {
     const user = userEvent.setup();
     renderApp();
     const step = await setup();
-    const list = step.getByRole("list", { name: "How the space works" });
+    const list = step.getByRole("list", { name: "How projects work" });
     const beats = within(list).getAllByRole("button");
     const timer = (b: HTMLElement | undefined) =>
       b?.querySelector('span[aria-hidden="true"] > span');
@@ -375,14 +375,14 @@ describe("first-run setup", () => {
     expect(kepler.setFirstRunDone).not.toHaveBeenCalled();
   });
 
-  it("Skip setup ends on the List at All memories with focus on the top bar's search (no WebGL)", async () => {
+  it("Skip setup ends on All projects with focus on the top bar's search (no WebGL)", async () => {
     const user = userEvent.setup();
     renderApp(false);
     await at(WELCOME);
     await user.click(screen.getByRole("button", { name: "Skip setup" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(appState()).toMatchObject({ firstRun: null, sheet: "list", sheetTarget: "all" });
-    expect(screen.getByRole("main", { name: "Memories" })).toBeTruthy();
+    expect(appState()).toMatchObject({ firstRun: null, sheet: null });
+    expect(screen.getByRole("heading", { level: 1, name: "All projects" })).toBeTruthy();
     await waitFor(() =>
       expect(document.activeElement).toBe(
         screen.getByRole("button", { name: /Search everything/ }),
@@ -430,7 +430,7 @@ describe("first-run setup", () => {
     await user.keyboard("{Control>}n{/Control}");
     const state = appState();
     expect(state.paletteOpen).toBe(false);
-    expect(state.sheet).toBe("list");
+    expect(state.sheet).toBeNull();
     expect(state.editing).toBe("none");
     const dock = screen.getByRole("navigation", { hidden: true });
     expect(dock.closest("[inert]")).not.toBeNull();
@@ -479,7 +479,7 @@ describe("when setup can't be recorded (CF-23)", () => {
     const step = await setup();
     const alert = await step.findByRole("alert");
     expect(alert.textContent).toBe(
-      "Kepler couldn't save your settings, so setup will show again next time.",
+      "The app couldn't save your settings, so setup will show again next time.",
     );
     const box = screen.getByRole("dialog", { name: WELCOME });
     expect(box.textContent).not.toMatch(/EPERM|rename|tmp|config\.json|Users/);
@@ -523,7 +523,7 @@ describe("when setup can't be recorded (CF-23)", () => {
     await user.click(screen.getByRole("button", { name: "Skip setup" }));
     await user.click(await screen.findByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(appState()).toMatchObject({ firstRun: null, sheet: "list" });
+    expect(appState()).toMatchObject({ firstRun: null, sheet: null });
     expect(kepler.setFirstRunDone).toHaveBeenCalledTimes(1);
     await waitFor(() =>
       expect(document.activeElement).toBe(
@@ -538,9 +538,7 @@ describe("Connect your AI apps", () => {
     const user = userEvent.setup();
     renderApp();
     const step = await goTo(user, CONNECT);
-    expect(
-      step.getByText("Kepler adds itself to each app, so they all share one memory."),
-    ).toBeTruthy();
+    expect(step.getByText("Choose which apps can share your local memory.")).toBeTruthy();
     await user.click(await step.findByRole("button", { name: /^Connect all \d/ }));
     expect(called("connectAll").map((c) => c.params)).toEqual([
       { clients: ["claude-code", "claude-desktop"] },
@@ -984,7 +982,7 @@ describe("You're all set, built from the real status (CF-12, CF-35)", () => {
     const { step } = await standing(userEvent.setup());
     expect(
       await step.findByText(
-        "Kepler couldn't check which apps are connected. Settings, under Connected agents shows it.",
+        "The app couldn't check which apps are connected. Settings, under Connected agents shows it.",
       ),
     ).toBeTruthy();
     expect(step.queryByText(/ connected$/)).toBeNull();

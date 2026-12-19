@@ -64,7 +64,7 @@ function KeepField({
     }
   };
   return (
-    <SettingRow title="Backups to keep" titleFor={id} hint={BACKUP_COPY.keepHint}>
+    <SettingRow title="Backups to keep" titleFor={id} help={BACKUP_COPY.keepHint}>
       <input
         id={id}
         type="number"
@@ -167,13 +167,15 @@ export function BackupSection() {
 
   return (
     <Section id="backup">
-      <p className={styles.hint}>{BACKUP_COPY.excludes}</p>
+      <p className={styles.intro}>
+        Backups include memories, projects and session records. {BACKUP_COPY.excludes}
+      </p>
 
       <ReadError what="the backup settings" queries={[settings, backups]} />
       <Rows>
         {settings.data && (
           <>
-            <SettingRow title="Back up every day" titleFor={dailyId} hint={BACKUP_COPY.dailyHint}>
+            <SettingRow title="Back up every day" titleFor={dailyId} help={BACKUP_COPY.dailyHint}>
               <input
                 id={dailyId}
                 type="checkbox"
@@ -263,6 +265,7 @@ export function BackupSection() {
       {restoring && (
         <ConfirmDialog
           title={`Restore the backup from ${formatWhen(restoring.time)}?`}
+          destructive
           confirmLabel="Restore"
           onCancel={() => setRestoring(null)}
           onConfirm={() => {
@@ -276,7 +279,7 @@ export function BackupSection() {
 
       <h3 className={styles.subheading}>Export</h3>
       <Rows>
-        <SettingRow title={BACKUP_COPY.exportTitle} hint={BACKUP_COPY.exportHint}>
+        <SettingRow title={BACKUP_COPY.exportTitle} help={BACKUP_COPY.exportHint}>
           <button
             type="button"
             className={controls.secondary}

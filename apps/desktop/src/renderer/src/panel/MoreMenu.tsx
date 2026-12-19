@@ -2,7 +2,7 @@ import type { Memory, SearchHit } from "@kepler/backend/protocol";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import controls from "../components/controls.module.css";
-import { MoreIcon } from "../components/icons";
+import { ArchiveIcon, MergeIcon, MoreIcon, RestoreIcon, TrashIcon } from "../components/icons";
 import {
   useArchiveMemory,
   useDeleteMemoryForever,
@@ -22,6 +22,8 @@ const LEAVE_MS = 100;
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 interface Item {
+  icon: typeof ArchiveIcon;
+  destructive?: boolean;
   label: string;
   run(): void;
 }
@@ -53,14 +55,21 @@ export function MoreMenu({ memory, onMerge }: { memory: Memory; onMerge(): void 
   const items: Item[] = memory.archived
     ? [
         {
+          icon: RestoreIcon,
           label: "Restore",
           run: () => run(() => restore.mutateAsync({ id: memory.id }), "Couldn't restore it."),
         },
-        { label: "Delete forever", run: () => setConfirming(true) },
+        {
+          icon: TrashIcon,
+          destructive: true,
+          label: "Delete forever",
+          run: () => setConfirming(true),
+        },
       ]
     : [
-        { label: "Merge with…", run: onMerge },
+        { icon: MergeIcon, label: "Merge with…", run: onMerge },
         {
+          icon: ArchiveIcon,
           label: "Archive",
           run: () => run(() => archive.mutateAsync({ id: memory.id }), "Couldn't archive it."),
         },
@@ -156,11 +165,13 @@ export function MoreMenu({ memory, onMerge }: { memory: Memory; onMerge(): void 
               role="menuitem"
               tabIndex={-1}
               className={styles.item}
+              data-danger={item.destructive}
               onClick={() => {
                 close(true);
                 item.run();
               }}
             >
+              <item.icon />
               {item.label}
             </button>
           ))}
@@ -174,6 +185,7 @@ export function MoreMenu({ memory, onMerge }: { memory: Memory; onMerge(): void 
       {confirming && (
         <ConfirmDialog
           title={`Delete ${quoted(memory.title)} forever?`}
+          destructive
           confirmLabel="Delete forever"
           busy={remove.isPending}
           error={remove.error ? `Couldn't delete it. ${remove.error.message}` : null}

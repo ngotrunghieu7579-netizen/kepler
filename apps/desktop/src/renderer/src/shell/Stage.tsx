@@ -1,9 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { useContentChange } from "../components/useContentChange";
 import { HandoffsSheet } from "../sheets/handoffs/HandoffsSheet";
 import { MemoryBrowser } from "../sheets/MemoryBrowser";
 import { NewMemoryPage } from "../sheets/NewMemoryPage";
 import { ProjectsSheet } from "../sheets/ProjectsSheet";
 import { SessionsSheet } from "../sheets/SessionsSheet";
+import { SheetFrame } from "../sheets/SheetFrame";
 import { SkillsSheet } from "../sheets/SkillsSheet";
 import { useAppState } from "../state/app-state";
 import styles from "./Stage.module.css";
@@ -19,9 +21,8 @@ type DockedSheet = "list" | "sessions" | "projects" | "skills" | "handoffs" | "n
 const FOLD_MS = 160;
 
 /**
- * Where the sheets stand: one surface over the space, beside the rail. Switching sheets reshapes
- * the same surface (a cut: the surface is already there); the closing sheet stays (inert) while it
- * fades away.
+ * Keep one surface when switching sheets. The next sheet takes focus as its content
+ * resolves. A closing sheet is inert while it fades away.
  */
 export function Stage({ newKey = 0 }: { newKey?: number }) {
   const [state] = useAppState();
@@ -41,6 +42,7 @@ export function Stage({ newKey = 0 }: { newKey?: number }) {
   // The folding sheet is inert, but a key pressed before the browser moves focus out of it would
   // still reach it: so focus leaves it at once.
   const body = useRef<HTMLDivElement>(null);
+  useContentChange(body, docked);
   useLayoutEffect(() => {
     if (open) return;
     const focused = document.activeElement;
@@ -49,8 +51,12 @@ export function Stage({ newKey = 0 }: { newKey?: number }) {
 
   return (
     <div className={styles.area}>
-      <div className={styles.stage} data-open={open ? "" : undefined}>
-        <div ref={body} className={styles.body} inert={!open}>
+      <div
+        className={styles.stage}
+        data-compose={shown === "new-memory" || undefined}
+        data-open={open ? "" : undefined}
+      >
+        <div ref={body} className={styles.body} inert={!open} aria-hidden={!open || undefined}>
           {shown && (
             <DockedContent key={shown === "new-memory" ? `new-${formKey}` : shown} sheet={shown} />
           )}
@@ -69,7 +75,11 @@ function DockedContent({ sheet }: { sheet: DockedSheet }) {
     case "projects":
       return <ProjectsSheet />;
     case "handoffs":
-      return <HandoffsSheet />;
+      return (
+        <SheetFrame title="Handoffs">
+          <HandoffsSheet />
+        </SheetFrame>
+      );
     case "skills":
       return <SkillsSheet />;
     case "new-memory":

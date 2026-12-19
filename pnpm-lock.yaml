@@ -200,10 +200,10 @@ importers:
 
   apps/desktop:
     dependencies:
-      '@fontsource-variable/martian-mono':
+      '@fontsource/geist':
         specifier: 5.3.1
         version: 5.3.1
-      '@fontsource/chakra-petch':
+      '@fontsource/geist-mono':
         specifier: 5.3.1
         version: 5.3.1
       '@react-three/drei':
@@ -769,11 +769,11 @@ packages:
       '@noble/hashes':
         optional: true
 
-  '@fontsource-variable/martian-mono@5.3.1':
-    resolution: {integrity: sha512-9SNMM0/LeboU5IAey0nbKeiM6jkdEsC3vFb9SURbWggcotSB26lvtLIPDKS8V5a43epWabJZalZCUVhjvYsaqA==}
+  '@fontsource/geist-mono@5.3.1':
+    resolution: {integrity: sha512-Zln23k+Zpo++dJfjTYZ0rJ9fBmWoNBP2b2F60kkeViwTzx1J0EmpEvSMpP4IBrpxJvNTnp3AVCCjgZA4hffS5g==}
 
-  '@fontsource/chakra-petch@5.3.1':
-    resolution: {integrity: sha512-iaiiswPq+z+jp4eNJBheTqhEnU3ykOHTqHBVYqk/g1qOJBfWAFdzTR7d1iFGmL38ZEFdNIPw7PbYkADYdwb7UA==}
+  '@fontsource/geist@5.3.1':
+    resolution: {integrity: sha512-6qMzazwZ7/0dEGlaMOdLrTa79YpWIEs/OLQ7OOD2K2dSnAguZj08gcVa6/6rviX7Gp+OLMaUYRpA8xnW37A0+w==}
 
   '@hono/node-server@2.1.11':
     resolution: {integrity: sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog==}
@@ -4601,9 +4601,9 @@ snapshots:
     optionalDependencies:
       '@noble/hashes': 1.8.0
 
-  '@fontsource-variable/martian-mono@5.3.1': {}
+  '@fontsource/geist-mono@5.3.1': {}
 
-  '@fontsource/chakra-petch@5.3.1': {}
+  '@fontsource/geist@5.3.1': {}
 
   '@hono/node-server@2.1.11(hono@4.13.23)':
     dependencies:

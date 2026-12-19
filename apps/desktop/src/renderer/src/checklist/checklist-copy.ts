@@ -13,7 +13,7 @@ export const CHECKLIST_ITEMS: readonly ChecklistItem[] = [
   { id: "session", text: "Start a session in an AI app" },
   { id: "memory", text: "Save your first memory" },
   { id: "search", text: "Search with Ctrl K" },
-  { id: "planet", text: "Open a project star" },
+  { id: "planet", text: "Open a project" },
 ];
 
 export const CHECKLIST_COPY = {
@@ -29,9 +29,9 @@ export const CHECKLIST_COPY = {
   dismissed: "Hid Get started",
   /** Settings → About's row, while it is dismissed with something left. */
   settingsTitle: "Get started",
-  settingsText: "The card of first things to do, at the bottom right of the space.",
+  settingsText: "The card of first things to do, at the bottom right of All projects.",
   settingsButton: "Show it again",
-  shownAgain: "Get started is back on the space.",
+  shownAgain: "Get started is back on All projects.",
   /** Read before a ticked item's line. */
   done: "Done:",
   /** The key cap inside "Search with Ctrl K". */

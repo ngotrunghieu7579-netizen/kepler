@@ -32,3 +32,24 @@ describe("renderer colors", () => {
     expect(offenders).toEqual([]);
   });
 });
+
+it("reserves colour for identity, actions and named states", () => {
+  const css = readFileSync(join(RENDERER, "tokens.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  expect(css).toContain("--void: #000000;");
+  expect(css).toContain("--brand-claude: #d97757;");
+  expect(css).toContain("--ramp-sage-icon: #61a34f;");
+  expect(css).toContain("--dev-merged: #bc99fa;");
+  const neutral = css.replace(
+    /--(?:brand-[\w-]+|ramp-[\w-]+-icon|dev-(?:positive|negative|merged)|accent(?:-strong|-line|-tint)?|primary(?:-hover)?|danger(?:-hover)?|workflow-(?:active|complete)|success|conflict-attention|failure(?:-text|-line|-fill)?):[^;]+;/g,
+    "",
+  );
+  for (const [literal, hex, rgb] of neutral.matchAll(/#([a-f\d]{6})\b|rgba?\(([^)]+)\)/gi)) {
+    const channels = hex
+      ? hex.match(/../g)
+      : rgb
+          ?.split(",")
+          .slice(0, 3)
+          .map((v) => v.trim());
+    expect(new Set(channels).size, literal).toBe(1);
+  }
+});

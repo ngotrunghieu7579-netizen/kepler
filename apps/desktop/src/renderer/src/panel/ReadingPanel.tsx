@@ -1,10 +1,10 @@
 import type { Memory, MemoryDetail, MemoryTrace } from "@kepler/backend/protocol";
-
 import { type MouseEvent, useEffect, useId, useRef, useState } from "react";
 import controls from "../components/controls.module.css";
 import { BackIcon, ChevronIcon, ClearIcon, EditIcon, HistoryIcon } from "../components/icons";
 import { measureOf, ResizeHandle } from "../components/ResizeHandle";
 import { fitSize, useStoredSize, useWindowWidth } from "../components/sizes";
+import { useContentChange } from "../components/useContentChange";
 import { useUpdateMemory, useUpdateSession } from "../data/mutations";
 import { useMemory, useMemoryTrace, useProjects, useRefreshReferences } from "../data/queries";
 import { RpcError } from "../rpc";
@@ -218,8 +218,10 @@ function ExistingMemory({
   setView(view: View): void;
 }) {
   const [state, dispatch] = useAppState();
+  const scroll = useRef<HTMLDivElement>(null);
   const query = useMemory(id);
   const editing = state.editing === "existing";
+  useContentChange(scroll, editing ? "edit" : view);
   // Once while this memory is open, whichever view shows: its pull requests are checked again.
   useRefreshReferences(id);
 
@@ -239,7 +241,7 @@ function ExistingMemory({
     const gone = query.error instanceof RpcError && query.error.code === "not_found";
     return (
       <>
-        <header className={styles.header}>
+        <header className={styles.header} data-caption="">
           <div className={styles.meta} />
           <div className={styles.tools}>
             <CloseButton />
@@ -261,7 +263,7 @@ function ExistingMemory({
 
   return (
     <>
-      <header className={styles.header}>
+      <header className={styles.header} data-caption="">
         <div className={styles.meta}>
           {project ? (
             <button type="button" className={styles.project} onClick={openProject}>
@@ -303,7 +305,7 @@ function ExistingMemory({
           <CloseButton />
         </div>
       </header>
-      <div className={styles.scroll}>
+      <div className={styles.scroll} ref={scroll}>
         {view === "history" && !editing && (
           <>
             <button type="button" className={controls.button} onClick={() => setView("memory")}>
@@ -381,7 +383,13 @@ function distinctSkills(skills: SkillUse[]): SkillUse[] {
  * wrote its newest version. When that session used skills, a disclosure lists them, each with the
  * version it loaded.
  */
-function FromSession({ detail }: { detail: MemoryDetail }) {
+export function FromSession({
+  detail,
+  openSession,
+}: {
+  detail: MemoryDetail;
+  openSession?: (id: string) => boolean;
+}) {
   const [, dispatch] = useAppState();
   const trace = useMemoryTrace(detail.memory.id);
   const [open, setOpen] = useState(false);
@@ -399,7 +407,10 @@ function FromSession({ detail }: { detail: MemoryDetail }) {
         <button
           type="button"
           className={styles.inlineLink}
-          onClick={() => dispatch({ type: "openSheet", sheet: "sessions", target: session.id })}
+          onClick={() => {
+            if (!openSession?.(session.id))
+              dispatch({ type: "openSheet", sheet: "sessions", target: session.id });
+          }}
         >
           {session.title ?? "Untitled session"}
         </button>

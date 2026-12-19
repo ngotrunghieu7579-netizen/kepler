@@ -1,6 +1,4 @@
-// The project page's four tabs in the built app (`pnpm build` first), on a temporary, seeded data
-// folder: Overview's totals and chart, Memories filtered and opened in the reading panel, the
-// Sessions timeline, and Settings. Run: `pnpm --filter @kepler/desktop test:e2e`.
+// Projects-first navigation in Electron, with a temporary store and agent homes.
 // Set KEPLER_SHOTS=<dir> to keep screenshots.
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
@@ -22,7 +20,7 @@ test.afterEach(async () => {
   box = undefined;
 });
 
-test("project page: overview, memories, sessions and settings tabs", async () => {
+test("project workspace, knowledge, sessions, handoffs and icon choices", async () => {
   box = makeSandbox();
   await seed(KEPLER_JS, box.env);
   app = await _electron.launch({ executablePath: ELECTRON, args: [APP_DIR], env: box.env });
@@ -39,105 +37,203 @@ test("project page: overview, memories, sessions and settings tabs", async () =>
     if (SHOTS) await page.screenshot({ path: join(SHOTS, `project-${name}.png`) });
   };
 
-  await page
-    .getByRole("navigation", { name: "Main" })
-    .getByRole("button", { name: "Projects" })
-    .click();
-  await page
-    .getByRole("list", { name: "Projects" })
-    .getByRole("button", { name: "Kepler", exact: true })
-    .click();
-  const system = page
-    .getByRole("list", { name: "Projects" })
-    .getByRole("button", { name: "Kepler", exact: true })
-    .locator("svg[data-star]");
-  await expect(system).toBeVisible();
-  const moving = () =>
-    system.evaluate((svg) =>
-      svg.getAnimations({ subtree: true }).some((a) => a.playState === "running"),
-    );
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect.poll(moving).toBe(false);
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await expect.poll(moving).toBe(true);
-  await page.emulateMedia({ reducedMotion: null });
-  await page.getByRole("button", { name: "Open project" }).click();
-  await expect(page.getByRole("tablist", { name: "Project" })).toBeVisible();
-
-  // Overview: totals, the chart (90 days by default), agents and kinds.
-  await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-  await expect(
-    page.getByRole("group", { name: /memories added in the last 90 days/ }),
-  ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Agents in this project" })).toBeVisible();
-  await expect(page.getByRole("table").getByText("Claude Code")).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await expect(nav.getByText("More", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "All projects" })).toBeVisible();
+  await nav.getByRole("button", { name: /^Kepler/ }).click();
+  const tabs = page.getByRole("tablist", { name: "Project" });
+  await expect(tabs.getByRole("tab")).toHaveCount(7);
+  await expect(tabs.getByRole("tab", { name: "Overview", selected: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Project knowledge/ })).toBeVisible();
+  const favorite = page.getByRole("button", { name: "Favorite project" });
+  await favorite.click();
+  await expect(nav.getByRole("button", { name: "Favorites", exact: true })).toBeVisible();
+  await favorite.click();
+  await nav.getByRole("button", { name: "Go to Knowledge in Kepler" }).click();
+  await expect(tabs.getByRole("tab", { name: "Knowledge", selected: true })).toBeVisible();
+  await tabs.getByRole("tab", { name: "Overview" }).click();
   await shot("1-overview");
-  const decisions = page.getByRole("button", { name: /^Decisions,/ });
-  await decisions.focus();
-  await expect(decisions).toHaveAttribute("data-on", "true");
-  await expect(decisions.locator("circle")).toBeVisible();
-  await decisions.press("Enter");
-  await expect(page.getByRole("tab", { name: "Memories" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-  await expect(page.getByRole("button", { name: /Decisions/, pressed: true })).toBeVisible();
-  await page.getByRole("tab", { name: "Overview" }).click();
-  await page.getByRole("button", { name: "7 days" }).click();
-  await expect(page.getByRole("group", { name: /in the last 7 days, by day/ })).toBeVisible();
-  await shot("2-overview-7-days");
-
-  // Memories: search narrows the list; a row opens the reading panel.
-  await page.getByRole("button", { name: /^View all memories/ }).click();
-  await expect(page.getByRole("searchbox")).toBeVisible();
-  await shot("3-memories");
-  const first = page.getByRole("tabpanel").getByRole("listitem").first().getByRole("button");
-  const title = (await first.locator('[class*="ellipsis"]').textContent()) ?? "";
-  await page.getByRole("searchbox").fill(title.slice(0, 12));
-  await expect(page.getByRole("tabpanel").getByText(/\d+ of \d+ match/)).toBeVisible();
-  await first.click();
-  await expect(page.getByRole("complementary").getByText(title).first()).toBeVisible();
-  await shot("4-memory-open");
+  await nav.getByRole("button", { name: /^Kepler/ }).click({ button: "right" });
+  const projectMenu = page.getByRole("menu", { name: "Actions for Kepler" });
+  await expect(projectMenu.getByRole("menuitem", { name: "Project settings" })).toBeVisible();
   await page.keyboard.press("Escape");
-
-  // Sessions and Settings.
-  await page.getByRole("tab", { name: "Sessions" }).click();
+  await expect(nav.getByRole("button", { name: "Actions for Kepler" })).toBeFocused();
+  await tabs.getByRole("tab", { name: "Knowledge" }).click();
+  await expect(page.getByRole("heading", { name: /Storage/ })).toBeVisible();
+  // The same decision is listed under a second topic without duplicating it in All.
+  const topicRail = page.getByRole("navigation", { name: "Knowledge topics" });
+  const chooseFilter = async (group: string, value: string) => {
+    await page.getByRole("button", { name: "Knowledge filters" }).click();
+    await page.getByRole("menuitem", { name: group, exact: true }).click();
+    await page.getByRole("menuitemradio", { name: value, exact: true }).click();
+  };
+  const trigger = page.getByRole("button", { name: "Knowledge filters" });
+  await trigger.click();
+  await page.getByRole("textbox", { name: "Add filter" }).fill("typ");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("menuitemradio", { name: "All types" })).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("menuitem", { name: "Type", exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  const renderer = topicRail.getByRole("button", { name: /Renderer/ });
+  if (await renderer.isVisible()) await renderer.click();
+  else await chooseFilter("Topic", "Renderer");
+  const listRow = page.getByRole("button", { name: /Reduced motion is respected/ }).first();
+  await listRow.click();
+  await expect(page.getByRole("tabpanel").getByText("Also in", { exact: true })).toBeVisible();
+  await listRow.click({ button: "right" });
+  await expect(page.getByRole("button", { name: "Copy title" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Copy title" })).toHaveCount(0);
+  if (await renderer.isVisible())
+    await topicRail.getByRole("button", { name: /All knowledge/ }).click();
+  else await chooseFilter("Topic", "All topics");
+  const preview = page.getByRole("button", { name: "Preview pane" });
+  if (await preview.isVisible()) {
+    await preview.click();
+    await expect(page.getByRole("button", { name: "Expand", exact: true })).toHaveCount(0);
+    await preview.click();
+    await expect(page.getByRole("button", { name: "Expand", exact: true })).toBeVisible();
+  }
+  await chooseFilter("Type", "Decision");
+  await expect(page.getByRole("button", { name: "Knowledge filters" })).toBeFocused();
+  await page.getByRole("searchbox", { name: "Search knowledge" }).fill("SQLite");
+  await page.getByRole("button", { name: /Backups use the SQLite backup API/ }).click();
+  await expect(page.getByRole("tabpanel")).toContainText("Never VACUUM INTO");
+  await page.getByRole("button", { name: "Open memory" }).click();
+  await expect(page.locator("[data-reading-panel]")).toContainText("Never VACUUM INTO");
+  const reader = page.locator("[data-reading-panel]");
+  await expect(reader).toHaveCSS("transform", "none");
+  await expect(reader.getByRole("button", { name: "Close", exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await shot("2-reader");
+  await page.keyboard.press("Escape");
+  await nav.getByRole("button", { name: /^Garden/ }).click();
+  await expect(tabs.getByRole("tab", { name: "Overview", selected: true })).toBeVisible();
+  await nav.getByRole("button", { name: /^Kepler/ }).click();
+  await expect(tabs.getByRole("tab", { name: "Knowledge", selected: true })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search knowledge" })).toHaveValue("SQLite");
+  const settingsButton = nav.getByRole("button", { name: "Settings", exact: true });
+  await settingsButton.click();
+  const modal = page.getByRole("dialog", { name: "Settings" });
+  await modal.getByRole("searchbox", { name: "Search settings" }).fill("backup");
+  await page.keyboard.press("Enter");
+  await expect(modal.getByRole("heading", { name: "Backup", level: 2 })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(settingsButton).toBeFocused();
+  await expect(tabs.getByRole("tab", { name: "Knowledge", selected: true })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search knowledge" })).toHaveValue("SQLite");
+  await tabs.getByRole("tab", { name: "Sessions" }).click();
+  await page
+    .getByRole("tabpanel")
+    .getByRole("button", { name: /Settings sheet layout/ })
+    .click();
+  await expect(page.getByText("What it knew")).toBeVisible();
+  await page.getByRole("button", { name: "Expand", exact: true }).click();
+  await page.getByRole("button", { name: "Back to list" }).click();
+  await expect(tabs.getByRole("tab", { name: "Sessions", selected: true })).toBeVisible();
+  for (const name of ["Code", "Skills", "Handoffs"]) {
+    await tabs.getByRole("tab", { name, exact: true }).click();
+    await expect(tabs.getByRole("tab", { name, selected: true })).toBeVisible();
+  }
+  await page.getByRole("button", { name: "New handoff", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Check navigation");
+  await page.getByLabel("Objective", { exact: true }).fill("Verify project scope.");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByRole("heading", { name: "Check navigation" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Handoff progress" })).toContainText(
+    "Waiting for an agent",
+  );
+  await shot("3-handoff");
+  await expect(page.getByRole("button", { name: /Check navigation/ })).toBeVisible();
+  await expect(tabs.getByRole("tab", { name: "Handoffs", selected: true })).toBeVisible();
   await expect(
-    page
-      .getByRole("tabpanel")
-      .getByText(/session/)
-      .first(),
+    page.getByRole("tabpanel").getByRole("heading", { name: "Check navigation" }),
   ).toBeVisible();
-  await shot("5-sessions");
-  await page.getByRole("tab", { name: "Settings" }).click();
-  await expect(page.getByRole("radiogroup", { name: "Ramp" })).toBeVisible();
+  await page.getByRole("button", { name: "Project settings" }).click();
   await expect(page.getByRole("button", { name: "Archive project" })).toBeVisible();
-  await expect(page.locator('main header svg[data-star="blue"]')).toBeVisible();
-  const scope = page.getByRole("group", { name: "Briefing scope" });
-  await expect(scope.locator("svg[data-star]")).toHaveCount(2);
-  await shot("6-settings");
-
-  // New projects use the same star slot and orbit colour before and after saving.
-  await page.getByRole("button", { name: "All projects" }).click();
+  await expect(page.getByText("Orbit colour")).toHaveCount(0);
+  await expect(
+    page.getByRole("group", { name: "Briefing scope" }).locator("[data-project-icon]"),
+  ).toHaveCount(2);
+  await tabs.getByRole("tab", { name: "Docs" }).click();
+  await expect(page.getByRole("button", { name: "New document" })).toBeVisible();
+  await nav.getByRole("button", { name: "All projects" }).click();
   await page.getByRole("button", { name: "New project" }).click();
   const form = page.getByRole("form", { name: "New project" });
   await form.getByRole("textbox", { name: "Name", exact: true }).fill("Atlas");
-  await form.getByRole("radio", { name: "Moss" }).press("Space");
-  const mark = 'svg[data-star="silver"][data-orbit="moss"]';
-  await expect(form.locator(mark)).toBeVisible();
-  await shot("7-create");
+  await form.getByRole("button", { name: "Choose project icon and colour" }).click();
+  const colours = page.getByRole("group", { name: "Colour" }).getByRole("button");
+  expect(
+    await colours.evaluateAll((buttons) => buttons.map((b) => getComputedStyle(b).color)),
+  ).toEqual([
+    "rgb(228, 98, 99)",
+    "rgb(231, 117, 70)",
+    "rgb(240, 169, 49)",
+    "rgb(97, 163, 79)",
+    "rgb(73, 169, 141)",
+    "rgb(94, 156, 221)",
+    "rgb(141, 130, 214)",
+    "rgb(217, 100, 144)",
+    "rgb(164, 164, 164)",
+  ]);
+  await page.getByRole("button", { name: "Yellow" }).click();
+  const searchIcon = page.getByRole("searchbox", { name: "Search icons" });
+  await searchIcon.fill("book");
+  await searchIcon.press("ArrowDown");
+  await expect(page.getByRole("button", { name: "book", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
   await form.getByRole("button", { name: "Create project" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Atlas" })).toBeVisible();
-  await expect(page.locator(`main header ${mark}`)).toBeVisible();
-  await page.getByRole("tab", { name: "Settings" }).click();
-  await expect(page.getByRole("radio", { name: "Moss" })).toBeChecked();
-  await page.getByRole("radio", { name: "Glacier" }).press("Space");
-  await expect(
-    page.locator('main header svg[data-star="silver"][data-orbit="glacier"]'),
-  ).toBeVisible();
-
+  await expect(page.getByRole("heading", { name: "Atlas" })).toBeVisible();
+  const icon = nav.getByRole("button", { name: "Change the icon of Atlas" });
+  await expect(icon.locator("[data-project-icon=book]")).toHaveCSS("color", "rgb(240, 169, 49)");
+  await icon.click();
+  await page.getByRole("button", { name: "No colour" }).click();
+  await expect(icon.locator("[data-project-icon=book]")).toHaveCSS("color", "rgb(164, 164, 164)");
+  await shot("4-picker");
   expect(errors).toEqual([]);
+});
+
+test("shortcuts can interrupt motion without leaving focus in a closing surface", async () => {
+  box = makeSandbox();
+  await seed(KEPLER_JS, box.env);
+  app = await _electron.launch({ executablePath: ELECTRON, args: [APP_DIR], env: box.env });
+  const page = await app.firstWindow();
+  await expect(page.getByRole("heading", { name: "All projects" })).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("button", { name: /^Kepler/ })
+    .click();
+  const tabs = page.getByRole("tablist", { name: "Project" });
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    await page.emulateMedia({ reducedMotion });
+    await tabs.getByRole("tab", { name: "Overview" }).focus();
+    for (const key of ["ArrowRight", "ArrowRight", "ArrowLeft", "ArrowRight"]) {
+      await page.keyboard.press(key);
+    }
+    await expect(tabs.getByRole("tab", { name: "Knowledge", selected: true })).toBeFocused();
+    if (reducedMotion === "reduce") {
+      await expect(tabs.locator("[data-selection-glide]:not([hidden])")).toHaveCount(0);
+    }
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Control+,");
+    await expect(settings.getByRole("main")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Control+,");
+    await expect(settings.getByRole("main")).toBeFocused();
+    await page.keyboard.press("Control+k");
+    await expect(page.getByRole("combobox")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Control+n");
+    await expect(
+      page.getByRole("main", { name: "New memory" }).getByRole("textbox").first(),
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(tabs).toBeVisible();
+  }
 });

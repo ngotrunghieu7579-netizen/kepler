@@ -11,7 +11,7 @@ import {
 } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import controls from "../../components/controls.module.css";
-import { BackIcon, ChevronIcon, DocIcon, FolderIcon, PlusIcon } from "../../components/icons";
+import { ChevronIcon, DocIcon, FolderIcon, PlusIcon, SearchIcon } from "../../components/icons";
 import { PaneSplitter } from "../../components/ResizeHandle";
 import { useStoredSize } from "../../components/sizes";
 import {
@@ -21,9 +21,9 @@ import {
   useRestoreDoc,
   useWriteDoc,
 } from "../../data/mutations";
-import { useDocs, useProject } from "../../data/queries";
+import { useDocs } from "../../data/queries";
 import { formatDay } from "../../panel/labels";
-import { useBackStep } from "../../shell/back-steps";
+import { useProjectValue } from "../project/ProjectBrowser";
 import { DocPane } from "./DocPane";
 import styles from "./DocumentsPage.module.css";
 import { flushDocEditors, moveDocDrafts } from "./doc-drafts";
@@ -66,17 +66,14 @@ const TREE_MAX = 480;
 export function DocumentsPage({
   projectId,
   initialPath,
-  onBack,
 }: {
   projectId: string;
   /** The document to open first, if any. */
   initialPath: string | null;
-  onBack(): void;
 }) {
-  const project = useProject(projectId);
   const docs = useDocs(projectId);
   // Esc goes back to the project page; an open editor saves as it closes (DocEditor).
-  useBackStep(onBack);
+
   const [storedTreeWidth, setTreeWidth, resetTreeWidth] = useStoredSize("documents.tree", {
     min: TREE_MIN,
     max: TREE_MAX,
@@ -85,10 +82,17 @@ export function DocumentsPage({
   const treePane = useRef<HTMLElement>(null);
   const write = useWriteDoc();
   const move = useMoveDoc();
-  const [selected, setSelected] = useState<Selection>(
-    initialPath ? { type: "doc", path: initialPath } : null,
+  const [selected, setSelected] = useProjectValue<Selection>(
+    projectId,
+    "docs.selection",
+    null,
+    initialPath ? { type: "doc", path: initialPath } : undefined,
   );
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [expanded, setExpanded] = useProjectValue<Set<string>>(
+    projectId,
+    "docs.expanded",
+    new Set(),
+  );
   const [pending, setPending] = useState<string[]>([]);
   const [naming, setNaming] = useState<Naming | null>(null);
   const [justMade, setJustMade] = useState<string | null>(null);
@@ -97,9 +101,10 @@ export function DocumentsPage({
   // The palette may name another document while this page is open.
   useEffect(() => {
     if (initialPath) setSelected({ type: "doc", path: initialPath });
-  }, [initialPath]);
+  }, [initialPath, setSelected]);
 
   const all = docs.data ?? [];
+  const [term, find] = useState("");
   const tree = useMemo(() => buildTree(docs.data ?? [], pending), [docs.data, pending]);
   const recycled = useMemo(() => recycledDocs(docs.data ?? []), [docs.data]);
   const folders = useMemo(() => ["", ...allFolders(tree)], [tree]);
@@ -113,7 +118,7 @@ export function DocumentsPage({
       for (let p = parentOf(selectedPath); p !== ""; p = parentOf(p)) next.add(p);
       return next.size === was.size ? was : next;
     });
-  }, [selectedPath]);
+  }, [selectedPath, setExpanded]);
 
   const entry =
     selected?.type === "doc"
@@ -288,14 +293,6 @@ export function DocumentsPage({
 
   return (
     <div className={styles.page}>
-      <div className={styles.top}>
-        <button type="button" className={controls.button} onClick={onBack}>
-          <BackIcon />
-          {project.data?.project.name ?? "Project"}
-        </button>
-        <h2 className={styles.title}>Documents</h2>
-      </div>
-
       <div className={styles.split} style={{ "--pane-width": `${treeWidth}px` } as CSSProperties}>
         <PaneSplitter
           pane={treePane}
@@ -322,6 +319,7 @@ export function DocumentsPage({
               className={controls.button}
               onClick={() => setNaming({ what: "new-folder", in: targetFolder })}
             >
+              <FolderIcon />
               New folder
             </button>
           </div>
@@ -360,6 +358,28 @@ export function DocumentsPage({
         </nav>
 
         <div className={styles.main}>
+          {selectedPath && (
+            <nav className={styles.crumbs} aria-label="Document path">
+              <button type="button" onClick={() => select(null)}>
+                Docs
+              </button>
+              {selectedPath.split("/").map((part, i, parts) => {
+                const path = parts.slice(0, i + 1).join("/");
+                return (
+                  <span key={path}>
+                    <ChevronIcon />
+                    {i === parts.length - 1 ? (
+                      <span>{part}</span>
+                    ) : (
+                      <button type="button" onClick={() => select({ type: "folder", path })}>
+                        {part}
+                      </button>
+                    )}
+                  </span>
+                );
+              })}
+            </nav>
+          )}
           {entry ? (
             <DocPane
               project={projectId}
@@ -438,10 +458,67 @@ export function DocumentsPage({
             <p className={styles.help}>
               {`There is no document at ${selected.path} any more. It may have been moved or deleted.`}
             </p>
+          ) : all.some((d) => !d.recycled) ? (
+            <section className={styles.index} aria-label="Project documents">
+              <header>
+                <h2>Documents</h2>
+                <label>
+                  <SearchIcon />
+                  <input
+                    type="search"
+                    aria-label="Find a document"
+                    placeholder="Find a document"
+                    value={term}
+                    onChange={(e) => find(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape" && term) {
+                        e.stopPropagation();
+                        find("");
+                      }
+                    }}
+                  />
+                </label>
+              </header>
+              <div className={styles.docHeading}>
+                <span>Name</span>
+                <span>Last edited</span>
+              </div>
+              <div className={styles.files}>
+                {all
+                  .filter(
+                    (d) =>
+                      !d.recycled &&
+                      `${d.title} ${d.path}`.toLowerCase().includes(term.trim().toLowerCase()),
+                  )
+                  .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+                  .map((d) => (
+                    <button
+                      type="button"
+                      key={d.path}
+                      onClick={() => select({ type: "doc", path: d.path })}
+                      aria-label={`Open document ${d.path}`}
+                    >
+                      <DocIcon />
+                      <span>{d.title || withoutMd(baseName(d.path))}</span>
+                      <small>{d.missing ? "File missing" : parentOf(d.path)}</small>
+                      <time dateTime={d.updatedAt}>{formatDay(d.updatedAt)}</time>
+                    </button>
+                  ))}
+              </div>
+              <p className={styles.noMatch}>
+                No matching documents.{" "}
+                <button type="button" className={controls.button} onClick={() => find("")}>
+                  Clear search
+                </button>
+              </p>
+            </section>
           ) : (
             <p className={styles.help}>
-              Pick a document to read it. Documents are Markdown files in this project's folder, and
-              Claude reads and writes the same ones.
+              {docs.isPending
+                ? "Loading documents…"
+                : docs.isError
+                  ? "Couldn’t load documents."
+                  : "Create a Markdown document to keep project notes and plans alongside your sessions."}
             </p>
           )}
         </div>
@@ -619,6 +696,7 @@ function Recycle({ project, docs }: { project: string; docs: DocListEntry[] }) {
       {asking && (
         <ConfirmDialog
           title={`Delete ${plural(docs.length, "document", "documents")} forever?`}
+          destructive
           confirmLabel="Delete forever"
           busy={empty.isPending}
           error={empty.isError ? `Couldn't empty it. ${empty.error.message}` : null}

@@ -35,7 +35,11 @@ export function DesktopInstructionsSection({ bare }: { bare?: boolean }) {
   };
 
   return (
-    <Section id="desktop-instructions" bare={bare}>
+    <Section
+      id="desktop-instructions"
+      bare={bare}
+      description="Give Claude Desktop guidance on when to read and save memories in Kepler."
+    >
       <Rows>
         <SettingRow title={DESKTOP_COPY.title} help={DESKTOP_COPY.help}>
           <span role="status" className={styles.hint}>
@@ -46,7 +50,11 @@ export function DesktopInstructionsSection({ bare }: { bare?: boolean }) {
           </button>
         </SettingRow>
       </Rows>
-      <MoreOptions title={DESKTOP_COPY.showText} lazy>
+      <MoreOptions
+        title={DESKTOP_COPY.showText}
+        help={bare ? undefined : "Review the instructions before copying them."}
+        lazy
+      >
         <div className={styles.quoteRow}>
           {text.data && <p className={styles.quote}>{text.data}</p>}
         </div>

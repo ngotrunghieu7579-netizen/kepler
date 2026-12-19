@@ -59,8 +59,8 @@
   margin: 0;
   padding: 4px;
   list-style: none;
-  border-radius: var(--radius-card);
-  background: var(--lifted);
+  border-radius: var(--radius-island);
+  background: var(--group);
   box-shadow:
     var(--rim-top),
     0 0 0 var(--line-width) var(--edge-1),
@@ -97,7 +97,7 @@
   background: none;
   color: var(--text);
   font-family: var(--font-memory);
-  font-size: 14.5px;
+  font-size: 13px;
   text-align: start;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -122,7 +122,7 @@ button.title:hover {
   padding: 6px 0;
   color: var(--link);
   font-family: var(--font-memory);
-  font-size: 14.5px;
+  font-size: 13px;
   text-decoration: underline 1px var(--accent-line);
   text-underline-offset: 3px;
   overflow: hidden;

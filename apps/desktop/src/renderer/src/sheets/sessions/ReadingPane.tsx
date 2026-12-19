@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import controls from "../../components/controls.module.css";
+import { ProjectIcon } from "../../components/ProjectIcon";
 import { AGENT_INFO } from "../../data/agents";
 import { useBulk } from "../../data/bulk";
 import { useArchiveSession, useRestoreSession } from "../../data/mutations";
@@ -18,7 +19,7 @@ import { useUndo } from "../../data/undo";
 import { rpc } from "../../host";
 import { KIND, quoted } from "../../panel/labels";
 import { useAppState } from "../../state/app-state";
-import { PlanetSwatch } from "../PlanetSwatch";
+
 import { formatLength, STATUS_LABEL, sessionStatus, shortDay } from "../timeline";
 import { AgentGlyph } from "./AgentGlyph";
 import styles from "./ReadingPane.module.css";
@@ -58,6 +59,7 @@ const PENDING_TEXT: Partial<Record<ReturnType<typeof sessionStatus>, string>> = 
 export interface PaneProject {
   name: string;
   ramp: ProjectRamp;
+  surface?: string | null;
 }
 
 /**
@@ -164,7 +166,13 @@ export function ReadingPane({
               {AGENT_INFO[s.client].name}
             </span>
             <span className={styles.fact}>
-              <PlanetSwatch ramp={project ? project.ramp : "sun"} size={10} />
+              <ProjectIcon
+                project={
+                  project
+                    ? { ...project, color: project.ramp, surface: project.surface ?? null }
+                    : null
+                }
+              />
               {/* A session of a project whose name hasn't loaded yet is not "About me". */}
               {project === null ? "About me" : (project?.name ?? "")}
             </span>

@@ -1,100 +1,87 @@
-/*
- * Every color, shadow, radius, font and easing in the app. Space spec §10.
- * Contrast dark (Agreed 2026-12-05), sharper (2026-12-14): a near-black void; sheets a
- * step up; flat wells and outlined panes. Edges 1px, corners 6/4/3/2 and 0 where flush
- * (Agreed 2026-12-14). Interface colour is neutrals plus one cool accent (2026-12-07), used
- * sparingly: links, text selection and the caret, checked controls, search matches, the active
- * search result and the undo action. Primary buttons, the active rail item and focus rings stay
- * white. State is never colour alone: it keeps a second cue (a ring, a fill, wording). The other
- * colours are the project ramps on the planets, the sun (the one warm thing), the Claude logo and
- * a failed job's red, the last always with words. The
- * scene reads these same variables at run time. Nothing outside this file may hold a color value
- * (checked by test/no-hardcoded-colors.test.ts).
- */
-/* Pure black (Agreed 2026-12-17): the void is #000 and every neutral a plain grey, after T3 Code. */
+/* Desktop surfaces rise from black to an inset workspace, grouped rows and floating menus.
+   Colour is reserved for identity, primary actions and named states. */
 :root {
   color-scheme: dark;
 
   /* Surfaces: the void, then each floating surface a small step up */
   /* Knowledge galaxy. Stellar light, reflected terrain and the personal cloud. */
   --galaxy-void: #000000;
-  --galaxy-fine: #e2ded6;
-  --galaxy-pearl: #c9cdd2;
-  --galaxy-ember: #ccaa7e;
-  --galaxy-stone: #aaa59c;
-  --galaxy-frost: #e2e2dc;
-  --galaxy-star-blue-light: #e1e9f0;
-  --galaxy-star-blue-rim: #a9bccb;
-  --galaxy-star-blue-dust: #8a9daf;
-  --galaxy-star-ivory-light: #f5e9d1;
-  --galaxy-star-ivory-rim: #d7b691;
-  --galaxy-star-ivory-dust: #b59d83;
-  --galaxy-star-copper-light: #f2d8c0;
-  --galaxy-star-copper-rim: #ca9674;
-  --galaxy-star-copper-dust: #ad8972;
-  --galaxy-star-cloud-light: #f4e4c6;
-  --galaxy-star-cloud-rim: #d1b68e;
-  --galaxy-star-silver-light: #ebebe5;
-  --galaxy-star-silver-rim: #b9bdb8;
-  --galaxy-star-silver-dust: #9b9f9e;
-  --galaxy-star-peach-light: #efdcc8;
-  --galaxy-star-peach-rim: #d4ac8f;
-  --galaxy-star-peach-dust: #ba9985;
-  --galaxy-star-white-light: #ebedf0;
-  --galaxy-star-white-rim: #c4ccd2;
-  --galaxy-star-white-dust: #99a3ad;
-  --galaxy-star-sand-light: #f1ead9;
-  --galaxy-star-sand-rim: #c8b99d;
-  --galaxy-star-sand-dust: #ae9f88;
-  --galaxy-surface-ocean-dark: #1b2a31;
-  --galaxy-surface-ocean-mid: #5a7176;
-  --galaxy-surface-ocean-light: #a49b82;
-  --galaxy-surface-sand-dark: #352c28;
-  --galaxy-surface-sand-mid: #9d8169;
-  --galaxy-surface-sand-light: #d1bda0;
-  --galaxy-surface-clay-dark: #302725;
-  --galaxy-surface-clay-mid: #946d58;
-  --galaxy-surface-clay-light: #bfa48d;
-  --galaxy-surface-slate-dark: #222c35;
-  --galaxy-surface-slate-mid: #6f828d;
-  --galaxy-surface-slate-light: #b7c3c7;
-  --galaxy-surface-ochre-dark: #2f2a24;
-  --galaxy-surface-ochre-mid: #857361;
-  --galaxy-surface-ochre-light: #b3a58f;
-  --galaxy-surface-ash-dark: #292c2b;
-  --galaxy-surface-ash-mid: #747973;
-  --galaxy-surface-ash-light: #b8b8a7;
-  --galaxy-moon-dark: #222326;
-  --galaxy-moon-mid: #747372;
+  --galaxy-fine: #dedede;
+  --galaxy-pearl: #cdcdcd;
+  --galaxy-ember: #aeaeae;
+  --galaxy-stone: #a5a5a5;
+  --galaxy-frost: #e2e2e2;
+  --galaxy-star-blue-light: #e8e8e8;
+  --galaxy-star-blue-rim: #b9b9b9;
+  --galaxy-star-blue-dust: #9a9a9a;
+  --galaxy-star-ivory-light: #eaeaea;
+  --galaxy-star-ivory-rim: #bababa;
+  --galaxy-star-ivory-dust: #a0a0a0;
+  --galaxy-star-copper-light: #dcdcdc;
+  --galaxy-star-copper-rim: #9f9f9f;
+  --galaxy-star-copper-dust: #8f8f8f;
+  --galaxy-star-cloud-light: #e5e5e5;
+  --galaxy-star-cloud-rim: #b9b9b9;
+  --galaxy-star-silver-light: #ebebeb;
+  --galaxy-star-silver-rim: #bcbcbc;
+  --galaxy-star-silver-dust: #9e9e9e;
+  --galaxy-star-peach-light: #dfdfdf;
+  --galaxy-star-peach-rim: #b2b2b2;
+  --galaxy-star-peach-dust: #9f9f9f;
+  --galaxy-star-white-light: #ededed;
+  --galaxy-star-white-rim: #cbcbcb;
+  --galaxy-star-white-dust: #a2a2a2;
+  --galaxy-star-sand-light: #eaeaea;
+  --galaxy-star-sand-rim: #bababa;
+  --galaxy-star-sand-dust: #a1a1a1;
+  --galaxy-surface-ocean-dark: #272727;
+  --galaxy-surface-ocean-mid: #6c6c6c;
+  --galaxy-surface-ocean-light: #9b9b9b;
+  --galaxy-surface-sand-dark: #2e2e2e;
+  --galaxy-surface-sand-mid: #858585;
+  --galaxy-surface-sand-light: #bfbfbf;
+  --galaxy-surface-clay-dark: #292929;
+  --galaxy-surface-clay-mid: #747474;
+  --galaxy-surface-clay-light: #a8a8a8;
+  --galaxy-surface-slate-dark: #2b2b2b;
+  --galaxy-surface-slate-mid: #7f7f7f;
+  --galaxy-surface-slate-light: #c1c1c1;
+  --galaxy-surface-ochre-dark: #2b2b2b;
+  --galaxy-surface-ochre-mid: #767676;
+  --galaxy-surface-ochre-light: #a6a6a6;
+  --galaxy-surface-ash-dark: #2b2b2b;
+  --galaxy-surface-ash-mid: #787878;
+  --galaxy-surface-ash-light: #b7b7b7;
+  --galaxy-moon-dark: #232323;
+  --galaxy-moon-mid: #737373;
 
-  --void: #000000; /* the scene background; the window behind the islands */
-  --sheet: #0a0a0a; /* sheets, the palette: every floating surface */
-  --panel: #050505; /* the reading panel and the Settings window: a touch deeper */
-  --raised: #1a1a1a; /* hover rows, a chosen tab or chip, a key cap */
-  --popover: #0f0f0f; /* small menus and the Activity popover */
+  --void: #000000;
+  --sheet: #181818;
+  --panel: #0f0f0f;
+  --raised: #212121;
+  --popover: #1e1e1e;
 
   /* Text, brightest to quietest */
-  --text: #f5f5f5; /* titles, active items, selection */
-  --body: #e5e5e5; /* long memory and document text */
-  --text-secondary: #c4c4c4;
-  --tertiary: #a1a1a1; /* counts, metadata, small mono text */
-  --muted: #7c7c7c; /* icons, placeholders: 4.5:1 on the wells */
+  --text: #ededed;
+  --body: #e5e5e5;
+  --text-secondary: #bcbcbc;
+  --tertiary: #a2a2a2;
+  --muted: #969696;
 
   /* Lines: solid and 1px (Agreed 2026-12-14, replacing the 1.6px of 2026-12-13). */
   --line-width: 1px;
-  --hairline: #262626; /* borders, rings, dividers between controls */
-  --divider: #1a1a1a; /* quieter dividers inside a surface, 1px */
-  --line-strong: #404040; /* a border under the pointer */
+  --hairline: #303030;
+  --divider: #202020;
+  --line-strong: #626262;
 
-  /* The accent: one cool hue, the sun's opposite, a little stronger than the planet ramps so it
-     reads as the interface and not as a project. 9:1 on the void. Never a surface or a fill. */
-  --accent: #99adf7;
-  --accent-strong: #bbcbff; /* the accent under the pointer */
-  --accent-tint: rgba(153, 173, 247, 0.2); /* text selection, search matches, the active result */
-  --accent-line: rgba(153, 173, 247, 0.45); /* link underlines, the active result's ring */
+  /* Indigo actions on a neutral selection hierarchy. */
+  --accent: #a7afff;
+  --accent-strong: #c2c7ff;
+  --accent-tint: #272944;
+  --accent-line: #939bf3;
 
   /* Scene extras. A faint edge on the planets, from behind; what the bodies cast on the plane. */
-  --rim: rgba(236, 236, 234, 0.12);
+  --rim: rgba(236, 236, 236, 0.12);
   --shadow-scene: rgba(0, 0, 0, 0.42);
   /* The moons of About me (the sun's memories) have no project ramp: a neutral light grey. */
   --moon-about: #bcbcbc;
@@ -108,18 +95,17 @@
   --sun-rim: 0;
 
   /* States. Brightness, rings and tints carry state; the accent only adds to them. */
-  --focus: #f5f5f5; /* the focus ring: 2px, well over 3:1 on every surface */
+  --focus: #ffffff;
   --link: var(--accent); /* links: the accent, with an underline */
-  --primary: #f5f5f5; /* the one primary button per place, and the active rail item: a white fill */
-  --primary-hover: #ffffff;
-  --on-primary: #000000; /* its label */
-  --selected: rgba(255, 255, 255, 0.08); /* a selected row's tint, always with --selected-ring */
-  --selected-ring: rgba(255, 255, 255, 0.36);
-  --mark: var(--accent-tint); /* search matches behind text */
+  --primary: #5e6ad3;
+  --primary-hover: #5763c7;
+  --on-primary: #ffffff;
+  --selected: #282828;
+  --selected-ring: #858585;
+  --mark: #494949;
 
-  /* Connected, done: no colour of its own (Agreed 2026-12-14, the green retired). A filled dot or
-     a check in a light grey, always beside the word. */
-  --success: #c4c4c4;
+  /* Verified connection or successful operation, paired with text or an icon. */
+  --success: #62c38c;
 
   /* Agents' data colours, on the project page only (its chart and agent table): neutral grey
      steps, brightest first, so the series read by lightness alone (Agreed 2026-12-14: agent
@@ -128,40 +114,51 @@
   --agent-claude-desktop: #8f8f8f;
   --agent-codex: #616161;
   --agent-you: #424242;
-  /* Agent logos keep their brand colour everywhere they appear, as logos only: never a fill, tint
-     or text colour (Agreed 2026-12-17). Brands that are black and white draw white on the dark. */
-  --brand-claude: #d97757; /* the Claude spark */
-  --brand-openai: #ffffff; /* Codex: OpenAI's mark is black and white */
-  --brand-cursor: #ffffff; /* Cursor's mark is black and white */
-  --brand-copilot: #ffffff; /* GitHub's mark is black and white */
-  --brand-gemini: #8e75b2; /* Gemini CLI: Google Gemini's colour (Simple Icons) */
-  --brand-antigravity: #4285f4; /* Antigravity: Google blue */
-  --brand-zed: #3d7bff; /* Zed's blue (#084ccf), lightened so it shows on the black */
+  /* Only the agent mark uses its brand colour. */
+  --brand-claude: #d97757;
+  --brand-openai: #ffffff;
+  --brand-cursor: #ffffff;
+  --brand-copilot: #ffffff;
+  --brand-gemini: #8e75b2;
+  --brand-antigravity: #4285f4;
+  --brand-zed: #3d7bff;
 
-  /* A failed job: the one red, always beside words that say what failed */
-  --conflict-attention: #ffd280;
-  --conflict-surface: #302415;
-  --conflict-outline: #856234;
-  --conflict-confirmed: #ff9898;
-  /* Handoffs uses the GitHub state colours alongside distinct glyphs and text. */
-  --handoff-green: #54cf8b;
-  --handoff-purple: #bc99fa;
+  /* Warnings and failures keep their explanatory text */
+  --conflict-attention: #f5c451;
+  --conflict-surface: #232323;
+  --conflict-outline: #838383;
+  --conflict-confirmed: var(--success);
+  /* Pull requests, test outcomes and file changes only. */
+  --dev-positive: #54cf8b;
+  --dev-merged: #bc99fa;
+  --dev-negative: #f26d6d;
+  --workflow-active: #f6bf00;
+  --workflow-complete: #6977e3;
+  --danger: #b53840;
+  --danger-hover: #a22f37;
+  --group: #171717;
+  --nav-active: #1a1a1a;
+  --hover: #151515;
+  --switch-off: #717171;
+  --handoff-green: #f5f5f5;
+  --handoff-purple: #b0b0b0;
   --failure: #f26d6d;
-  --failure-text: #f2b8b5;
-  --failure-fill: #140a0a;
-  --failure-line: #5a2a2a;
+  --failure-text: #ff9898;
+  --failure-fill: #321b1b;
+  --failure-line: #ab5252;
 
-  /* Scene. The sun is the only light and the only warm thing: a Photosphere, core to limb. */
-  --sun: #fff3d6; /* the core */
-  --sun-bright: #ffdc8e;
-  --sun-mid: #f5ae4c;
-  --sun-limb: #d7792a;
-  --sun-edge: #8e4114;
-  --sun-halo: rgba(240, 160, 62, 0.2); /* a short, tight halo, no bloom */
+  /* Scene. The sun is the only light and monochrome: a Photosphere, core to limb. */
+  --sun: #f3f3f3; /* the core */
+  --sun-bright: #dedede;
+  --sun-mid: #b6b6b6;
+  --sun-limb: #878787;
+  --sun-edge: #4e4e4e;
+  --sun-halo: rgba(180, 180, 180, 0.2); /* a short, tight halo, no bloom */
   --about-me: var(--sun-mid); /* About me's ring in lists: the sun's colour, as in the space */
   --ring: rgba(255, 255, 255, 0.07); /* an orbit */
   --ring-on: rgba(255, 255, 255, 0.2); /* the orbit under the pointer or in focus */
   --dim: rgba(0, 0, 0, 0.6);
+  --veil-strong: rgba(0, 0, 0, 0.86);
 
   /* Floating surfaces cast short shadows. Fixed panes use a single solid outline. */
   --ring-hairline: 0 0 0 var(--line-width) var(--hairline);
@@ -171,8 +168,8 @@
   --shadow-palette: var(--elevation-popover);
 
   /* Solid tonal steps for rails, fields and panes. */
-  --well: #000000; /* sunken: rails, fields, tab tracks, a run's steps */
-  --lifted: #111111; /* raised: reading panes, cards, setting groups, popovers */
+  --well: #080808;
+  --lifted: #181818;
   --tint-1: rgba(255, 255, 255, 0.04); /* a quiet button's fill */
   --tint-2: rgba(255, 255, 255, 0.06); /* a rail row under the pointer */
   --edge-1: var(--divider);
@@ -182,13 +179,13 @@
   --no-project-dark: #262626; /* a planet swatch for no project, from dark to light */
   --no-project-light: #b0b0b0;
   --success-tint: rgba(255, 255, 255, 0.06); /* behind a run's check mark, always with the mark */
-  --failure-tint: rgba(242, 109, 109, 0.12); /* behind a failed step's cross, always with words */
+  --failure-tint: rgba(255, 255, 255, 0.12); /* behind a failed step's cross, always with words */
   /* Keep a valid shadow layer in composed rings without adding a bevel. */
   --rim-top: inset 0 0 transparent;
   --recess: inset 0 0 0 var(--line-width) var(--hairline);
   --recess-on: inset 0 0 0 var(--line-width) var(--line-strong);
   /* A text field in focus (2026-12-14): no white frame round where you type, only the field's own
-     edge turns Periwinkle, 1px, following its corners. Buttons, tabs and chips keep the --focus ring. */
+     edge brightens, 1px, following its corners. Buttons, tabs and chips keep the --focus ring. */
   --focus-field: var(--accent-line);
   --ring-field: inset 0 0 0 var(--line-width) var(--focus-field);
   --recess-focus: var(--ring-field);
@@ -196,54 +193,51 @@
   --lift-3: 0 6px 16px rgba(0, 0, 0, 0.5);
 
   /* Project ramps: the grey planet texture mapped from dark to light. None in the amber band. */
-  --ramp-slate-blue-dark: #2b3542;
-  --ramp-slate-blue-mid: #5e7187;
-  --ramp-slate-blue-light: #b9c4cf;
-  --ramp-sage-dark: #2c3a33;
-  --ramp-sage-mid: #62786b;
-  --ramp-sage-light: #bcc9c0;
-  --ramp-mauve-dark: #3a2f3e;
-  --ramp-mauve-mid: #75657d;
-  --ramp-mauve-light: #c9bfce;
-  --ramp-steel-teal-dark: #233a3e;
-  --ramp-steel-teal-mid: #557a80;
-  --ramp-steel-teal-light: #b5cacd;
-  --ramp-dusty-rose-dark: #3e2c31;
-  --ramp-dusty-rose-mid: #84626b;
-  --ramp-dusty-rose-light: #d3bfc4;
-  --ramp-iris-dark: #2e2f45;
-  --ramp-iris-mid: #686a93;
-  --ramp-iris-light: #c2c3da;
-  --ramp-deep-ocean-dark: #14263a;
-  --ramp-deep-ocean-mid: #3e6a8e;
-  --ramp-deep-ocean-light: #a9c6dd;
-  --ramp-plum-dark: #2e1f33;
-  --ramp-plum-mid: #6e4e78;
-  --ramp-plum-light: #c9b3d0;
-  --ramp-moss-dark: #252e1f;
-  --ramp-moss-mid: #5c7048;
-  --ramp-moss-light: #bcc9ac;
-  --ramp-glacier-dark: #1c3236;
-  --ramp-glacier-mid: #5e9aa3;
-  --ramp-glacier-light: #c3e2e6;
+  --ramp-slate-blue-dark: #343434;
+  --ramp-slate-blue-mid: #6f6f6f;
+  --ramp-slate-blue-light: #c2c2c2;
+  --ramp-sage-dark: #373737;
+  --ramp-sage-mid: #727272;
+  --ramp-sage-light: #c6c6c6;
+  --ramp-mauve-dark: #323232;
+  --ramp-mauve-mid: #6a6a6a;
+  --ramp-mauve-light: #c2c2c2;
+  --ramp-steel-teal-dark: #353535;
+  --ramp-steel-teal-mid: #737373;
+  --ramp-steel-teal-light: #c6c6c6;
+  --ramp-dusty-rose-dark: #303030;
+  --ramp-dusty-rose-mid: #6a6a6a;
+  --ramp-dusty-rose-light: #c4c4c4;
+  --ramp-iris-dark: #303030;
+  --ramp-iris-mid: #6d6d6d;
+  --ramp-iris-light: #c4c4c4;
+  --ramp-deep-ocean-dark: #242424;
+  --ramp-deep-ocean-mid: #636363;
+  --ramp-deep-ocean-light: #c1c1c1;
+  --ramp-plum-dark: #242424;
+  --ramp-plum-mid: #585858;
+  --ramp-plum-light: #bababa;
+  --ramp-moss-dark: #2b2b2b;
+  --ramp-moss-mid: #696969;
+  --ramp-moss-light: #c4c4c4;
+  --ramp-glacier-dark: #2e2e2e;
+  --ramp-glacier-mid: #8e8e8e;
+  --ramp-glacier-light: #dcdcdc;
 
-  /* Keep corners tighter as surfaces get smaller. Only circular marks stay round. */
-  --radius-window: 6px;
-  --radius-island: 6px;
-  --radius-well: 4px;
-  --radius-card: 4px;
-  --radius-row: 2px;
-  --radius-button: 3px;
-  --radius-small: 2px;
-  --radius-bar: 1px;
+  /* Keep corners tighter as surfaces get smaller. Actions and view selectors use full curves. */
+  --radius-window: 16px;
+  --radius-island: 12px;
+  --radius-well: 8px;
+  --radius-card: 10px;
+  --radius-row: 6px;
+  --radius-button: 7px;
+  --radius-small: 4px;
+  --radius-bar: 2px;
   --radius-flush: 0; /* the title bar, the rail, an edge against the window or another pane */
-  --radius-pill: 999px; /* dots and avatars only */
+  --radius-pill: 999px; /* buttons, view selectors, dots and avatars */
 
-  /* Motion: one curve, three lengths (space spec §9). 160 for hovers, presses, menus and exits;
-     240 for things that arrive (dialogs, the toast, sheet content); 340 for big surfaces that
-     glide (the stage unfolding, the reading panel, the Settings window). Leaving is always one step
-     faster than arriving. Small things you summon (menus, the palette, dialogs) close at once;
-     big surfaces fold away; the toast, which nobody summoned, fades. */
+  /* Motion: feedback on press, quick switches between peers, a longer settle for
+     surfaces. Exits release focus immediately and finish faster than entrances. */
   /* Project artwork moves at a constant rate across the loop boundary. */
   --orbit-ease: linear;
   --orbit-outer: 23s;
@@ -251,6 +245,13 @@
   --orbit-dust: 66s;
   --orbit-surface: 34s;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --settle: cubic-bezier(0.18, 0.82, 0.22, 1);
+  --depart: cubic-bezier(0.45, 0, 0.78, 0.42);
+  --dur-feedback: 105ms;
+  --dur-switch: 185ms;
+  --dur-surface: 290ms;
+  --press: calc(1 - 0.025 * var(--motion));
+  --pane-shift: calc(6px * var(--motion));
   --dur-fast: 160ms;
   --dur: 240ms;
   --dur-slow: 340ms;
@@ -270,8 +271,19 @@
   /* The window's chrome (Agreed 2026-12-14): a custom title bar across the top and the icon rail
      down the left, both flush, replacing the floating top bar and dock. */
   --titlebar-height: 40px;
+  --header-height: 42px;
+  --view-height: 28px;
+  --row-height: 42px;
+  --list-inset: 8px;
+  --resource: #131313;
+  --settings-index: #121212;
+  --settings-body: #0e0e0e;
+  --settings-dim: rgba(0, 0, 0, 0.58);
+  --settings-shadow: 0 24px 85px rgba(0, 0, 0, 0.55), 0 4px 16px rgba(0, 0, 0, 0.35);
+  --tool-face: #1c1c1c;
+  --subtle-line: #191919;
   --rail-width: 48px;
-  --chrome: #000000; /* the title bar and the rail: a step under the sheets */
+  --chrome: var(--side); /* the title bar and the rail: a step under the sheets */
 
   /* Stacking, bottom to top: the space, a sheet (and its dim), the reading panel, the title bar,
      rail and status chip, the Activity popover, the undo toast, first-run setup, the palette (and its
@@ -280,20 +292,20 @@
   --layer-panel: 20;
   --layer-dock: 30;
   --layer-popover: 35;
+  --layer-settings: 42;
   --layer-toast: 40;
   --layer-setup: 45;
   --layer-tour: 47; /* the tour's spotlight and popover: over setup's end, under the palette */
   --layer-palette: 50;
   --layer-dialog: 60;
 
-  /* Type (Agreed 2026-12-08): Chakra Petch, chamfered and technical, bundled with the app;
-     Martian Mono for counts, numbers, key hints, paths and commands, narrowed a little
-     (--mono-stretch, set on the body: Chakra Petch has one width, so only the mono follows it). The user's memories stand apart from the app by size, weight and
+  /* Type (redesign, Agreed 2026-12-18): Geist for text, Geist Mono for counts, numbers, key hints,
+     paths, hashes and commands, both bundled. The user's memories stand apart from the app by size, weight and
      brightness: memory text is larger and in --body, memory titles are medium weight; the app's
      own text is 13px and mostly --text-secondary. */
-  --font-sans: "Chakra Petch", system-ui, sans-serif;
+  --font-sans: "Geist", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --font-memory: var(--font-sans);
-  --weight-memory-title: 500;
+  --weight-memory-title: 600;
   /* Roles shared by the sheets, one size and weight each (2026-12-14): a memory's title; the title
      of a detail pane (a project, a session, a settings section, a list's heading); a row of an
      index (List places, Sessions projects, Settings sections), the same whether or not it is
@@ -306,6 +318,27 @@
   --size-caption: 12px;
   --weight-caption: 600;
   --height-search: 32px;
-  --font-mono: "Martian Mono Variable", "Cascadia Mono", Consolas, ui-monospace, monospace;
-  --mono-stretch: 87.5%;
+  --font-mono: "Geist Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --mono-stretch: 100%;
+
+  /* Redesign (2026-12-18, Guidelines in docs/specs/2026-12-18-redesign-design.md): the sidebar, and
+     semantic colours used only where they say something. */
+  --side: #060606;
+  --sidebar-width: 240px;
+  --ok: var(--success);
+  --warn: var(--conflict-attention);
+  --bad: var(--failure);
+  --merged: var(--dev-merged);
+  /* Project icon colours, one per ramp (the ramp stays the stored value). */
+  --swatch-selected: #454545;
+  --ramp-slate-blue-icon: #5e9cdd;
+  --ramp-sage-icon: #61a34f;
+  --ramp-mauve-icon: #e77546;
+  --ramp-steel-teal-icon: #49a98d;
+  --ramp-dusty-rose-icon: #e46263;
+  --ramp-iris-icon: #8d82d6;
+  --ramp-deep-ocean-icon: var(--ramp-slate-blue-icon);
+  --ramp-plum-icon: #d96490;
+  --ramp-moss-icon: #f0a931;
+  --ramp-glacier-icon: #a4a4a4;
 }

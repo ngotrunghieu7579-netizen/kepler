@@ -22,7 +22,7 @@ if (!existsSync(KEPLER_JS) || !existsSync(HOST_JS)) {
 }
 
 // seed.ts is TypeScript; Node 24 strips the types.
-const { makeSandbox, seed } = await import(
+const { makeSandbox, seed, connect, call } = await import(
   pathToFileURL(join(APP_DIR, "test", "e2e", "seed.ts")).href
 );
 const box = makeSandbox();
@@ -44,6 +44,52 @@ try {
   console.log(
     `[bridge] sample data: ${counts.memories} memories, ${counts.sessions} sessions in ${box.dataDir}`,
   );
+  // The browser demo has its own temporary database. Keep product branding out of the
+  // sample project and exercise both the project list and the handoff reader.
+  const sample = await connect(KEPLER_JS, box.env, "claude-code");
+  try {
+    await call(sample, "project_update", {
+      project: "Kepler",
+      name: "Desktop app",
+      surface: "code",
+      color: "slate-blue",
+    });
+    await call(sample, "project_update", {
+      project: "Hanoi trip",
+      surface: "plane",
+      color: "steel-teal",
+    });
+    await call(sample, "project_update", { project: "Garden", surface: "leaf", color: "sage" });
+    await call(sample, "handoff_create", {
+      project: "Desktop app",
+      status: "draft",
+      title: "Review project navigation",
+      objective: "Check how people move between projects, sessions and saved knowledge.",
+      summary: "The project overview and session feed are connected.",
+      tasks: [
+        { text: "Check the session list", done: true },
+        { text: "Open a fact and inspect its history" },
+        { text: "Check keyboard navigation" },
+      ],
+      continuation_prompt:
+        "Review project navigation in a narrow window. Check that opening a saved fact shows its history.",
+    });
+    await call(sample, "handoff_create", {
+      project: "Hanoi trip",
+      status: "open",
+      title: "Finish the Hanoi itinerary",
+      objective: "Plan a day around the Old Quarter and the lake.",
+      questions: ["Which afternoon should we reserve for the food tour?"],
+      tasks: [
+        { text: "Choose a day for the tour" },
+        { text: "Add the meeting point to the itinerary" },
+      ],
+      continuation_prompt:
+        "Use the saved travel preferences and the food list to plan the remaining afternoon. Confirm the tour date before making any bookings.",
+    });
+  } finally {
+    await sample.close();
+  }
   const { writeSampleSkills } = await import("./sample-skills.mjs");
   const skills = await writeSampleSkills(KEPLER_JS, box.env, join(APP_DIR, "..", ".."));
   console.log(

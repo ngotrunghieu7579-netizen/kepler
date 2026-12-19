@@ -17,3 +17,5 @@ The marks shown next to the agents Kepler connects to.
 - Draw each mark in its owner's brand colour, everywhere it appears (Agreed 2026-12-17): the `--brand-*` tokens in `tokens.css`, set per agent in `data/agents.ts` (`brand`). Marks whose brand is black and white (OpenAI, Cursor, GitHub Copilot) draw white on the dark; Zed's blue is lightened so it shows on black. Colour the mark only, never a fill, tint or text.
 - An agent without a mark here is drawn as a neutral letter monogram (`AgentMark`, `Monogram`). None is today. Simple Icons has no **Antigravity** mark (checked 2026-12-13, version 16.41.0), so its mark comes from LobeHub Icons instead.
 - Credited in Settings → About.
+
+The full-colour [Gemini](https://github.com/lobehub/lobe-icons/blob/master/packages/static-svg/icons/gemini-color.svg) and [Antigravity](https://github.com/lobehub/lobe-icons/blob/master/packages/static-svg/icons/antigravity-color.svg) assets in `color/` are unmodified LobeHub Icons SVGs (MIT, licence above). AgentSymbol uses these in place of the single-path versions and renders each as a local image so repeated gradient identifiers never conflict.

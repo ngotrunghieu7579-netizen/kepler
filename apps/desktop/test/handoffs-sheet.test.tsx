@@ -32,11 +32,17 @@ afterEach(() => {
   host.mockReset();
   vi.unstubAllGlobals();
 });
-function show(settings = false) {
+function show(settings = false, target: string | null = "a") {
   const client = createQueryClient();
   render(
     <QueryClientProvider client={client}>
-      <AppStateProvider initial={{ ...initialState(true, true), sheet: "handoffs" }}>
+      <AppStateProvider
+        initial={{
+          ...initialState(true, true),
+          sheet: "handoffs",
+          sheetTarget: target ?? undefined,
+        }}
+      >
         {settings ? <Permissions /> : <HandoffsSheet />}
       </AppStateProvider>
     </QueryClientProvider>,
@@ -108,7 +114,7 @@ it.each(["Edit", "Create successor"])(
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Unsaved changes" } });
     items = [{ ...first, id: "b", title: "Newer entry" }, first];
     await client.invalidateQueries({ queryKey: ["handoffs"] });
-    expect(await screen.findByText("Newer entry")).toBeTruthy();
+    expect(screen.queryByText("Newer entry")).toBeNull();
     expect(screen.getByDisplayValue("Unsaved changes")).toBeTruthy();
   },
 );
@@ -168,12 +174,12 @@ it("shows loading, failure, retry and an empty list", async () => {
     reject = fail;
   });
   host.mockReturnValueOnce(pending).mockReturnValue({ items: [], total: 0, next_offset: null });
-  show();
+  show(false, null);
   expect(screen.getByText("Loading handoffs…")).toBeTruthy();
   reject(Error("Cannot read this store"));
   expect(await screen.findByRole("alert")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-  expect(await screen.findByText("No handoffs yet")).toBeTruthy();
+  expect(await screen.findByText(/No handoffs yet/)).toBeTruthy();
 });
 it("keeps inaccessible memory bodies out of the reader and requests the selected scope", async () => {
   const d = {
@@ -196,10 +202,35 @@ it("keeps inaccessible memory bodies out of the reader and requests the selected
   fireEvent.click(await screen.findByRole("button", { name: "Context" }));
   expect(await screen.findByText("Unavailable memory")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Read" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Garden" }));
+  cleanup();
+  show(false, null);
+  const picker = await screen.findByRole("button", { name: "Handoff filters" });
+  const chooseProject = (name: string) => {
+    fireEvent.click(picker);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Project" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name }));
+  };
+  await waitFor(() =>
+    expect(host).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "list", input: expect.objectContaining({ limit: 30 }) }),
+    ),
+  );
+  const initial = host.mock.calls.find(([p]) => p.action === "list")?.[0].input;
+  expect(initial).not.toHaveProperty("general");
+  expect(initial).not.toHaveProperty("project");
+  chooseProject("Garden");
   await waitFor(() =>
     expect(host).toHaveBeenCalledWith(
       expect.objectContaining({ action: "list", input: expect.objectContaining({ project: "p" }) }),
+    ),
+  );
+  chooseProject("General");
+  await waitFor(() =>
+    expect(host).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "list",
+        input: expect.objectContaining({ general: true }),
+      }),
     ),
   );
 });
@@ -268,26 +299,16 @@ it("shares live PR data across independent links and keeps status separate from 
   );
   show();
   await waitFor(() =>
-    expect(screen.getAllByRole("link", { name: /#37 .*Merged/ })).toHaveLength(2),
+    expect(screen.getAllByRole("link", { name: /#37 .*Merged/ })).toHaveLength(1),
   );
   expect(screen.getByText("0 of 1")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Garden" }).textContent).toMatch(/Garden1/);
-  fireEvent.click(screen.getByRole("button", { name: "Changes" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Code" }));
   const detail = screen.getByText("Improve keyboard access").closest("a");
   expect(detail?.getAttribute("href")).toBe(pull.href);
   expect(detail?.getAttribute("target")).toBe("_blank");
   expect(host.mock.calls.filter(([p]) => p.action === "pullStatus")).toHaveLength(1);
-  fireEvent.click(
-    within(screen.getByRole("navigation", { name: "Filter by status" })).getByText("Open"),
-  );
-  await waitFor(() =>
-    expect(host).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: "list",
-        input: expect.objectContaining({ status: "open" }),
-      }),
-    ),
-  );
+  expect(screen.queryByRole("navigation", { name: "Filter by status" })).toBeNull();
 });
 it("saves the desktop GitHub preference without changing connection permissions", async () => {
   const policy = { hours: 24, restricted: false, revision: "v1", connections: [] };
@@ -307,7 +328,7 @@ it("accepts PR links in the handoff editor without fetching them before saving",
   host.mockImplementation((p) =>
     p.action === "list" ? { items: [], total: 0, next_offset: null } : { id: "x" },
   );
-  show();
+  show(false, null);
   fireEvent.click(await screen.findByRole("button", { name: "New handoff" }));
   fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Review changes" } });
   fireEvent.change(screen.getByLabelText("Objective"), { target: { value: "Check focus" } });
@@ -365,20 +386,22 @@ it("keeps file paths, commit notes and outstanding checks accessible", async () 
     p.action === "list" ? { items: [d], total: 1, next_offset: null } : d,
   );
   show();
-  fireEvent.click(await screen.findByRole("button", { name: "Changes" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Code" }));
   expect(screen.getByTitle("src/Reader.tsx").textContent).toBe("src/Reader.tsx");
   expect(screen.getByText("d123abc").textContent).toBe("d123abc");
   expect(screen.getByText("Notes without a hash")).toBeTruthy();
   expect(screen.getByText("Keyboard test")).toBeTruthy();
   expect(screen.getByText("Components")).toBeTruthy();
-  const search = screen.getByRole("textbox", { name: "Search handoffs" });
+  cleanup();
+  show(false, null);
+  const search = screen.getByRole("searchbox", { name: "Search handoffs" });
   fireEvent.change(search, { target: { value: "Work" } });
   fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
   expect((search as HTMLInputElement).value).toBe("");
   expect(document.activeElement).toBe(search);
 });
 
-it("uses the project system artwork and preserves all task fields when working from a filtered list", async () => {
+it("keeps the project scope and preserves all task fields when working from a filtered list", async () => {
   const tasks = [
     { id: "a", text: "Review editor", done: true, details: "Verified on Windows." },
     {
@@ -395,15 +418,7 @@ it("uses the project system artwork and preserves all task fields when working f
   );
   show();
   fireEvent.click(await screen.findByRole("button", { name: "Tasks" }));
-  const nav = within(screen.getByRole("navigation", { name: "Filter by project" }));
-  expect(
-    nav.getByRole("button", { name: "General" }).querySelector('svg[data-star="cloud"]'),
-  ).toBeTruthy();
-  expect(
-    nav
-      .getByRole("button", { name: "Garden" })
-      .querySelector('svg[data-star="blue"][data-orbit="sage"]'),
-  ).toBeTruthy();
+  expect(screen.queryByRole("navigation", { name: "Filter by project" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: /^Remaining 1/ }));
   expect(screen.queryByText("Review editor")).toBeNull();
   expect(screen.getByText("Enter should reopen it.")).toBeTruthy();
@@ -442,7 +457,7 @@ it("separates creator and claimant, handles missing timestamps and respects the 
   const author = await screen.findByText(/Created by/);
   expect(author.textContent).toContain("Claude");
   expect(screen.getByText(/Claimed by/).textContent).toContain("Codex");
-  expect(screen.getByText("12m").title).toContain(date(d.updated_at));
+  expect(screen.getByText("Updated 12m ago").title).toContain(date(d.updated_at));
   expect(screen.getByText("Last active 12m ago")).toBeTruthy();
   expect(screen.getByText("Takeover in 30m").title).toContain(date(d.takeover_available_at));
   expect(relativeTime(ago(-0.25), now)).toEqual("now");
@@ -498,6 +513,9 @@ it("limits a 300-task overview to the next unfinished tasks and focuses the full
     "Next steps",
     "Tasks",
     "Work so far",
+    "Who has it",
+    "Progress",
+    "Details",
   ]);
   expect(screen.getAllByRole("checkbox").map((el) => el.getAttribute("aria-label"))).toEqual(
     tasks.slice(294, 299).map((t) => t.text),
@@ -561,7 +579,7 @@ it("defers supporting evidence, bounds reads, handles missing permissions and fo
   expect(region.queryByRole("button", { name: "Preview linked.png" })).toBeNull();
   expect(reads).toEqual(["large", "linked", "missing"]);
   fireEvent.click(region.getByRole("button", { name: "View all 4 attachments" }));
-  expect(document.activeElement?.getAttribute("aria-label")).toBe("Attachments");
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Context");
   expect(await screen.findByText("other.png")).toBeTruthy();
   expect(
     host.mock.calls.some(([p]) => p.action === "attachment_get" && p.input.length !== undefined),

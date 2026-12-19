@@ -136,8 +136,8 @@ describe("the memory browser (List sheet)", () => {
     expect(option(/Always in the briefing\s*1/).getAttribute("aria-selected")).toBe("true");
     expect(option(/All memories\s*3/)).toBeTruthy();
     expect(option(/About me\s*1/)).toBeTruthy();
-    expect(option(/About me\s*1/).querySelector('svg[data-star="cloud"]')).toBeTruthy();
-    expect(option(/Thesis\s*1/).querySelector('svg[data-star="blue"]')).toBeTruthy();
+    expect(option(/About me\s*1/).querySelector('[data-project-icon="user"]')).toBeTruthy();
+    expect(option(/Thesis\s*1/).querySelector("[data-project-icon]")).toBeTruthy();
     expect(option(/Decision\s*1/)).toBeTruthy();
     expect(await within(places).findByRole("option", { name: /Archived\s*1/ })).toBeTruthy();
     // The first memory of the place is chosen and read on the right (the fake host titles it by id).
@@ -164,7 +164,7 @@ describe("the memory browser (List sheet)", () => {
     renderBrowser();
     const reader = within(screen.getByRole("article", { name: "Memory" }));
     const target = await reader.findByRole("button", { name: "Phở at Bát Đàn, Quán, Related" });
-    expect(target.querySelector('svg[data-star="ivory"]')).toBeTruthy();
+    expect(target.querySelector("[data-project-icon]")).toBeTruthy();
     expect(reader.getByRole("button", { name: "Trip planning, Derived from" })).toBeTruthy();
     await userEvent.setup().click(target);
     expect(shown().selectedMemoryId).toBe("c");
@@ -639,14 +639,19 @@ describe("the memory browser (List sheet)", () => {
     renderBrowser({ sheet: "list", sheetTarget: "all" });
     const list = await screen.findByRole("listbox", { name: "All memories" });
     await within(list).findByRole("option", { name: /Apple/ });
-    await user.selectOptions(screen.getByLabelText("Sort by"), "title");
+    await user.click(screen.getByRole("button", { name: "Sort by" }));
+    await user.click(screen.getByRole("menuitemradio", { name: "Title" }));
     // The memory rows only, not the options of the Sort and Saved by fields above them.
     const titles = () =>
       [...list.querySelectorAll<HTMLElement>("[data-id]")].map((o) => o.textContent ?? "");
     expect(titles().map((t) => t.slice(0, 5))).toEqual(["Apple", "Banh ", "Cà ph"]);
-    await user.selectOptions(screen.getByLabelText("Saved by"), "user");
+    const filters = screen.getByRole("button", { name: "Memory filters" });
+    await user.click(filters);
+    await user.click(screen.getByRole("menuitem", { name: "Saved by" }));
+    await user.click(screen.getByRole("menuitemradio", { name: "You" }));
     expect(titles()).toHaveLength(2);
-    await user.click(screen.getByRole("button", { name: "Pinned only" }));
+    await user.click(filters);
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "Pinned only" }));
     expect(titles()).toHaveLength(1);
   });
 });

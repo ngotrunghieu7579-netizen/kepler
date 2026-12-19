@@ -1,4 +1,4 @@
-import type { ProjectRamp, SearchHit } from "@kepler/backend/protocol";
+import type { SearchHit } from "@kepler/backend/protocol";
 import type { Dispatch, KeyboardEvent, ReactNode } from "react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
@@ -9,11 +9,13 @@ import {
   SearchIcon,
   SessionsIcon,
 } from "../components/icons";
+import { ProjectIcon } from "../components/ProjectIcon";
+import { SelectionGlide } from "../components/SelectionGlide";
 import { CommandIcon, SectionIcon } from "../components/section-icons";
 import { useProjects, useSearch, useSessions } from "../data/queries";
 import { rpc } from "../host";
 import { docTarget } from "../sheets/docs/tree-model";
-import { PlanetSwatch } from "../sheets/PlanetSwatch";
+
 import { useLinger } from "../shell/useLinger";
 import { type Action, useAppState } from "../state/app-state";
 import { COMMANDS, SETTINGS } from "./commands";
@@ -113,60 +115,26 @@ const CLOSE_MS = 160;
 /**
  * Ctrl+K: one box that finds memories, projects, sessions, commands and settings. It is always
  * mounted by the window: it opens out of the title bar's search field and folds back into it,
- * and while it folds it is inert. Opened from the keyboard it appears at once (motion.md).
+ * and while it folds it is inert. Both keyboard and pointer opens take focus immediately.
  */
 export function Palette() {
   const [state] = useAppState();
   const open = state.paletteOpen;
   const shown = useLinger(open ? "open" : null, CLOSE_MS);
-  const lastInput = useLastInput();
   // Fixed as the palette opens (before it draws, so the field that had focus still has it).
   const [wasOpen, setWasOpen] = useState(false);
-  const [by, setBy] = useState<"key" | "pointer">("pointer");
   const [returnTo, setReturnTo] = useState<Element | null>(null);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      setBy(lastInput.current);
       setReturnTo(document.activeElement);
     }
   }
   if (!shown) return null;
-  return <PaletteBody open={open} by={by} returnTo={returnTo} />;
+  return <PaletteBody open={open} returnTo={returnTo} />;
 }
 
-/** Whether the last thing the user did was Ctrl+K or something else (a click, another key). */
-function useLastInput() {
-  const last = useRef<"key" | "pointer">("pointer");
-  useEffect(() => {
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      const chord =
-        event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k";
-      if (chord) last.current = "key";
-      else if (!["Control", "Shift", "Alt", "Meta"].includes(event.key)) last.current = "pointer";
-    };
-    const onPointer = () => {
-      last.current = "pointer";
-    };
-    window.addEventListener("keydown", onKey, true);
-    window.addEventListener("pointerdown", onPointer, true);
-    return () => {
-      window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("pointerdown", onPointer, true);
-    };
-  }, []);
-  return last;
-}
-
-function PaletteBody({
-  open,
-  by,
-  returnTo,
-}: {
-  open: boolean;
-  by: "key" | "pointer";
-  returnTo: Element | null;
-}) {
+function PaletteBody({ open, returnTo }: { open: boolean; returnTo: Element | null }) {
   const [state, dispatch] = useAppState();
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<PaletteScope>("All");
@@ -196,7 +164,7 @@ function PaletteBody({
   );
   // A row names its project's planet by id; the colour comes from the project's ramp.
   const ramps = useMemo(
-    () => new Map<string, ProjectRamp>((projects.data ?? []).map((p) => [p.id, p.color])),
+    () => new Map((projects.data ?? []).map((p) => [p.id, p])),
     [projects.data],
   );
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);
@@ -296,16 +264,15 @@ function PaletteBody({
   const current = flat[active] ? optionId(active) : undefined;
 
   const swatch = (planet: string | undefined) => {
-    if (planet === "sun") return <PlanetSwatch ramp="sun" size={7} />;
+    if (planet === "sun") return <ProjectIcon project={null} />;
     const ramp = planet ? ramps.get(planet) : undefined;
-    return ramp ? <PlanetSwatch ramp={ramp} size={7} /> : null;
+    return ramp ? <ProjectIcon project={ramp} /> : null;
   };
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a click outside the palette closes it; Esc does the same from the keyboard
     <div
       className={styles.backdrop}
-      data-by={by}
       data-closing={open ? undefined : ""}
       inert={!open}
       onMouseDown={(event) => {
@@ -362,6 +329,7 @@ function PaletteBody({
                 {SCOPE_LABEL[s]}
               </button>
             ))}
+            <SelectionGlide />
             <span className={styles.scopeHint} aria-hidden="true">
               <kbd className={styles.key}>Tab</kbd>
               to narrow
@@ -421,6 +389,7 @@ function PaletteBody({
                   })}
                 </div>
               ))}
+              <SelectionGlide shape="result" />
             </div>
           )}
           {flat.length === 0 && typed && !searching && (

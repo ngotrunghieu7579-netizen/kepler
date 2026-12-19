@@ -1,5 +1,5 @@
 // SP-2 and SP-31: a WebGL context lost after a good start, and the space failing for good. The app
-// shows the List with nothing of the scene left behind, and a lost context can come back.
+// shows All projects with nothing of the scene left behind, and a lost context can come back.
 import { describe, expect, it } from "vitest";
 import {
   type Action,
@@ -19,11 +19,11 @@ const busy = () =>
   );
 
 describe("a lost WebGL context", () => {
-  it("shows the List with no focus, lit search or moon menu left over", () => {
+  it("shows All projects with no focus, lit search or moon menu left over", () => {
     for (const type of ["spaceStopped", "webglLost"] as const) {
       const s = appReducer(busy(), { type });
       expect(s.webgl).toBe(false);
-      expect(s.sheet).toBe("list");
+      expect(s.sheet).toBeNull();
       expect(s.focus).toEqual({ kind: "system" });
       expect(s.searchLit).toEqual([]);
       expect(s.moonMenu).toBeNull();
@@ -31,16 +31,14 @@ describe("a lost WebGL context", () => {
     }
   });
 
-  it("comes back when the context does, leaving the List open", () => {
+  it("comes back when the context does, leaving All projects showing", () => {
     const s = run(busy(), { type: "spaceStopped" }, { type: "spaceRestored", show: false });
     expect(s.webgl).toBe(true);
     expect(s.spaceStopped).toBe(false);
-    expect(s.sheet).toBe("list");
-    // Now the List can be closed onto the space again.
-    expect(appReducer(s, { type: "closeSheet" }).sheet).toBeNull();
+    expect(s.sheet).toBeNull();
   });
 
-  it("comes back on Show the space again, with the List giving way", () => {
+  it("comes back on Show the space again, with All projects still showing", () => {
     const s = run(busy(), { type: "spaceStopped" }, { type: "spaceRestored", show: true });
     expect(s.webgl).toBe(true);
     expect(s.sheet).toBeNull();
@@ -49,6 +47,6 @@ describe("a lost WebGL context", () => {
   it("never brings back a space that failed for good", () => {
     const s = run(busy(), { type: "webglLost" }, { type: "spaceRestored", show: true });
     expect(s.webgl).toBe(false);
-    expect(s.sheet).toBe("list");
+    expect(s.sheet).toBeNull();
   });
 });

@@ -40,8 +40,8 @@
 .item {
   display: flex;
   align-items: center;
-  height: 32px;
-  padding: 0 12px;
+  height: 30px;
+  padding: 0 9px;
   border: 0;
   border-radius: var(--radius-row);
   background: transparent;
@@ -50,6 +50,7 @@
   font-family: var(--font-sans);
   text-align: start;
   white-space: nowrap;
+  gap: 9px;
 }
 
 .item:hover,
@@ -150,4 +151,11 @@
   .combined:not(:focus-visible) {
     outline: 1px solid ButtonText;
   }
+}
+.menu {
+  border-radius: var(--radius-card);
+  background: var(--popover);
+}
+.item[data-danger] {
+  color: var(--failure-text);
 }

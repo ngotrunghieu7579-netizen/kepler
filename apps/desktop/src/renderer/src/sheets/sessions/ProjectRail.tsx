@@ -1,6 +1,8 @@
 import type { ConnectClient, ProjectRamp } from "@kepler/backend/protocol";
 import { type CSSProperties, type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
-import { ProjectSystem } from "../projects/ProjectSystem";
+import { ProjectsIcon } from "../../components/icons";
+import { ProjectIcon } from "../../components/ProjectIcon";
+
 import styles from "../SessionsSheet.module.css";
 import { lastActive } from "../timeline";
 import { AgentGlyph } from "./AgentGlyph";
@@ -9,7 +11,10 @@ export interface RailEntry {
   /** "" for every project, ABOUT_ME, or a project's id. */
   value: string;
   name: string;
-  swatch: { index: number; ramp: ProjectRamp; memories: number } | "sun" | "all";
+  swatch:
+    | { index: number; ramp: ProjectRamp; surface?: string | null; memories: number }
+    | "sun"
+    | "all";
   /** Sessions under the other filters (agent, search). */
   count: number;
   /** When the newest of them started, or null. */
@@ -119,11 +124,17 @@ export function ProjectRail({
               onKeyDown={(ev) => onKey(ev, i)}
             >
               {e.swatch === "all" ? (
-                <span className={styles.allSwatch} aria-hidden="true" />
+                <ProjectsIcon />
               ) : e.swatch === "sun" ? (
-                <ProjectSystem index={3} />
+                <ProjectIcon project={null} />
               ) : (
-                <ProjectSystem projectId={e.value} {...e.swatch} />
+                <ProjectIcon
+                  project={{
+                    name: e.name,
+                    color: e.swatch.ramp,
+                    surface: e.swatch.surface ?? null,
+                  }}
+                />
               )}
               <span className={styles.projectText}>
                 <span className={styles.projectName}>{e.name}</span>

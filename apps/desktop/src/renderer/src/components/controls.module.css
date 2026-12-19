@@ -1,15 +1,14 @@
-/* The app's small controls, shared by the reading panel, sheets, dialogs and the toast. Buttons
-   are rounded squares (--radius-button); a secondary one has a faint fill and a --line-width edge;
-   the one primary button per place is a white fill with dark text. Fields are sunken wells. */
+/* Shared actions use pill shapes. Keep the indigo fill for the main action
+   and a quiet edge for secondary actions. Text fields retain smaller corners. */
 .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 32px;
+  min-height: 30px;
   padding: 5px 12px;
   border: 0;
-  border-radius: var(--radius-button);
+  border-radius: var(--action-radius, var(--radius-pill));
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-sans);
@@ -57,7 +56,8 @@
 /* A button with only an icon: square, the same height as the others. */
 .icon {
   composes: button;
-  width: 32px;
+  width: 30px;
+  flex: none;
   padding: 0;
 }
 
@@ -95,7 +95,7 @@
   composes: button;
   background: var(--primary);
   color: var(--on-primary);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .primary:hover {
@@ -122,7 +122,7 @@
   width: 100%;
   padding: 7px 11px;
   border: 0;
-  border-radius: var(--radius-button);
+  border-radius: var(--radius-well);
   background: var(--well);
   box-shadow: var(--recess);
   color: var(--text);
@@ -146,6 +146,9 @@
 
 .select {
   composes: field;
+  background: var(--raised);
+  min-height: var(--view-height);
+  color: var(--body);
   width: auto;
   min-width: 0;
   padding: 4px 8px;
@@ -162,9 +165,16 @@
 }
 
 /* Says why something failed. Text colour: the words carry it. */
+.danger {
+  composes: primary;
+  background: var(--danger);
+}
+.danger:hover {
+  background: var(--danger-hover);
+}
 .error {
   margin: 0;
-  color: var(--text);
+  color: var(--failure-text);
   font-size: 12.5px;
 }
 
@@ -203,5 +213,40 @@
     /* selected and focused: a double line, so the choice shows through the focus */
     outline: 4px double Highlight;
     outline-offset: -4px;
+  }
+}
+
+.paneToggle {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--view-height);
+  height: var(--view-height);
+  border: 0;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  color: var(--tertiary);
+  background: var(--tool-face);
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.paneToggle[data-side="left"] svg {
+  transform: scaleX(-1);
+}
+.paneToggle[aria-pressed="true"] {
+  color: var(--text);
+  background: var(--raised);
+}
+.paneToggle:hover {
+  color: var(--text);
+  background: var(--hairline);
+}
+@media (forced-colors: active) {
+  .paneToggle {
+    outline: 1px solid ButtonText;
+  }
+  .paneToggle[aria-pressed="true"] {
+    outline: 2px solid Highlight;
   }
 }

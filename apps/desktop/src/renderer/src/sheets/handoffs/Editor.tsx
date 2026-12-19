@@ -21,7 +21,7 @@ type Props = {
   project: string;
   original?: HandoffDetail;
   successor?: boolean;
-  saved: (id: string) => void;
+  saved: (id: string, scope: string) => void;
   cancel: () => void;
 };
 const groups = [
@@ -185,6 +185,7 @@ function LinkPicker({
 }
 export function Editor({ project, original: d, successor, saved, cancel }: Props) {
   const client = useQueryClient();
+  const [note, setNote] = useState(successor ? "" : (d?.continuation_prompt ?? ""));
   const [scope, setScope] = useState(project || "general");
   const projects = useProjects().data ?? [];
   const memories = useMemories({ project: scope === "general" ? null : scope });
@@ -251,7 +252,7 @@ export function Editor({ project, original: d, successor, saved, cancel }: Props
             });
       if (successor && d) claims.delete(d.id);
       await client.invalidateQueries({ queryKey: ["handoffs"] });
-      saved(result.id);
+      saved(result.id, scope);
     } catch (e) {
       setError(message(e));
     } finally {
@@ -269,227 +270,274 @@ export function Editor({ project, original: d, successor, saved, cancel }: Props
         );
       }}
     >
-      <h2>
-        <HandoffIcon />
-        {successor ? "Continue in a new handoff" : d ? "Edit handoff" : "New handoff"}
-      </h2>
-      {successor && (
-        <p>
-          Publishing archives the original and links both entries. Evidence stays in its history.
-        </p>
-      )}
-      <div className={s.editorHead}>
-        <label className={s.field}>
-          Title
-          <input
-            required
-            maxLength={240}
-            value={title}
-            placeholder="What needs to continue?"
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        </label>
-        <label className={s.field}>
-          Project
-          <select
-            value={scope}
-            disabled={!!d}
-            onChange={(e) => {
-              setScope(e.target.value);
-              setLinks({ memories: [], used_skills: [], required_skills: [] });
-            }}
-          >
-            <option value="general">General</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <label className={s.field}>
-        <span>
-          <Target />
-          Objective
-        </span>
-        <textarea
-          value={objective}
-          onChange={(e) => setObjective(e.target.value)}
-          placeholder="What should someone be able to do, and why does it matter?"
-        />
-      </label>
-      <label className={s.field}>
-        <span>
-          <ActivityIcon />
-          Progress
-        </span>
-        <textarea
-          name="summary"
-          defaultValue={d?.summary}
-          placeholder="What changed, how does it work, and what did you check? Mention relevant files or commands."
-        />
-      </label>
-      <label className={s.field}>
-        <span>
+      <div>
+        <h2>
           <HandoffIcon />
-          Note for the next agent
-        </span>
-        <textarea
-          name="continuation_prompt"
-          maxLength={1200}
-          defaultValue={successor ? "" : d?.continuation_prompt}
-          placeholder="Copy prompt includes this note. Leave blank to use the standard prompt."
-        />
-      </label>
-      <div className={s.between}>
-        <h3>
-          <ChecklistIcon />
-          Tasks
-        </h3>
-        <button
-          className={controls.secondary}
-          type="button"
-          onClick={() => setTasks([...tasks, { text: "", done: false, id: crypto.randomUUID() }])}
-        >
-          <PlusIcon />
-          Add task
-        </button>
-      </div>
-      {tasks.map((task, n) => (
-        <div className={s.editTask} key={task.id}>
-          <div className={s.line}>
+          {successor ? "Continue in a new handoff" : d ? "Edit handoff" : "New handoff"}
+        </h2>
+        {successor && (
+          <p>
+            Publishing archives the original and links both entries. Evidence stays in its history.
+          </p>
+        )}
+        <div className={s.editorHead}>
+          <label className={s.field}>
+            Title
             <input
-              type="checkbox"
-              aria-label={`Done ${n + 1}`}
-              checked={task.done}
-              onChange={() => changeTask(task, { done: !task.done })}
+              required
+              maxLength={240}
+              value={title}
+              placeholder="What needs to continue?"
+              onChange={(e) => setTitle(e.target.value)}
             />
-            <input
-              type="text"
-              aria-label={`Task ${n + 1}`}
-              value={task.text}
-              placeholder="Name one action and its outcome"
-              required={!!(task.details?.trim() || task.verify?.trim())}
-              onChange={(e) => changeTask(task, { text: e.target.value })}
-            />
-            <button
-              type="button"
-              className={controls.icon}
-              title="Remove task"
-              aria-label={`Remove task ${n + 1}`}
-              onClick={() => setTasks(tasks.filter((t) => t !== task))}
+          </label>
+          <label className={s.field}>
+            Project
+            <select
+              value={scope}
+              disabled={!!d}
+              onChange={(e) => {
+                setScope(e.target.value);
+                setLinks({ memories: [], used_skills: [], required_skills: [] });
+              }}
             >
-              <ClearIcon />
-            </button>
-          </div>
-          <details>
-            <summary>
-              Task details and verification
-              <ChevronIcon />
-            </summary>
-            <label className={s.field}>
-              What to do and why
-              <textarea
-                aria-label={`Task ${n + 1} details`}
-                value={task.details ?? ""}
-                onChange={(e) => changeTask(task, { details: e.target.value })}
-                placeholder="Explain the problem, where to start and what matters. Include a file or command when useful."
-              />
-            </label>
-            <label className={s.field}>
-              How to verify
-              <textarea
-                aria-label={`Task ${n + 1} verification`}
-                value={task.verify ?? ""}
-                onChange={(e) => changeTask(task, { verify: e.target.value })}
-                placeholder="What should happen? Include any checks already run and their actual results."
-              />
-            </label>
-          </details>
+              <option value="general">General</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
-      ))}
-
-      <label className={s.field}>
-        <span>
-          <Next />
-          Next steps
-        </span>
-        <textarea
-          name="next_steps"
-          defaultValue={d?.next_steps?.join("\n")}
-          placeholder="Where should the next person start? Give one concrete action per line."
-        />
-      </label>
-      <details>
-        <summary>
-          <LinkIcon />
-          Description and resources
-          <ChevronIcon />
-        </summary>
         <label className={s.field}>
-          Description
-          <textarea name="description" defaultValue={d?.description} />
-        </label>
-        <LinkPicker
-          label="Memories"
-          options={(memories.data ?? []).map((m) => ({ id: m.id, name: m.title }))}
-          ids={links.memories}
-          change={(v) => setLinks({ ...links, memories: v })}
-        />
-        {(["required_skills", "used_skills"] as const).map((key) => (
-          <LinkPicker
-            key={key}
-            label={key === "required_skills" ? "Required skills" : "Used skills"}
-            options={(skills.data ?? []).filter((x) => !x.removed && !x.archived)}
-            ids={links[key]}
-            change={(v) => setLinks({ ...links, [key]: v })}
+          <span>
+            <Target />
+            Objective
+          </span>
+          <textarea
+            value={objective}
+            onChange={(e) => setObjective(e.target.value)}
+            placeholder="What should someone be able to do, and why does it matter?"
           />
-        ))}
-      </details>
-      {groups.map(([name, keys]) => (
-        <details key={name}>
-          <summary>
-            {name === "Context" ? <MemoryIcon /> : <Branch />}
-            {name}
-            <ChevronIcon />
-          </summary>
-          {keys.map((k) => {
-            if (k in records) return <Entries key={k} kind={k as Group} original={d} />;
-            const v = d?.[k];
-            if (k === "pull_requests")
-              return (
-                <label key={k} className={s.field}>
-                  GitHub links
-                  <textarea
-                    aria-label="Pull requests"
-                    name={k}
-                    placeholder="Paste a PR URL or owner/repo#42, one per line"
-                    defaultValue={d?.pull_requests?.join("\n")}
-                  />
-                  <small>
-                    Public PR status refreshes automatically unless disabled in Handoff permissions.
-                  </small>
-                </label>
-              );
-            return (
-              <label className={s.field} key={k}>
-                {k[0]?.toUpperCase() + k.slice(1).replaceAll("_", " ")}
+        </label>
+        <label className={s.field}>
+          <span>
+            <ActivityIcon />
+            Progress
+          </span>
+          <textarea
+            name="summary"
+            defaultValue={d?.summary}
+            placeholder="What changed, how does it work, and what did you check? Mention relevant files or commands."
+          />
+        </label>
+        <label className={s.field}>
+          <span>
+            <HandoffIcon />
+            Note for the next agent
+          </span>
+          <textarea
+            name="continuation_prompt"
+            maxLength={1200}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Copy prompt includes this note. Leave blank to use the standard prompt."
+          />
+        </label>
+        <div className={s.between}>
+          <h3>
+            <ChecklistIcon />
+            Tasks
+          </h3>
+          <button
+            className={controls.secondary}
+            type="button"
+            onClick={() => setTasks([...tasks, { text: "", done: false, id: crypto.randomUUID() }])}
+          >
+            <PlusIcon />
+            Add task
+          </button>
+        </div>
+        {tasks.map((task, n) => (
+          <div className={s.editTask} key={task.id}>
+            <div className={s.line}>
+              <input
+                type="checkbox"
+                aria-label={`Done ${n + 1}`}
+                checked={task.done}
+                onChange={() => changeTask(task, { done: !task.done })}
+              />
+              <input
+                type="text"
+                aria-label={`Task ${n + 1}`}
+                value={task.text}
+                placeholder="Name one action and its outcome"
+                required={!!(task.details?.trim() || task.verify?.trim())}
+                onChange={(e) => changeTask(task, { text: e.target.value })}
+              />
+              <button
+                type="button"
+                className={controls.icon}
+                title="Remove task"
+                aria-label={`Remove task ${n + 1}`}
+                onClick={() => setTasks(tasks.filter((t) => t !== task))}
+              >
+                <ClearIcon />
+              </button>
+            </div>
+            <details>
+              <summary>
+                Task details and verification
+                <ChevronIcon />
+              </summary>
+              <label className={s.field}>
+                What to do and why
                 <textarea
-                  name={k}
-                  placeholder={
-                    ["repository", "branch", "environment"].includes(k)
-                      ? undefined
-                      : "One entry per line"
-                  }
-                  defaultValue={Array.isArray(v) ? v.join("\n") : typeof v === "string" ? v : ""}
+                  aria-label={`Task ${n + 1} details`}
+                  value={task.details ?? ""}
+                  onChange={(e) => changeTask(task, { details: e.target.value })}
+                  placeholder="Explain the problem, where to start and what matters. Include a file or command when useful."
                 />
               </label>
-            );
-          })}
+              <label className={s.field}>
+                How to verify
+                <textarea
+                  aria-label={`Task ${n + 1} verification`}
+                  value={task.verify ?? ""}
+                  onChange={(e) => changeTask(task, { verify: e.target.value })}
+                  placeholder="What should happen? Include any checks already run and their actual results."
+                />
+              </label>
+            </details>
+          </div>
+        ))}
+
+        <label className={s.field}>
+          <span>
+            <Next />
+            Next steps
+          </span>
+          <textarea
+            name="next_steps"
+            defaultValue={d?.next_steps?.join("\n")}
+            placeholder="Where should the next person start? Give one concrete action per line."
+          />
+        </label>
+        {(memories.data ?? []).some((m) => m.pinned) && (
+          <fieldset className={s.suggestions}>
+            <legend>Suggested facts</legend>
+            {memories.data
+              ?.filter((m) => m.pinned)
+              .slice(0, 5)
+              .map((m) => (
+                <label key={m.id}>
+                  <input
+                    type="checkbox"
+                    checked={links.memories.includes(m.id)}
+                    onChange={(event) =>
+                      setLinks({
+                        ...links,
+                        memories: event.target.checked
+                          ? [...links.memories, m.id]
+                          : links.memories.filter((id) => id !== m.id),
+                      })
+                    }
+                  />
+                  {m.title}
+                  <small>Pinned</small>
+                </label>
+              ))}
+          </fieldset>
+        )}
+        <details>
+          <summary>
+            <LinkIcon />
+            Description and resources
+            <ChevronIcon />
+          </summary>
+          <label className={s.field}>
+            Description
+            <textarea name="description" defaultValue={d?.description} />
+          </label>
+          <LinkPicker
+            label="Memories"
+            options={(memories.data ?? []).map((m) => ({ id: m.id, name: m.title }))}
+            ids={links.memories}
+            change={(v) => setLinks({ ...links, memories: v })}
+          />
+          {(["required_skills", "used_skills"] as const).map((key) => (
+            <LinkPicker
+              key={key}
+              label={key === "required_skills" ? "Required skills" : "Used skills"}
+              options={(skills.data ?? []).filter((x) => !x.removed && !x.archived)}
+              ids={links[key]}
+              change={(v) => setLinks({ ...links, [key]: v })}
+            />
+          ))}
         </details>
-      ))}
+        {groups.map(([name, keys]) => (
+          <details key={name}>
+            <summary>
+              {name === "Context" ? <MemoryIcon /> : <Branch />}
+              {name}
+              <ChevronIcon />
+            </summary>
+            {keys.map((k) => {
+              if (k in records) return <Entries key={k} kind={k as Group} original={d} />;
+              const v = d?.[k];
+              if (k === "pull_requests")
+                return (
+                  <label key={k} className={s.field}>
+                    GitHub links
+                    <textarea
+                      aria-label="Pull requests"
+                      name={k}
+                      placeholder="Paste a PR URL or owner/repo#42, one per line"
+                      defaultValue={d?.pull_requests?.join("\n")}
+                    />
+                    <small>
+                      Public PR status refreshes automatically unless disabled in Handoff
+                      permissions.
+                    </small>
+                  </label>
+                );
+              return (
+                <label className={s.field} key={k}>
+                  {k[0]?.toUpperCase() + k.slice(1).replaceAll("_", " ")}
+                  <textarea
+                    name={k}
+                    placeholder={
+                      ["repository", "branch", "environment"].includes(k)
+                        ? undefined
+                        : "One entry per line"
+                    }
+                    defaultValue={Array.isArray(v) ? v.join("\n") : typeof v === "string" ? v : ""}
+                  />
+                </label>
+              );
+            })}
+          </details>
+        ))}
+      </div>
       <div className={s.footer}>
+        <h3>What the next agent gets</h3>
+        <strong>{title || "Untitled handoff"}</strong>
+        <p>{objective || "Add an objective to describe the result."}</p>
+        {tasks
+          .filter((t) => t.text.trim())
+          .map((t) => (
+            <p className={s.previewTask} key={t.id}>
+              {t.done ? "✓" : "○"} {t.text}
+            </p>
+          ))}
+        <h3>Continuation note</h3>
+        <pre>{note.trim() || "The standard continuation prompt will be used."}</pre>
+        <small>
+          {note.trim() ? note.trim().split(/\s+/).length : 0} words, {note.length}/1,200 characters
+        </small>
+        {links.memories.length > 0 && <p>{links.memories.length} linked memories</p>}
+
         {error && (
           <p className={s.error} role="alert">
             {error}

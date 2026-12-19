@@ -82,3 +82,41 @@ export function useHandoff(id?: string) {
     },
   });
 }
+
+// Summary panels select matching work, not just the visible page of the handoff list.
+// Stop after enough matching rows. Counts and total always describe the full scope.
+export function useWorkSummary(project?: string | null) {
+  return useQuery({
+    queryKey: ["handoffs", "summary", project === undefined ? "home" : project],
+    queryFn: async ({ signal }) => {
+      const input = project === undefined ? {} : project ? { project } : { general: true as const };
+      const first = await request("list", { ...input, limit: 100 });
+      const items: HandoffResults["list"]["items"] = [];
+      const wanted = project === undefined ? 4 : 5;
+      let page = first;
+      let offset = 0;
+      while (page?.items?.length) {
+        for (const h of page.items) {
+          if (
+            h.status === "draft" ||
+            ((h.status === "open" || h.status === "in_progress") &&
+              (project !== undefined || h.attention))
+          )
+            items.push(h);
+          if (items.length === wanted) break;
+        }
+        if (
+          items.length >= wanted ||
+          page.next_offset == null ||
+          page.next_offset <= offset ||
+          signal.aborted
+        )
+          break;
+        offset = page.next_offset;
+        page = await request("list", { ...input, limit: 100, offset });
+      }
+      return { ...first, items };
+    },
+    retry: false,
+  });
+}

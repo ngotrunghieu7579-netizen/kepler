@@ -1,7 +1,5 @@
-// The e2e tests and dev checks reach the space through `window.__keplerSpace`, and take its
-// absence to mean "no WebGL here". The space's code is a lazy chunk, so the hook must exist from
-// the first render, while that chunk may still be loading: a check made then must not mistake a
-// space still loading for no WebGL. Its own file: the lazy import here never resolves.
+// The 3D space is not mounted any more, so the app exposes no `window.__keplerSpace` hook, even
+// where WebGL is available.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -38,15 +36,8 @@ function renderApp() {
   );
 }
 
-it("with WebGL, the hook exists as soon as the main navigation does, before the space loads", () => {
+it("the app no longer mounts the space, so there is no hook even where WebGL exists", () => {
   webgl.available = true;
-  renderApp();
-  expect(screen.getByRole("navigation", { name: "Main" })).toBeTruthy();
-  expect(hook()).toBeDefined();
-});
-
-it("without WebGL, there is no hook", () => {
-  webgl.available = false;
   renderApp();
   expect(screen.getByRole("navigation", { name: "Main" })).toBeTruthy();
   expect(hook()).toBeUndefined();

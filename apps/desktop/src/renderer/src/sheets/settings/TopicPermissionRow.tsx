@@ -23,7 +23,11 @@ export function TopicPermissionRow() {
             title={TOPIC_COPY.title}
             titleFor={id}
             hint={TOPIC_COPY.hint}
-            help={settings.data.agentsMayCreate ? undefined : TOPIC_COPY.off}
+            help={
+              settings.data.agentsMayCreate
+                ? "Connected agents can create and rename topics."
+                : TOPIC_COPY.off
+            }
           >
             <input
               id={id}

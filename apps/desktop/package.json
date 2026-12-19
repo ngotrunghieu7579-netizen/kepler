@@ -22,8 +22,8 @@
     "dist:mac": "pnpm check:package && electron-builder --mac dmg zip --arm64 --publish never"
   },
   "dependencies": {
-    "@fontsource-variable/martian-mono": "5.3.1",
-    "@fontsource/chakra-petch": "5.3.1",
+    "@fontsource/geist": "5.3.1",
+    "@fontsource/geist-mono": "5.3.1",
     "@react-three/drei": "10.7.9",
     "@react-three/fiber": "9.8.2",
     "@tanstack/react-query": "5.108.4",

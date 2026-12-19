@@ -2,21 +2,43 @@ import type {
   Memory,
   MemoryListRow,
   ProjectOverview,
-  ProjectRamp,
   SessionRowView,
   UpdateProjectInput,
 } from "@kepler/backend/protocol";
 import {
   type KeyboardEvent,
   type ReactNode,
+  useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { ActionMenu } from "../components/ActionMenu";
 import controls from "../components/controls.module.css";
-import { ArchiveIcon, BackIcon, DocIcon, FolderIcon, PinIcon } from "../components/icons";
+import { useIconPicker } from "../components/IconPicker";
+import {
+  ArchiveIcon,
+  ChevronIcon,
+  ComposeIcon,
+  DocIcon,
+  EditIcon,
+  FavoriteIcon,
+  FolderIcon,
+  HandoffIcon,
+  MemoryIcon,
+  PinIcon,
+  PlusIcon,
+  ProjectsIcon,
+  SessionsIcon,
+  SettingsIcon,
+} from "../components/icons";
+import { PaneToggle } from "../components/PaneToggle";
+import { ProjectIcon } from "../components/ProjectIcon";
+import { SelectionGlide } from "../components/SelectionGlide";
+import { AGENT_INFO } from "../data/agents";
 import {
   useArchiveProject,
   useLinkPath,
@@ -33,89 +55,55 @@ import {
   useSessions,
 } from "../data/queries";
 import { useBackStep } from "../shell/back-steps";
-import { projectStarIndex } from "../space/galaxy/stellar";
-import { useAppState } from "../state/app-state";
+import { type ProjectTab, ReportProjectTab, useAppState } from "../state/app-state";
+import { useProjectFavorites } from "../state/project-favorites";
 import { ABOUT_ME } from "./BulkBar";
+import { DocumentsPage } from "./docs/DocumentsPage";
+import { useWorkSummary } from "./handoffs/api";
+import { HandoffsSheet } from "./handoffs/HandoffsSheet";
 import styles from "./ProjectPage.module.css";
-import { MemoriesTab } from "./project/MemoriesTab";
-import { OverviewTab } from "./project/OverviewTab";
-import { SessionsTab } from "./project/SessionsTab";
-import type { DaySpan } from "./project-stats";
-import { ProjectSystem } from "./projects/ProjectSystem";
+import { ToolSlot, useProjectJump, useProjectValue } from "./project/ProjectBrowser";
+import { Code, Knowledge, Overview, ProjectSkills, SessionsView } from "./project/Workspace";
 import { sessionsLabel } from "./projects-model";
-import { RampPicker } from "./RampPicker";
+import { AgentGlyph } from "./sessions/AgentGlyph";
 
-type Tab = "overview" | "memories" | "sessions" | "settings";
-
-const TABS: readonly { id: Tab; label: string }[] = [
+const tabs = [
   { id: "overview", label: "Overview" },
-  { id: "memories", label: "Memories" },
   { id: "sessions", label: "Sessions" },
-  { id: "settings", label: "Settings" },
-];
-
-/** About me is not a project: no Settings (look, briefing scope, folders, archive) apply. */
-const ABOUT_TABS = TABS.filter((t) => t.id !== "settings");
-
-/** The surfaces a planet can be given by hand. Milestone 4 adds the set; until then only Automatic. */
-const SURFACES: readonly string[] = [];
+  { id: "knowledge", label: "Knowledge" },
+  { id: "handoffs", label: "Handoffs" },
+  { id: "code", label: "Code" },
+  { id: "skills", label: "Skills" },
+  { id: "docs", label: "Docs" },
+] as const;
+type Tab = ProjectTab;
 
 type Fields = Omit<UpdateProjectInput, "project">;
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/**
- * One project: its name and description (click to edit) over four tabs. Overview (totals, the
- * memories-added chart by agent, the agents, kinds and recent activity), Memories (filter by kind,
- * agent and words; a row opens the reading panel), Sessions (a timeline by day) and Settings (look,
- * briefing scope, pinned memories, linked folders, Archive). `id` is a project's id, or ABOUT_ME
- * for About me (the memories in no project, without Settings); `onBack` returns to the rows.
- */
 export function ProjectPage({
   id,
   onBack,
-  onOpenDocs,
+  initialDoc,
 }: {
   id: string;
   onBack(): void;
   /** Opens the project's Documents view, at a document or with none picked. */
-  onOpenDocs(path: string | null): void;
+  initialDoc?: { path: string | null } | null;
 }) {
   const about = id === ABOUT_ME;
   const overview = useProject(about ? null : id);
-  const [{ webgl }, dispatch] = useAppState();
-  useBackStep(onBack);
   return (
     <div className={styles.page}>
-      <div className={styles.top}>
-        <button type="button" className={controls.button} onClick={onBack}>
-          <BackIcon />
-          All projects
-        </button>
-        {webgl && (about || overview.data) && (
-          // Closes the sheet and glides to the planet or the sun.
-          <button
-            type="button"
-            className={controls.button}
-            onClick={() => {
-              if (about) {
-                dispatch({ type: "closeSheet" });
-                dispatch({ type: "focusSun" });
-              } else dispatch({ type: "focusProject", id });
-            }}
-          >
-            Show in space
-          </button>
-        )}
-      </div>
       {about ? (
-        <AboutMe />
+        <AboutMe onBack={onBack} />
       ) : overview.isError ? (
         <p className={styles.empty} role="alert">
           {`Couldn't open this project. ${overview.error.message}`}
         </p>
       ) : overview.data ? (
-        <Loaded overview={overview.data} onBack={onBack} onOpenDocs={onOpenDocs} />
+        <Loaded overview={overview.data} onBack={onBack} initialDoc={initialDoc} />
       ) : (
         <p className={styles.empty}>Loading…</p>
       )}
@@ -126,16 +114,17 @@ export function ProjectPage({
 function Loaded({
   overview,
   onBack,
-  onOpenDocs,
+  initialDoc,
 }: {
   overview: ProjectOverview;
   onBack(): void;
-  onOpenDocs(path: string | null): void;
+  initialDoc?: { path: string | null } | null;
 }) {
   const { project, paths, pinned, documents } = overview;
   const nameId = useId();
-  const projects = useProjects();
-  const position = projects.data?.findIndex((p) => p.id === project.id) ?? -1;
+  const favorites = useProjectFavorites();
+  const favorite = favorites.ids.includes(project.id);
+  const icons = useIconPicker();
   const refresh = useRefreshProjects();
   const update = useUpdateProject();
   const archive = useArchiveProject();
@@ -143,51 +132,157 @@ function Loaded({
   const sessions = useSessions({ project: project.id });
   const [error, setError] = useState<string | null>(null);
 
-  /** Saves some fields of the project; the failure is said in the page. */
-  const save = (fields: Fields, then?: () => void) => {
-    setError(null);
-    update.mutate(
-      { project: project.id, ...fields },
-      {
-        onSuccess: () => {
-          refresh();
-          then?.();
-        },
-        onError: (e) => setError(`Couldn't save it. ${e.message}`),
-      },
-    );
+  const [{ projectTab }] = useAppState();
+  const [tab, setTab] = useProjectValue<Tab>(
+    project.id,
+    "tab",
+    "overview",
+    initialDoc ? "docs" : projectTab,
+  );
+  const [doc, showDoc] = useState(initialDoc?.path ?? null);
+  const [creating, create] = useState(false);
+  useBackStep(() => {
+    if (creating) create(false);
+    else if (tab === "overview") onBack();
+    else setTab("overview");
+  });
+  const agents = [...new Set(sessions.data?.map((row) => row.client) ?? [])];
+  const [, dispatch] = useAppState();
+  const title = (
+    <div className={styles.words}>
+      <h2 className={styles.name} aria-labelledby={nameId}>
+        <InlineText
+          textId={nameId}
+          value={project.name}
+          label="Name"
+          required
+          onSave={(name) => saveAsync(update, project.id, { name }, refresh)}
+        />
+      </h2>
+    </div>
+  );
+  const createWork = () => {
+    setTab("handoffs");
+    create(true);
   };
-
+  const settings = () => {
+    create(false);
+    setTab(tab === "settings" ? "overview" : "settings");
+  };
+  const mark = (size: "sm" | "lg") => (
+    <button
+      type="button"
+      className={styles.iconButton}
+      aria-label={`Change the icon of ${project.name}`}
+      onClick={(e) => icons.open(project, e.currentTarget)}
+    >
+      <ProjectIcon project={project} size={size} />
+    </button>
+  );
   return (
     <>
-      <header className={styles.identity}>
-        <ProjectSystem
-          index={projectStarIndex(Math.max(0, position))}
-          ramp={project.color}
-          projectId={project.id}
-          memories={memories.data?.length ?? 0}
+      <header className={styles.identity} data-caption="">
+        <button type="button" className={styles.parent} aria-label="All projects" onClick={onBack}>
+          <ProjectsIcon />
+          <span>Projects</span>
+        </button>
+        <ChevronIcon />
+        {tab === "overview" ? (
+          <>
+            <ProjectIcon project={project} />
+            <span className={styles.crumb}>{project.name}</span>
+          </>
+        ) : (
+          <>
+            {mark("sm")}
+            {title}
+          </>
+        )}
+        <button
+          type="button"
+          className={styles.more}
+          aria-pressed={favorite}
+          aria-label="Favorite project"
+          title={favorite ? "Remove from favorites" : "Add to favorites"}
+          onClick={() => favorites.toggle(project.id)}
+        >
+          <FavoriteIcon filled={favorite} />
+        </button>
+        <ActionMenu
+          name="Project actions"
+          align="start"
+          className={styles.more}
+          entries={[
+            {
+              label: "Project settings",
+              icon: <SettingsIcon />,
+              run: () => {
+                create(false);
+                setTab("settings");
+              },
+            },
+            {
+              label: "Edit project details",
+              icon: <EditIcon />,
+              run: () => {
+                create(false);
+                setTab("overview");
+                requestAnimationFrame(() =>
+                  document.getElementById(nameId)?.closest("button")?.click(),
+                );
+              },
+            },
+            {
+              label: paths.length ? "Open folder" : "Link a folder",
+              icon: <FolderIcon />,
+              run: () => {
+                const path = paths[0];
+                if (path) void window.kepler.openFolder(path).catch((e) => setError(message(e)));
+                else {
+                  create(false);
+                  setTab("settings");
+                }
+              },
+            },
+            {
+              label: "New memory",
+              separator: true,
+              icon: <ComposeIcon />,
+              run: () => dispatch({ type: "newMemory" }),
+            },
+            { label: "New handoff", icon: <HandoffIcon />, run: createWork },
+            {
+              label: "Documents",
+              icon: <DocIcon />,
+              run: () => {
+                create(false);
+                showDoc(null);
+                setTab("docs");
+              },
+            },
+          ]}
         />
-        <div className={styles.words}>
-          <h2 className={styles.name} aria-labelledby={nameId}>
-            <InlineText
-              textId={nameId}
-              value={project.name}
-              label="Name"
-              required
-              onSave={(name) => saveAsync(update, project.id, { name }, refresh)}
-            />
-          </h2>
-          <InlineText
-            value={project.description}
-            label="Description"
-            multiline
-            placeholder="Add a description"
-            onSave={(description) => saveAsync(update, project.id, { description }, refresh)}
-          />
-        </div>
-        <button type="button" className={controls.primary} onClick={() => onOpenDocs(null)}>
-          <DocIcon />
-          {documents.length > 0 ? `Open documents (${documents.length})` : "Open documents"}
+        {icons.picker}
+        <span className={styles.end} />
+        <button
+          type="button"
+          className={styles.newWork}
+          onClick={createWork}
+          aria-label="New handoff"
+          title="New handoff"
+        >
+          <PlusIcon />
+          <span>New handoff</span>
+        </button>
+        <button
+          type="button"
+          aria-label="Project settings"
+          title="Project settings"
+          className={styles.more}
+          aria-pressed={tab === "settings"}
+          onClick={settings}
+        >
+          <SettingsIcon />
         </button>
       </header>
       {error && (
@@ -196,20 +291,112 @@ function Loaded({
         </p>
       )}
       <ProjectTabs
-        tabs={TABS}
+        tab={tab}
+        setTab={(next) => {
+          create(false);
+          showDoc(null);
+          setTab(next);
+        }}
+        project={project.id}
         memories={memories}
         sessions={sessions}
         documents={documents}
-        onOpenDoc={onOpenDocs}
+        initialPath={doc}
+        onOpenDoc={(path) => {
+          showDoc(path);
+          setTab("docs");
+        }}
+        creating={creating}
+        stopCreating={() => create(false)}
+        summary={
+          <div className={styles.summary}>
+            {mark("lg")}
+            {title}
+            <div className={styles.description}>
+              <InlineText
+                value={project.description}
+                label="Description"
+                multiline
+                placeholder="Add a description"
+                onSave={(description) => saveAsync(update, project.id, { description }, refresh)}
+              />
+            </div>
+            <div className={styles.property}>
+              <span className={styles.propertyKey}>Properties</span>
+              <div className={styles.values}>
+                <button type="button" onClick={() => setTab("knowledge")}>
+                  <MemoryIcon />
+                  {(memories.data ?? []).length}{" "}
+                  {(memories.data ?? []).length === 1 ? "memory" : "memories"}
+                </button>
+                <button type="button" onClick={() => setTab("sessions")}>
+                  <SessionsIcon />
+                  {sessionsLabel(sessions.data?.length ?? 0)}
+                </button>
+                {agents.map((a) => (
+                  <span key={a}>
+                    <AgentGlyph client={a} size={16} />
+                    {AGENT_INFO[a]?.name ?? a}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div className={styles.property}>
+              <span className={styles.propertyKey}>Resources</span>
+              <div className={styles.values}>
+                <button
+                  type="button"
+                  className={styles.folder}
+                  title={paths.join("\n") || "Link a folder"}
+                  onClick={() => {
+                    const path = paths[0];
+                    if (!path) setTab("settings");
+                    else void window.kepler.openFolder(path).catch((e) => setError(message(e)));
+                  }}
+                >
+                  <FolderIcon />
+                  <span>{paths[0] ?? "Link a folder"}</span>
+                  {paths.length > 1 && <small>+{paths.length - 1}</small>}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    showDoc(null);
+                    setTab("docs");
+                  }}
+                >
+                  <DocIcon />
+                  Documents
+                </button>
+              </div>
+            </div>
+          </div>
+        }
         settings={
           <div className={styles.settings}>
             <section className={styles.group} aria-label="Project settings">
-              <Look
-                color={project.color}
-                surface={project.surface}
-                onRamp={(color) => save({ color })}
-                onSurface={(surface) => save({ surface })}
-              />
+              <h3 className={styles.sectionTitle}>General</h3>
+              <Row title="Description">
+                <InlineText
+                  value={project.description}
+                  label="Description"
+                  multiline
+                  placeholder="Add a description"
+                  onSave={(description) => saveAsync(update, project.id, { description }, refresh)}
+                />
+              </Row>
+              <Row title="Icon and colour">
+                <button
+                  type="button"
+                  className={controls.secondary}
+                  onClick={(e) => icons.open(project, e.currentTarget)}
+                >
+                  <ProjectIcon project={project} />
+                  Change icon and colour
+                </button>
+              </Row>
+              <LinkedFolders projectId={project.id} paths={paths} onChanged={refresh} />
+              <h3 className={styles.sectionTitle}>Agent context</h3>
               <BriefingScope
                 projectId={project.id}
                 briefWith={project.briefWith}
@@ -222,12 +409,12 @@ function Loaded({
                 }
               />
               <PinnedMemories memories={pinned} onChanged={refresh} />
-              <LinkedFolders projectId={project.id} paths={paths} onChanged={refresh} />
             </section>
             <section className={styles.group} aria-label="Archive">
+              <h3 className={styles.sectionTitle}>Manage project</h3>
               <Row
                 title="Archive"
-                help="Hide this project from Space and briefings. You can restore it from Archived."
+                help="Hide this project from the sidebar and briefings. You can restore it from Archived."
               >
                 <button
                   type="button"
@@ -252,7 +439,15 @@ function Loaded({
 }
 
 /** About me's page: the memories and sessions that belong to no project, without a project's settings. */
-function AboutMe() {
+function AboutMe({ onBack }: { onBack: () => void }) {
+  const [{ projectTab }, dispatch] = useAppState();
+  const [tab, setTab] = useProjectValue<Tab>(
+    null,
+    "tab",
+    "knowledge",
+    projectTab === "sessions" || projectTab === "handoffs" ? projectTab : undefined,
+  );
+  useBackStep(() => (tab === "knowledge" ? onBack() : setTab("knowledge")));
   // The host filters by project id only, so About me is the rows with none.
   const all = useMemories();
   const allSessions = useSessions();
@@ -260,13 +455,34 @@ function AboutMe() {
   const sessions = useNoProject(allSessions);
   return (
     <>
-      <header className={styles.identity}>
-        <ProjectSystem index={3} />
+      <header className={styles.identity} data-caption="">
+        <button type="button" className={styles.parent} aria-label="All projects" onClick={onBack}>
+          <ProjectsIcon />
+          <span>Projects</span>
+        </button>
+        <ChevronIcon />
+        <ProjectIcon project={null} />
         <div className={styles.words}>
-          <h2 className={styles.name}>About me</h2>
+          <h2 className={styles.name}>You &amp; General</h2>
         </div>
+
+        <button
+          type="button"
+          className={controls.button}
+          onClick={() =>
+            dispatch({ type: "openSheet", sheet: "settings", target: "desktop-instructions" })
+          }
+        >
+          Desktop instructions
+        </button>
       </header>
-      <ProjectTabs tabs={ABOUT_TABS} memories={memories} sessions={sessions} />
+      <ProjectTabs
+        tab={tab}
+        setTab={setTab}
+        project={null}
+        memories={memories}
+        sessions={sessions}
+      />
     </>
   );
 }
@@ -284,121 +500,181 @@ interface Rows<T> {
   error: Error | null;
 }
 
-/**
- * The tab bar and the open tab: Overview, Memories, Sessions, and Settings when `settings` is
- * given. Arrow keys move along the tabs (the WAI tabs pattern).
- */
 function ProjectTabs({
-  tabs,
+  tab,
+  setTab,
+  project,
   memories,
   sessions,
   documents,
   onOpenDoc,
+  initialPath,
+  summary,
+  creating,
+  stopCreating,
   settings,
 }: {
-  tabs: readonly { id: Tab; label: string }[];
+  tab: Tab;
+  setTab: (tab: Tab) => void;
+  project: string | null;
   memories: Rows<MemoryListRow>;
   sessions: Rows<SessionRowView>;
   documents?: ProjectOverview["documents"];
-  onOpenDoc?(path: string | null): void;
+  onOpenDoc?: (path: string | null) => void;
   settings?: ReactNode;
+  initialPath?: string | null;
+  summary?: ReactNode;
+  creating?: boolean;
+  stopCreating?: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>("overview");
-  const [kind, setKind] = useState<Memory["kind"] | null>(null);
-  const [span, setSpan] = useState<DaySpan | null>(null);
+  const report = useContext(ReportProjectTab);
+  useLayoutEffect(() => {
+    report(tab);
+    return () => report(null);
+  }, [report, tab]);
+  const visible = project
+    ? tabs
+    : tabs.filter((t) => ["knowledge", "sessions", "handoffs"].includes(t.id));
+  const [inspector, showInspector] = useProjectValue(project, "overview.inspector", true);
   const tabsId = useId();
-
+  const [tools, setTools] = useState<HTMLDivElement | null>(null);
+  const handoffs = useWorkSummary(project);
+  const jump = useProjectJump(project);
+  const go = (next: "sessions" | "handoffs" | "docs" | "knowledge", id?: string) => {
+    if (next === "docs") {
+      onOpenDoc?.(id ?? null);
+      return;
+    }
+    if (id) jump(next, id);
+    setTab(next);
+  };
+  const session = (id: string) => go("sessions", id);
+  const sourceSession = (id: string) => {
+    if (sessions.data?.some((row) => row.id === id)) {
+      session(id);
+      return true;
+    }
+    return false;
+  };
   /** Arrow keys move along the tabs, Home and End go to the ends. */
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    const at = tabs.findIndex((t) => t.id === tab);
+    if (!(event.target instanceof HTMLButtonElement)) return;
+    const at = Array.from(event.currentTarget.querySelectorAll("button")).indexOf(event.target);
     const next =
       event.key === "ArrowRight"
-        ? (at + 1) % tabs.length
+        ? (at + 1) % visible.length
         : event.key === "ArrowLeft"
-          ? (at - 1 + tabs.length) % tabs.length
+          ? (at - 1 + visible.length) % visible.length
           : event.key === "Home"
             ? 0
             : event.key === "End"
-              ? tabs.length - 1
+              ? visible.length - 1
               : -1;
     if (next < 0) return;
     event.preventDefault();
-    const id = tabs[next]?.id ?? "overview";
+    const id = visible[next]?.id ?? "overview";
     setTab(id);
     document.getElementById(`${tabsId}-${id}`)?.focus();
   };
 
   const rows = memories.data ?? [];
   const sessionRows = sessions.data ?? [];
-  const failed = memories.isError || sessions.isError;
-  const loading = !failed && (memories.isPending || sessions.isPending);
+  const count = {
+    overview: null,
+    sessions: sessionRows.length,
+    knowledge: rows.length,
+    handoffs: handoffs.data?.total,
+    code: sessionRows.reduce((n, r) => n + (r.code?.length ?? 0), 0),
+    skills: new Set(sessionRows.flatMap((r) => r.skills?.map((s) => s.skillId ?? s.name) ?? []))
+      .size,
+    docs: documents?.length,
+  };
+  const queries =
+    tab === "overview" ? [memories, sessions] : [tab === "knowledge" ? memories : sessions];
+  const failed = queries.find((q) => q.isError);
+  const loading = queries.some((q) => q.isPending);
 
   return (
     <>
-      <div className={styles.tabs} role="tablist" aria-label="Project" onKeyDown={onTabKey}>
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            id={`${tabsId}-${t.id}`}
-            type="button"
-            role="tab"
-            className={styles.tab}
-            aria-selected={tab === t.id}
-            aria-controls={`${tabsId}-panel`}
-            tabIndex={tab === t.id ? 0 : -1}
-            onClick={() => setTab(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
+      <div className={styles.strip}>
+        <div className={styles.tabs} role="tablist" aria-label="Project" onKeyDown={onTabKey}>
+          {visible.map((t) => (
+            <button
+              key={t.id}
+              id={`${tabsId}-${t.id}`}
+              type="button"
+              role="tab"
+              aria-label={t.label}
+              className={styles.tab}
+              aria-selected={tab === t.id}
+              aria-controls={`${tabsId}-panel`}
+              tabIndex={tab === t.id || (tab === "settings" && t.id === "overview") ? 0 : -1}
+              onClick={() => setTab(t.id)}
+            >
+              {t.label} {!!count[t.id] && <small>{count[t.id]}</small>}
+            </button>
+          ))}
+          <SelectionGlide />
+        </div>
+        {tab === "overview" &&
+          (rows.some((r) => r.kind !== "session_summary") ||
+            documents?.some((d) => !d.recycled)) && (
+            <div className={styles.inspectorSwitch}>
+              <PaneToggle name="Project resources" open={inspector} toggle={showInspector} />
+            </div>
+          )}
+        <div ref={setTools} className={styles.tools} />
       </div>
-
-      <div
-        key={tab}
-        id={`${tabsId}-panel`}
-        role="tabpanel"
-        aria-labelledby={`${tabsId}-${tab}`}
-        className={styles.panel}
-      >
-        {tab === "settings" ? (
-          settings
-        ) : failed ? (
-          <p className={styles.empty} role="alert">
-            {`Couldn't load these memories and sessions. ${(memories.error ?? sessions.error)?.message ?? ""}`}
-          </p>
-        ) : loading ? (
-          <p className={styles.empty}>Loading…</p>
-        ) : tab === "overview" ? (
-          <OverviewTab
-            memories={rows}
-            sessions={sessionRows}
-            documents={documents}
-            onOpenDoc={onOpenDoc}
-            onSessions={() => setTab("sessions")}
-            onPickKind={(k) => {
-              setKind(k);
-              setSpan(null);
-              setTab("memories");
-            }}
-            onPickSpan={(s) => {
-              setSpan(s);
-              setKind(null);
-              setTab("memories");
-            }}
-          />
-        ) : tab === "memories" ? (
-          <MemoriesTab
-            memories={rows}
-            sessions={sessionRows}
-            kind={kind}
-            onKind={setKind}
-            span={span}
-            onSpan={setSpan}
-          />
-        ) : (
-          <SessionsTab sessions={sessionRows} memories={rows} />
-        )}
-      </div>
+      <ToolSlot.Provider value={tools}>
+        <div
+          key={tab}
+          data-arrive="page"
+          id={`${tabsId}-panel`}
+          role="tabpanel"
+          aria-labelledby={tab === "settings" ? undefined : `${tabsId}-${tab}`}
+          aria-label={tab === "settings" ? "Project settings" : undefined}
+          className={styles.panel}
+        >
+          {tab === "settings" ? (
+            settings
+          ) : tab === "docs" && project ? (
+            <DocumentsPage projectId={project} initialPath={initialPath ?? null} />
+          ) : tab === "handoffs" ? (
+            <HandoffsSheet
+              project={project ?? "general"}
+              creatingHere={creating}
+              stopCreating={stopCreating}
+            />
+          ) : failed ? (
+            <p className={styles.empty} role="alert">
+              Couldn’t load this view. {failed.error?.message}
+            </p>
+          ) : loading ? (
+            <p className={styles.empty}>Loading…</p>
+          ) : tab === "overview" ? (
+            <Overview
+              inspector={inspector}
+              project={project}
+              sessions={sessionRows}
+              rows={rows}
+              work={handoffs.data?.items ?? []}
+              workStatus={handoffs.status}
+              docs={documents ?? []}
+              sourceSession={sourceSession}
+              summary={summary}
+              go={go}
+            />
+          ) : tab === "knowledge" ? (
+            <Knowledge rows={rows} project={project} sourceSession={sourceSession} />
+          ) : tab === "sessions" ? (
+            <SessionsView project={project} sessions={sessionRows} />
+          ) : tab === "code" ? (
+            <Code project={project} sessions={sessionRows} go={session} />
+          ) : (
+            <ProjectSkills project={project} sessions={sessionRows} go={session} />
+          )}
+        </div>
+      </ToolSlot.Provider>
     </>
   );
 }
@@ -587,46 +863,6 @@ function InlineText({
   );
 }
 
-// ---- Look: ramp and surface ----
-
-function Look({
-  color,
-  surface,
-  onRamp,
-  onSurface,
-}: {
-  color: ProjectRamp;
-  surface: string | null;
-  onRamp(ramp: ProjectRamp): void;
-  onSurface(surface: string | null): void;
-}) {
-  const surfaceId = useId();
-  // A surface Claude set that isn't in the list is still shown, so it isn't lost by looking.
-  const names = surface !== null && !SURFACES.includes(surface) ? [...SURFACES, surface] : SURFACES;
-  return (
-    <>
-      <Row title="Orbit colour" help="Sets the colour of planets and dust in the project icon.">
-        <RampPicker value={color} onChange={onRamp} />
-      </Row>
-      <Row title="Surface" labelFor={surfaceId}>
-        <select
-          id={surfaceId}
-          className={`${controls.select} ${styles.select}`}
-          value={surface ?? ""}
-          onChange={(event) => onSurface(event.target.value === "" ? null : event.target.value)}
-        >
-          <option value="">Automatic</option>
-          {names.map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </Row>
-    </>
-  );
-}
-
 // ---- Briefing scope ----
 
 function BriefingScope({
@@ -639,9 +875,7 @@ function BriefingScope({
   onChange(ids: string[]): Promise<void>;
 }) {
   const projects = useProjects();
-  const others = (projects.data ?? [])
-    .map((p, i) => ({ p, index: projectStarIndex(i) }))
-    .filter(({ p }) => p.id !== projectId);
+  const others = (projects.data ?? []).filter((p) => p.id !== projectId);
   // Ticks show at once and are saved one after another, each the whole set as ticked then: a
   // second tick before the first is saved no longer loses the first (UI-29).
   const [ticked, setTicked] = useState<string[] | null>(null);
@@ -682,15 +916,10 @@ function BriefingScope({
         <p className={styles.quiet}>There are no other projects yet.</p>
       ) : (
         <ul className={styles.box}>
-          {others.map(({ p, index }) => (
+          {others.map((p) => (
             <li key={p.id}>
               <label className={styles.check}>
-                <ProjectSystem
-                  index={index}
-                  projectId={p.id}
-                  memories={p.memoryCount}
-                  ramp={p.color}
-                />
+                <ProjectIcon project={p} />
                 <span className={styles.grow}>{p.name}</span>
                 <input
                   type="checkbox"

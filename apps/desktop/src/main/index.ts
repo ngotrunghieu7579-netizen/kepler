@@ -136,7 +136,7 @@ function createWindow(host: HostSupervisor): BrowserWindow {
     height: 760,
     minWidth: 820,
     minHeight: 560,
-    title: "Kepler",
+    title: "All projects",
     // The packaged Kepler.exe already carries build/icon.ico; this also covers the dev window.
     icon: appIcon,
     show: false,

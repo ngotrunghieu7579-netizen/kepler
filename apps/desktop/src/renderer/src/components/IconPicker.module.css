@@ -1,0 +1,162 @@
+/* The project icon picker: nine swatches wide, over everything, under the pointer's anchor. */
+.picker {
+  transform-origin: top left;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    scale calc(var(--dur-switch) * var(--motion)) var(--settle);
+  @starting-style {
+    opacity: 0;
+    scale: var(--window-scale);
+  }
+  position: fixed;
+  z-index: var(--layer-dialog);
+  width: min(304px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  padding: 8px;
+  border-radius: var(--radius-island);
+  background: var(--popover);
+  box-shadow: var(--elevation-popover);
+}
+
+.colours {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  justify-items: center;
+  padding: 2px 0 9px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--hairline);
+}
+.swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  cursor: pointer;
+}
+.swatch:hover {
+  background: var(--line-strong);
+}
+.swatch[aria-pressed="true"] {
+  background: var(--swatch-selected);
+}
+/* The colour samples are content. Keep the focus and selection outlines system-coloured. */
+.swatch::before,
+.swatch::after {
+  forced-color-adjust: none;
+}
+.swatch:before {
+  content: "";
+  width: min(23px, 74%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: currentColor;
+  box-sizing: border-box;
+}
+.swatch[data-none]:before {
+  background: none;
+  border: 2px solid currentColor;
+}
+.swatch[data-none]:after {
+  content: "";
+  position: absolute;
+  width: 66%;
+  height: 2px;
+  background: currentColor;
+  transform: rotate(-48deg);
+}
+.swatch[aria-pressed="true"]:not([data-none])::after {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 6px;
+  border-left: 2px solid var(--void);
+  border-bottom: 2px solid var(--void);
+  transform: translateY(-1px) rotate(-45deg);
+}
+.search {
+  width: 100%;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: var(--well);
+  padding: 7px 9px;
+  margin-bottom: 6px;
+}
+.search::placeholder {
+  color: var(--tertiary);
+}
+.swatch:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+@media (forced-colors: active) {
+  .swatch[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
+}
+.icons {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 1px;
+}
+
+.icon {
+  display: grid;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.icon:hover {
+  background: var(--tint-2);
+}
+
+.icon[aria-pressed="true"] {
+  background: var(--raised);
+  box-shadow: var(--recess-on);
+  color: inherit;
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 8px -8px -8px;
+  padding: 6px 8px;
+  border-top: var(--line-width) solid var(--hairline);
+}
+
+.foot button {
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.foot button:hover {
+  background: var(--raised);
+}
+
+.foot .reset {
+  color: var(--tertiary);
+}
+
+/* Windows' contrast themes: the popover's edge is drawn as an outline. */
+@media (forced-colors: active) {
+  .picker {
+    outline: 1px solid CanvasText;
+  }
+}

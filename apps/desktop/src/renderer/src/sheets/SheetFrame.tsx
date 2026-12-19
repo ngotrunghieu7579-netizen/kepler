@@ -1,6 +1,15 @@
 import { createContext, type ReactNode, useContext, useEffect, useId, useRef } from "react";
 import controls from "../components/controls.module.css";
-import { ClearIcon } from "../components/icons";
+import {
+  ClearIcon,
+  ComposeIcon,
+  HandoffIcon,
+  ProjectsIcon,
+  SessionsIcon,
+  SettingsIcon,
+  SkillsIcon,
+  ViewsIcon,
+} from "../components/icons";
 import { useAppState } from "../state/app-state";
 import styles from "./SheetFrame.module.css";
 
@@ -26,16 +35,28 @@ export function SheetFrame({
   children,
   wide = false,
   actions,
+  bare = false,
 }: {
   title: string;
   children?: ReactNode;
   wide?: boolean;
   actions?: ReactNode;
+  bare?: boolean;
 }) {
   const [state, dispatch] = useAppState();
   const setWide = useContext(SheetSizeContext);
   // Without WebGL the List is the base layer: there is nothing to close it to.
   const closable = state.webgl || state.sheet !== "list";
+  const symbols: Record<string, ReactNode> = {
+    Handoffs: <HandoffIcon />,
+    Memories: <ViewsIcon />,
+    Sessions: <SessionsIcon />,
+    Settings: <SettingsIcon />,
+    Skills: <SkillsIcon />,
+    Projects: <ProjectsIcon />,
+    "New project": <ProjectsIcon />,
+    "New memory": <ComposeIcon />,
+  };
   const titleId = useId();
   const sheet = useRef<HTMLElement>(null);
 
@@ -57,23 +78,32 @@ export function SheetFrame({
   }, []);
 
   return (
-    <main ref={sheet} className={styles.sheet} aria-labelledby={titleId} tabIndex={-1}>
-      <header className={styles.header}>
-        <h1 className={styles.title} id={titleId}>
-          {title}
-        </h1>
-        {actions && <div className={styles.actions}>{actions}</div>}
-        {closable && (
-          <button
-            type="button"
-            className={controls.icon}
-            aria-label={`Close ${title}`}
-            onClick={() => dispatch({ type: "closeSheet" })}
-          >
-            <ClearIcon />
-          </button>
-        )}
-      </header>
+    <main
+      ref={sheet}
+      className={styles.sheet}
+      aria-label={bare ? title : undefined}
+      aria-labelledby={bare ? undefined : titleId}
+      tabIndex={-1}
+    >
+      {!bare && (
+        <header className={styles.header} data-caption="">
+          <h1 className={styles.title} id={titleId}>
+            {symbols[title]}
+            {title}
+          </h1>
+          {actions && <div className={styles.actions}>{actions}</div>}
+          {closable && (
+            <button
+              type="button"
+              className={controls.icon}
+              aria-label={`Close ${title}`}
+              onClick={() => dispatch({ type: "closeSheet" })}
+            >
+              <ClearIcon />
+            </button>
+          )}
+        </header>
+      )}
       {children}
     </main>
   );

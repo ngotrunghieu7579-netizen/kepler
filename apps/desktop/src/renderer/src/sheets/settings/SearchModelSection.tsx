@@ -58,7 +58,12 @@ export function SearchModelSection({ bare = false }: { bare?: boolean }) {
   }
 
   return (
-    <Section id="search-model" bare={bare} onFocus={keep.onFocus}>
+    <Section
+      id="search-model"
+      description="Find memories even when the words in your search differ from the saved text. Keyword search works without the model."
+      bare={bare}
+      onFocus={keep.onFocus}
+    >
       <Rows>
         <SettingRow
           title={SEARCH_MODEL_COPY.title}
@@ -106,6 +111,9 @@ export function SearchModelSection({ bare = false }: { bare?: boolean }) {
           )}
         </SettingRow>
       </Rows>
+      {!bare && (
+        <p className={styles.text}>The model downloads from Hugging Face. Searches run locally.</p>
+      )}
       <Result>{download.isSuccess ? SEARCH_MODEL_COPY.done : ""}</Result>
       <ErrorText
         error={running ? null : (download.error ?? status.error ?? cancel.error)}

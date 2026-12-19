@@ -120,7 +120,8 @@ function renderOn(focus: SpaceFocus) {
   return render(
     <QueryClientProvider client={client}>
       <AppStateProvider initial={state}>
-        <Shell space={<PlanetList />} />
+        <Shell />
+        <PlanetList />
         <Probe />
       </AppStateProvider>
     </QueryClientProvider>,

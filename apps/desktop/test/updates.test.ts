@@ -36,7 +36,7 @@ describe("the update mode follows the OS", () => {
     );
     expect(s.state).toEqual({ status: "available", version: "0.2.0" });
     expect(noticeVisible(s)).toBe(true);
-    expect(describeUpdate(s)).toMatch(/^Kepler 0\.2\.0 is available\./);
+    expect(describeUpdate(s)).toMatch(/^Version 0\.2\.0 is available\./);
     const dismissed = reduceUpdate(s, { type: "dismiss" });
     expect(noticeVisible(dismissed)).toBe(false);
     // A later check can still run.
@@ -90,7 +90,7 @@ describe("the state machine", () => {
       { type: "not-available", at: "2026-12-10T10:00:00.000Z" },
     ]);
     expect(s.state).toEqual({ status: "up-to-date", checkedAt: "2026-12-10T10:00:00.000Z" });
-    expect(describeUpdate(s)).toBe("Kepler is up to date.");
+    expect(describeUpdate(s)).toBe("The app is up to date.");
   });
 
   it("check, newer, download with progress, ready: the notice shows until dismissed", () => {
@@ -105,14 +105,14 @@ describe("the state machine", () => {
       percent: 41,
       manual: false,
     });
-    expect(describeUpdate(s)).toBe("Downloading Kepler 0.1.0-beta.2: 41%");
+    expect(describeUpdate(s)).toBe("Downloading version 0.1.0-beta.2: 41%");
     // The pop-up comes up as soon as the new version is found.
     expect(noticeVisible(s)).toBe(true);
 
     s = run([{ type: "downloaded", version: "0.1.0-beta.2" }], s);
     expect(s.state).toEqual({ status: "ready", version: "0.1.0-beta.2" });
     expect(noticeVisible(s)).toBe(true);
-    expect(noticeText("0.1.0-beta.2")).toBe("Kepler 0.1.0-beta.2 is ready. Restart to update");
+    expect(noticeText("0.1.0-beta.2")).toBe("Version 0.1.0-beta.2 is ready. Restart to update");
 
     s = run([{ type: "dismiss" }], s);
     expect(noticeVisible(s)).toBe(false);

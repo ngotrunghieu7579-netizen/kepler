@@ -94,3 +94,10 @@
     background: CanvasText;
   }
 }
+.chip {
+  box-shadow: none;
+  background: none;
+  color: var(--tertiary);
+  width: 100%;
+  height: 30px;
+}

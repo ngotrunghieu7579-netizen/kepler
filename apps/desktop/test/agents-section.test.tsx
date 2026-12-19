@@ -279,7 +279,7 @@ describe("the head and the list", () => {
     const list = within(section()).getByRole("list", { name: "Agents" });
     expect(list.tagName).toBe("UL");
     for (const li of within(list).getAllByRole("listitem")) {
-      const mark = li.querySelector("svg")?.closest('[aria-hidden="true"]');
+      const mark = li.querySelector("svg, img")?.closest('[aria-hidden="true"]');
       expect(mark).not.toBeNull();
     }
   });
@@ -344,7 +344,7 @@ describe("the head and the list", () => {
       cursor: "Searches and saves memories.",
       copilot: "Searches and saves memories in VS Code.",
     };
-    // What an agent gains is a tooltip on its name, not a line on every row.
+    // Keep the explanation available on hover even when a status message takes its place.
     for (const [id, line] of Object.entries(lines))
       expect(within(await row(id)).getByTitle(line)).toBeTruthy();
   });

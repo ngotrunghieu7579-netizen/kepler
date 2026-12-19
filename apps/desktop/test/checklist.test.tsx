@@ -173,7 +173,7 @@ describe("Get started", () => {
     await waitFor(() => expect(ticked(/Start a session in an AI app/)).toBe(true));
     await waitFor(() => expect(ticked(/Save your first memory/)).toBe(true));
     expect(ticked(/Search with/)).toBe(false);
-    expect(ticked(/Open a project star/)).toBe(false);
+    expect(ticked(/Open a project/)).toBe(false);
     expect(within(region).getByText("3 of 5")).toBeTruthy();
     await waitFor(() =>
       expect(new Set(persistedTicks())).toEqual(new Set(["connect", "session", "memory"])),
@@ -197,7 +197,7 @@ describe("Get started", () => {
     expect(ticked(/Start a session in an AI app/)).toBe(false);
   });
 
-  it("ticks Search when the palette opens, and Open a project star when one is focused", async () => {
+  it("ticks Search when the palette opens, and Open a project when one is focused", async () => {
     const user = userEvent.setup();
     renderApp();
     await card();
@@ -214,7 +214,7 @@ describe("Get started", () => {
     expect(screen.queryByRole("region", { name: "Get started" })).toBeNull();
     await user.keyboard("{Escape}");
     await card();
-    await waitFor(() => expect(ticked(/Open a project star/)).toBe(true));
+    await waitFor(() => expect(ticked(/Open a project/)).toBe(true));
   });
 
   it("hides under a sheet, and without WebGL", async () => {
@@ -283,7 +283,7 @@ describe("Get started", () => {
       expect(within(about).queryByRole("button", { name: "Show it again" })).toBeNull(),
     );
     await waitFor(() =>
-      expect(document.activeElement?.textContent).toBe("Get started is back on the space."),
+      expect(document.activeElement?.textContent).toBe("Get started is back on All projects."),
     );
   });
 

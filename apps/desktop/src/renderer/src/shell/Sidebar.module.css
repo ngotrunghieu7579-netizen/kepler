@@ -1,0 +1,258 @@
+/* The sidebar (redesign Guidelines, Layout): 240 px by default, 180 to 380 by its right edge. */
+.side {
+  padding: 0 5px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: var(--sidebar-width);
+  min-width: 0;
+  min-height: 0;
+  background: var(--side);
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 2px 6px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.foot {
+  position: relative;
+  z-index: var(--layer-dock);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+}
+
+.row,
+.projectName {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 9px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: none;
+  color: var(--tertiary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row > svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--muted);
+}
+
+.row:hover,
+.projectName:hover {
+  background: var(--tint-2);
+  color: var(--text);
+}
+
+.row[aria-current="page"] {
+  background: var(--nav-active);
+  color: var(--text);
+}
+
+.row:where([aria-current="page"]) > svg {
+  color: var(--text);
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  flex: none;
+  margin-left: auto;
+  color: var(--tertiary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+kbd.count {
+  border: 0;
+  background: none;
+}
+
+.group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 21px 9px 5px;
+  color: var(--tertiary);
+  font-size: var(--size-caption);
+  font-weight: 500;
+}
+
+.add {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--tertiary);
+  cursor: pointer;
+}
+
+.add:hover {
+  background: var(--nav-active);
+  color: var(--text);
+}
+
+/* A project: its icon (opens the picker) and its name (opens the project) side by side. */
+.project {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-row);
+}
+
+.project[data-current] {
+  background: var(--nav-active);
+}
+
+.project .projectName {
+  padding-left: 3px;
+  padding-right: 4px;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.project .projectName:hover {
+  background: none;
+}
+
+.project[data-current] .projectName {
+  color: var(--text);
+}
+
+.project:hover {
+  background: var(--tint-2);
+}
+
+.iconButton {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 26px;
+  margin-left: 5px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: none;
+  cursor: pointer;
+}
+
+.iconButton:hover {
+  background: var(--nav-active);
+}
+
+.edge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 8px;
+}
+
+.scroll > * {
+  flex-shrink: 0;
+}
+
+.disclose,
+.more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.disclose svg {
+  height: 12px;
+  width: 12px;
+  transition: transform calc(var(--dur-switch) * var(--motion)) var(--settle);
+}
+.disclose[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.disclose:hover {
+  color: var(--text);
+}
+.more {
+  position: absolute;
+  right: 26px;
+  color: var(--tertiary);
+  height: 22px;
+  width: 23px;
+}
+.more:where(:hover, [aria-expanded="true"]) {
+  color: var(--text);
+  background: var(--tint-2);
+}
+@media (hover: hover) {
+  .project:not(:hover, :focus-within, :has(.more[aria-expanded="true"])) .more {
+    opacity: 0;
+  }
+  .project:where(:hover, :focus-within, :has(.more[aria-expanded="true"])) .count {
+    visibility: hidden;
+  }
+}
+@media (hover: none) {
+  .project .count {
+    visibility: hidden;
+  }
+}
+
+.links {
+  margin: 0 0 4px 19px;
+  display: grid;
+  gap: 1px;
+}
+.links .row {
+  padding-left: 7px;
+}
+.project .disclose {
+  flex: none;
+  height: 25px;
+  width: 21px;
+  margin-right: 4px;
+  color: var(--tertiary);
+}
+.project .disclose:hover {
+  color: var(--text);
+  background: var(--tint-2);
+}
+.row[aria-current="page"] > svg {
+  color: var(--text);
+}
+@media (forced-colors: active) {
+  .row[aria-current="page"],
+  .project[data-current] {
+    outline: 1px solid Highlight;
+  }
+}

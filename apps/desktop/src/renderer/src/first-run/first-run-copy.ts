@@ -10,7 +10,7 @@ const W = platformWords();
 export const WELCOME_COPY = {
   title: "One shared memory for your AI apps",
   sub: `Everything stays on ${W.machine}.`,
-  beatsLabel: "How the space works",
+  beatsLabel: "How projects work",
   start: "Get started",
 } as const;
 
@@ -18,18 +18,18 @@ export const WELCOME_COPY = {
 export const BEATS = [
   {
     id: "sun",
-    title: "You’re at the centre",
-    text: "About me holds what every AI app should know about you.",
+    title: "You & General",
+    text: "Keep personal preferences and work outside projects here.",
   },
   {
     id: "planets",
-    title: "Each star is a project",
-    text: "Planets group a project’s memories by topic. Drag to rotate and scroll to zoom.",
+    title: "All projects",
+    text: "Open a project to see its sessions, knowledge, code and documents.",
   },
   {
     id: "moons",
-    title: "Moons are memories",
-    text: "Open a moon to read its history. Loose memories travel in the asteroid belt.",
+    title: "Continue where you left off",
+    text: "A handoff tells the next agent what changed and what to do next.",
   },
 ] as const;
 
@@ -49,7 +49,7 @@ export const FIRST_RUN_COPY = {
   skip: "Skip setup",
   explore: "I'll explore on my own",
   showMe: "Show me around",
-  connectLead: "Kepler adds itself to each app, so they all share one memory.",
+  connectLead: "Choose which apps can share your local memory.",
   smarterLead: "Both run in the background. You can carry on while they work.",
   doneLead: "Here's where things stand. Anything left can wait.",
   /** "Press Ctrl K any time to search everything.", with the key in a key cap. */
@@ -62,12 +62,12 @@ export const FIRST_RUN_COPY = {
 export const SUMMARIES_COPY = {
   checking: "Checking whether Claude Code can write your session summaries…",
   /** Claude Code's row already says its program wasn't found: this only says what Locate brings. */
-  notFound: "Show Kepler where Claude Code is, and it can write your session summaries.",
+  notFound: "Locate Claude Code to enable session summaries.",
   ready: "Claude Code is ready to write your session summaries.",
   signedOut:
     "Claude Code isn't signed in, so it can't write your session summaries yet. Sign in to Claude Code, then check again.",
   unknown:
-    "Kepler couldn't tell whether Claude Code can write your session summaries. They start once it can.",
+    "The app couldn't tell whether Claude Code can write your session summaries. They start once it can.",
   locate: `Locate ${W.claudeProgram}…`,
   checkAgain: "Check again",
 } as const;
@@ -94,11 +94,11 @@ const sessions = (n: number) => `${n.toLocaleString()} ${n === 1 ? "session" : "
 export const IMPORT_COPY = {
   title: "Import your Claude Code history",
   counting: "Counting your Claude Code sessions…",
-  unreadable: (why: string) => `Kepler couldn't count your Claude Code sessions. ${why}`,
+  unreadable: (why: string) => `The app couldn't count your Claude Code sessions. ${why}`,
   tryAgain: "Try again",
   /** What the row offers, from the real counts: one line for each case. */
   offer: (found: number, recent: number): string => {
-    if (found === 0) return "Found no Claude Code sessions yet. Kepler keeps a copy of new ones.";
+    if (found === 0) return "Found no Claude Code sessions yet. The app keeps a copy of new ones.";
     const head = `Found ${sessions(found)}.`;
     if (recent === 0) return `${head} None from the last 30 days need a summary.`;
     if (recent === 1) {
@@ -126,8 +126,8 @@ export const DONE_COPY = {
   connected: (names: string, many: boolean) => `${names} ${many ? "are" : "is"} connected`,
   noneConnected: (where: string) => `No AI app is connected yet. Connect one in ${where}.`,
   noneFound: (where: string) =>
-    `Kepler didn't find any AI app on ${W.machine}. Connect one in ${where} once it's installed.`,
-  unknown: (where: string) => `Kepler couldn't check which apps are connected. ${where} shows it.`,
+    `The app didn't find any AI app on ${W.machine}. Connect one in ${where} once it's installed.`,
+  unknown: (where: string) => `The app couldn't check which apps are connected. ${where} shows it.`,
   signIn: "Sign in to Claude Code so it can write your session summaries.",
   searchReady: "Search by meaning is ready",
   searchDownloading: "Search by meaning is downloading",
@@ -138,7 +138,7 @@ export const DONE_COPY = {
 
 /** Recording that setup is over failed. Never the system's text, never a path. */
 export const SAVE_FAILURE_COPY = {
-  text: "Kepler couldn't save your settings, so setup will show again next time.",
+  text: "The app couldn't save your settings, so setup will show again next time.",
   tryAgain: "Try again",
   openFolder: "Open data folder",
   close: "Close",
