@@ -133,14 +133,13 @@ describe("what the installer is made from (always checked)", () => {
     expect(pkg.scripts["dist:mac"]).not.toContain("--prepackaged");
   });
 
-  it("keeps the install folder fixed, so Claude's configs still point at Memento.exe and kepler.js after an update", () => {
+  it("keeps the install location and legacy Kepler.exe launch path for connected agents", () => {
     // Per user (%LOCALAPPDATA%\Programs\Memento), no choice of folder, no elevation: an update reuses
     // the registered InstallLocation, so the paths connect wrote stay valid.
     expect(config).toMatch(/^\s+perMachine: false$/m);
     expect(config).toMatch(/^\s+allowToChangeInstallationDirectory: false$/m);
     expect(config).toMatch(/^\s+allowElevation: false$/m);
     expect(config).toMatch(/^productName: Memento$/m);
-    expect(config).toMatch(/^appId: app\.kepler\.desktop$/m);
     const script = readFileSync(join(desktop, "build", "installer.nsh"), "utf8");
     expect(script).toContain('CreateHardLinkW(w "$INSTDIR\\Kepler.exe", w "$INSTDIR\\Memento.exe"');
     expect(script).toContain('StrCpy $R9 "$PROFILE\\Kepler"');

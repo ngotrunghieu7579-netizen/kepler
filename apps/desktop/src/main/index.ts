@@ -138,7 +138,7 @@ function createWindow(host: HostSupervisor): BrowserWindow {
     minWidth: 820,
     minHeight: 560,
     title: "Memento",
-    // The packaged Kepler.exe already carries build/icon.ico; this also covers the dev window.
+    // The packaged Memento.exe already carries build/icon.ico; this also covers the dev window.
     icon: appIcon,
     show: false,
     backgroundColor: WINDOW_BACKGROUND,
