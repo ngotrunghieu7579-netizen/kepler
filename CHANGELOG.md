@@ -13,7 +13,8 @@ those headings into coloured tags. A tag with no section here makes no release.
 - **Memento installs its local models by itself.** The installer downloads the search model
   (about 130 MB) and the conflict-detection model (about 355 MB) from Hugging Face. If one is
   missing or damaged later, or the install was offline, the app downloads it again in the
-  background and retries every 10 minutes. The **Search model** page in Settings is gone, and
+  background and retries every 10 minutes. A download cut off by closing Memento or the installer
+  starts again cleanly instead of leaving a broken model. The **Search model** page in Settings is gone, and
   first-run setup shows search by meaning installing instead of asking you to turn it on.
 - **One conflict-detection model, on by default.** Conflict detection now uses the multilingual
   mDeBERTa model, the only tested one that handles more than English. It raised the fewest false
