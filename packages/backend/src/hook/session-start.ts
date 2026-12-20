@@ -58,7 +58,7 @@ const NOT_FOR_THE_HOOK: JobKind[] = [
 
 const text = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v : null);
 
-const MINIMAL = `# Kepler briefing\n\nKepler could not read its store just now.\n\n${SAVE_GUIDANCE}`;
+const MINIMAL = `# Memento briefing\n\nKepler could not read its store just now.\n\n${SAVE_GUIDANCE}`;
 
 /** The text for Claude Code to add to the conversation. "" means say nothing. */
 export function sessionStart(input: SessionStartInput, options: SessionStartOptions = {}): string {

@@ -49,7 +49,7 @@ vi.mock("../src/renderer/src/host", () => ({
         case "spaceScene":
           return {
             sun: { radius: 1, band: null, memoryCount: 0, sessionCount: 0, lastActiveAt: null },
-            planets: [{ projectId: "p1", name: "Kepler website", x: 4, z: 0, radius: 0.3 }],
+            planets: [{ projectId: "p1", name: "Memento website", x: 4, z: 0, radius: 0.3 }],
             moons: [],
             arcs: [],
             extent: 10,
@@ -313,7 +313,7 @@ describe("Get started", () => {
     const region = await card();
     expect(within(region).getByRole("heading", { name: "All done" })).toBeTruthy();
     expect(
-      within(region).getByText("Kepler is set up. This card goes away on its own."),
+      within(region).getByText("Memento is set up. This card goes away on its own."),
     ).toBeTruthy();
     expect(within(region).getByText("5 of 5")).toBeTruthy();
     expect(setOnboarding).not.toHaveBeenCalledWith({ checklistDismissed: true });

@@ -5,7 +5,7 @@
 //   block. electron-builder writes it only when it packs for an installer target, and `pnpm dist`
 //   packs with `--dir` and then makes the installer `--prepackaged`, which runs no pack hooks, so
 //   without this the Windows installer would ship with no feed.
-// The resources folder: <appOutDir>\resources on Windows, <appOutDir>/Kepler.app/Contents/Resources on
+// The resources folder: <appOutDir>\resources on Windows, <appOutDir>/Memento.app/Contents/Resources on
 // a Mac (the same rule as resourcesDir in packages/backend/src/platform.ts; a test keeps them equal).
 const { cpSync, existsSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");

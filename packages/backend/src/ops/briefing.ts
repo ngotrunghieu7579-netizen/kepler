@@ -17,7 +17,7 @@ export const getBriefingInput = z.object({
     .min(1)
     .optional()
     .describe(
-      "The absolute folder you are working in, when you don't know the project: Kepler finds it from the folders linked to projects",
+      "The absolute folder you are working in, when you don't know the project: Memento finds it from the folders linked to projects",
     ),
 });
 export type GetBriefingInput = z.input<typeof getBriefingInput>;

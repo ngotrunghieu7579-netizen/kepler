@@ -15,8 +15,8 @@ export class NewerSchemaError extends Error {
   constructor(found: number, newer = found > SCHEMA_VERSION) {
     super(
       newer
-        ? "Kepler was updated since this was started: restart Claude Desktop or Claude Code so it uses the new version."
-        : "Kepler's data is being updated or restored: try again in a moment.",
+        ? "Memento was updated since this was started: restart Claude Desktop or Claude Code so it uses the new version."
+        : "Memento's data is being updated or restored: try again in a moment.",
     );
     this.name = "NewerSchemaError";
     this.newer = newer;

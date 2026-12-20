@@ -58,7 +58,7 @@ export const referencesSchema = z
   .max(20)
   .optional()
   .describe(
-    "Evidence and other things this memory rests on: type memory, document, session, skill or handoff with its id; file with an absolute path (small files are copied into Kepler, large ones are referenced); url; pr as a GitHub PR URL or owner/repo#number; commit as a sha. kind defaults to supports; depends_on only for a memory",
+    "Evidence and other things this memory rests on: type memory, document, session, skill or handoff with its id; file with an absolute path (small files are copied into Memento, large ones are referenced); url; pr as a GitHub PR URL or owner/repo#number; commit as a sha. kind defaults to supports; depends_on only for a memory",
   );
 export type ReferenceInput = NonNullable<z.infer<typeof referencesSchema>>[number];
 

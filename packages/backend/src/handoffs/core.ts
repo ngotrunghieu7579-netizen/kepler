@@ -33,7 +33,7 @@ export function actor(c: Context, i: ActorInput): Identity {
     client: c.client,
     connection: c.connection,
     agent: c.desktop ? "You" : (i.agent ?? c.client),
-    platform: c.desktop ? "Kepler" : (i.platform ?? c.client),
+    platform: c.desktop ? "Memento" : (i.platform ?? c.client),
     session_id: i.session_id,
   };
 }

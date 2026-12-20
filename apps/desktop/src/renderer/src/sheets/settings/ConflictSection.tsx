@@ -34,7 +34,7 @@ export function ConflictSection() {
   return (
     <Section
       id="conflicts"
-      description="Kepler flags memories that appear to disagree. You decide which information to keep."
+      description="Memento flags memories that appear to disagree. You decide which information to keep."
     >
       <ErrorText error={state.error} />
       <Rows>
@@ -106,7 +106,7 @@ export function ConflictSection() {
         </p>
       )}
       <p className={styles.text}>
-        Model files come from Hugging Face. Kepler checks existing memories when you turn detection
+        Model files come from Hugging Face. Memento checks existing memories when you turn detection
         on.
       </p>
     </Section>

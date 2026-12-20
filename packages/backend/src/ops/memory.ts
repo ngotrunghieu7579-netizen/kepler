@@ -57,7 +57,7 @@ const TITLE_TEXT = "A short title on one line; line breaks become spaces";
 const BODY_TEXT = "The memory itself, written to make sense later on its own";
 const MEMORY_ID_TEXT = "The memory's id, from a search, list or briefing";
 const SESSION_ID_TEXT =
-  "The session this comes from, if your client knows its id; Kepler checks it exists. Claude Code sessions are found automatically";
+  "The session this comes from, if your client knows its id; Memento checks it exists. Claude Code sessions are found automatically";
 
 function assertNotSummaryKind(kind: MemoryKind | undefined): void {
   if (kind === "session_summary") {
@@ -76,14 +76,14 @@ export const saveMemoryInput = z.object({
     .max(80)
     .optional()
     .describe(
-      "Short subject name within this project, as a hint. Kepler files the memory under the existing topic with this name or an old name of it, or under the topic its meaning clearly matches; otherwise it stays loose in the asteroid belt. Saving never creates a topic.",
+      "Short subject name within this project, as a hint. Memento files the memory under the existing topic with this name or an old name of it, or under the topic its meaning clearly matches; otherwise it stays loose in the asteroid belt. Saving never creates a topic.",
     ),
   also_topics: z
     .array(z.string().trim().min(1).max(80))
     .max(10)
     .optional()
     .describe(
-      "Other existing topics this memory also belongs to, by name or old name. Kepler lists the memory there too, without copying it. Only existing topics; never creates one. Needs a home topic.",
+      "Other existing topics this memory also belongs to, by name or old name. Memento lists the memory there too, without copying it. Only existing topics; never creates one. Needs a home topic.",
     ),
   title: z.string().trim().min(1).max(200).describe(TITLE_TEXT),
   body: z.string().trim().min(1).max(20_000).describe(BODY_TEXT),

@@ -38,7 +38,7 @@ const PICKERS: Record<FolderPurpose, { title: string; network: string }> = {
   },
   export: {
     title: "Export into a folder",
-    network: "Kepler doesn't export to network folders. Pick a folder on this computer.",
+    network: "Memento doesn't export to network folders. Pick a folder on this computer.",
   },
 };
 

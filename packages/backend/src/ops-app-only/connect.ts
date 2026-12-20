@@ -544,7 +544,7 @@ const sameDir = (a: string, b: string) => {
 
 /** A file change that touches nothing but Kepler's own entries (`mcpServers.kepler`, Kepler's hooks). */
 function onlyKeplerEntries(change: Change): boolean {
-  if (change.kind !== "file") return true; // the plugin is Kepler's own (an `mcp` change is refused before)
+  if (change.kind !== "file") return true; // the plugin is Memento's own (an `mcp` change is refused before)
   if (change.raw && change.servers) {
     // A config agent's file, edited in place: the same once Kepler's entry is taken out of both.
     if (change.before === null) return false;
@@ -635,7 +635,7 @@ export function silentRepairAllowed(input: SilentRepairInput): {
       return { allowed: false, reason: `not ours: ${path}` };
   }
   if (!input.changes.every(onlyKeplerEntries))
-    return { allowed: false, reason: "the plan changes more than Kepler's entries" };
+    return { allowed: false, reason: "the plan changes more than Memento's entries" };
   return { allowed: true, reason: "ok" };
 }
 
@@ -868,7 +868,7 @@ export function createConnectRunner(opts: ConnectRunnerOptions): ConnectRunner {
     entry.step = "plan";
     emit();
     try {
-      if (!target) throw new ConnectFailure("no_runtime", "Nothing was found to run Kepler with.");
+      if (!target) throw new ConnectFailure("no_runtime", "Nothing was found to run Memento with.");
       if (client === "claude-code" && !claude)
         throw new ConnectFailure("claude_not_found", "Claude Code (claude) was not found.");
       const planOpts: PlanConnectionOptions = {
@@ -934,7 +934,7 @@ export function createConnectRunner(opts: ConnectRunnerOptions): ConnectRunner {
       const verified = await verifyOne(client, desktopConfig);
       lastVerify.set(client, verified.ok);
       if (!verified.ok)
-        throw new ConnectFailure(verified.code, `${CLIENT_NAMES[client]} can't reach Kepler.`, {
+        throw new ConnectFailure(verified.code, `${CLIENT_NAMES[client]} can't reach Memento.`, {
           detail: verified.detail,
         });
       entry.state = "connected";

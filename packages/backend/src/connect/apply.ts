@@ -205,10 +205,10 @@ export function stampOf(now: Date): string {
 /** What connecting is doing now, for the window's progress line. */
 export type ConnectStep =
   | "write_config" // "Updating Claude Desktop's settings…"
-  | "remove_old" // "Removing Kepler's old entries…"
-  | "install_plugin" // "Installing Kepler's plugin…"
-  | "remove_plugin" // "Removing Kepler's plugin…"
-  | "verify"; // "Checking that Claude Code can reach Kepler…" (ops-app-only/connect.ts)
+  | "remove_old" // "Removing Memento's old entries…"
+  | "install_plugin" // "Installing Memento's plugin…"
+  | "remove_plugin" // "Removing Memento's plugin…"
+  | "verify"; // "Checking that Claude Code can reach Memento…" (ops-app-only/connect.ts)
 
 export interface ApplyContext {
   /** Startup repair must never bind a new restricted or revoked connection. */

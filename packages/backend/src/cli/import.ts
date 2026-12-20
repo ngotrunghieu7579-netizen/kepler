@@ -66,7 +66,7 @@ export async function runImportCommand(argv: string[], deps: ImportDeps = {}): P
     if (waiting > 0) {
       out(
         `${waiting} ${waiting === 1 ? "transcript is" : "transcripts are"} still waiting to be copied ` +
-          "(another Kepler worker is busy, or a file could not be read). Run kepler import again later.\n",
+          "(another Memento worker is busy, or a file could not be read). Run kepler import again later.\n",
       );
     }
 

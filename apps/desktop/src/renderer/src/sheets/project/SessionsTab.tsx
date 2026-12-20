@@ -123,7 +123,7 @@ export function SessionsTab({
                             {s.gist ??
                               (status === "summarized"
                                 ? "The summary has no text yet."
-                                : "No summary yet. Kepler writes it in the background.")}
+                                : "No summary yet. Memento writes it in the background.")}
                           </p>
                           {saved.length > 0 && (
                             <div className={styles.savedBlock}>

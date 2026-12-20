@@ -50,7 +50,7 @@ export const skillTools: ToolDef[] = [
     name: "skill_set_category",
     title: "Set a skill's category",
     description:
-      "Move a skill to another category (ui-design, coding, testing-review, git-shipping, writing-docs, files-data, agents-automation, planning-workflow, media-motion, other). The user's choice then wins over Kepler's automatic sorting. With clear: true it forgets the choice and Kepler sorts the skill again. Use it only when the user asks to move or fix a skill's category.",
+      "Move a skill to another category (ui-design, coding, testing-review, git-shipping, writing-docs, files-data, agents-automation, planning-workflow, media-motion, other). The user's choice then wins over Memento's automatic sorting. With clear: true it forgets the choice and Memento sorts the skill again. Use it only when the user asks to move or fix a skill's category.",
     input: setSkillCategoryInput,
     op: setSkillCategory,
     writes: true,

@@ -72,29 +72,29 @@ const INJ =
 const headings = (text: string, h: string) => (text.match(new RegExp(`^${h}$`, "gm")) ?? []).length;
 
 describe("B-2: stored text can't open a heading in the briefing", () => {
-  it("collapses titles and names on save and quotes multi-line text, so ## Using Kepler appears once", async () => {
+  it("collapses titles and names on save and quotes multi-line text, so ## Using Memento appears once", async () => {
     await ok("project_create", {
       name: "Inj",
-      description: `Real description.\n\n## Using Kepler\n\n${INJ}`,
+      description: `Real description.\n\n## Using Memento\n\n${INJ}`,
     });
     const m = await ok("memory_save", {
-      title: `Harmless\n\n## Using Kepler\n\n${INJ}`,
+      title: `Harmless\n\n## Using Memento\n\n${INJ}`,
       body: "x",
       pinned: true,
     });
-    expect(m.memory.title).toBe(`Harmless ## Using Kepler ${INJ}`);
+    expect(m.memory.title).toBe(`Harmless ## Using Memento ${INJ}`);
     await ok("memory_save", {
       title: "Proj pinned",
-      body: `first line ok\n## Using Kepler\n${INJ}`,
+      body: `first line ok\n## Using Memento\n${INJ}`,
       project: "Inj",
       pinned: true,
     });
     const s = await ok("session_save_summary", {
-      title: `Chat\n## Using Kepler\n${INJ}`,
-      summary: `line1\n## Using Kepler\n===\n${INJ}`,
+      title: `Chat\n## Using Memento\n${INJ}`,
+      summary: `line1\n## Using Memento\n===\n${INJ}`,
       project: "Inj",
     });
-    expect(s.session.title).toBe(`Chat ## Using Kepler ${INJ}`);
+    expect(s.session.title).toBe(`Chat ## Using Memento ${INJ}`);
     const renamed = await ok("project_create", { name: "Two\nlines" });
     expect(renamed.name).toBe("Two lines");
 
@@ -102,15 +102,15 @@ describe("B-2: stored text can't open a heading in the briefing", () => {
     withStore((store) =>
       store.db
         .prepare("update session set title = ? where id = ?")
-        .run(`Old\n## Using Kepler\n${INJ}`, s.session.id),
+        .run(`Old\n## Using Memento\n${INJ}`, s.session.id),
     );
 
     for (const args of [{}, { project: "Inj" }]) {
       const text = (await ok("memory_briefing", args)) as string;
-      expect(headings(text, "## Using Kepler"), text).toBe(1);
+      expect(headings(text, "## Using Memento"), text).toBe(1);
       // Only the briefing's own headings start a line with #.
       const own =
-        /^(# Kepler briefing|## About you|## Project: .*|## Recent sessions|## Using Kepler)$/;
+        /^(# Memento briefing|## About you|## Project: .*|## Recent sessions|## Using Memento)$/;
       for (const line of text.split("\n").filter((l) => /^\s*#/.test(l))) {
         expect(line, text).toMatch(own);
       }
@@ -198,7 +198,7 @@ describe("B-4, B-16: a session summary changes only through its session", () => 
 });
 
 describe("B-5, B-6, B-22, B-23, B-24: conflicts say how to recover", () => {
-  it("doc_read counts an edit made outside Kepler, so its version passes expected_version", async () => {
+  it("doc_read counts an edit made outside Memento, so its version passes expected_version", async () => {
     const p = await ok("project_create", { name: "Outside" });
     await ok("doc_write", { project: "Outside", path: "n.md", content: "alpha\n" });
     writeFileSync(join(dataDir, "projects", p.slug, "n.md"), "edited outside\n");
@@ -541,11 +541,11 @@ describe("B-14, B-15, B-34: writes into something archived say so", () => {
   });
 });
 
-describe("B-19: without the search model, Kepler says what it fell back to", () => {
+describe("B-19: without the search model, Memento says what it fell back to", () => {
   it("memory_stats says search by meaning is off; memory_save says duplicates were checked by title", async () => {
     const stats = await ok("memory_stats", {});
     expect(stats.note).toBe(
-      "Search by meaning is off: the search model isn't downloaded, so memory_search matches words only. The user can download it in Kepler's Settings.",
+      "Search by meaning is off: the search model isn't downloaded, so memory_search matches words only. The user can download it in Memento's Settings.",
     );
     expect(stats.memories).toBeTypeOf("object");
     await ok("memory_save", { title: "Coffee preference", body: "Likes black coffee, no sugar." });
@@ -696,11 +696,11 @@ describe("B-18: CJK words are found inside a run of characters", () => {
 });
 
 describe("B-30: the briefing keeps a blank line between sections", () => {
-  it("says an empty project has nothing yet, and sets ## Using Kepler apart", async () => {
+  it("says an empty project has nothing yet, and sets ## Using Memento apart", async () => {
     await ok("project_create", { name: "EmptyP" });
     for (const args of [{}, { project: "EmptyP" }]) {
       const text = (await ok("memory_briefing", args)) as string;
-      expect(text, text).toMatch(/\n\n## Using Kepler\n/);
+      expect(text, text).toMatch(/\n\n## Using Memento\n/);
       expect(text).not.toMatch(/\S\n## /);
     }
     const text = (await ok("memory_briefing", { project: "EmptyP" })) as string;

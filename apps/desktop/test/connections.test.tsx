@@ -134,7 +134,7 @@ const REFERENCES: Reference[] = [
     kind: "supports",
     title: "bug.png",
     recorded: "bug.png, 68 bytes, when recorded",
-    now: { state: "current", text: "Stored in Kepler" },
+    now: { state: "current", text: "Stored in Memento" },
   }),
 ];
 
@@ -519,7 +519,7 @@ describe("ReferencePreview", () => {
 
   it("a file Kepler doesn't store is a card from its name alone", async () => {
     host.handlers.memoryAttachmentPart = () => {
-      throw new Error("This file is not stored in Kepler.");
+      throw new Error("This file is not stored in Memento.");
     };
     preview("notes.zip");
     expect(await screen.findByText("ZIP archive")).toBeTruthy();

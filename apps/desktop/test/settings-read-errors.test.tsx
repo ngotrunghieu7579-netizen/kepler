@@ -92,7 +92,7 @@ describe("a Settings page that can't read its settings says so, with Try again (
   it("Backup", async () => {
     show(<BackupSection />);
     expect((await screen.findByRole("alert")).textContent).toBe(
-      `Kepler couldn't read the backup settings. ${BUSY}`,
+      `Memento couldn't read the backup settings. ${BUSY}`,
     );
     // Not "None yet": Kepler doesn't know.
     expect(screen.queryByText("None yet.")).toBeNull();
@@ -106,7 +106,7 @@ describe("a Settings page that can't read its settings says so, with Try again (
   it("Import history", async () => {
     show(<ImportSection />);
     expect((await screen.findByRole("alert")).textContent).toBe(
-      `Kepler couldn't read the import status. ${BUSY}`,
+      `Memento couldn't read the import status. ${BUSY}`,
     );
     failing = false;
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -117,7 +117,7 @@ describe("a Settings page that can't read its settings says so, with Try again (
   it("Summaries", async () => {
     show(<SummariesSection />);
     expect((await screen.findByRole("alert")).textContent).toBe(
-      `Kepler couldn't read the summary settings. ${BUSY}`,
+      `Memento couldn't read the summary settings. ${BUSY}`,
     );
     failing = false;
     const before = called("getSummaryModel").length;

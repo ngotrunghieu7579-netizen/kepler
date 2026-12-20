@@ -130,7 +130,7 @@ describe("the status read", () => {
 
   it("a failed read is an error with Try again, never Checking… forever (CF-21)", async () => {
     fake.handlers.connectionStatus = () => {
-      throw new Error("Kepler's back end didn't answer. It may be restarting.");
+      throw new Error("Memento's back end didn't answer. It may be restarting.");
     };
     await store.refreshStatus();
     expect(store.getSnapshot()).toMatchObject({ checking: false, statusError: true, status: null });
@@ -286,7 +286,7 @@ describe("one tap, one run at a time (CF-16, CF-27)", () => {
     fake.handlers.connectAll = () => run();
     await store.connectAll();
     fake.handlers.connectRun = () => {
-      throw new Error("Kepler's back end didn't answer. It may be restarting.");
+      throw new Error("Memento's back end didn't answer. It may be restarting.");
     };
     await vi.advanceTimersByTimeAsync(2000);
     await vi.advanceTimersByTimeAsync(2000);
@@ -361,10 +361,10 @@ describe("one tap, one run at a time (CF-16, CF-27)", () => {
     // The run starts (its event arrives), then the host dies before it answers the tap.
     fake.handlers.connectAll = () => {
       fake.emit(run());
-      throw new Error("Kepler's back end didn't answer. It may be restarting.");
+      throw new Error("Memento's back end didn't answer. It may be restarting.");
     };
     fake.handlers.connectRun = () => {
-      throw new Error("Kepler's back end didn't answer. It may be restarting.");
+      throw new Error("Memento's back end didn't answer. It may be restarting.");
     };
     await store.connectAll();
     expect(store.getSnapshot().connectFailure).toBeNull();
@@ -387,7 +387,7 @@ describe("one tap, one run at a time (CF-16, CF-27)", () => {
     fake.reconnect();
     await settle();
     expect(store.getSnapshot().run?.state).toBe("done");
-    fail(new Error("Kepler's back end didn't answer. It may be restarting."));
+    fail(new Error("Memento's back end didn't answer. It may be restarting."));
     await tap;
     expect(store.getSnapshot().connectFailure).toBeNull();
     expect(store.getSnapshot().run?.clients.every((c) => c.state === "failed")).toBe(true);
@@ -420,7 +420,7 @@ describe("one tap, one run at a time (CF-16, CF-27)", () => {
     expect(store.getSnapshot().connectFailure).toEqual({ code: "dev_build", action: "none" });
     expect(JSON.stringify(store.getSnapshot())).not.toContain("raw");
     fake.handlers.connectAll = () => {
-      throw new Error("Kepler's back end didn't answer. It may be restarting.");
+      throw new Error("Memento's back end didn't answer. It may be restarting.");
     };
     await store.connectAll();
     expect(store.getSnapshot().connectFailure).toEqual({ code: "unknown", action: "try_again" });
@@ -428,7 +428,7 @@ describe("one tap, one run at a time (CF-16, CF-27)", () => {
 
   it("a tap whose answer was lost, but whose run is going, follows that run", async () => {
     fake.handlers.connectAll = () => {
-      throw new Error("Kepler's back end didn't answer. It may be restarting.");
+      throw new Error("Memento's back end didn't answer. It may be restarting.");
     };
     fake.handlers.connectRun = () => run();
     await store.connectAll();
@@ -519,7 +519,7 @@ describe("disconnect (CF-25)", () => {
   it("a disconnect past the time limit stays going until a status read answers (CF-27)", async () => {
     fake.handlers.planConnection = () => PLAN;
     fake.handlers.applyConnection = () => {
-      throw new RpcError("Kepler's back end hasn't answered yet.", "still_running");
+      throw new RpcError("Memento's back end hasn't answered yet.", "still_running");
     };
     fake.handlers.connectAll = () => run();
     await store.disconnect("claude-code");
@@ -663,7 +663,7 @@ describe("the silent repair after an update (CF-18, window side)", () => {
   it("a repair the back end is still running keeps the store busy (still_running)", async () => {
     fake.handlers.connectionStatus = outOfDate;
     fake.handlers.repairConnections = () => {
-      throw new RpcError("Kepler's back end hasn't answered yet.", "still_running");
+      throw new RpcError("Memento's back end hasn't answered yet.", "still_running");
     };
     fake.handlers.connectRun = () => run({ kind: "repair" });
     store.start();

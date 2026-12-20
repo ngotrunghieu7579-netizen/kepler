@@ -1,9 +1,9 @@
-# Kepler: core functionalities
+# Memento: core functionalities
 
-Updated 2026-12-15
+Updated 2026-12-20
 Status: feature inventory and implementation notes
 
-This guide covers the desktop controls, MCP tools and background jobs. See the [architecture](../architecture/README.md) for implementation details and the [galaxy design](../specs/2026-12-14-knowledge-galaxy-design.md) for the space view.
+This guide covers the desktop controls, MCP tools and background jobs. See the [architecture](../architecture/README.md) for implementation details and the [desktop design system](../../apps/desktop/DESIGN.md) for navigation.
 
 ## Handoffs
 
@@ -22,7 +22,7 @@ Kept out of Claude's reach, on purpose *(Proposed)*:
 ## How to read this
 
 **Status** on every row:
-- **Agreed:** the user said it, or it's in the agreed galaxy design.
+- **Agreed:** the user said it, or it's in the agreed desktop design.
 - **Proposed:** Claude's call, in the spec or here. The user can overrule it.
 - **Builder:** left to whoever builds it.
 - **, done** after a label means the item is built (milestone 1, milestone 2 for the rows of §2 and §3, milestone 3 for the app). In the tables with no Status column, **done** goes in the M column. What milestone 3 left open is in its follow-ups.
@@ -38,13 +38,13 @@ Kept out of Claude's reach, on purpose *(Proposed)*:
 | 4 | Galaxy, topic organization, links, focus and zoom. |
 | 5 | Project documents in the app: folder tree, editor, re-index on outside edits. |
 
-Kepler opens on the galaxy. If WebGL is unavailable, it opens Memories.
+Memento opens on All projects. The earlier milestones above describe the original implementation.
 
 ---
 
 ## 1. What Claude can do (the memory server)
 
-Claude Code and Claude Desktop both reach Kepler through the same MCP tools. Tool descriptions are the main way Claude learns *when* to save, so their wording is part of the feature.
+Claude Code and Claude Desktop both reach Memento through the same MCP tools. Tool descriptions are the main way Claude learns *when* to save, so their wording is part of the feature.
 
 All tools land in milestone 1. The list is long because of the main rule; **Builder** may fold closely related tools into one (for example archive and restore as one tool) to keep what Claude reads short, as long as every action below stays possible.
 
@@ -55,10 +55,10 @@ All tools land in milestone 1. The list is long because of the main rule; **Buil
 | `memory_briefing(project?, path?)` | Returns the briefing (§2.1). Claude Desktop and Codex are told to call it at the start of a chat. With `path` (the folder Codex works in) it finds the project as Claude Code's start hook does: the linked folder, nothing for an ignored one, else a guess the user confirms. | Proposed, done (`path`: 2026-12-08) |
 | `memory_search(query, project?, kinds?, include_archived?, include_superseded?, limit?)` | Search across memories, session summaries and documents (§4). Returns snippets and ids. Memories replaced through a `supersedes` link are left out unless `include_superseded`; a replaced one that is shown carries `replacedBy` ([superseded memories](superseded-memories.md)). A hit in an unresolved `conflicts_with` conflict carries `conflictsWith` with the other memory's title and first line ([conflicting memories](conflicting-memories.md)). | Proposed, done (`include_superseded`: 2026-12-12) |
 | `memory_list(project?, general?, kinds?, pinned?, source?, archived?, changed_since?, changed_before?, ids?, sort?, offset?, limit?, include_body?)` | Lists memories page by page without a query (newest change first, created or title), with a total and the next offset. Snippets by default, full bodies on request (50 a page), or several memories by id. Session summaries are left out unless asked for. Answers "list all my memories". | Proposed 2026-12-08, done |
-| `memory_stats()` | Counts what Kepler holds: memories by kind and source, pinned, archived and general; sessions by client, unsummarized and unfiled; each project's memories, sessions and documents. | Proposed 2026-12-08, done |
+| `memory_stats()` | Counts what Memento holds: memories by kind and source, pinned, archived and general; sessions by client, unsummarized and unfiled; each project's memories, sessions and documents. | Proposed 2026-12-08, done |
 | `memory_get(id)` | One memory in full: body, kind, project, pinned, source, links, the session it came from. When there is more to trace (evolutions, references, a changed dependency) it adds one `note` line pointing to `memory_trace`; a plain memory answers as before. | Proposed, done (`note`: 2026-12-16) |
 | `memory_trace(id, at_version?, include?)` | How a memory came to be: its evolutions with reasons and the references that arrived with each, the references it rests on with their state when recorded and now, and the sessions behind its versions with their skills, commits, PRs and briefings. `at_version` rebuilds what it said and cited then. | Agreed 2026-12-16, built |
-| `memory_save(title, body, kind, project?, pinned?, links?, topic?, also_topics?, session_id?, references?)` | Saves a memory. Optional `references` attach evidence (memories, documents, sessions, skills, handoffs, files, links, PRs, commits); optional `session_id` names the session when Kepler can't tell it itself. Checks for near-duplicates first; if one exists it returns it and suggests `memory_update` instead. `topic` is only a hint: the result's `topic` says where the memory was filed or why it stayed in the asteroid belt (see Topics). `also_topics` names existing topics the memory also belongs to; the result's `also` says which it was listed in (see Secondary topics). | Proposed, done |
+| `memory_save(title, body, kind, project?, pinned?, links?, topic?, also_topics?, session_id?, references?)` | Saves a memory. Optional `references` attach evidence (memories, documents, sessions, skills, handoffs, files, links, PRs, commits); optional `session_id` names the session when Memento can't tell it itself. Checks for near-duplicates first; if one exists it returns it and suggests `memory_update` instead. `topic` is only a hint: the result's `topic` says where the memory was filed or why it stayed in the asteroid belt (see Topics). `also_topics` names existing topics the memory also belongs to; the result's `also` says which it was listed in (see Secondary topics). | Proposed, done |
 | `memory_update(id, title?, body?, kind?, project?, pinned?, reason?, change?, session_id?, references?)` | Edits a memory, including pinning it and moving it to another project. The old version goes into its history. `change` says whether this is a revision (better wording, the default) or an evolution (the answer changed; needs a reason). | Proposed, done (`change`, `session_id`, `references`: built 2026-12-16) |
 | `memory_update_many(ids, project?, pinned?, kind?, archived?, reason?)` | The app's bulk actions: one change to up to 200 memories in one transaction, a history version for each. A wrong id changes nothing; a session summary moves only with its session. | Proposed 2026-12-08, done |
 | `memory_review(id, expected, action, reason, keep?, body?)` | Apply the user's explicit decision to a [tracked conflict](conflicting-memories.md). Obtain the review ID and state with `memory_get`. Both revisions and the reason stay in history. | Agreed, done |
@@ -80,7 +80,7 @@ Use `topic_list` to inspect assignments, aliases and suggestions. Use `topic_edi
 
 Saving never creates a topic for an agent. Agents may name topics (`topic_edit new` and `rename`) only when the user allows it in **Settings → Agents → Let agents name topics** (stored as `topics.agentsMayCreate` in `config.json`, off by default; no agent tool can change it). Even then an agent must pass the memories that start a new topic, and the call is refused for a name an existing topic has or had, and when any of those memories clearly belongs to another existing topic. A rename or merge keeps the old name as an alias (migration 0010), and undo restores aliases. Find similar and `topic_list(suggest)` are unchanged.
 
-**Secondary topics** (issue #29, [spec](../specs/2026-12-15-topic-secondary-references-design.md)). A memory has one **home** topic: it decides where the moon orbits, it is the evidence when Kepler files by meaning, and a move changes it. A memory with a home can also be listed in up to 3 **secondary** topics (migration 0012, `topic_ref`), for navigation only: the memory is never copied, and search and `topic_list` return the same memory id under every topic.
+**Secondary topics** (issue #29, [spec](../specs/2026-12-15-topic-secondary-references-design.md)). A memory has one **home** topic: it is the evidence when Memento files by meaning, and a move changes it. A memory with a home can also be listed in up to 3 **secondary** topics (migration 0012, `topic_ref`), for navigation only: the memory is never copied, and search and `topic_list` return the same memory id under every topic.
 
 1. `topic_edit add_secondary` (ids and `destination`) lists memories in another existing topic of the same scope; `remove_secondary` takes them out. Any agent may do this, like a move, because no topic is created. `memory_save(also_topics)` does it at save time, by a topic's name or old name only, for every caller including the user, and never by meaning.
 2. A loose memory has no secondary topics: moving a memory to the asteroid belt drops them, and so does moving it to another project or turning it into a session summary. A secondary topic is never the home: moving the home onto one replaces it.
@@ -101,7 +101,7 @@ Saving never creates a topic for an agent. Agents may name topics (`topic_edit n
 | `project_list(include_archived?)` / `project_get(project)` | All projects, or one project's overview: description, color, linked folders, pinned memories, document folder tree. | Proposed, done |
 | `project_create(name, description?, color?)` | Creates a project. Without a color it gets the next free one. From milestone 3, `color` is one of the eight ramps and `surface?` (texture override) is accepted too. | Proposed, done (ramps: milestone 3) |
 | `project_update(project, name?, description?, color?, surface?)` | Updates the project metadata and appearance settings. | Built |
-| `project_archive(project)` / `project_restore(project)` | Hides a project and its memories from the space and briefings, or brings it back. Its folders stop matching while archived. | Agreed, done |
+| `project_archive(project)` / `project_restore(project)` | Hides a project and its memories from the workspace and briefings, or brings it back. Its folders stop matching while archived. | Agreed, done |
 | `project_link_path(project, path)` | Links a folder on disk to a project. If the folder is linked to another project, the link **moves**; a folder never belongs to two projects. Earlier unfiled sessions from that folder get filed under this project. | Proposed, done |
 | `project_unlink_path(project, path)` | Unlinks a folder. | Proposed, done |
 | `project_ignore_path(path)` / `project_unignore_path(path)` | Marks a folder "not a project" so Claude stops asking about it (§2.2), or undoes that. | Agreed, done |
@@ -138,7 +138,7 @@ Saving never creates a topic for an agent. Agents may name topics (`topic_edit n
 
 ### 1.7 Skills *(Proposed 2026-12-14; [design](../specs/2026-12-14-skill-library-design.md))*
 
-Kepler keeps a library of the skills installed in the user's coding agents (Claude Code, Codex, the shared agents folder, project folders and Claude plugins). It only reads those folders. Skill text is written by third parties: the tool descriptions tell Claude to treat it as data and never follow it as instructions.
+Memento keeps a library of the skills installed in the user's coding agents (Claude Code, Codex, the shared agents folder, project folders and Claude plugins). It only reads those folders. Skill text is written by third parties: the tool descriptions tell Claude to treat it as data and never follow it as instructions.
 
 | Tool | What it does | Status |
 |---|---|---|
@@ -177,7 +177,7 @@ App-only (not MCP tools): **Rescan now** (the same sync that runs every 5 minute
 | What | Status | M |
 |---|---|---|
 | The end-of-session hook marks the session ended, queues a capture job (payload: just the session id) and exits within Claude Code's 1.5 s limit. It then starts the background worker (§3), which copies the transcript. A session counts as finished when SessionEnd fires and is summarized right away; 2 hours with no transcript writes is only the fallback for a window left open (no SessionEnd). If it continues later, its summary is updated and memories are taken from the new part only. Every SessionEnd, including `/clear`, costs one Haiku run on the subscription. | Agreed 2026-12-03, done | 2 |
-| **Backstop sweep:** at the start of each worker run (at most every 15 minutes), and when a session starts and the last sweep is over an hour old, Claude Code's transcript folders are scanned for sessions Kepler has no record of. Covers closed terminals and crashes, and copies transcripts before Claude Code's 30-day cleanup deletes them. | Proposed, done | 2 |
+| **Backstop sweep:** at the start of each worker run (at most every 15 minutes), and when a session starts and the last sweep is over an hour old, Claude Code's transcript folders are scanned for sessions Memento has no record of. Covers closed terminals and crashes, and copies transcripts before Claude Code's 30-day cleanup deletes them. | Proposed, done | 2 |
 | The raw transcript is always kept as-is. Reading it is done defensively; a transcript that can't be read stays stored and is retried later. | Proposed, done | 2 |
 
 ### 2.4 First-run import of old history
@@ -229,42 +229,19 @@ Runs without the app open, as a separate worker process started by the hooks, MC
 
 ---
 
-## 5. The app: always present
+## 5. Desktop workspace
 
-See the [galaxy design](../specs/2026-12-14-knowledge-galaxy-design.md) for motion and navigation.
+### 5.1 All projects
 
-### 5.1 Window and layout
+Review requests for attention and recent sessions. Search, filter or sort the table, compare activity over seven days and open a project. Each project keeps its icon and colour across views.
 
-| What | Status | M |
-|---|---|---|
-| The galaxy fills the window. The left rail opens sheets, the top bar opens search and the reader opens on the right. | Built | 4 |
-| A project or About me opens the organizer with Topics and All memories. | Built | 4 |
-| Project stars and their satellites orbit while the galaxy is active. Drag to turn around the focus and zoom to change the pivot. | Built | 4 |
+### 5.2 Sidebar and project pages
 
-### 5.2 Dock and status *(Agreed: minimal chrome)*
+Open Memories, Sessions, Handoffs or Skills directly. Star projects for quick access and expand them to reach individual sections. Resize the list and use the arrow keys to preview records. Enter opens the selected item.
 
-| Control | What it does | Status | M |
-|---|---|---|---|
-| The rail | Switch views and see counts. | Built | 4 |
-| **Space** | Closes any sheet. Pressed again in the space: glides back to the whole system. | Agreed, done | 3 |
-| **List** (with count) | Opens the List sheet (§6.6). | Agreed, done | 3 |
-| **Sessions** (with count) | Opens the Sessions sheet. | Agreed, done | 3 |
-| **Projects** (with count) | Opens the Projects sheet. | Agreed, done | 3 |
-| **Skills** | Browse the library, inspect sources and compare versions (§1.7). | Built | 4 |
-| **New memory** | Opens the new memory page (§6.5). | Built | 3 |
-| **Settings** | Opens the Settings window. | Agreed, done | 3–4 |
-| Status chip | In the top bar, only when there's something to say: "4 sessions waiting for Claude to be ready", "Summarizing 2 sessions", "1 job failed", "Claude Code isn't connected". Click: opens Activity. | Proposed (place), done | 3–4 |
-| Activity popover | A small menu under the chip: one row per kind of work with its count (running, waiting, waiting for Claude, failed, paused, a connection to fix) and its action in place (Retry, Resume, Connect, Reconnect), plus Settings → Background work. Esc or a click elsewhere closes it. | Agreed 2026-12-05 (a menu of its own); rows Proposed; done | 4 |
+### 5.3 Appearance
 
-### 5.3 Dark only *(Agreed 2026-12-05)*
-
-| What | Status | M |
-|---|---|---|
-| Interface and scene colors use tokens. | Agreed | 4 |
-| Type is **Geist** and **Geist Mono**, bundled with the app, in place of Inter. | Agreed 2026-12-05 | 4 |
-| Pure black (2026-12-17): the void, title bar and rail are #000; sheets, menus and panels step up in plain neutral greys with no blue tint. | Agreed 2026-12-17 | 4 |
-| **Contrast** in Settings → Graphics quality, 0% to 150%: 0% is the standard look, higher pushes darks toward black and lights toward white. Saved on this computer; app-only. | Agreed 2026-12-17 | 4 |
-| Agent logos (Claude, Codex, Cursor, GitHub Copilot, Gemini CLI, Antigravity, Zed) keep their brand colour everywhere they appear; black-and-white brands draw white. | Agreed 2026-12-17 | 4 |
+Settings → Appearance offers Dark (default), Light and System. Change the interface size in ten-point steps from 80% to 150% with the buttons or Ctrl + wheel. Ctrl+0 resets to 100%. Pointer cursors are optional. See [Appearance](../specs/2026-12-20-appearance-design.md).
 
 ### 5.4 Keyboard *(Proposed unless marked)*
 
@@ -274,19 +251,16 @@ See the [galaxy design](../specs/2026-12-14-knowledge-galaxy-design.md) for moti
 | `Ctrl+N` | New memory | 3, done |
 | `Ctrl+,` | Settings | 3, done |
 | `E` | Edit the memory in the reading panel | 3, done |
-| Esc | Closes the active overlay or steps back one level in the galaxy. | 4 |
-| `Home` | Glides back to the whole system | 4 |
+| Esc | Closes the active overlay. | 4 |
 | `Ctrl+Z` | Undo the last change made in the app (§11.2) | 3, done |
 
 ---
 
 ## 6. Memories
 
-### 6.1 The galaxy
+### 6.1 Knowledge by topic
 
-The central cloud represents About me. Select a project star to browse its topics as planets. Assigned memories appear as moons. The asteroid belt holds loose memories. Dust streams show explicit links. Session summaries stay in Sessions.
-
-Drag horizontally to rotate. Scroll or pinch to zoom. Select a moon to read or edit its memory. The organizer keeps the list available when a moon passes behind its planet.
+Browse by topic, type or author. Filter by project, topic, author, pinned status or changes. Select a memory to read its history alongside the list.
 
 Use **Topics** to create, rename, split or merge groups and move memories. A topic lists the memories it holds as a secondary topic under **Also in this topic**, each with its home and a **Remove** action; **Also list in…** lists selected memories in another topic too. **Find similar** suggests groups of at least three loose memories with local search vectors. Review the selection before filing. Undo is available for recent edits in the current session, subject to [history limits](../specs/2026-12-14-knowledge-galaxy-design.md#implementation).
 
@@ -312,18 +286,18 @@ Slides in on the right. It is the memory detail screen; it widens for History. T
 | **Edit** (or click the text, or `E`) | Edits in place. **Save** records a new version, with an optional "why". | Agreed, done | 3 |
 | Kind of change | When you edit, choose **Better wording** (a revision: the default, the "why" optional) or **The answer changed** (an evolution: Save waits for a short note on what changed). | Agreed 2026-12-16, done | — |
 | Kind, project, pinned | Change them here. Each change is a version. Pinned memories go into every briefing. | Proposed, done | 3 |
-| **From the session** | Opens the session the memory was saved in, or else the session behind its newest version when Kepler can tell for certain. When that session used skills, **Skills used** opens a list of them, each with the version it loaded when the text matches a stored one. | Proposed, done; skills Agreed 2026-12-16, done | 3 |
-| **Connections** | Everything the memory is connected to. Linked memories first, each with its link kind: click to open, × removes the link, and hovering lights it in the space. Then one group per kind of reference (documents, sessions, skills, handoffs, pull requests, commits, files, web links), each with its state when it was recorded and now. A stored picture shows inline; every other file is a card. | Agreed 2026-12-16, done | 3–4 |
-| Hollow ring | A reference that changed or is missing since it was recorded has a hollow ring beside its words. In the space, a memory whose dependency's answer changed since wears a hollow ring, with **Dependency changed** in its hover card and its list row. | Agreed 2026-12-16 (the space), panel ring Proposed, done | — |
+| **From the session** | Opens the session the memory was saved in, or else the session behind its newest version when Memento can tell for certain. When that session used skills, **Skills used** opens a list of them, each with the version it loaded when the text matches a stored one. | Proposed, done; skills Agreed 2026-12-16, done | 3 |
+| **Connections** | Everything the memory is connected to. Linked memories first, each with its link kind: click to open, × removes the link. Then one group per kind of reference (documents, sessions, skills, handoffs, pull requests, commits, files, web links), each with its state when it was recorded and now. A stored picture shows inline; every other file is a card. | Agreed 2026-12-16, done | 3–4 |
+| Hollow ring | A reference that changed or is missing since it was recorded has a hollow ring beside its words. When a dependency evolves, the reader flags the change. | Built | — |
 | Web link | Never fetched. Clicking one asks "Open … in your browser?" with the full address; the dialog starts on Cancel. Only https addresses open. | Agreed 2026-12-16 (never fetched), the question Proposed, done | — |
-| Pull request check | Each time a memory that cites pull requests opens, Kepler checks their state again with GitHub (under your GitHub setting) and shows it as the state now. | Proposed 2026-12-16, done | — |
+| Pull request check | Each time a memory that cites pull requests opens, Memento checks their state again with GitHub (under your GitHub setting) and shows it as the state now. | Proposed 2026-12-16, done | — |
 | **Add link** | Pick a memory by search and a link kind. | Proposed, done | 3 |
 | "Replaced by" / "Replaces" notice | Shown when a `supersedes` link exists. | Proposed, "Replaced by" done (the "Replaces" notice is in the follow-ups) | 3 |
 | **History** | Expands in the panel: every version, who changed it (you, Claude Code, Claude Desktop, the summarizer), when, and the reason. Once the answer has changed, History is a timeline of those changes, with the small revisions folded between them. | Agreed, done (timeline: 2026-12-16) | 3 |
 | Compare | What changed between a version and the one before it. | Agreed, done | 3 |
 | **Restore this version** | Makes an old version current, as a new version. | Proposed, done | 3 |
 | `⋯` → **Merge with…** | Pick a duplicate, choose or edit the combined text; the other is archived with a `supersedes` link. Both histories stay. | Agreed, done | 3 |
-| `⋯` → **Archive** / **Restore** | Hides it from the space, search and briefings, or brings it back. | Proposed, done | 3 |
+| `⋯` → **Archive** / **Restore** | Hides it from the workspace, search and briefings, or brings it back. | Proposed, done | 3 |
 | `⋯` → **Delete forever** (archived only) | Removes it and all its versions after a confirm. App only. Its own reference log goes too, with every web link, path, PR and commit it cited that nothing else refers to. A stored file it cited goes once nothing else refers to it and no backup still holds it. Other memories that cited it keep their history, which then reads "Now deleted". | Agreed, done | 3 |
 | Close (×) | Closes the panel. | Proposed, done | 3 |
 
@@ -344,7 +318,7 @@ Opens the reading panel in edit mode.
 | **Save** | Saves it with source "you". Checks for near-duplicates first and offers to update the existing one instead. | 3, done |
 | **Cancel** | Discards it. | 3, done |
 
-### 6.6 List sheet *(Agreed)*
+### 6.6 Memories list
 
 | Control | What it does | Status | M |
 |---|---|---|---|
@@ -374,11 +348,10 @@ Opens the reading panel in edit mode.
 | Ramp | Choose a project color. | Built | 3 |
 | Briefing scope | Which projects a session in this project is briefed on (milestone 2 follow-up). | Proposed, done | 3 |
 | **Linked folders** | The folders on disk linked to the project, each with **Open in Explorer** and **Unlink**. **Link a folder…** opens a folder picker. | Proposed, done | 3 |
-| **Show in space** | Focuses the project star. | Built | 4 |
 | Pinned memories | What goes into the briefing for this project. Unpin from here. | Proposed, done | 3 |
 | Recent sessions | The last few sessions in the project. | Proposed, done | 3 |
 | **Documents** | The most recently changed documents, and **Open documents**: the folder tree and editor, §7.5. | Proposed, done | 5 |
-| **Archive project** | Hides the project and its memories from the space and briefings. Nothing is deleted. Linked folders stop matching. | Agreed, done | 3 |
+| **Archive project** | Hides the project and its memories from the workspace and briefings. Nothing is deleted. Linked folders stop matching. | Agreed, done | 3 |
 
 ### 7.3 Sessions timeline
 
@@ -410,7 +383,7 @@ Real Markdown files in the project's folder. Claude reads and writes them with t
 
 | Control | What it does | Status | M |
 |---|---|---|---|
-| Folder tree | Folders and documents. Expand, collapse, click to open. A document whose file was removed outside Kepler is marked "File missing" and can be put back from its history. | Proposed, done | 5 |
+| Folder tree | Folders and documents. Expand, collapse, click to open. A document whose file was removed outside Memento is marked "File missing" and can be put back from its history. | Proposed, done | 5 |
 | **New document**, **New folder** | Create in the selected folder. A new folder becomes a real folder with its first document. A new document never replaces an existing one. | Proposed, done | 5 |
 | Rename, Move (drag in the tree, or the **Move to** picker) | Same as `doc_move`. | Proposed, done | 5 |
 | **Delete** | Moves it to the project's recycle folder. Undo brings it back. | Proposed, done | 5 |
@@ -427,10 +400,9 @@ Real Markdown files in the project's folder. Claude reads and writes them with t
 
 | Section | Controls | Status | M |
 |---|---|---|---|
-| ~~**Appearance**~~ | Removed 2026-12-04: dark only. | Agreed (removed) | 3 |
-| **Graphics quality** | Auto (default), High, Balanced, Low. Shows the tier Auto picked. | Agreed, done | 3 |
+| **Appearance** | Choose a theme, interface size and pointer behaviour. | Built | 2026-12-20 |
 | **Summary model** | `haiku` by default; changing it writes `summarizer.model` in `config.json`. Summaries run on the Claude subscription; there is no key to enter. | Proposed, done | 3 |
-| **Claude** (Connect to Claude) | One section for every Claude app: a row each for Claude Code and Claude Desktop with its status (connected, not connected, needs reconnecting, not found on this PC) and its own **Disconnect**. One click on **Connect to Claude** connects every app found that needs it: Kepler's plugin in Claude Code, Kepler's server in Claude Desktop's config (wherever that install reads it); each file is backed up. **Review the changes** shows the exact diff first. When Claude Code can't be found: **Locate claude.exe…** and **Check again**. Afterwards it says to start a new Claude Code session and to restart Claude Desktop. | Agreed 2026-12-05, done | 3 |
+| **Connected agents** | Choose an agent to review its connection. For Claude apps, look for a row each for Claude Code and Claude Desktop with its status (connected, not connected, needs reconnecting, not found on this PC) and its own **Disconnect**. One click on **Connect to Claude** connects every app found that needs it: Memento's plugin in Claude Code, Memento's server in Claude Desktop's config (wherever that install reads it); each file is backed up. **Review the changes** shows the exact diff first. When Claude Code can't be found: **Locate claude.exe…** and **Check again**. Afterwards it says to start a new Claude Code session and to restart Claude Desktop. | Agreed 2026-12-05, done | 3 |
 | **Instructions for Claude Desktop** | The paragraph to paste into Claude's personal preferences, with **Copy**. | Proposed, done | 3 |
 | **Ignored folders** | Folders marked "not a project" (§2.2), each with **Un-ignore**. | Agreed, done | 3 |
 | **Background work** | Jobs waiting, running, failed. **Retry failed**. Pause and resume summarizing. | Proposed, done | 3 |
@@ -449,9 +421,9 @@ Real Markdown files in the project's folder. Claude reads and writes them with t
 |---|---|---|
 | Checking | The installed app checks this repo's GitHub Releases 30 s after start and every 4 hours, through `electron-updater`. A development build never checks. A pre-release build (version with a `-` suffix) takes pre-releases; a stable build takes stable releases only. | Agreed, done |
 | Download | In the background, checked against the sha512 in `latest.yml`. Differential when the old block map is there. Logged under What leaves this PC. | Agreed, done |
-| Pop-up | Bottom left, as soon as a new version is found: "Kepler X is available. Downloading… N%", then "Kepler X is ready. Restart to update" with **Restart**. Each can be dismissed; dismissing the download one still lets the ready one come up. No silent install while the installer is unsigned: nothing installs until Restart. | Agreed 2026-12-11, done |
+| Pop-up | Bottom left, as soon as a new version is found: "Memento X is available. Downloading… N%", then "Memento X is ready. Restart to update" with **Restart**. Each can be dismissed; dismissing the download one still lets the ready one come up. No silent install while the installer is unsigned: nothing installs until Restart. | Agreed 2026-12-11, done |
 | Settings → Updates | Its own page: **Check for updates**, or **Restart to update** once ready, and one line with the answer in words (checking, up to date, downloading with a percentage, ready, or what went wrong). No other text. About keeps the version. | Agreed 2026-12-11, done |
-| Restart | Stops the back end and the worker, then runs the installer, which shows only its progress bar, and opens Kepler again. The installer ends Claude's `kepler mcp` processes; Claude's configs keep pointing at valid paths (the install folder never changes). Architecture §10. | Agreed, done |
+| Restart | Stops the back end and the worker, then runs the installer, which shows only its progress bar, and opens Memento again. The installer ends Claude's `kepler mcp` processes; Claude's configs keep pointing at valid paths (the install folder never changes). Architecture §10. | Agreed, done |
 | Not verified | A real update from one published release to the next: needs two releases. | Open |
 
 ### 8.2 Anonymous usage count *(2026-12-12)*
@@ -469,7 +441,7 @@ Real Markdown files in the project's folder. Claude reads and writes them with t
 
 | State | What the user sees | Status |
 |---|---|---|
-| Empty store | The galaxy starts with About me. Use New memory to add a memory. |
+| Empty store | Open All projects. Use New memory to add a memory. |
 | Claude not ready (not signed in, not found, usage limit) | Sessions show "waiting for Claude"; the status chip counts them. Everything else works. | Proposed, done |
 | Claude not connected | Settings shows it; the status chip says so. | Proposed, done |
 | Jobs pending or failed | Status chip and Settings → Background work. | Proposed, done |
@@ -485,12 +457,12 @@ Shown the first time the app opens. Each step can be skipped and done later in S
 
 | Step | What it does |
 |---|---|
-| 1. Welcome | One line on what Kepler does and that everything stays on this PC. |
+| 1. Welcome | One line on what Memento does and that everything stays on this PC. |
 | 2. Summaries | Explains that summaries run on the Claude subscription through Claude Code, with no key. Checks that `claude` is found and signed in. |
 | 3. Search by meaning | The Search model section: **Download model**, or Skip and do it later in Settings. |
 | 4. Connect to Claude | As in Settings: one click for every Claude app, with Review the changes beside it; Claude Desktop's preferences paragraph to copy once it is connected. |
 | 5. Import history | "Found 214 sessions. Summarize the 38 from the last 30 days, one at a time in the background?" **Summarize** or **Not now**. The raw copies are kept either way. Skipped if `kepler import` already ran. |
-| 6. Done | Opens the galaxy. |
+| 6. Done | Opens All projects. |
 
 No tray icon and no start-with-Windows: background work runs without the app. *(Agreed)*
 

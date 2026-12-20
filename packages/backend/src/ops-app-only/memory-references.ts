@@ -50,7 +50,7 @@ export function memoryAttachmentPart(store: Store, raw: MemoryAttachmentPartInpu
     .get(attachmentId, memoryId) as { mime: string } | undefined;
   const file = join(storage(store.dataDir), attachmentId);
   if (!row || !existsSync(file))
-    throw new KeplerError("not_found", "This file is not stored in Kepler.");
+    throw new KeplerError("not_found", "This file is not stored in Memento.");
   const fd = openSync(file, "r");
   try {
     const size = fstatSync(fd).size;

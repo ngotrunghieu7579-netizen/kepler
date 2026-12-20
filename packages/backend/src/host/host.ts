@@ -435,7 +435,7 @@ const methods: MethodTable = {
   // Every failure of these calls arrives as a code and one plain sentence; the detail is logged.
   planConnection: ({ store, connect }, p) =>
     asConnectCall(store.dataDir, "plan", () => {
-      if (!connect) throw new ConnectFailure("no_runtime", "No Kepler.exe or Node.js was found.");
+      if (!connect) throw new ConnectFailure("no_runtime", "No Memento.exe or Node.js was found.");
       return planConnection({ ...connectInput.parse(p), ...connect, dataDir: store.dataDir });
     }),
   applyConnection: ({ store }, p) =>

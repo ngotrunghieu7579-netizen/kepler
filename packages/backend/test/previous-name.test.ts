@@ -172,12 +172,12 @@ describe("migrating the data folder from Loom to Kepler", () => {
     mkdirSync(join(kepler, ".git"), { recursive: true });
     mkdirSync(join(kepler, "apps"));
     writeFileSync(join(kepler, "package.json"), "{}\n");
-    mkdirSync(join(kepler, "logs")); // Kepler's own, beside the project's
+    mkdirSync(join(kepler, "logs")); // Memento's own, beside the project's
 
     const failure = migrateLegacyDataDir({ dataDir: kepler, home });
     await expect(failure).rejects.toBeInstanceOf(NotKeplersFolderError);
     await expect(failure).rejects.toThrow(
-      /already holds files that aren't Kepler's \(\.git, apps, package\.json\)/,
+      /already holds files that aren't Memento's \(\.git, apps, package\.json\)/,
     );
     await expect(failure).rejects.toThrow(/Your Loom data is untouched/);
 

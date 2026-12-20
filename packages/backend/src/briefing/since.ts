@@ -38,7 +38,7 @@ export function buildSinceNote(store: Store, { projectId, since }: SinceOptions)
   if (memories.length === 0 && summaries.length === 0) return "";
 
   const out = [
-    `# Kepler: new since this session was last active (${since.slice(0, 16).replace("T", " ")} UTC)`,
+    `# Memento: new since this session was last active (${since.slice(0, 16).replace("T", " ")} UTC)`,
     "",
   ];
   if (memories.length > 0) {

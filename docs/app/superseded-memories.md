@@ -4,7 +4,7 @@
 
 ## Conflict policy
 
-Kepler keeps both. When Claude Code, Claude Desktop or Codex learns a fact that replaces an older one, it saves the new memory and links it to the old one with `supersedes` (the summarizer does this too). Nothing is overwritten and nothing is archived automatically. "Newer" means "the memory that holds the `supersedes` link", not the latest timestamp: a later save with no link does not hide anything.
+Memento keeps both. When Claude Code, Claude Desktop or Codex learns a fact that replaces an older one, it saves the new memory and links it to the old one with `supersedes` (the summarizer does this too). Nothing is overwritten and nothing is archived automatically. "Newer" means "the memory that holds the `supersedes` link", not the latest timestamp: a later save with no link does not hide anything.
 
 ## The rule
 

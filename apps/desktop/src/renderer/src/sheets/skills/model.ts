@@ -26,7 +26,7 @@ export const AGENT_NAME: Record<string, string> = {
 };
 
 export const SORTED_BY: Record<string, string> = {
-  model: "Sorted by Kepler",
+  model: "Sorted by Memento",
   haiku: "Sorted by Claude Haiku",
   user: "Chosen by you",
 };

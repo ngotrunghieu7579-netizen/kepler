@@ -31,6 +31,10 @@ test("search, edit with history, every sheet, dark mode, quit: no console errors
 
   app = await _electron.launch({ executablePath: ELECTRON, args: [APP_DIR], env: box.env });
   const page = await app.firstWindow();
+  await expect(page).toHaveTitle("Memento");
+  const workspace = page.getByRole("button", { name: "Memento workspace" });
+  await expect(workspace).toContainText("Memento");
+  await expect(workspace.locator("svg").first()).toBeVisible();
   const errors: string[] = [];
   page.on("console", (message) => {
     if (message.type() !== "error") return;

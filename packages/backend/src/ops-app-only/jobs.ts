@@ -73,9 +73,9 @@ interface Counts {
 }
 
 export const CMD_REASON =
-  "Kepler can't run Claude Code installed as a .cmd file: show Kepler where claude.exe is.";
+  "Memento can't run Claude Code installed as a .cmd file: show Memento where claude.exe is.";
 export const UNKNOWN_REASON =
-  "Something went wrong that Kepler can't describe: the full error is in worker.log in the logs folder.";
+  "Something went wrong that Memento can't describe: the full error is in worker.log in the logs folder.";
 
 /**
  * What Settings → Background work shows for a failed job (G-17): one plain sentence per kind of
@@ -89,7 +89,7 @@ const REASONS: [RegExp, string][] = [
   [/saved nothing/i, "Claude finished but saved no summary."],
   [
     /could not start claude|claude was not found|KEPLER_CLAUDE_BIN/i,
-    "Kepler couldn't start Claude Code.",
+    "Memento couldn't start Claude Code.",
   ],
   [
     /transcript (not found|is empty|has no readable lines)|could not read the transcript/i,
@@ -105,7 +105,7 @@ const REASONS: [RegExp, string][] = [
     /\.onnx\b|onnxruntime|model_quantized|tokenizer\.json|search model|embedding model/i,
     "The search model is missing or damaged: download it again under Search model.",
   ],
-  [/has no sessionId|no kepler script/i, "Kepler made this job without what it needs to run."],
+  [/has no sessionId|no kepler script/i, "Memento made this job without what it needs to run."],
 ];
 
 export function plainReason(error: string | null): string {

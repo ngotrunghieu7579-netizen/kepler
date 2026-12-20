@@ -413,7 +413,7 @@ function Browser({
   // ---- What there is to say instead of rows ----
   let empty: { title?: string; text: string } | null = null;
   if (sessions.isError) {
-    empty = { text: `Couldn't reach Kepler's back end. ${sessions.error.message}` };
+    empty = { text: `Couldn't reach Memento's back end. ${sessions.error.message}` };
   } else if (sessions.isPending) empty = { text: "Loading sessions…" };
   else if (base.length === 0) {
     empty = archived

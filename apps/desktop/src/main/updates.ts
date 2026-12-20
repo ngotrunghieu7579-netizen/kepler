@@ -101,7 +101,7 @@ export function startUpdates(
     };
     updater.on("update-available", (info) => {
       if (mode === "install")
-        appendLog(dataDir, "network.log", `update download start: Kepler ${info.version}`);
+        appendLog(dataDir, "network.log", `update download start: Memento ${info.version}`);
       apply({ type: "available", version: info.version });
     });
     updater.on("update-not-available", () =>
@@ -109,7 +109,7 @@ export function startUpdates(
     );
     updater.on("download-progress", (p) => apply({ type: "progress", percent: p.percent }));
     updater.on("update-downloaded", (info) => {
-      appendLog(dataDir, "network.log", `update download done: Kepler ${info.version}`);
+      appendLog(dataDir, "network.log", `update download done: Memento ${info.version}`);
       apply({ type: "downloaded", version: info.version });
     });
     updater.on("error", (error, message) => {
@@ -151,7 +151,7 @@ export function startUpdates(
     apply({ type: "restart" });
     clearInterval(timer);
     timer = undefined;
-    log(`restart to install Kepler ${version}`);
+    log(`restart to install Memento ${version}`);
     // The back end first: it ends the worker it may have started and closes the database. Claude's
     // own `Kepler.exe ... kepler mcp` processes are ended by the installer (it stops every process
     // running from the install folder before it removes anything); see docs/architecture §6.

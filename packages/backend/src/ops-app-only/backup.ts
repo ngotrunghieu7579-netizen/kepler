@@ -222,14 +222,14 @@ function checkBackupFile(file: string): number {
     if (version > SCHEMA_VERSION) {
       throw new KeplerError(
         "invalid",
-        "This backup was made by a newer Kepler: update Kepler first, then restore it.",
+        "This backup was made by a newer Memento: update Memento first, then restore it.",
       );
     }
     const hasMemory = db
       .prepare("select 1 from sqlite_master where type = 'table' and name = 'memory'")
       .get();
     if (version < 1 || !hasMemory) {
-      throw new KeplerError("invalid", "This file is not a Kepler backup.");
+      throw new KeplerError("invalid", "This file is not a Memento backup.");
     }
     const check = db.pragma("quick_check", { simple: true });
     if (check !== "ok") {
@@ -271,7 +271,7 @@ async function copyOver(file: string, live: string): Promise<void> {
     if (attempt >= COPY_TRIES) {
       throw new KeplerError(
         "conflict",
-        "Kepler's data is in use by another process. Close Claude Desktop and Claude Code sessions, then try again. Nothing was changed.",
+        "Memento's data is in use by another process. Close Claude Desktop and Claude Code sessions, then try again. Nothing was changed.",
       );
     }
     await sleep(COPY_WAIT_MS);
@@ -324,7 +324,7 @@ function backupInFolder(dataDir: string, path: string): string {
   ) {
     throw new KeplerError(
       "invalid",
-      "Choose one of the backups Kepler made, in its backups folder.",
+      "Choose one of the backups Memento made, in its backups folder.",
     );
   }
   if (!existsSync(file)) throw new KeplerError("not_found", "That backup no longer exists.");
@@ -332,7 +332,7 @@ function backupInFolder(dataDir: string, path: string): string {
 }
 
 const IN_USE =
-  "Kepler's data file is in use by another program. Close Claude Desktop and Claude Code, then try again. Nothing was changed.";
+  "Memento's data file is in use by another program. Close Claude Desktop and Claude Code, then try again. Nothing was changed.";
 
 /** What a file-system error during a restore says to a person; the raw text is never shown. */
 function restoreFailure(error: unknown): KeplerError {
@@ -370,12 +370,12 @@ function rollbackFailed(names: string[], mainBack: boolean): KeplerError {
   if (!mainBack) {
     return new KeplerError(
       "failed",
-      `The backup couldn't be restored, and Kepler couldn't put your data file back. Your memories are safe in Kepler's data folder as ${first}${names.length > 1 ? " (with its -wal and -shm files)" : ""}. Quit Kepler, delete kepler.db-wal and kepler.db-shm if they are there (they belong to the copy, and would be read into your data), then rename ${first} to kepler.db, replacing any kepler.db there, and its -wal and -shm files the same way.`,
+      `The backup couldn't be restored, and Memento couldn't put your data file back. Your memories are safe in Memento's data folder as ${first}${names.length > 1 ? " (with its -wal and -shm files)" : ""}. Quit Memento, delete kepler.db-wal and kepler.db-shm if they are there (they belong to the copy, and would be read into your data), then rename ${first} to kepler.db, replacing any kepler.db there, and its -wal and -shm files the same way.`,
     );
   }
   return new KeplerError(
     "failed",
-    `The backup couldn't be restored. Your data file is back as kepler.db, but Kepler couldn't put back ${names.join(" and ")} beside it, which holds its latest changes. Quit Kepler, then rename ${names.map((n) => `${n} to kepler.db${n.slice(n.lastIndexOf("-"))}`).join(" and ")}.`,
+    `The backup couldn't be restored. Your data file is back as kepler.db, but Memento couldn't put back ${names.join(" and ")} beside it, which holds its latest changes. Quit Memento, then rename ${names.map((n) => `${n} to kepler.db${n.slice(n.lastIndexOf("-"))}`).join(" and ")}.`,
   );
 }
 

@@ -15,7 +15,7 @@ export const SUMMARIES_COPY = {
   setByHand: "set by hand",
   /** As the back end does (B-M2): it tries again by itself after a wait; Retry starts them now. */
   waiting: (sessions: string) => `${sessions} waiting. Sign in to Claude Code, then retry.`,
-  waitingHint: "Kepler also tries again by itself within a few hours. Retry starts them now.",
+  waitingHint: "Memento also tries again by itself within a few hours. Retry starts them now.",
   locateTitle: "Claude Code location",
   locateButton: ACTION_LABELS.locate_claude,
 };
@@ -88,8 +88,8 @@ export const TOPIC_COPY = {
 export const BACKUP_COPY = {
   /** What a backup leaves out: the one thing nobody should count on it for. */
   excludes: "They do not include project documents or transcripts.",
-  dailyHint: "Kepler creates one backup each day.",
-  keepHint: "When a new backup exceeds this limit, Kepler removes the oldest one.",
+  dailyHint: "Memento creates one backup each day.",
+  keepHint: "When a new backup exceeds this limit, Memento removes the oldest one.",
   backedUp: "Backed up.",
   backupStillRunning:
     "This backup may still be running. When it's done, it shows in the list below.",
@@ -100,7 +100,7 @@ export const BACKUP_COPY = {
   restoreStillRunning:
     "The restore is taking long and may still be running. Check the backups list in a few minutes: when it's done, the backup of what you had before is at the top.",
   restoreAsk:
-    "Your memories, projects and sessions go back to how they were then. Kepler backs up what you have now first, so you can come back to it.",
+    "Your memories, projects and sessions go back to how they were then. Memento backs up what you have now first, so you can come back to it.",
   exportTitle: "Export everything",
   exportHint:
     "One Markdown file for each memory, and one file with everything, in a folder you choose.",
@@ -111,7 +111,7 @@ export const BACKUP_COPY = {
 export const OUTBOUND_COPY = {
   handoffs: {
     title: "Pull request status",
-    help: "When you browse Handoffs, Kepler checks linked PRs on GitHub using the owner, repository and PR number. Turn this off in Handoff permissions.",
+    help: "When you browse Handoffs, Memento checks linked PRs on GitHub using the owner, repository and PR number. Turn this off in Handoff permissions.",
   },
   summaries: {
     title: "Summaries",

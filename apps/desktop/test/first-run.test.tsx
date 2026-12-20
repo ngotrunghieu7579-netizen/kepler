@@ -94,7 +94,7 @@ function serve() {
     claudeStatus: () => claude,
     importStatus: () => imported,
     getSummaryModel: () => ({ model: "haiku", choices: ["haiku", "sonnet"] }),
-    desktopInstructions: () => "I keep my memory in Kepler.",
+    desktopInstructions: () => "I keep my memory in Memento.",
     connectionStatus: () => {
       const client = (present: boolean, state: JobStatus["claudeCode"]) => ({
         present,
@@ -622,7 +622,7 @@ describe("Connect your AI apps", () => {
       expect(step.getByRole("button", { name: "Copy" }).hasAttribute("disabled")).toBe(false),
     );
     await user.click(step.getByRole("button", { name: "Copy" }));
-    expect(copy).toHaveBeenCalledWith("I keep my memory in Kepler.");
+    expect(copy).toHaveBeenCalledWith("I keep my memory in Memento.");
   });
 
   it("AgentsSection keeps its own heading and wording in Settings", async () => {
@@ -885,7 +885,7 @@ describe("Make it smarter: Import your Claude Code history", () => {
     renderApp();
     await goTo(user, CONNECT);
     host.handlers.importStatus = () => {
-      throw new Error("Kepler's back end didn't answer. It may be restarting.");
+      throw new Error("Memento's back end didn't answer. It may be restarting.");
     };
     client.removeQueries({ queryKey: ["importStatus"] });
     await goOn(user);

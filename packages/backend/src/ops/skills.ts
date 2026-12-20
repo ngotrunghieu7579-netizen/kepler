@@ -54,7 +54,7 @@ export const listSkillsInput = z.object({
   include_removed: z
     .boolean()
     .default(false)
-    .describe("Also skills no longer installed in any agent (Kepler keeps them)"),
+    .describe("Also skills no longer installed in any agent (Memento keeps them)"),
   include_archived: z.boolean().default(false).describe("Also archived skills"),
   limit: z.number().int().min(1).max(200).default(50).describe("How many skills, at most 200"),
   offset: z.number().int().min(0).default(0).describe("Skip this many, for the next page"),
@@ -93,7 +93,7 @@ export const setSkillCategoryInput = z.object({
   clear: z
     .boolean()
     .default(false)
-    .describe("true: forget the chosen category and let Kepler sort the skill again"),
+    .describe("true: forget the chosen category and let Memento sort the skill again"),
 });
 export type SetSkillCategoryInput = z.input<typeof setSkillCategoryInput>;
 

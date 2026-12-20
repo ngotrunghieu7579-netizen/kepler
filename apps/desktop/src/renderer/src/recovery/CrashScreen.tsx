@@ -67,7 +67,7 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, { error
     if (this.state.error) {
       return (
         <CrashScreen
-          title="Something in Kepler's window went wrong."
+          title="Something in Memento's window went wrong."
           detail={this.state.error.message.slice(0, 300)}
         />
       );

@@ -227,8 +227,8 @@ function Missing({ project, path }: { project: string; path: string }) {
   return (
     <div className={styles.missing}>
       <p className={styles.state}>
-        This document's file is gone from the project's folder: something outside Kepler removed or
-        renamed it. Kepler still has its text and history.
+        This document's file is gone from the project's folder: something outside Memento removed or
+        renamed it. Memento still has its text and history.
       </p>
       <div className={controls.row}>
         <button

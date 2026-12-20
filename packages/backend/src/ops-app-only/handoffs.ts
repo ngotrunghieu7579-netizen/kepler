@@ -85,7 +85,7 @@ function desktopContext(store: Store): Context {
     store,
     refresh: () => desktopContext(store),
     hours: policy.hours,
-    client: "Kepler",
+    client: "Memento",
     connection: "desktop",
     desktop: true,
     allows: () => true,

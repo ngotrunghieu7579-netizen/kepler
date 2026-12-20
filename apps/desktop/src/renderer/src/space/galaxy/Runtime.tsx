@@ -10,7 +10,7 @@ export function ContextWatch({ dispatch }: { dispatch: Dispatch<Action> }) {
     const el = gl.domElement;
     const lost = (event: Event) => {
       event.preventDefault();
-      console.warn("[space] the WebGL context was lost; Kepler shows the List until it is back.");
+      console.warn("[space] the WebGL context was lost; Memento shows the List until it is back.");
       dispatch({ type: "spaceStopped" });
     };
     const restored = () => dispatch({ type: "spaceRestored", show: false });

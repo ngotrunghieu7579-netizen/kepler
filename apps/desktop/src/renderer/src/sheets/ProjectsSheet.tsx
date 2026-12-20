@@ -197,7 +197,7 @@ function ProjectRoute() {
       <div className={styles.body} role="tabpanel" id={panelId} aria-labelledby={tabId(view)}>
         {loadError ? (
           <p className={styles.empty} role="alert">
-            {`Couldn't reach Kepler's back end. ${loadError.message}`}
+            {`Couldn't reach Memento's back end. ${loadError.message}`}
           </p>
         ) : projects.isPending || memories.isPending || sessions.isPending ? (
           <p role="status" className={styles.empty}>

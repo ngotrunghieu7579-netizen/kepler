@@ -48,7 +48,7 @@ let paths: AppPaths;
 try {
   paths = resolvePaths();
 } catch (error) {
-  dialog.showErrorBox("Kepler can't start", (error as Error).message);
+  dialog.showErrorBox("Memento can't start", (error as Error).message);
   app.exit(1);
   throw error;
 }
@@ -57,7 +57,8 @@ process.env.KEPLER_DATA_DIR = paths.dataDir;
 // installed app on its real folder; per data folder in a development build and for an installed
 // app on another KEPLER_DATA_DIR (A-M4).
 const profile = instanceProfileDir({ packaged: !dev, dataDir: paths.dataDir, home: homedir() });
-if (profile) app.setPath("userData", profile);
+// Keep the existing Chromium profile and single-instance lock across the display-name change.
+app.setPath("userData", profile ?? join(app.getPath("appData"), "Kepler"));
 
 // One Kepler per data folder: a second launch on the same folder hands off to the open window;
 // one on another folder never does (it would show the other folder's data).
@@ -136,8 +137,8 @@ function createWindow(host: HostSupervisor): BrowserWindow {
     height: 760,
     minWidth: 820,
     minHeight: 560,
-    title: "All projects",
-    // The packaged Kepler.exe already carries build/icon.ico; this also covers the dev window.
+    title: "Memento",
+    // The packaged Memento.exe already carries build/icon.ico; this also covers the dev window.
     icon: appIcon,
     show: false,
     backgroundColor: WINDOW_BACKGROUND,
@@ -192,7 +193,7 @@ app.whenReady().then(async () => {
   try {
     await moveLegacyData(paths.hostEntry, paths.dataDir);
   } catch (error) {
-    dialog.showErrorBox("Kepler can't open its data", (error as Error).message);
+    dialog.showErrorBox("Memento can't open its data", (error as Error).message);
     app.exit(1);
     return;
   }
@@ -287,7 +288,7 @@ app.whenReady().then(async () => {
     if (win) loadApp(win);
   });
 
-  log.write(`[main] Kepler ${app.getVersion()} starting`);
+  log.write(`[main] Memento ${app.getVersion()} starting`);
   const supervisor = superviseHost(paths.hostEntry, paths.dataDir, {
     log,
     stillInstalling: () => isFreshInstall(backendWrittenAt(paths.hostEntry), Date.now()),

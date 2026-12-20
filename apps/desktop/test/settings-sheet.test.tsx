@@ -75,7 +75,7 @@ function serve() {
     importStatus: () => IMPORT,
     getSummaryModel: () => ({ model: "haiku", choices: ["haiku", "sonnet"] }),
     setSummaryModel: (p) => ({ model: p.model, choices: ["haiku", "sonnet"] }),
-    desktopInstructions: () => "I keep my memory in Kepler.",
+    desktopInstructions: () => "I keep my memory in Memento.",
     listIgnoredPaths: () => [{ path: String.raw`C:\Temp\scratch`, createdAt: IMPORT.lastSweepAt }],
     unignorePath: () => undefined,
     listBackups: () => backups,
@@ -600,7 +600,7 @@ describe("Backup while a long call runs (fix round 1)", () => {
   it("when even the long limit runs out, it says the restore is still running while the host says so, not that it failed (G-26)", async () => {
     host.handlers.restoreBackup = () => {
       throw new RpcError(
-        "Kepler's back end hasn't answered yet. It may still be working.",
+        "Memento's back end hasn't answered yet. It may still be working.",
         "still_running",
       );
     };
@@ -625,7 +625,7 @@ describe("Backup while a long call runs (fix round 1)", () => {
   it("Back up now, Export and Summarize older sessions say they may still be running after the long limit", async () => {
     const stillRunning = () => {
       throw new RpcError(
-        "Kepler's back end hasn't answered yet. It may still be working.",
+        "Memento's back end hasn't answered yet. It may still be working.",
         "still_running",
       );
     };
@@ -656,7 +656,7 @@ describe("Backup while a long call runs (fix round 1)", () => {
   it("Scan now says it may still be running after the long limit (M2)", async () => {
     host.handlers.scanNow = () => {
       throw new RpcError(
-        "Kepler's back end hasn't answered yet. It may still be working.",
+        "Memento's back end hasn't answered yet. It may still be working.",
         "still_running",
       );
     };
@@ -780,7 +780,7 @@ describe("no code in Settings", () => {
         await new Promise((resolve) => setTimeout(resolve, 60));
       });
       expect(page.querySelectorAll("pre, code"), `${s.title}: <pre> or <code>`).toHaveLength(0);
-      expect(page.textContent ?? "", `${s.title}: a Kepler path, file or command`).not.toMatch(
+      expect(page.textContent ?? "", `${s.title}: a Memento path, file or command`).not.toMatch(
         KEPLER_PATH,
       );
     }

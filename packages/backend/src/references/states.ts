@@ -338,7 +338,7 @@ function attachment(
         type: "file",
         title: a.filename,
         recorded,
-        now: stored ? now("current", "Stored in Kepler") : now("missing", "Removed from Kepler"),
+        now: stored ? now("current", "Stored in Memento") : now("missing", "Removed from Memento"),
       };
     }
     default: {

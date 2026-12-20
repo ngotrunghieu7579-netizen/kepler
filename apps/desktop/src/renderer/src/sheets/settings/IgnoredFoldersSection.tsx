@@ -40,7 +40,7 @@ export function IgnoredFoldersSection() {
   return (
     <Section
       id="ignored-folders"
-      description="Kepler skips these folders when suggesting projects. Remove a folder from this list to allow suggestions again."
+      description="Memento skips these folders when suggesting projects. Remove a folder from this list to allow suggestions again."
     >
       {ignored.isSuccess && paths.length === 0 && (
         <p className={styles.empty}>{IGNORED_COPY.empty}</p>

@@ -99,7 +99,7 @@ export const projectTools: ToolDef[] = [
     name: "project_ignore_path",
     title: "Ignore a folder",
     description:
-      "Use this when the user says a folder isn't a project: sessions started there stay general and Kepler stops suggesting a project for it.",
+      "Use this when the user says a folder isn't a project: sessions started there stay general and Memento stops suggesting a project for it.",
     input: ignoreInput,
     op: ignorePath,
     writes: true,
@@ -117,7 +117,7 @@ export const projectTools: ToolDef[] = [
     name: "project_list_ignored_paths",
     title: "List ignored folders",
     description:
-      "List the folders the user said are not projects, oldest first, with when each was ignored. Check it before suggesting a project for a folder, or when the user asks which folders Kepler leaves alone.",
+      "List the folders the user said are not projects, oldest first, with when each was ignored. Check it before suggesting a project for a folder, or when the user asks which folders Memento leaves alone.",
     input: listIgnoredInput,
     op: listIgnoredPaths,
     writes: false,

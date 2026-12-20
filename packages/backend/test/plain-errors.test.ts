@@ -79,7 +79,7 @@ describe("the host sends a code and a plain sentence (A-I3)", () => {
     const host = createHost(freshStore());
     const r = fail(await host.handle({ id: 1, method: "noSuchMethod" as "countAll", params: {} }));
     expect(r.code).toBe("failed");
-    expect(r.error).toBe("Something went wrong. The details are in Kepler's log.");
+    expect(r.error).toBe("Something went wrong. The details are in Memento's log.");
     host.close();
   });
 

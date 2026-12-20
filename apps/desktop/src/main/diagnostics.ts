@@ -72,8 +72,8 @@ export function diagnosticsText(input: DiagnosticsInput): string {
       ? `failed (${input.host.problem.kind})${input.host.problem.detail ? `: ${redact(input.host.problem.detail)}` : ""}`
       : input.host.status;
   const lines = [
-    "Kepler diagnostics",
-    `Kepler version: ${input.version}${input.packaged ? "" : " (development build)"}`,
+    "Memento diagnostics",
+    `Memento version: ${input.version}${input.packaged ? "" : " (development build)"}`,
     `Windows version: ${input.osRelease ?? release()}`,
     `Back end: ${host}`,
   ];

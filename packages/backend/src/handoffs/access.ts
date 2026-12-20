@@ -115,7 +115,7 @@ function read(dataDir: string, onPending?: (file: string) => void): Stored {
   // Never expose a parse error containing a grant path or credential material.
   throw new KeplerError(
     "denied",
-    "Kepler can't read Handoff permissions. Access is blocked until the settings are repaired.",
+    "Memento can't read Handoff permissions. Access is blocked until the settings are repaired.",
   );
 }
 
@@ -266,7 +266,7 @@ export function accessFor(dataDir: string, env: Record<string, string | undefine
     const match = state.connections.findIndex((c) => c.digest === digest);
     if (match >= 0) return visible(state).connections[match] as Connection;
   }
-  throw new KeplerError("denied", "Reconnect this client in Kepler to use Handoffs.");
+  throw new KeplerError("denied", "Reconnect this client in Memento to use Handoffs.");
 }
 
 /** Config previews, command output and logs may include a whole JSON or TOML entry. */
