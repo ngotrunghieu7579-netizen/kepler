@@ -19,6 +19,9 @@ export function hostEnv(
   const env: Record<string, string | undefined> = { ...base, KEPLER_DATA_DIR: dataDir };
   if (packaged) env.KEPLER_APP_EXE = appExe;
   else delete env.KEPLER_APP_EXE;
+  // The installed app downloads the search and detection models by itself when they are missing.
+  // A development run does only when asked (KEPLER_AUTO_MODELS=1), so no test pulls 485 MB.
+  if (packaged && base.KEPLER_AUTO_MODELS === undefined) env.KEPLER_AUTO_MODELS = "1";
   const devChecks = !packaged && (base.KEPLER_CAPTURE_DIR || base.KEPLER_WAIT_FOR);
   // A blank value counts as unset: the back end would ignore it and look for the real `claude`.
   if (devChecks && !base.KEPLER_CLAUDE_BIN?.trim()) env.KEPLER_CLAUDE_BIN = noClaude(dataDir);

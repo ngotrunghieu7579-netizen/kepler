@@ -406,7 +406,7 @@ Real Markdown files in the project's folder. Claude reads and writes them with t
 | **Instructions for Claude Desktop** | The paragraph to paste into Claude's personal preferences, with **Copy**. | Proposed, done | 3 |
 | **Ignored folders** | Folders marked "not a project" (§2.2), each with **Un-ignore**. | Agreed, done | 3 |
 | **Background work** | Jobs waiting, running, failed. **Retry failed**. Pause and resume summarizing. | Proposed, done | 3 |
-| **Search model** | Whether the local search model is downloaded, missing or damaged, and **Download model** (about 130 MB, from Hugging Face, logged under What leaves this PC). Without it search matches words only and new memories wait to be indexed. Added 2026-12-08: the installed app had no way to download it. | Proposed, done | 3 |
+| ~~Search model~~ | Removed 2026-12-20: the installer downloads the search and detection models, and the app downloads any that are missing or damaged by itself (logged under What leaves this PC). Without the search model search matches words only and new memories wait to be indexed. | Agreed, done | 3 |
 | **Import history** | When the last sweep ran; how many sessions are imported and how many summarized. **Summarize older sessions** shows the count, then runs (the same as `kepler import`). **Scan now**. | Agreed (import), controls Proposed, done | 3 |
 | **Data folder** | Where it is, **Open in Explorer**, **Move…** (moves the data and reconnects Claude). | Proposed, done except **Move…** | 3 (Move… deferred to the M3 follow-ups) |
 | **Backup and export** | Daily backup on or off, how many to keep. **Back up now**. **Restore from backup…** (after a confirm; the current state is backed up first). **Export everything** as Markdown and JSON. | Proposed, done | 3 |
@@ -459,7 +459,7 @@ Shown the first time the app opens. Each step can be skipped and done later in S
 |---|---|
 | 1. Welcome | One line on what Memento does and that everything stays on this PC. |
 | 2. Summaries | Explains that summaries run on the Claude subscription through Claude Code, with no key. Checks that `claude` is found and signed in. |
-| 3. Search by meaning | The Search model section: **Download model**, or Skip and do it later in Settings. |
+| 3. Search by meaning | A status line: the model installing by itself (progress), Ready, or waiting to download. Nothing to turn on. |
 | 4. Connect to Claude | As in Settings: one click for every Claude app, with Review the changes beside it; Claude Desktop's preferences paragraph to copy once it is connected. |
 | 5. Import history | "Found 214 sessions. Summarize the 38 from the last 30 days, one at a time in the background?" **Summarize** or **Not now**. The raw copies are kept either way. Skipped if `kepler import` already ran. |
 | 6. Done | Opens All projects. |

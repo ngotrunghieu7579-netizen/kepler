@@ -215,7 +215,6 @@ describe("the Settings sheet", () => {
       "appearance",
       "summaries",
       "background-work",
-      "search-model",
       "conflicts",
       "desktop-instructions",
       "ignored-folders",

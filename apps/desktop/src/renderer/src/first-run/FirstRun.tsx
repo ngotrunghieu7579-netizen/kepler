@@ -137,8 +137,9 @@ function useSmarter(run: FirstRunState, status: ConnectionStatus | null): Smarte
   const refresh = useRefreshSettings();
   const download = useHostMutation("downloadModel");
   const cancel = useHostMutation("cancelModelDownload");
-  const progress = useModelDownloadProgress(download.isPending);
   const model = useModelStatus();
+  // The host installs the model by itself: watch for its download until the model is there.
+  const progress = useModelDownloadProgress(download.isPending || model.data !== "ok");
   const backlog = useHostMutation("importBacklog");
   const imported = useImportStatus();
   const [job, setJob] = useState<ImportJob | null>(null);
@@ -682,27 +683,18 @@ function Job({
   );
 }
 
+/**
+ * Search by meaning, as a status: the host installs the model by itself (no switch to turn on), so
+ * this shows it downloading, ready, or waiting to try again.
+ */
 function SearchOption({ smarter }: { smarter: Smarter }) {
-  const refresh = useRefreshSettings();
-  const { download, cancel, progress } = smarter;
+  const { progress } = smarter;
   const ready = searchReady(smarter);
   const running = searchRunning(smarter);
   const loaded = progress.data?.loaded ?? 0;
   const total = progress.data?.total ?? 0;
   return (
-    <Option
-      title={SEARCH_COPY.title}
-      checked={ready || running}
-      locked={ready || cancel.isPending}
-      text={SEARCH_COPY.text}
-      onToggle={() => {
-        if (running) {
-          cancel.mutate({}, { onSettled: () => refresh("modelStatus", "modelDownloadProgress") });
-          return;
-        }
-        download.mutate({}, { onSettled: () => refresh("modelStatus", "jobStatus", "outbound") });
-      }}
-    >
+    <Option title={SEARCH_COPY.title} checked locked text={SEARCH_COPY.text} onToggle={() => {}}>
       {ready ? (
         <Job share={1} tick status={SEARCH_COPY.ready} />
       ) : running ? (
@@ -714,11 +706,9 @@ function SearchOption({ smarter }: { smarter: Smarter }) {
             </>
           )}
         </Job>
+      ) : smarter.model.data !== undefined ? (
+        <Job share={null} status={SEARCH_COPY.waiting} />
       ) : null}
-      <ErrorText
-        error={running ? null : (download.error ?? cancel.error)}
-        stillRunning={SEARCH_COPY.stillRunning}
-      />
     </Option>
   );
 }
@@ -877,7 +867,7 @@ function Done({
   if (searchReady(smarter)) lines.push({ done: true, text: DONE_COPY.searchReady });
   else if (searchRunning(smarter)) lines.push({ done: true, text: DONE_COPY.searchDownloading });
   else if (smarter.model.data !== undefined)
-    lines.push({ done: false, text: DONE_COPY.searchOff(inSettings("search-model")) });
+    lines.push({ done: false, text: DONE_COPY.searchWaiting });
   if (smarter.importOn) {
     if (importQueued(smarter)) lines.push({ done: true, text: DONE_COPY.importQueued });
     else if ((smarter.imported.data?.backlog ?? 0) > 0)

@@ -23,6 +23,8 @@
 ;    pages when `--updated`, customInstallMode below skips the install-mode page, and the Finish
 ;    page below skips itself and opens Memento again. Installing by hand
 ;    keeps the Finish page with "Run Memento".
+; 5. A fresh install downloads the local search and detection models before the Finish page
+;    (customInstall), so the app opens with them; the app installs any that are still missing.
 ;
 ; No labels and no Var declarations: the macros may be inserted more than once (customFinishPage,
 ; which defines functions, only once: the installer's page list). $R8 and $R9 are saved and put
@@ -214,4 +216,19 @@
     ${EndIf}
   ${EndIf}
   Pop $0
+
+  ; The local models (the search model, about 130 MB, and the detection model, about 355 MB) download
+  ; now, from Hugging Face, so Memento has them on first launch: `kepler model install` prints a line
+  ; per step into the installer's details. Not on an update: an update keeps the models, and the app
+  ; puts back any that are missing. Best effort: offline, the app downloads them itself when it opens.
+  ${IfNot} ${isUpdated}
+  ${AndIf} ${FileExists} "$INSTDIR\resources\kepler\kepler.js"
+    Push $0
+    DetailPrint "Downloading Memento's local search and detection models"
+    System::Call 'Kernel32::SetEnvironmentVariable(t "ELECTRON_RUN_AS_NODE", t "1")i'
+    nsExec::ExecToLog `"$INSTDIR\Memento.exe" "$INSTDIR\resources\kepler\kepler.js" model install`
+    Pop $0 ; the exit code: 1 means the app finishes the download itself
+    System::Call 'Kernel32::SetEnvironmentVariable(t "ELECTRON_RUN_AS_NODE", t "")i'
+    Pop $0
+  ${EndIf}
 !macroend

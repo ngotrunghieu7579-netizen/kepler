@@ -1,8 +1,16 @@
-// `kepler model download [--yes] [--force]` and `kepler model status`.
+// `kepler model download [--yes] [--force]`, `kepler model status` and `kepler model install`.
 import { createInterface } from "node:readline/promises";
+import {
+  DEFAULT_DETECTOR,
+  type Detector,
+  download as downloadDetectorModel,
+  present as presentDetector,
+} from "../contradictions/model.js";
 import { resolveDataDir } from "../db/paths.js";
 import { startDetachedWorker } from "../hook/session-end.js";
 import {
+  type DownloadOptions,
+  downloadErrorSentence,
   downloadModel,
   MODEL_APPROX_MB,
   MODEL_ID,
@@ -11,6 +19,10 @@ import {
   removeModelFiles,
   verifyModel,
 } from "./model.js";
+
+const MB = 1024 * 1024;
+/** Rough size of the detection model's download (mDeBERTa v3 base XNLI, q8). */
+const DETECTOR_APPROX_MB = 355;
 
 export interface ModelCommandDeps {
   download?: (dataDir: string) => Promise<unknown>;
@@ -88,4 +100,66 @@ export async function runModelCommand(
   startWorker(process.argv[1] as string);
   out("Embedding of waiting memories has started in the background.\n");
   return 0;
+}
+
+export interface InstallCommandDeps {
+  download?: (dataDir: string, options?: DownloadOptions) => Promise<void>;
+  downloadDetector?: (dataDir: string, choice: Detector) => Promise<void>;
+  dataDir?: string;
+  out?: (text: string) => void;
+}
+
+/**
+ * `kepler model install`: what the Windows installer runs after copying the files, so Memento's
+ * local models are there on first launch. Downloads the search model and the detection model if
+ * either is missing or damaged, without asking, printing a line per step (the installer shows them).
+ * Never touches the database: the app turns detection on when it opens. Best effort: the app
+ * installs whatever is still missing by itself, so a failure here (offline) only answers 1.
+ */
+export async function runModelInstall({
+  download = downloadModel,
+  downloadDetector = downloadDetectorModel,
+  dataDir = resolveDataDir(),
+  out = (t) => process.stdout.write(t),
+}: InstallCommandDeps = {}): Promise<number> {
+  let failed = false;
+  const health = verifyModel(dataDir);
+  if (health === "ok") out("The search model is already installed.\n");
+  else {
+    out(`Downloading the search model (about ${MODEL_APPROX_MB} MB) from Hugging Face\n`);
+    if (health === "corrupt") removeModelFiles(dataDir);
+    let shown = -1;
+    try {
+      await download(dataDir, {
+        onProgress: ({ loaded, total }) => {
+          const tenth = total > 0 ? Math.floor((loaded / total) * 10) : -1;
+          if (tenth <= shown) return;
+          shown = tenth;
+          out(`  ${Math.floor(loaded / MB)} MB of ${Math.ceil(total / MB)} MB\n`);
+        },
+      });
+      if (verifyModel(dataDir) !== "ok") throw new Error("the files don't check out");
+      out("The search model is installed.\n");
+    } catch (error) {
+      removeModelFiles(dataDir); // a cut-off download would pass as whole next time
+      failed = true;
+      out(`The search model didn't download: ${downloadErrorSentence(error)}\n`);
+    }
+  }
+  if (presentDetector(dataDir, DEFAULT_DETECTOR))
+    out("The detection model is already installed.\n");
+  else {
+    out(`Downloading the detection model (about ${DETECTOR_APPROX_MB} MB) from Hugging Face\n`);
+    try {
+      await downloadDetector(dataDir, DEFAULT_DETECTOR);
+      out("The detection model is installed.\n");
+    } catch (error) {
+      failed = true;
+      out(
+        `The detection model didn't download: ${error instanceof Error ? error.message : String(error)}\n`,
+      );
+    }
+  }
+  if (failed) out("Memento will finish the download by itself when it opens.\n");
+  return failed ? 1 : 0;
 }

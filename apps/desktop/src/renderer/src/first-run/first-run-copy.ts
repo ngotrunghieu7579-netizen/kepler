@@ -77,13 +77,15 @@ const MB = 1024 * 1024;
 /** Make it smarter: Search by meaning. */
 export const SEARCH_COPY = {
   title: "Search by meaning",
-  text: "Finds memories by what they mean, not only by their words. One download, about 130 MB.",
+  text: "Finds memories by what they mean, not only by their words. Memento installs it by itself, about 130 MB from Hugging Face.",
   /** Said once when the download starts; its numbers follow, not read out as they change. */
   downloading: "Downloading",
   /** The numbers after the bar: "40 of 130 MB". */
   progress: (loaded: number, total: number) =>
     `${Math.floor(loaded / MB)} of ${Math.ceil(total / MB)} MB`,
   ready: "Ready",
+  /** Not there yet and not downloading: the app tries again by itself. */
+  waiting: "Waiting to download",
   stillRunning: "The download is taking a while. It goes on in the background.",
 } as const;
 
@@ -131,7 +133,7 @@ export const DONE_COPY = {
   signIn: "Sign in to Claude Code so it can write your session summaries.",
   searchReady: "Search by meaning is ready",
   searchDownloading: "Search by meaning is downloading",
-  searchOff: (where: string) => `Search by meaning is off. Turn it on in ${where}.`,
+  searchWaiting: "Search by meaning installs by itself once Memento can reach Hugging Face",
   importQueued: "Your recent Claude Code sessions are being summarized",
   importOff: (where: string) => `Your Claude Code history isn't imported. Import it in ${where}.`,
 } as const;

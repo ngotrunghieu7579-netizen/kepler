@@ -8,6 +8,19 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ## Unreleased
 
+### Changed
+
+- **Memento installs its local models by itself.** The installer downloads the search model
+  (about 130 MB) and the conflict-detection model (about 355 MB) from Hugging Face. If one is
+  missing or damaged later, or the install was offline, the app downloads it again in the
+  background and retries every 10 minutes. The **Search model** page in Settings is gone, and
+  first-run setup shows search by meaning installing instead of asking you to turn it on.
+- **One conflict-detection model, on by default.** Conflict detection now uses the multilingual
+  mDeBERTa model, which covers the most languages and scored best of the evaluated models. It
+  turns on by itself once the models are installed. Settings → Conflict detection keeps
+  **Turn off** and **Turn on**, and an earlier Turn off is respected. Libraries that used the
+  English-only model move to the multilingual one, and their memories are checked again.
+
 ## 0.1.0-beta-1 (2026-12-20)
 
 **First release under the Memento name.** Memento continues Kepler with a new desktop icon and a workspace built around projects. Existing libraries stay in place. If you use Kepler, install this beta manually. Earlier versions may skip it in update checks.

@@ -39,23 +39,6 @@ export const BACKGROUND_COPY = {
   pausedHelp: "Paused. Copying and indexing go on.",
 };
 
-export const SEARCH_MODEL_COPY = {
-  title: "Search by meaning",
-  checking: "Checking the model…",
-  state: {
-    ok: "Downloaded",
-    missing: "Not downloaded",
-    corrupt: "Damaged",
-  },
-  size: ". About 130 MB",
-  starting: "Starting the download…",
-  progress: (loaded: number, total: number) => `Downloading ${loaded} of ${total} MB.`,
-  canLeave: "You can leave this page.",
-  done: "Downloaded.",
-  stillRunning:
-    "The download is taking a while. It goes on in the background: check back here later.",
-};
-
 export const DESKTOP_COPY = {
   title: "Preferences text",
   help: "Paste into Claude Desktop's preferences",

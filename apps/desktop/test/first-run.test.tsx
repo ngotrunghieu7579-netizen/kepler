@@ -681,7 +681,7 @@ describe("the Claude Code summaries line on the Connect step", () => {
 });
 
 describe("Make it smarter: Search by meaning", () => {
-  it("is off until turned on; on starts the download, which ends Ready", async () => {
+  it("installs by itself: no switch to turn on, and waits while the model isn't there yet", async () => {
     const user = userEvent.setup();
     renderApp();
     await goTo(user, SMARTER);
@@ -689,26 +689,23 @@ describe("Make it smarter: Search by meaning", () => {
       (await setup()).getByText("Both run in the background. You can carry on while they work."),
     ).toBeTruthy();
     const toggle = await switchFor("Search by meaning");
-    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("false"));
-    await user.click(toggle);
-    expect(called("downloadModel")).toHaveLength(1);
-    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
-    expect((await (await setup()).findByRole("status")).textContent).toBe("Ready");
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
     expect(toggle.getAttribute("aria-disabled")).toBe("true");
-  });
-
-  it("shows on and Ready at once when the model is already there", async () => {
-    model = "ok";
-    const user = userEvent.setup();
-    renderApp();
-    await goTo(user, SMARTER);
-    const toggle = await switchFor("Search by meaning");
-    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
+    expect(await (await setup()).findByText("Waiting to download")).toBeTruthy();
     await user.click(toggle);
     expect(called("downloadModel")).toHaveLength(0);
   });
 
-  it("shows the download's numbers, and turning it off cancels the download", async () => {
+  it("shows Ready at once when the model is already there", async () => {
+    model = "ok";
+    const user = userEvent.setup();
+    renderApp();
+    await goTo(user, SMARTER);
+    await switchFor("Search by meaning");
+    expect(await (await setup()).findByText("Ready")).toBeTruthy();
+  });
+
+  it("shows the host's download numbers, and the last step says it is downloading", async () => {
     host.handlers.modelDownloadProgress = () => ({
       running: true,
       loaded: 40 * 1024 * 1024,
@@ -717,23 +714,12 @@ describe("Make it smarter: Search by meaning", () => {
     const user = userEvent.setup();
     renderApp();
     await goTo(user, SMARTER);
-    const toggle = await switchFor("Search by meaning");
-    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
     expect(await (await setup()).findByText("40 of 130 MB")).toBeTruthy();
-    await user.click(toggle);
-    expect(called("cancelModelDownload")).toHaveLength(1);
-  });
-
-  it("never blocks Next while the download runs, and the last step says it is downloading", async () => {
-    host.handlers.downloadModel = () => new Promise(() => {});
-    const user = userEvent.setup();
-    renderApp();
-    await goTo(user, SMARTER);
-    await user.click(await switchFor("Search by meaning"));
     await user.click((await setup()).getByRole("button", { name: "Next" }));
     const step = await setup();
     await at(DONE);
     expect(await step.findByText("Search by meaning is downloading")).toBeTruthy();
+    expect(called("cancelModelDownload")).toHaveLength(0);
   });
 });
 
@@ -951,7 +937,7 @@ describe("You're all set, built from the real status (CF-12, CF-35)", () => {
     await waitFor(() =>
       expect(items()).toEqual([
         "No AI app is connected yet. Connect one in Settings, under Connected agents.",
-        "Search by meaning is off. Turn it on in Settings, under Search model.",
+        "Search by meaning installs by itself once Memento can reach Hugging Face",
         "Your Claude Code history isn't imported. Import it in Settings, under Import history.",
       ]),
     );
