@@ -2,6 +2,8 @@
 
 ## 2026-12-20
 
+**Agreed.** The desktop product is now Memento. Retain the existing Kepler data directory, Electron identity, CLI and environment variables for compatibility. All projects replaces the galaxy as the starting view. See the [desktop guide](../apps/desktop/DESIGN.md).
+
 **Agreed.** Settings includes Appearance with light mode and adjustable interface zoom, including Ctrl + mouse wheel. This supersedes the dark-only decision.
 [Appearance](specs/2026-12-20-appearance-design.md) describes the controls and defaults.
 

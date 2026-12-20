@@ -1,6 +1,6 @@
 ---
-name: "Kepler desktop"
-description: "Projects, knowledge and handoffs in a dark desktop workspace."
+name: "Memento desktop"
+description: "Projects, knowledge and handoffs in a desktop workspace with dark and light themes."
 colors:
   sheet: "#181818"
   side: "#060606"
@@ -133,7 +133,7 @@ components:
     padding: "8px"
 ---
 
-# Kepler desktop design system
+# Memento desktop design system
 
 ## Overview
 
@@ -143,7 +143,9 @@ All projects opens on a table of projects, activity, counts and last session dat
 
 ## Colors
 
-The sidebar uses #060606 and the inset workspace uses #0f0f0f. Dark grouped rows use #171717. Active views use #212121. Keep selected rows neutral and pair status with a label or distinct glyph. Use indigo for primary actions and enabled switches. The disabled state of a control is distinct from an available switch in the off position.
+Dark is the default. Light uses cool neutral surfaces and darker foregrounds. System follows the operating system. Test both themes at 80%, 100% and 150%, including the narrow Settings tab strip. See [Appearance](../../docs/specs/2026-12-20-appearance-design.md).
+
+In Dark, the sidebar uses #060606 and the inset workspace uses #0f0f0f. Dark grouped rows use #171717. Active views use #212121. Keep selected rows neutral and pair status with a label or distinct glyph. Use indigo for primary actions and enabled switches. The disabled state of a control is distinct from an available switch in the off position.
 
 Use a dashed circle for drafts, an outline for open work, a half-filled yellow circle for in-progress work and an indigo circle with a white check for completion. Display task counts independently. Use green for confirmed connections and red for failure and destructive confirmation.
 
@@ -195,7 +197,7 @@ Use 12px corners on the workspace and settings groups, 10px on menus, 8px on fie
 
 ### Don't
 
-- **Don't** add a Kepler logo, app name or generic More destination to the title bar or sidebar.
+- **Don't** add a Memento logo, app name or generic More destination to the title bar or sidebar.
 - **Don't** turn the legacy deep-ocean mapping into another colour.
 - **Don't** add sample counts or speculative actions to the desktop views.
 

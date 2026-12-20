@@ -15,17 +15,17 @@ those headings into coloured tags. A tag with no section here makes no release.
   sort projects, filter for recent activity or open handoffs, and compare activity over seven days.
 - **Project icons you choose.** Each project has an icon and a colour, picked from 40 filled
   icons and eight colours or a neutral option. Click a project's icon in the sidebar or project list to change it, or let
-  Kepler pick one. Agents can set it too (`project_update`, as `surface`).
+  Memento pick one. Agents can set it too (`project_update`, as `surface`).
 - **Memories remember how they changed.** Each edit is a revision (better wording) or an
   evolution (the answer changed, with a reason). History shows evolutions as a timeline with the
   small revisions folded between them, and you pick the kind when you edit.
 - **Evidence stays with the memory.** Agents can attach PRs, commits, files, links, documents,
   skills, handoffs and other memories. The reading panel's **Connections** shows each one with its
   state when it was recorded and now. When you have given that agent access to the folder, a
-  small file is copied into Kepler and a large one is referenced where it is; otherwise Kepler
+  small file is copied into Memento and a large one is referenced where it is; otherwise Memento
   keeps only the file's path. Links are never fetched: a web link asks before it opens.
 - **Sessions and skills behind a memory.** Each version records the session it came from when
-  Kepler can tell for certain. **From the session** lists the skills that session used, with the
+  Memento can tell for certain. **From the session** lists the skills that session used, with the
   exact version when the text matches.
 - **Dependencies.** A memory can depend on another. When that one's answer changes, briefings and
   search say "dependency changed".
@@ -35,10 +35,10 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### Changed
 
-- Kepler is now Memento, with a new Graphite desktop icon. Existing memories and settings stay in the same folder.
+- **Kepler is now Memento.** Your existing library and settings stay in place. The app opens on All projects, replacing the galaxy view.
 
 - **Smoother navigation.** Selection highlights follow rapid arrow presses. Search, Settings,
-  and the memory editor open with the same motion from shortcuts and clicks. Kepler respects
+  and the memory editor open with the same motion from shortcuts and clicks. Memento respects
   your system’s reduced motion preference.
 
 - **Settings.** Find a section by typing its name or a control in the new floating window. Close it to return to the same workspace. Gemini and Antigravity now use their full-colour marks.
@@ -46,7 +46,7 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 - **A project workspace.** Keep the project open while reading sessions, reviewing handoffs
   or editing documents. Resize the list, browse with the arrow keys and press Enter to expand
-  the selected item. Kepler remembers your place when you switch projects in the same window.
+  the selected item. Memento remembers your place when you switch projects in the same window.
 - **Knowledge by topic.** Browse a memory in any of its topics, read its history alongside
   the list and group records by topic, type or author. Filter by who saved a memory, its topic,
   whether it is pinned and whether it has changed.
@@ -58,7 +58,7 @@ those headings into coloured tags. A tag with no section here makes no release.
   by project and status.
 - **Reading and editing.** Show or hide the project preview, remove filters individually and
   compare document history beside the current text when the window is wide enough.
-- **A darker workspace.** Rounded tabs and grouped settings make the active view easier to
+- **Clearer controls.** Rounded tabs and grouped settings make the active view easier to
   spot. Indigo marks primary actions and enabled switches. Task status uses both shape and
   colour. Project icons, agent logos, pull requests and test results keep their colours.
 - **For MCP clients:** a new tool, `memory_trace`, shows how a memory came to be, now or at an
@@ -74,7 +74,7 @@ those headings into coloured tags. A tag with no section here makes no release.
   plain "c" when Codex reported itself as `codex-mcp-client`.
 - Citing a changed PR or a large file again keeps the earlier evidence in history. Confirming
   a dependency again clears its warning in the open app.
-- Kepler scans previously saved Codex sessions for commits and PRs. It recognises multiline
+- Memento scans previously saved Codex sessions for commits and PRs. It recognises multiline
   commands and skips failed commands that print an existing PR link.
 
 ## 0.1.0-beta.3.2.5 (2026-12-17)

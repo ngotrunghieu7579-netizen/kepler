@@ -8,7 +8,7 @@ Two live memories can disagree: Claude saves "this project uses Postgres" and Co
 
 ## The policy
 
-Kepler keeps both and **makes the disagreement visible**. It never decides which one is right: that is the user's call. A `conflicts_with` link joins the two memories. While the conflict is unresolved, Claude is told about it in search and in the briefing, and is told to ask the user instead of picking one.
+Memento keeps both and **makes the disagreement visible**. It never decides which one is right: that is the user's call. A `conflicts_with` link joins the two memories. While the conflict is unresolved, Claude is told about it in search and in the briefing, and is told to ask the user instead of picking one.
 
 ## Local suggestions
 
@@ -49,7 +49,7 @@ A pinned memory that is replaced stays in search, but the conflict still counts 
 
 - **Add the other memory to the results.** It would break `limit`, change the ranking, and ignore the project filter. Annotating the hit gives the agent both claims without that.
 - **Store two rows, one per direction.** Two rows to keep in step, and an unlink that has to find both. One canonical row is simpler and cannot disagree with itself.
-- **Hide or demote one side.** Kepler cannot know which side is right.
+- **Hide or demote one side.** Memento cannot know which side is right.
 - **A conflict stays until someone deletes the link, even after `supersedes`.** Resolving would then take two steps and leave a stale link behind.
 
 The since-note still omits conflict reports. Search returns only matching hits. Use the widget to step through open detection reviews.
