@@ -2,22 +2,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import controls from "../../components/controls.module.css";
 import { useHostMutation, useLongCall } from "../../data/mutations";
 import { rpc } from "../../host";
-import { useAppState } from "../../state/app-state";
 import { ErrorText, Rows, Section, SettingRow } from "./Section";
 import styles from "./settings.module.css";
 
-const models = {
-  small: {
-    name: "DeBERTa v3 small",
-    help: "English only. 181 MB download. Allow 8 GB RAM or more. Skips accented text.",
-  },
-  multi: {
-    name: "mDeBERTa v3 base XNLI",
-    help: "English and Vietnamese. 355 MB download. 16 GB RAM recommended. Can miss mixed-language conflicts.",
-  },
-};
+/**
+ * Conflict detection. Memento installs its one detection model by itself (multilingual mDeBERTa v3
+ * base XNLI; like the search model, no choice and no download button), so the only setting is on
+ * or off. Turn on uses the installed model, or waits for it if it is still downloading.
+ */
 export function ConflictSection() {
-  const [, dispatch] = useAppState();
   const cache = useQueryClient();
   const refresh = () => void cache.invalidateQueries({ queryKey: ["conflicts"] });
   const state = useQuery({
@@ -28,9 +21,21 @@ export function ConflictSection() {
   const select = useLongCall("selectDetector", refresh);
   const cancel = useHostMutation("cancelDetector");
   const status = state.data;
-  const running = select.isPending || status?.running;
+  const preparing = select.isPending || status?.running;
   const active = status?.model ?? "off";
-  const failure = status?.failed || (active !== "off" && !status?.[active]);
+  const on = active !== "off";
+  const failure = on && (status?.failed || !status?.[active]);
+  const help = preparing
+    ? "Installing the detection model. You can leave this page."
+    : !on
+      ? "Off. Turn it on to have new and edited memories checked."
+      : failure
+        ? "Checks paused. Retry to verify the model and restart the scan."
+        : !status?.search
+          ? "Checks wait until the search model has finished installing."
+          : status?.queued
+            ? `Checking memories in the background. ${status.queued} remaining.`
+            : "On. New and edited memories are checked in the background.";
   return (
     <Section
       id="conflicts"
@@ -38,76 +43,43 @@ export function ConflictSection() {
     >
       <ErrorText error={state.error} />
       <Rows>
-        <SettingRow
-          title="Local contradiction detection"
-          help={
-            running
-              ? "Preparing the selected model. You can leave this page."
-              : active === "off"
-                ? "Off. Your memories stay on this device."
-                : failure
-                  ? "Checks paused. Retry to verify the model and restart the scan."
-                  : !status?.search
-                    ? "Checks paused until the search model is available."
-                    : status?.queued
-                      ? `Checking memories in the background. ${status.queued} remaining.`
-                      : "On. New and edited memories are checked in the background."
-          }
-        >
-          {running ? (
-            <button type="button" className={controls.secondary} onClick={() => cancel.mutate({})}>
-              Cancel
-            </button>
-          ) : active !== "off" ? (
-            <button
-              type="button"
-              className={controls.secondary}
-              onClick={() => select.mutate({ model: "off" })}
-            >
-              Turn off
-            </button>
-          ) : null}
-        </SettingRow>
-      </Rows>
-      <h3 className={styles.subheading}>Detection model</h3>
-      <Rows>
-        {(["small", "multi"] as const).map((model) => (
-          <SettingRow key={model} title={models[model].name} help={models[model].help}>
-            {active === model && !failure ? (
-              <span className={styles.text}>In use</span>
-            ) : (
+        <SettingRow title="Local contradiction detection" help={help}>
+          {preparing ? (
+            select.isPending ? (
               <button
                 type="button"
                 className={controls.secondary}
-                disabled={!status?.search || running}
-                aria-label={`Use ${models[model].name}`}
-                onClick={() => select.mutate({ model })}
+                onClick={() => cancel.mutate({})}
               >
-                {active === model ? "Retry" : status?.[model] ? "Use model" : "Download and use"}
+                Cancel
               </button>
-            )}
-          </SettingRow>
-        ))}
+            ) : null
+          ) : failure ? (
+            <button
+              type="button"
+              className={controls.secondary}
+              onClick={() => select.mutate({ model: "multi" })}
+            >
+              Retry
+            </button>
+          ) : (
+            status && (
+              <button
+                type="button"
+                className={controls.secondary}
+                onClick={() => select.mutate({ model: on ? "off" : "multi" })}
+              >
+                {on ? "Turn off" : "Turn on"}
+              </button>
+            )
+          )}
+        </SettingRow>
       </Rows>
       <ErrorText error={select.error ?? cancel.error} />
-      {status && !status.search && (
-        <p className={styles.text}>
-          Download the{" "}
-          <button
-            type="button"
-            className={styles.link}
-            onClick={() =>
-              dispatch({ type: "openSheet", sheet: "settings", target: "search-model" })
-            }
-          >
-            search model
-          </button>{" "}
-          to find related memories first.
-        </p>
-      )}
       <p className={styles.text}>
-        Model files come from Hugging Face. Memento checks existing memories when you turn detection
-        on.
+        The detection model is multilingual, tested on English and Vietnamese, and runs on this PC.
+        It raises few false alarms but can miss real disagreements. Memento installs it from Hugging
+        Face with the search model, and checks existing memories when detection turns on.
       </p>
     </Section>
   );

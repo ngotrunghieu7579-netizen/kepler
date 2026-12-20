@@ -3,7 +3,14 @@ import { type Store, writeTx } from "../db/open.js";
 import { type ModelChoice, selectedModel } from "../db/reviews.js";
 import { isModelPresent } from "../embed/model.js";
 import { KeplerError } from "../errors.js";
-import { cancelDownload, download, downloading, present } from "./model.js";
+import {
+  cancelDownload,
+  DEFAULT_DETECTOR,
+  type Detector,
+  download,
+  downloading,
+  present,
+} from "./model.js";
 
 export function paused(store: Store) {
   return !!store.db.prepare("select 1 from meta where key='conflict_error'").get();
@@ -47,8 +54,44 @@ export async function selectDetector(store: Store, raw: { model: ModelChoice }) 
   if (model === "off") cancelDownload(store.dataDir);
   else {
     if (!isModelPresent(store.dataDir))
-      throw new KeplerError("invalid", "Download the search model first.");
+      throw new KeplerError(
+        "invalid",
+        "Memento is still installing the search model. Try again in a few minutes.",
+      );
     await download(store.dataDir, model);
   }
   configureDetector(store, model);
+}
+
+/** The stored choice as written, or null when nobody has chosen yet (a new data folder). */
+function storedChoice(store: Store): string | null {
+  const value = store.db
+    .prepare("select value from meta where key='conflict_model'")
+    .pluck()
+    .get() as string | undefined;
+  return value ?? null;
+}
+
+/**
+ * Installs the detection model when it is missing, as the search model is: there is nothing to
+ * choose. Then turns detection on with it, once, in a data folder where nobody has chosen yet, and
+ * moves a folder that used the retired English-only model to it. An explicit Turn off stays off.
+ * Detection waits for the search model (it compares neighbours by meaning), as selectDetector does.
+ * A detector whose files had gone (checks paused) restarts once they are back.
+ * Answers whether jobs were queued. A download already running (Turn on) is left to finish.
+ */
+export async function ensureDetector(
+  store: Store,
+  fetchModel: (dataDir: string, choice: Detector) => Promise<void> = download,
+): Promise<boolean> {
+  if (downloading(store.dataDir)) return false;
+  const fetched = !present(store.dataDir, DEFAULT_DETECTOR);
+  if (fetched) await fetchModel(store.dataDir, DEFAULT_DETECTOR);
+  if (!isModelPresent(store.dataDir)) return false;
+  const stored = storedChoice(store);
+  // In use but its files had gone, so checks paused: now they are back, start the checks again.
+  const repaired = stored === DEFAULT_DETECTOR && fetched && paused(store);
+  if (stored !== null && stored !== "small" && !repaired) return false;
+  configureDetector(store, DEFAULT_DETECTOR);
+  return true;
 }

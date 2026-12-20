@@ -28,7 +28,6 @@ import { DesktopInstructionsSection } from "./settings/DesktopInstructionsSectio
 import { IgnoredFoldersSection } from "./settings/IgnoredFoldersSection";
 import { ImportSection } from "./settings/ImportSection";
 import { OutboundSection } from "./settings/OutboundSection";
-import { SearchModelSection } from "./settings/SearchModelSection";
 import { sectionDomId } from "./settings/Section";
 import { SummariesSection } from "./settings/SummariesSection";
 import { UpdatesSection } from "./settings/UpdatesSection";
@@ -40,7 +39,6 @@ const GROUPS = [...new Set(SETTINGS.map((s) => s.group))];
 const PAGES: Record<string, () => ReactNode> = {
   summaries: () => <SummariesSection />,
   "background-work": () => <BackgroundWorkSection />,
-  "search-model": () => <SearchModelSection />,
   conflicts: () => <ConflictSection />,
   agents: () => <AgentsSection />,
   "handoff-access": () => <Permissions />,
@@ -93,7 +91,6 @@ const keywords: Record<string, string> = {
   "handoff-access": "MCP access, GitHub and claim recovery",
   summaries: "Claude model Haiku Sonnet location",
   "background-work": "Job queue and failed summaries",
-  "search-model": "Download and manage local search",
   conflicts: "Check for conflicting memories",
   "desktop-instructions": "Copy preferences for Claude Desktop",
   "ignored-folders": "Review excluded project folders",

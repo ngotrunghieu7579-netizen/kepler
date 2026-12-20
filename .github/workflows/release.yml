@@ -1,13 +1,4 @@
-# Builds the Windows installer and the Mac app (Apple silicon), each on its own runner: each builds
-# its own native modules (better-sqlite3, sqlite-vec, @napi-rs/keyring), nothing is cross-built.
-# - Pushing a tag vX.Y.Z builds and checks both, then publishes ONE GitHub release (no draft) with
-#   Memento-Setup-X.Y.Z.exe, its .sha256 and .blockmap, latest.yml, and Memento-X.Y.Z-mac-arm64.dmg and
-#   .zip with their .sha256 files, the blockmaps and latest-mac.yml attached. Installed copies see the update as
-#   soon as it is published, so the release goes out at once.
-#   The Mac app is signed ad hoc and not notarized (experimental).
-#   Use -alpha.N or -beta.N for a pre-release tag: a beta build of the app skips other suffixes.
-#   The tag must match "version" in apps/desktop/package.json; the workflow never changes it.
-# - "Run workflow" on the Actions tab builds the same installer as a downloadable artifact only.
+# Version tags publish a Windows GitHub release. Manual branch builds only upload artifacts.
 name: Release
 
 on:
@@ -233,11 +224,7 @@ jobs:
           cat changes.md > notes.md
           printf '\n---\n\n' >> notes.md
           cat >> notes.md <<'NOTES'
-          **Windows 11:** Memento-Setup-*.exe. It is not signed yet, so Windows SmartScreen will warn: choose More info, then Run anyway. Memento already installed finds this version by itself once it is published (latest.yml and the .blockmap are for that).
-
-          **Mac:** this release has no Mac build. The next release brings it back.
-
-          Each .sha256 file holds its file's checksum.
+          **Windows 11 x64** — Download the Memento installer and verify its SHA-256 checksum before running it. The installer is unsigned. The blockmap and latest.yml are for in-app updates. No macOS or Linux installer is included.
           NOTES
           prerelease=()
           if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi

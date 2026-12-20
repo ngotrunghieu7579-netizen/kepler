@@ -4,7 +4,7 @@
 
 ## Where to find it
 
-Download the search model, then choose a local model under **Settings → Conflict detection**. The setting starts off. Download files come from pinned Hugging Face revisions, checked against the evaluated hashes. Model inference runs locally. No memory is included in a download or sent to an inference endpoint by this feature.
+Memento installs the search model and one detection model, mDeBERTa v3 base XNLI (multilingual), by itself: the installer downloads them, and the app downloads any that are missing (2026-12-20, see decisions). Detection turns on once both are there, unless it was turned off under **Settings → Conflict detection**; there is no model to choose. Download files come from pinned Hugging Face revisions, checked against the evaluated hashes. Model inference runs locally. No memory is included in a download or sent to an inference endpoint by this feature.
 
 **Agreed.** Review opens from the top-bar widget over the current page. The quiet icon lets the user inspect less urgent suggestions. For strong, important reports and confirmed disputes, it shows a persistent amber count. The review labels possible conflicts in amber and confirmed ones in coral. Both include an icon and text, with outlines for Windows contrast themes. No operating system notifications. Escape returns to the previous view.
 

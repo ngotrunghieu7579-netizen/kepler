@@ -17,6 +17,8 @@ import {
   createHost,
   DOC_SCAN_DELAY_MS,
   KICK_CHECK_MS,
+  MODEL_INSTALL_DELAY_MS,
+  MODEL_INSTALL_RETRY_MS,
   SKILL_SCAN_DELAY_MS,
   WARM_UP_DELAY_MS,
 } from "./host.js";
@@ -118,6 +120,12 @@ function serve(store: ReturnType<typeof openStore>): void {
     },
     onError: reportError,
     warmUpDelayMs: WARM_UP_DELAY_MS,
+    // The installed app installs its models by itself (main sets KEPLER_AUTO_MODELS=1 when packaged);
+    // the dev app, the dev bridge and the e2e tests leave it unset and never download on their own.
+    models:
+      process.env.KEPLER_AUTO_MODELS === "1"
+        ? { delayMs: MODEL_INSTALL_DELAY_MS, retryMs: MODEL_INSTALL_RETRY_MS }
+        : undefined,
     backups: { delayMs: BACKUP_DELAY_MS, checkMs: BACKUP_CHECK_MS },
     kickCheckMs: KICK_CHECK_MS,
     docs: { scanDelayMs: DOC_SCAN_DELAY_MS },

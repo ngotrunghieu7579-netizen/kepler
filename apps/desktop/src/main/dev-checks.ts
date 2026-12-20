@@ -116,7 +116,6 @@ export async function runDevChecks(win: BrowserWindow): Promise<void> {
         ["graphics", "Graphics quality"],
         ["summaries", "Summaries"],
         ["background-work", "Background work"],
-        ["search-model", "Search model"],
         ["agents", "Connected agents"],
         ["desktop-instructions", "Claude Desktop instructions"],
         ["ignored-folders", "Ignored folders"],

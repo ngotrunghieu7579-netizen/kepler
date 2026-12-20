@@ -42,7 +42,7 @@ describe("the update mode follows the OS", () => {
     // A later check can still run.
     expect(reduceUpdate(s, { type: "check", manual: true }).state.status).toBe("checking");
     expect(releasePageUrl("0.2.0")).toBe(
-      "https://github.com/ngotrunghieu7579-netizen/kepler/releases/tag/v0.2.0",
+      "https://github.com/ngotrunghieu7579-netizen/memento/releases/tag/v0.2.0",
     );
   });
 });
@@ -373,7 +373,7 @@ describe("main's updater", () => {
     expect(noticeVisible(last)).toBe(true);
     await electron.handlers["kepler:update:download"]?.();
     expect(electron.opened).toEqual([
-      "https://github.com/ngotrunghieu7579-netizen/kepler/releases/tag/v0.2.0",
+      "https://github.com/ngotrunghieu7579-netizen/memento/releases/tag/v0.2.0",
     ]);
     // Nothing to install: Restart does nothing on a Mac.
     await electron.handlers["kepler:update:restart"]?.();
@@ -405,6 +405,18 @@ describe("main's updater", () => {
     process.env.KEPLER_UPDATES = "off";
     await start(process.env.TEMP as string);
     expect(updaterMock.instances).toHaveLength(0);
+  });
+
+  it("keeps the first Memento build on the beta channel without allowing downgrades", async () => {
+    electron.isPackaged = true;
+    electron.version = "0.1.0-beta-1";
+    await start(process.env.TEMP as string);
+    const updater = updaterMock.instances[0];
+    expect(updater?.channel).toBe("beta");
+    expect(updater?.allowDowngrade).toBe(false);
+    await vi.advanceTimersByTimeAsync(30_000);
+    updater?.listeners.error?.({ code: "ERR_UPDATER_NO_PUBLISHED_VERSIONS" });
+    expect(JSON.stringify(electron.sent.at(-1))).toContain("up-to-date");
   });
 
   it("installed: never installs on quit, takes pre-releases on a beta build, checks after start and every 4 hours", async () => {

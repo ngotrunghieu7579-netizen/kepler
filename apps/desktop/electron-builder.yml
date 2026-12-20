@@ -28,7 +28,7 @@ buildDependenciesFromSource: false
 publish:
   provider: github
   owner: ngotrunghieu7579-netizen
-  repo: kepler
+  repo: memento
   releaseType: draft
 win:
   # The "Eclipse" icon, made from build/icon.svg by `pnpm icon`.

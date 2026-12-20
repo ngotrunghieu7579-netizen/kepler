@@ -1,6 +1,8 @@
-# Memento for Windows
+# Memento 0.1.0 Beta 1 for Windows
 
-Kepler is now **Memento**. The app opens on **All projects**, where you can see what needs attention, return to a recent session or pick up an open handoff. Your existing library stays in the same place.
+This is the first release of **Memento**, formerly Kepler. Open the app to see your projects, recent sessions and unfinished work together. Pick a project to find the decisions behind it, then hand the next step to a connected agent.
+
+**Upgrading from Kepler?** Download this installer manually. Earlier Kepler betas may skip this release. Keep your existing library where it is. Memento uses the same data folder, settings and `kepler` command.
 
 ## What changed
 
@@ -13,4 +15,4 @@ Kepler is now **Memento**. The app opens on **All projects**, where you can see 
 
 Download the Memento installer from this release. The Windows build is unsigned. Verify the installer against its accompanying SHA-256 checksum before running it. The blockmap and latest.yml files support in-app updates.
 
-If you used Kepler, leave your existing Kepler data folder in place. The command and MCP server name remain `kepler`. This release includes no macOS or Linux installer.
+This release is for Windows 11 x64 only.

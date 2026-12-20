@@ -79,6 +79,10 @@ async function main(): Promise<number> {
       break;
     }
     case "model": {
+      if (subcommand === "install") {
+        const { runModelInstall } = await import("../embed/cli.js");
+        return await runModelInstall();
+      }
       if (subcommand === "download" || subcommand === "status") {
         const { runModelCommand } = await import("../embed/cli.js");
         return await runModelCommand(subcommand, process.argv.slice(4));
@@ -107,7 +111,7 @@ async function main(): Promise<number> {
     }
   }
   process.stderr.write(
-    "Usage: kepler <mcp | migrate-data | hook session-start | hook session-end | worker --drain | model <download [--yes] [--force] | status> | connect|disconnect <claude-code | claude-desktop | codex> | import [--yes] | skills <sync | list [--json]> | doctor>\n",
+    "Usage: kepler <mcp | migrate-data | hook session-start | hook session-end | worker --drain | model <download [--yes] [--force] | status | install> | connect|disconnect <claude-code | claude-desktop | codex> | import [--yes] | skills <sync | list [--json]> | doctor>\n",
   );
   return command ? 1 : 0;
 }

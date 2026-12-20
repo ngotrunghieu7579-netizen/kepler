@@ -8,6 +8,25 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ## Unreleased
 
+### Changed
+
+- **Memento installs its local models by itself.** The installer downloads the search model
+  (about 130 MB) and the conflict-detection model (about 355 MB) from Hugging Face. If one is
+  missing or damaged later, or the install was offline, the app downloads it again in the
+  background and retries every 10 minutes. A download cut off by closing Memento or the installer
+  starts again cleanly instead of leaving a broken model. The **Search model** page in Settings is gone, and
+  first-run setup shows search by meaning installing instead of asking you to turn it on.
+- **One conflict-detection model, on by default.** Conflict detection now uses the multilingual
+  mDeBERTa model, the only tested one that handles more than English. It raised the fewest false
+  alarms across English, Vietnamese and mixed memories, but can miss real disagreements. It
+  turns on by itself once the models are installed. Settings → Conflict detection keeps
+  **Turn off** and **Turn on**, and an earlier Turn off is respected. Libraries that used the
+  English-only model move to the multilingual one, and their memories are checked again.
+
+## 0.1.0-beta-1 (2026-12-20)
+
+**First release under the Memento name.** Memento continues Kepler with a new desktop icon and a workspace built around projects. Existing libraries stay in place. If you use Kepler, install this beta manually. Earlier versions may skip it in update checks.
+
 ### New
 
 - Sync personal skills between Claude Code, Codex and the shared .agents folder on this computer. Choose Sync now or automatic syncing while Memento is open. Sync starts off. A check beside the agent logos confirms all three folders match, including scripts and assets. Missing or outdated copies and conflicting edits are marked in the list.
@@ -37,7 +56,7 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### Changed
 
-- **Kepler is now Memento.** Your existing library and settings stay in place. The app opens on All projects, replacing the galaxy view.
+- **All projects replaces the galaxy view.** Open a project from the sidebar or return to a recent session from the home screen.
 
 - **Smoother navigation.** Selection highlights follow rapid arrow presses. Search, Settings,
   and the memory editor open with the same motion from shortcuts and clicks. Memento respects
@@ -72,6 +91,7 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### Fixed
 
+- **Opening existing libraries.** Memento now opens session databases from previews using versions 21 and 22. If the original Beta 1 reports newer data, download and run the refreshed installer manually. Keep your data folder in place.
 - **Handoffs made by Codex through T3 Code show the Codex logo.** The creator row used to show a
   plain "c" when Codex reported itself as `codex-mcp-client`.
 - Citing a changed PR or a large file again keeps the earlier evidence in history. Confirming

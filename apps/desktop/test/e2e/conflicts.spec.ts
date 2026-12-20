@@ -124,8 +124,8 @@ test("two MCP clients, real local embeddings and NLI, desktop decision and later
           .getByRole("button", { name: "Settings" })
           .click();
         await page.getByRole("button", { name: "Conflict detection", exact: true }).click();
-        await page.getByRole("button", { name: "Use mDeBERTa v3 base XNLI" }).click();
-        await expect(page.getByText("In use", { exact: true })).toBeVisible();
+        await page.getByRole("button", { name: "Turn on", exact: true }).click();
+        await expect(page.getByRole("button", { name: "Turn off", exact: true })).toBeVisible();
         await page.keyboard.press("Escape");
         const alert = page.getByRole("button", { name: "1 conflict to review" });
         await expect(alert).toBeVisible({ timeout: 90000 });

@@ -9,7 +9,15 @@ describe("hostEnv", () => {
       PATH: "p",
       KEPLER_DATA_DIR: "C:\\data",
       KEPLER_APP_EXE: "C:\\app\\Kepler.exe",
+      KEPLER_AUTO_MODELS: "1",
     });
+  });
+
+  it("lets the installed app install its models by itself, unless told not to; development never does", () => {
+    expect(hostEnv({ KEPLER_AUTO_MODELS: "0" }, "C:\\data", true, "x").KEPLER_AUTO_MODELS).toBe(
+      "0",
+    );
+    expect(hostEnv({}, "C:\\data", false, "x").KEPLER_AUTO_MODELS).toBeUndefined();
   });
 
   it("leaves it out in development, even when the shell has one", () => {

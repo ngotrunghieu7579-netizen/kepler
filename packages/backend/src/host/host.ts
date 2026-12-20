@@ -10,8 +10,8 @@ import {
   restartClaudeDesktop,
 } from "../connect/desktop-process.js";
 import { ConnectFailure } from "../connect/errors.js";
-import { cancelDownload } from "../contradictions/model.js";
-import { detectorStatus, selectDetector } from "../contradictions/settings.js";
+import { cancelDownload, type Detector } from "../contradictions/model.js";
+import { detectorStatus, ensureDetector, selectDetector } from "../contradictions/settings.js";
 import { changesAfter, latestChangeId, pruneChangeLog } from "../db/change-log.js";
 import type { Store } from "../db/open.js";
 import { DOC_WATCH_DEBOUNCE_MS, watchDocs } from "../docs/watch.js";
@@ -20,6 +20,7 @@ import {
   type DownloadProgress,
   downloadErrorSentence,
   downloadModel,
+  type ModelHealth,
   removeModelFiles,
   verifyModelAsync,
   warmEmbedder,
@@ -32,6 +33,7 @@ import {
   withSummaryState,
   withSummaryStates,
 } from "../jobs/summary-state.js";
+import { appendLog } from "../logs.js";
 import { countAll } from "../ops/counts.js";
 import {
   deleteDoc,
@@ -177,6 +179,19 @@ export interface HostOptions {
   /** Downloads the model into the data folder; tests inject one. Defaults to the real download. */
   downloadModel?: (dataDir: string, options?: DownloadOptions) => Promise<void>;
   /**
+   * Installs the local models by itself, `delayMs` after the host starts: the search model, then
+   * the detection model (which turns conflict detection on in a data folder where nobody chose
+   * yet). Whatever is missing, cut short or damaged is downloaded again; a failure (offline, say)
+   * is logged and tried again `retryMs` later. Nothing is asked: the app has no download button.
+   * Off when unset, so tests and development builds never reach Hugging Face by themselves.
+   */
+  models?: {
+    delayMs: number;
+    retryMs: number;
+    /** Downloads the detection model; tests inject one. Defaults to the real, hash-checked download. */
+    downloadDetector?: (dataDir: string, choice: Detector) => Promise<void>;
+  };
+  /**
    * What Claude's configs get pointed at when the app connects them. The renderer never names a
    * program or a path. Without it, connecting from the app answers an error.
    */
@@ -250,11 +265,71 @@ interface Download {
 /** Model downloads in progress, by data folder. */
 const downloads = new Map<string, Download>();
 
+/**
+ * Installs the search model if it isn't whole on disk: the download behind first-run setup and
+ * the host's automatic install. One download at a time per data folder; a second call waits for
+ * the first. Afterwards the waiting jobs run and the model loads.
+ */
+async function installSearchModel({
+  store,
+  kick,
+  download,
+  warm,
+}: Pick<Context, "store" | "kick" | "download" | "warm">): Promise<ModelHealth> {
+  const dataDir = store.dataDir;
+  if ((await verifyModelAsync(dataDir)) === "ok") return "ok";
+  // One download at a time per data folder; a second click (or a return to Settings) waits for the first.
+  let running = downloads.get(dataDir);
+  if (!running) {
+    const abort = new AbortController();
+    const entry: Download = {
+      progress: { loaded: 0, total: 0 },
+      abort,
+      promise: Promise.resolve(),
+    };
+    entry.promise = (async () => {
+      // A damaged copy goes first, only its own folder.
+      if ((await verifyModelAsync(dataDir)) === "corrupt") removeModelFiles(dataDir);
+      try {
+        await download(dataDir, {
+          signal: abort.signal,
+          onProgress: (p) => {
+            entry.progress = p;
+          },
+        });
+      } catch (error) {
+        // A cut-off download leaves files with no manifest, which would pass as whole: remove
+        // them, so the next try starts clean.
+        removeModelFiles(dataDir);
+        throw new KeplerError("invalid", downloadErrorSentence(error));
+      }
+    })().finally(() => downloads.delete(dataDir));
+    running = entry;
+    downloads.set(dataDir, entry);
+  }
+  await running.promise;
+  const health = await verifyModelAsync(dataDir);
+  if (health !== "ok") {
+    throw new KeplerError(
+      "invalid",
+      "The search model downloaded, but its files don't check out. Try again.",
+    );
+  }
+  kick({ force: true }); // the memories waiting for meaning-vectors can run now
+  warm(dataDir); // so the first search by meaning isn't the slow one (G-7)
+  return health;
+}
+
 /** The background worker is kicked at most this often. */
 const KICK_INTERVAL_MS = 30_000;
 
 /** The app host looks for runnable jobs this often. */
 export const KICK_CHECK_MS = 2_000;
+
+/** The app host starts installing missing models this long after it starts (after the warm-up). */
+export const MODEL_INSTALL_DELAY_MS = 8_000;
+/** A failed automatic install (offline, say) is tried again this much later. */
+export const MODEL_INSTALL_RETRY_MS = 10 * 60 * 1000;
 
 /** The app host warms the embedding model this long after it starts. */
 export const WARM_UP_DELAY_MS = 5_000;
@@ -465,50 +540,7 @@ const methods: MethodTable = {
   exportEverything: ({ store }, p) => exportEverything(store, p),
   // Never a 120 MB hash on this process's loop: streamed, and remembered until a file changes.
   modelStatus: ({ store }) => verifyModelAsync(store.dataDir),
-  downloadModel: async ({ store, kick, download, warm }) => {
-    const dataDir = store.dataDir;
-    if ((await verifyModelAsync(dataDir)) === "ok") return "ok";
-    // One download at a time per data folder; a second click (or a return to Settings) waits for the first.
-    let running = downloads.get(dataDir);
-    if (!running) {
-      const abort = new AbortController();
-      const entry: Download = {
-        progress: { loaded: 0, total: 0 },
-        abort,
-        promise: Promise.resolve(),
-      };
-      entry.promise = (async () => {
-        // A damaged copy goes first, only its own folder.
-        if ((await verifyModelAsync(dataDir)) === "corrupt") removeModelFiles(dataDir);
-        try {
-          await download(dataDir, {
-            signal: abort.signal,
-            onProgress: (p) => {
-              entry.progress = p;
-            },
-          });
-        } catch (error) {
-          // A cut-off download leaves files with no manifest, which would pass as whole: remove
-          // them, so the next try starts clean.
-          removeModelFiles(dataDir);
-          throw new KeplerError("invalid", downloadErrorSentence(error));
-        }
-      })().finally(() => downloads.delete(dataDir));
-      running = entry;
-      downloads.set(dataDir, entry);
-    }
-    await running.promise;
-    const health = await verifyModelAsync(dataDir);
-    if (health !== "ok") {
-      throw new KeplerError(
-        "invalid",
-        "The search model downloaded, but its files don't check out. Try again.",
-      );
-    }
-    kick({ force: true }); // the memories waiting for meaning-vectors can run now
-    warm(dataDir); // so the first search by meaning isn't the slow one (G-7)
-    return health;
-  },
+  downloadModel: (ctx) => installSearchModel(ctx),
   modelDownloadProgress: ({ store }) => {
     const running = downloads.get(store.dataDir);
     return running
@@ -578,6 +610,7 @@ export function createHost(
     warmUpDelayMs,
     warmUp = warmEmbedder,
     downloadModel: download = downloadModel,
+    models,
     connect,
     backups,
     projectsDir,
@@ -664,6 +697,35 @@ export function createHost(
         onError(error instanceof Error ? error : new Error(String(error))),
       );
     }, warmUpDelayMs).unref();
+  }
+
+  // The local models install themselves: no button to press, and a missing or damaged one comes
+  // back by itself. Search first, since detection compares memories found by meaning.
+  let stopModels = () => {};
+  if (models) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    const later = (ms: number) => {
+      if (stopped) return;
+      timer = setTimeout(() => void install(), ms);
+      timer.unref();
+    };
+    const install = async () => {
+      if (replacing) return later(models.retryMs);
+      try {
+        await installSearchModel(ctx);
+        if (await ensureDetector(store, models.downloadDetector)) kick({ force: true });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        appendLog(store.dataDir, "network.log", `automatic model install will retry: ${message}`);
+        later(models.retryMs);
+      }
+    };
+    later(models.delayMs);
+    stopModels = () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
   }
 
   if (backups) {
@@ -824,6 +886,7 @@ export function createHost(
   return {
     close() {
       sharing.stop();
+      stopModels();
       stopWatching();
       stopSkills();
     },

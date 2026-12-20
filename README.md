@@ -1,187 +1,80 @@
 <div align="center">
-
-<img src="apps/desktop/build/icon.png" alt="Memento" width="120" height="120">
-
-# Memento
-
-**One shared, local memory for all your AI coding agents.**<br>
-Save a decision in one connected agent and find it again in another.
-
-[![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue)](LICENSE)
-[![Windows 11](https://img.shields.io/badge/Windows%2011-supported-brightgreen)](#status)
-[![Issues](https://img.shields.io/github/issues/ngotrunghieu7579-netizen/kepler)](https://github.com/ngotrunghieu7579-netizen/kepler/issues)
-
-[**Releases**](https://github.com/ngotrunghieu7579-netizen/kepler/releases) ·
-[Website](https://kepler-website.vercel.app/) ·
-[GitHub](https://github.com/ngotrunghieu7579-netizen/kepler) ·
-[Changelog](CHANGELOG.md) ·
-[Report an issue](https://github.com/ngotrunghieu7579-netizen/kepler/issues)
-
+  <img src="apps/desktop/build/icon.png" width="88" height="88" alt="">
+  <h1>Memento</h1>
+  <p><strong>One local memory for your coding agents.</strong></p>
+  <p>Keep project decisions, supporting evidence and unfinished work available across sessions.</p>
+  <p><a href="https://github.com/ngotrunghieu7579-netizen/memento/releases">GitHub Releases</a> · <a href="#get-started">Get started</a> · <a href="#supported-agents">Supported agents</a> · <a href="docs/development.md">Build from source</a></p>
 </div>
 
-## Welcome
+![Memento in dark mode showing three projects, seven days of activity and the latest sessions](docs/images/memento-projects.png)
 
-Memento was previously called Kepler. It continues to use the existing `~/Kepler` data folder and `kepler` command. Keep your library in place.
+Suppose you chose SQLite last week. Today a different agent suggests adding a database server. Ask it to check the project's decisions in Memento. It can retrieve the original reasoning, follow the linked evidence and see whether the decision has changed.
 
-Hi, and thanks for stopping by. Memento is a small desktop app that gives your AI tools a memory they share.
+Memento is a Windows desktop app and a local [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) server. The app and your connected agents read and write the same library. You can inspect what was saved, correct it and restore earlier versions.
 
-Plan something with Claude Desktop on Monday. On Tuesday, Claude Code opens in your repo and already knows the gist of that chat. Everything stays on your own computer, you can see and edit every memory, and nothing needs an API key.
+> [!IMPORTANT]
+> **Coming from Kepler?** Install this first Memento beta manually. Earlier Kepler betas may skip it in update checks. This is the same project under a new name. Keep your existing library in `%USERPROFILE%\Kepler`. The command and MCP server name remain `kepler`.
 
-Memento is an early beta, built in the open by one person. Feedback, bug reports and ideas are very welcome.
+## Get started
 
-**On this page:** [Why](#why-memento) · [What you get](#what-you-get) · [Quick start](#quick-start-about-two-minutes) · [Supported agents](#supported-agents) · [Privacy](#privacy) · [Status](#status) · [FAQ](#faq) · [Links](#links-and-community)
+1. **Windows 11 x64** — [Download Memento 0.1.0 Beta 1](https://github.com/ngotrunghieu7579-netizen/memento/releases/download/v0.1.0-beta-1/Memento-Setup-0.1.0-beta-1.exe). The installer is unsigned. Compare its SHA-256 checksum with the [release checksum](https://github.com/ngotrunghieu7579-netizen/memento/releases/download/v0.1.0-beta-1/Memento-Setup-0.1.0-beta-1.exe.sha256) before running it.
+2. **Connect an agent.** Open **Settings → Connected agents**. Review the proposed configuration changes and connect the client you use. Restart the client if prompted.
+3. **Save a decision.** In a project chat, ask your agent to save a memory in Memento. For example, “Remember that we chose SQLite because the app needs to work offline.”
+4. **Check it in a new session.** Ask “What database did we choose and why? Check Memento.” You can also press **Ctrl+K** in the app and search for `SQLite`.
 
-## Why Memento
+## Inside a project
 
-Every AI tool starts from zero. What you worked out in one chat is unknown to the next one, so you explain the same things again and again: how your project is laid out, what you decided last week, how you like things done.
+Star a project to keep it in Favorites. Its overview brings together recent sessions, project knowledge and linked resources. Expand the project in the sidebar to jump straight to a document, a handoff or a session.
 
-Memento fixes that with one memory on your own computer. Your agents save what matters, look it up when they need it, and pick up where the last session stopped.
+![Memento project overview with a recent session, linked resources and project knowledge](docs/images/memento-workspace.png)
 
-## How it works
+### Follow a decision back to its source
 
-```mermaid
-flowchart LR
-  A["Claude Code"] --> M
-  B["Claude Desktop"] --> M
-  C["Codex and other agents"] --> M
-  M["Memento MCP server"] <--> S[("Local store<br/>~/Kepler")]
-  S <--> D["Memento desktop app<br/>see it, search it, edit it"]
-```
+Browse **Knowledge** by topic or search for a phrase. Select a memory to see who saved it, when it changed and what it connects to. History distinguishes wording edits from changes to the decision itself. A memory can point to a session, commit, pull request, document or file.
 
-Memento is a desktop app plus an MCP server. (MCP is the standard way for an AI tool to use outside tools.) The server and the app read and write the same store on your computer. It holds what Memento knows about you, a set of memories and Markdown documents for each project, summaries of your sessions and chats, your skills and your unfinished work.
+![Light mode showing a reduced-motion decision, its topic, author and related memories](docs/images/memento-memories.png)
 
-## What you get
+- **Conflicting memories** stay visible until you decide which one is right. [How conflict review works](docs/app/conflicting-memories.md)
+- **Handoffs** give the next agent a starting point. Record what is done, what remains and how to verify the result. Preview the handoff before saving.
+- **Skills** lets you inspect installed instructions and compare versions across agents. Optional **Skill sync** copies personal skill folders between Claude Code, Codex and `.agents`, on demand or automatically while Memento is open.
 
-| | |
-|---|---|
-| **All projects** | See recent sessions, open handoffs and work that needs your attention. |
-| **Memories that remember how they changed** | Every edit is kept. Evidence, such as a PR or a commit, stays attached. |
-| **Disagreements flagged, never hidden** | If two memories say different things, you decide which is right. |
-| **Handoffs** | Save unfinished work in one agent and let another pick it up. |
-| **Skills library** | Browse and compare the skills installed in all your agents. |
-| **Search everywhere** | Press Ctrl+K to search by keyword or by meaning. |
-| **Full history** | Nothing is overwritten without a trace. Restore any earlier version. |
+### Adjust the workspace
 
-### Start with a project
+Open **Settings → Appearance** to choose Light, Dark or System and adjust pointer cursors. Hold **Ctrl** and scroll to resize the interface from 80% to 150%. **Ctrl+0** restores 100%.
 
-Open **All projects** to find recent work. Star a project to keep it in Favorites, then expand it in the sidebar to jump to its knowledge, sessions, handoffs or documents. Pick an icon and colour to recognise it across views.
+<details>
+<summary>View Appearance settings in light mode</summary>
 
-In **Settings → Appearance**, choose Light, Dark or System. Hold Ctrl and scroll to resize menus and text from 80% to 150%. Press Ctrl+0 to return to 100%. You can also change the pointer cursor. The app remembers these choices on this computer.
+![Appearance settings with a theme selector, interface size controls and pointer cursor switch](docs/images/memento-appearance.png)
 
-### Memories that remember how they changed
-
-Memento keeps the story behind each memory, not just its latest wording.
-
-- **Revisions and evolutions.** A small rewording is a revision. A change in the answer is an evolution, saved with its reason. History shows the evolutions as a timeline.
-- **Evidence.** Agents can attach PRs, commits, files, links, documents, skills and other memories to a memory. In the reading panel, **Connections** shows each one as it was when recorded and as it is now. Links are never fetched without asking.
-- **Where it came from.** When Memento can tell for certain, a version records the session that produced it and the skills that session used.
-- **Dependencies.** A memory can depend on another. When that one changes, briefings and search say "dependency changed".
-
-Agents can read all of this with `memory_trace`. [Details](docs/app/core%20functionalities.md)
-
-### Disagreements are flagged, not hidden
-
-When two memories contradict each other, such as "this project uses Postgres" and "this project uses SQLite", Memento does not pick a winner. Agents are told to show you both and ask which is right, and you can review the pair in the app. Turn on **Settings → Conflict detection** and a small model on your computer also checks new and edited memories for you. It is off until you enable it. [How it works](docs/app/conflicting-memories.md)
-
-### Handoffs: pick up unfinished work anywhere
-
-Running out of context, switching agents, or stopping for the day? Save a handoff with the goal, progress, decisions, open questions and next steps. Another agent, or you on another day, can claim it and carry on. Choose **Copy prompt** and paste it into any connected agent. History keeps earlier revisions. You choose which projects and files each agent may touch under **Settings → Handoff permissions**. [The full contract](docs/specs/2026-12-15-handoffs-design.md)
-
-### Skills
-
-Open **Skills** to search the skills installed across your agents, see which agents have each one, and compare versions line by line. The library keeps its own history. Optional **Skill sync** copies personal skill folders between Claude Code, Codex and `.agents`. Use **Sync now** or enable automatic sync while Memento is open. A check beside the logos means the files match in all three folders. A folder link to the same skill in another personal folder counts as an existing copy. Sync skips other links, conflicts, removed files and private files. Project, system and plugin skills stay separate. [How the library works](docs/specs/2026-12-14-skill-library-design.md)
-
-### Search and list, from the keyboard
-
-**Ctrl+K** searches everything at once: memories, projects, sessions and documents. It matches keywords and meaning, using a small model that runs on your computer. **Memories** shows every memory with filters by project and kind, and gives a keyboard-only route to the reader.
-
-### Claude can use all of it
-
-- **Memory your agents can use.** Through MCP tools, an agent can save, search, edit, link, merge and archive memories, and read and write project documents. Anything you can do to your memory in the app, an agent can do too. The exceptions are deleting forever and changing the app's setup, which only you can do.
-- **Claude Code is automatic.** When a session starts, a hook gives Claude a briefing on your project. When it ends, the transcript is kept and summarized in the background.
-- **Claude Desktop and Codex** save their summaries through the same tools.
-
-## Quick start (about two minutes)
-
-1. **Download** `Memento-Setup-<version>.exe` from [Releases](https://github.com/ngotrunghieu7579-netizen/kepler/releases) and verify its checksum before running it. When no installer is listed, follow the [build instructions](docs/development.md).
-2. **Connect.** On first run, Memento welcomes you and offers to connect your AI apps. Choose **See what changes** first if you like: it shows exactly what Memento will write into each config file, and every file is backed up first.
-3. **Use your agents as usual.** In Claude Desktop, click **Restart Claude Desktop** when Memento offers it. New Claude Code sessions pick Memento up by themselves. In one that is already open, run `/mcp` to reconnect.
-
-Then try it: tell Claude something worth remembering, such as "we decided to use SQLite for this project, because it ships in one file". Open Memento and look for the new entry in **Memories**. Start a fresh session and ask what you decided.
-
-A five-stop **Show me around** tour is offered after setup, and in the Ctrl+K palette any time.
+</details>
 
 ## Supported agents
 
-| Agent | How it uses Memento |
-|---|---|
-| **Claude Code** | Fully automatic: a briefing at session start, the transcript kept and summarized at the end. |
-| **Claude Desktop** | Reads and saves through the MCP tools, including a summary of each chat. |
-| **Codex** | The same tools, and its sessions record the commits and PRs they made. |
-| **Cursor, GitHub Copilot, Gemini CLI, Antigravity, Zed** | One-click connect from **Settings → Connected agents**. They use the same memory tools. |
+| Client | What the connection provides |
+| --- | --- |
+| Claude Code | Shared memory tools, a project briefing at session start and background summaries after capture |
+| Claude Desktop | Shared memory tools and chat summaries saved through MCP |
+| Codex | Shared memory tools and session history with detected commits and pull requests |
+| Cursor, GitHub Copilot, Gemini CLI, Antigravity and Zed | Access to the shared memory tools through MCP |
 
-Every connection can be removed again from Settings. Memento keeps your other servers and comments in each settings file.
+Automatic capture varies by client. You can disconnect individual clients in Settings. [Explore the tools and permissions](docs/app/core%20functionalities.md)
 
-## Privacy
+## Data and privacy
 
-Memento keeps your library in `~/Kepler` (`%USERPROFILE%\Kepler` on Windows). Session summaries are written by `claude -p` on your own Claude subscription. Memento requires no separate account or API key.
+Memento keeps your library on your computer. It requires no separate Memento account. Keyword search works without a model. Optional semantic search and conflict detection download models and then run locally.
 
-These features can use the network:
+| Feature | What can leave your computer |
+| --- | --- |
+| Session summaries | The transcript goes to Claude through the local `claude` command using your subscription. |
+| Optional skill review | Claude receives skill text for uncertain categories when Haiku review is enabled. |
+| Handoff status | GitHub receives the repository owner, name and PR number. You can disable these checks in Handoff permissions. |
+| Updates and usage | Update checks contact GitHub. Optional daily reporting sends the app version and platform. Reporting is off by default. |
 
-- the session transcript goes to Claude when a summary is written;
-- the search model and the optional conflict models are downloaded once from Hugging Face when you choose to. They then run on your computer;
-- skill text goes to Claude for uncertain categories, only when Haiku review is on ([skill review settings](docs/specs/2026-12-14-skill-library-design.md));
-- GitHub PR status checks for handoffs send the repository owner, name and PR number to GitHub. You can turn them off under **Handoff permissions**;
-- update checks: the installed app asks this repo's GitHub Releases for a new version at start and every 4 hours. That request carries nothing from your memory;
-- the usage count, which is **off unless you turn it on** (**Settings → Updates → Share an anonymous daily usage count**). Once a day it sends the app version and "windows" or "mac" to the usage reporting service, so active installs can be counted. No ID, nothing about you or your memory.
+## Development and support
 
-## Status
+Use Node 24 and pnpm 12. From the repository root, run `pnpm install` and `pnpm dev`. Development builds use a separate data directory. See the [development guide](docs/development.md) for testing and packaging.
 
-Early beta. Things will change, and some corners are rough.
+[Report a bug](https://github.com/ngotrunghieu7579-netizen/memento/issues) · [Report a security issue privately](https://github.com/ngotrunghieu7579-netizen/memento/security) · [Change history](CHANGELOG.md) · [Contribution policy](CONTRIBUTING.md) · [AGPL-3.0](LICENSE)
 
-| Platform | Status |
-|---|---|
-| Windows 11 (x64) | Supported. The installer is not signed yet, so Windows SmartScreen will warn when you run it: choose **More info**, then **Run anyway**. |
-| macOS and Linux | No installer in this release. |
-
-**Updates (Windows):** Memento checks for a new version by itself and downloads it in the background. A pop-up says "Memento X is ready. Restart to update" once it has downloaded. Nothing installs until you click **Restart**. Settings → Updates has **Check for updates**. A beta build also takes beta releases; a stable build takes stable releases only. After an update, restart Claude Desktop and run `/mcp` to reconnect Memento in any Claude Code session that was open.
-
-## FAQ
-
-**Do I need an API key or an account?** No. Summaries use the `claude` command on your own Claude subscription. Memento has no sign-in.
-
-**Where is my data?** In a folder on your computer, `~/Kepler`. You can open it, back it up and delete it.
-
-**Can an agent delete my memories?** No. Agents can archive, and everything is kept in history. Deleting forever is only possible in the app, and it asks first.
-
-**Is Memento an Anthropic or OpenAI product?** No. It is an independent project that works with their tools.
-
-**Something broke. What do I do?** Open an [issue](https://github.com/ngotrunghieu7579-netizen/kepler/issues) with your Windows version, the Memento version and which agent you use.
-
-## Links and community
-
-- **Website:** [kepler-website.vercel.app](https://kepler-website.vercel.app/)
-- **Source code:** [github.com/ngotrunghieu7579-netizen/kepler](https://github.com/ngotrunghieu7579-netizen/kepler)
-- **Downloads and release notes:** [Releases](https://github.com/ngotrunghieu7579-netizen/kepler/releases)
-- **What changed:** [CHANGELOG.md](CHANGELOG.md)
-- **Bugs, ideas and questions:** [Issues](https://github.com/ngotrunghieu7579-netizen/kepler/issues)
-- **Every feature and tool:** [core functionalities](docs/app/core%20functionalities.md)
-- **How it is built:** [architecture](docs/architecture/README.md)
-- **Security problems:** please don't open a public issue. Use the **Report a vulnerability** button on the repo's [Security tab](https://github.com/ngotrunghieu7579-netizen/kepler/security).
-
-## Contributing and building
-
-Issues are welcome, and pull requests are not accepted yet (see [CONTRIBUTING.md](CONTRIBUTING.md) for why). To build Memento from source or make a release, see [docs/development.md](docs/development.md).
-
-## Licence
-
-Memento is licensed under the [GNU Affero General Public License v3.0](LICENSE).
-
-Credits for what ships with the app:
-
-- **Planet textures** from Solar System Scope, under CC BY 4.0.
-- **Geist** and **Geist Mono** fonts, under the SIL Open Font License. The licence texts are in `apps/desktop/src/renderer/public/licenses/`.
-
-These credits are also shown in the app, under Settings → About.
-
-Memento is not affiliated with Anthropic or OpenAI.
+Memento is independent of Anthropic and OpenAI. Geist and Geist Mono are distributed under the SIL Open Font License. Planet textures by [Solar System Scope](https://www.solarsystemscope.com/textures/) are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Screenshots show sample data.

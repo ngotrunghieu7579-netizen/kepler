@@ -196,7 +196,7 @@ describe("Settings → Updates", () => {
     await renderUpdates();
     expect(await screen.findByText("Browser preview")).toBeTruthy();
     expect(screen.getByRole("link", { name: "View releases" }).getAttribute("href")).toBe(
-      "https://github.com/ngotrunghieu7579-netizen/kepler/releases",
+      "https://github.com/ngotrunghieu7579-netizen/memento/releases",
     );
     expect(screen.queryByRole("button", { name: "Check for updates" })).toBeNull();
     expect(screen.queryByText("Release channel")).toBeNull();

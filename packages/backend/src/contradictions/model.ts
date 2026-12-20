@@ -9,6 +9,14 @@ import { KeplerError } from "../errors.js";
 import { appendLog } from "../logs.js";
 
 export type Detector = Exclude<ModelChoice, "off">;
+/**
+ * The one detector Memento installs and uses: mDeBERTa v3 base XNLI. Of the two evaluated graphs it
+ * is the only multilingual one (docs/evaluation/local-contradictions.md: English, Vietnamese and
+ * mixed pairs, fewest false alarms, but it misses more real disagreements); no lighter multilingual
+ * graph has pinned hashes and tuned thresholds (policy() in handler.ts). "small" (English only)
+ * stays readable for data folders that chose it before.
+ */
+export const DEFAULT_DETECTOR: Detector = "multi";
 const files = [
   "config.json",
   "tokenizer_config.json",
@@ -87,7 +95,12 @@ export async function download(dir: string, choice: Detector) {
     if (!(await verified(base, choice))) throw Error();
     abort.signal.throwIfAborted();
     appendLog(dir, "network.log", `model download done: https://huggingface.co/${id}`);
-  } catch {
+  } catch (error) {
+    appendLog(
+      dir,
+      "network.log",
+      `model download failed: https://huggingface.co/${id} (${error instanceof Error ? error.message || error.name : String(error)})`,
+    );
     throw new KeplerError(
       "invalid",
       abort.signal.aborted

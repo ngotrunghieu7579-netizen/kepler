@@ -5,6 +5,7 @@ import {
   closeSync,
   createReadStream,
   existsSync,
+  mkdirSync,
   openSync,
   readdirSync,
   readFileSync,
@@ -38,11 +39,19 @@ export function modelDir(dataDir: string): string {
 
 const FILES = ["config.json", "tokenizer.json", join("onnx", "model_quantized.onnx")];
 
-/** True when every file the q8 pipeline needs is in the cache. */
+/** True when every file the q8 pipeline needs is in the cache, and no download of it is unfinished. */
 export function isModelPresent(dataDir: string): boolean {
   const base = modelFilesDir(dataDir);
-  return FILES.every((f) => existsSync(join(base, f)));
+  return !existsSync(join(base, PARTIAL_FILE)) && FILES.every((f) => existsSync(join(base, f)));
 }
+
+/**
+ * Written before a download starts and removed only once its manifest is written. Downloads now
+ * start by themselves, so quitting Memento (or the installer) mid-download is ordinary: a folder
+ * that still holds this file is a cut-off download, whatever its files look like.
+ */
+const PARTIAL_FILE = "kepler-downloading";
+const unfinished = (dataDir: string) => existsSync(join(modelFilesDir(dataDir), PARTIAL_FILE));
 
 /** Where the model's own files are: <dataDir>\models\Xenova\<model>. */
 export function modelFilesDir(dataDir: string): string {
@@ -65,7 +74,7 @@ function listModelFiles(dir: string): string[] {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
       const full = join(folder, entry.name);
       if (entry.isDirectory()) walk(full);
-      else if (entry.isFile() && entry.name !== MANIFEST_FILE) {
+      else if (entry.isFile() && entry.name !== MANIFEST_FILE && entry.name !== PARTIAL_FILE) {
         out.push(relative(dir, full).split(sep).join("/"));
       }
     }
@@ -118,6 +127,7 @@ export function writeModelManifest(dataDir: string): void {
  * then, and `kepler model download --force` fixes that). Reads every byte of the model, about 120 MB.
  */
 export function verifyModel(dataDir: string): ModelHealth {
+  if (unfinished(dataDir)) return "corrupt";
   if (!isModelPresent(dataDir)) return "missing";
   const dir = modelFilesDir(dataDir);
   try {
@@ -196,6 +206,7 @@ function fingerprint(dataDir: string): string {
  * and remembers the answer until a file's size or time changes, so opening Settings again is instant.
  */
 export async function verifyModelAsync(dataDir: string): Promise<ModelHealth> {
+  if (unfinished(dataDir)) return "corrupt";
   if (!isModelPresent(dataDir)) return "missing";
   const key = fingerprint(dataDir);
   const known = verified.get(dataDir);
@@ -368,6 +379,8 @@ export interface DownloadOptions {
 export async function downloadModel(dataDir: string, options: DownloadOptions = {}): Promise<void> {
   appendLog(dataDir, "network.log", `model download start: ${MODEL_SOURCE} (dtype ${MODEL_DTYPE})`);
   cached = null;
+  mkdirSync(modelFilesDir(dataDir), { recursive: true });
+  writeFileSync(join(modelFilesDir(dataDir), PARTIAL_FILE), "");
   const lib = await configure(dataDir, true);
   const plainFetch = lib.env.fetch;
   const files = new Map<string, DownloadProgress>();
@@ -407,6 +420,8 @@ export async function downloadModel(dataDir: string, options: DownloadOptions = 
   }
   const dir = modelFilesDir(dataDir);
   await writeModelManifestAsync(dataDir);
+  rmSync(join(dir, PARTIAL_FILE), { force: true });
+  verified.delete(dataDir);
   const mb = (dirSizeBytes(dir) / 1024 / 1024).toFixed(1);
   appendLog(dataDir, "network.log", `model download done: ${MODEL_SOURCE} ${mb} MB in ${dir}`);
 }

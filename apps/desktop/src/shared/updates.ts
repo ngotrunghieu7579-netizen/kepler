@@ -15,7 +15,7 @@ export function updateModeFor(platform: string): UpdateMode {
 
 /** The release page Download opens in `notify` mode (the repo electron-builder.yml publishes to). */
 export function releasePageUrl(version: string): string {
-  return `https://github.com/ngotrunghieu7579-netizen/kepler/releases/tag/v${version}`;
+  return `https://github.com/ngotrunghieu7579-netizen/memento/releases/tag/v${version}`;
 }
 
 /** What the updater is doing, as Settings → About and the notice show it. */

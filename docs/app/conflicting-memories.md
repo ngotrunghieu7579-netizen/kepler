@@ -12,7 +12,7 @@ Memento keeps both and **makes the disagreement visible**. It never decides whic
 
 ## Local suggestions
 
-Turn on **Settings → Conflict detection** after downloading the search model. Open the top-bar review widget to inspect possible disagreements. An amber count signals important cases. Confirming a conflict keeps it open and marks it in coral. You can leave it unresolved, keep both for different contexts, dismiss, mark one as replaced or provide combined text for a merge. History shows the ten latest decisions for each memory.
+Conflict detection turns on by itself once Memento has installed its models; **Settings → Conflict detection** turns it off or on again. Open the top-bar review widget to inspect possible disagreements. An amber count signals important cases. Confirming a conflict keeps it open and marks it in coral. You can leave it unresolved, keep both for different contexts, dismiss, mark one as replaced or provide combined text for a merge. History shows the ten latest decisions for each memory.
 
 Agents should read both memories with `memory_get`, explain the discrepancy and ask the user. Only after an explicit decision may they call `memory_review` with the review id, expected state, action and reason. A merge requires the combined text. A replacement or merge also needs the id to keep. The [design](../specs/2026-12-15-local-contradictions-design.md) explains when a warning appears and how to interpret it.
 

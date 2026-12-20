@@ -74,7 +74,6 @@ export const SETTINGS: SettingEntry[] = [
   { section: "appearance", title: "Appearance", group: "General" },
   { section: "summaries", title: "Summaries", group: "General" },
   { section: "background-work", title: "Background work", group: "General" },
-  { section: "search-model", title: "Search model", group: "General" },
   { section: "conflicts", title: "Conflict detection", group: "General" },
   { section: "desktop-instructions", title: "Claude Desktop instructions", group: "Setup" },
   { section: "ignored-folders", title: "Ignored folders", group: "Setup" },
