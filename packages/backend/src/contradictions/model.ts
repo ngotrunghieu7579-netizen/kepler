@@ -10,10 +10,11 @@ import { appendLog } from "../logs.js";
 
 export type Detector = Exclude<ModelChoice, "off">;
 /**
- * The one detector Memento installs and uses: mDeBERTa v3 base XNLI. Of the two evaluated graphs
- * it covers the most languages (mDeBERTa was pretrained on 100, its NLI tuned on XNLI's 15) and
- * scores best; no lighter multilingual graph has pinned hashes and tuned thresholds (policy() in
- * handler.ts). "small" (English only) stays readable for data folders that chose it before.
+ * The one detector Memento installs and uses: mDeBERTa v3 base XNLI. Of the two evaluated graphs it
+ * is the only multilingual one (docs/evaluation/local-contradictions.md: English, Vietnamese and
+ * mixed pairs, fewest false alarms, but it misses more real disagreements); no lighter multilingual
+ * graph has pinned hashes and tuned thresholds (policy() in handler.ts). "small" (English only)
+ * stays readable for data folders that chose it before.
  */
 export const DEFAULT_DETECTOR: Detector = "multi";
 const files = [

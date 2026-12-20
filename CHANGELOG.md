@@ -16,7 +16,8 @@ those headings into coloured tags. A tag with no section here makes no release.
   background and retries every 10 minutes. The **Search model** page in Settings is gone, and
   first-run setup shows search by meaning installing instead of asking you to turn it on.
 - **One conflict-detection model, on by default.** Conflict detection now uses the multilingual
-  mDeBERTa model, which covers the most languages and scored best of the evaluated models. It
+  mDeBERTa model, the only tested one that handles more than English. It raised the fewest false
+  alarms across English, Vietnamese and mixed memories, but can miss real disagreements. It
   turns on by itself once the models are installed. Settings → Conflict detection keeps
   **Turn off** and **Turn on**, and an earlier Turn off is respected. Libraries that used the
   English-only model move to the multilingual one, and their memories are checked again.

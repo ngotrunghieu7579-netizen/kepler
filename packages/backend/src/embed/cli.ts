@@ -23,6 +23,8 @@ import {
 const MB = 1024 * 1024;
 /** Rough size of the detection model's download (mDeBERTa v3 base XNLI, q8). */
 const DETECTOR_APPROX_MB = 355;
+/** The longest the installer waits for the search model (the detector's files time out after 8 minutes each). */
+const INSTALL_TIMEOUT_MS = 20 * 60 * 1000;
 
 export interface ModelCommandDeps {
   download?: (dataDir: string) => Promise<unknown>;
@@ -128,14 +130,17 @@ export async function runModelInstall({
   else {
     out(`Downloading the search model (about ${MODEL_APPROX_MB} MB) from Hugging Face\n`);
     if (health === "corrupt") removeModelFiles(dataDir);
-    let shown = -1;
+    let shown = 0;
     try {
       await download(dataDir, {
-        onProgress: ({ loaded, total }) => {
-          const tenth = total > 0 ? Math.floor((loaded / total) * 10) : -1;
-          if (tenth <= shown) return;
-          shown = tenth;
-          out(`  ${Math.floor(loaded / MB)} MB of ${Math.ceil(total / MB)} MB\n`);
+        // A stalled connection must not hold the installer: give up, and the app finishes it.
+        signal: AbortSignal.timeout(INSTALL_TIMEOUT_MS),
+        // The total grows as each file starts, so the line counts what has arrived, every 20 MB.
+        onProgress: ({ loaded }) => {
+          const step = Math.floor(loaded / (20 * MB));
+          if (step <= shown) return;
+          shown = step;
+          out(`  ${step * 20} MB downloaded\n`);
         },
       });
       if (verifyModel(dataDir) !== "ok") throw new Error("the files don't check out");

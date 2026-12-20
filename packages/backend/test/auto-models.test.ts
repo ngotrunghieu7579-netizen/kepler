@@ -101,6 +101,23 @@ describe("ensureDetector", () => {
   });
 });
 
+describe("a download cut off midway (the app or the installer quit)", () => {
+  it("reads as damaged, and the host's install removes it and downloads again", async () => {
+    const s = store();
+    await fakeSearchDownload(s.dataDir);
+    writeFileSync(join(modelFilesDir(s.dataDir), "kepler-downloading"), "");
+    expect(verifyModel(s.dataDir)).toBe("corrupt");
+    const search = vi.fn(fakeSearchDownload);
+    const host = createHost(s, {
+      downloadModel: search,
+      models: { delayMs: 0, retryMs: 3_600_000, downloadDetector: fakeDetectorDownload },
+    });
+    await vi.waitFor(() => expect(verifyModel(s.dataDir)).toBe("ok"));
+    expect(search).toHaveBeenCalledTimes(1);
+    host.close();
+  });
+});
+
 describe("the host's automatic install", () => {
   it("installs the search model, then the detector, and starts the worker, with no call from the window", async () => {
     const s = store();

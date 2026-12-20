@@ -7,8 +7,8 @@ import styles from "./settings.module.css";
 
 /**
  * Conflict detection. Memento installs its one detection model by itself (multilingual mDeBERTa v3
- * base XNLI, like the search model: no choice, no download button), so the only setting is on or
- * off. Turn on uses the installed model, or waits for it if it is still downloading.
+ * base XNLI; like the search model, no choice and no download button), so the only setting is on
+ * or off. Turn on uses the installed model, or waits for it if it is still downloading.
  */
 export function ConflictSection() {
   const cache = useQueryClient();
@@ -77,8 +77,9 @@ export function ConflictSection() {
       </Rows>
       <ErrorText error={select.error ?? cancel.error} />
       <p className={styles.text}>
-        The detection model works in many languages and runs on this PC. Memento installs it, from
-        Hugging Face, with the search model, and checks existing memories when detection turns on.
+        The detection model is multilingual, tested on English and Vietnamese, and runs on this PC.
+        It raises few false alarms but can miss real disagreements. Memento installs it from Hugging
+        Face with the search model, and checks existing memories when detection turns on.
       </p>
     </Section>
   );
