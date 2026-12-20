@@ -6,6 +6,7 @@ import {
   describeUpdate,
   friendlyError,
   initialSnapshot,
+  isHyphenatedBeta,
   noticeText,
   noticeVisible,
   reduceUpdate,
@@ -51,6 +52,14 @@ describe("which releases a build takes", () => {
   it("a pre-release build (a - suffix) takes pre-releases", () => {
     expect(allowsPrerelease("0.1.0-beta.1")).toBe(true);
     expect(allowsPrerelease("1.2.0-alpha.3")).toBe(true);
+  });
+
+  it("only Memento's hyphenated betas count as such", () => {
+    expect(isHyphenatedBeta("0.1.0-beta-1")).toBe(true);
+    expect(isHyphenatedBeta("0.1.0-beta-12+win-x64")).toBe(true);
+    expect(isHyphenatedBeta("0.1.0-beta.1")).toBe(false);
+    expect(isHyphenatedBeta("0.1.0")).toBe(false);
+    expect(isHyphenatedBeta("0.1.0-rc-1")).toBe(false);
   });
 
   it("a stable build takes stable releases only, whatever its build metadata", () => {
@@ -407,16 +416,26 @@ describe("main's updater", () => {
     expect(updaterMock.instances).toHaveLength(0);
   });
 
-  it("keeps the first Memento build on the beta channel without allowing downgrades", async () => {
+  it.each(["0.1.0-beta-1", "0.1.0-beta-2"])(
+    "keeps the hyphenated beta %s on the beta channel without allowing downgrades",
+    async (version) => {
+      electron.isPackaged = true;
+      electron.version = version;
+      await start(process.env.TEMP as string);
+      const updater = updaterMock.instances[0];
+      expect(updater?.channel).toBe("beta");
+      expect(updater?.allowDowngrade).toBe(false);
+      await vi.advanceTimersByTimeAsync(30_000);
+      updater?.listeners.error?.({ code: "ERR_UPDATER_NO_PUBLISHED_VERSIONS" });
+      expect(JSON.stringify(electron.sent.at(-1))).toContain("up-to-date");
+    },
+  );
+
+  it("leaves other pre-release builds on their own channel", async () => {
     electron.isPackaged = true;
-    electron.version = "0.1.0-beta-1";
+    electron.version = "0.1.0-beta.1";
     await start(process.env.TEMP as string);
-    const updater = updaterMock.instances[0];
-    expect(updater?.channel).toBe("beta");
-    expect(updater?.allowDowngrade).toBe(false);
-    await vi.advanceTimersByTimeAsync(30_000);
-    updater?.listeners.error?.({ code: "ERR_UPDATER_NO_PUBLISHED_VERSIONS" });
-    expect(JSON.stringify(electron.sent.at(-1))).toContain("up-to-date");
+    expect(updaterMock.instances[0]?.channel).not.toBe("beta");
   });
 
   it("installed: never installs on quit, takes pre-releases on a beta build, checks after start and every 4 hours", async () => {

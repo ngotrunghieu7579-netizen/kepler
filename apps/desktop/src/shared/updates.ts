@@ -71,6 +71,15 @@ export function allowsPrerelease(version: string): boolean {
   return (version.split("+")[0] ?? "").includes("-");
 }
 
+/**
+ * Memento's own betas are tagged with a hyphen (0.1.0-beta-1, 0.1.0-beta-2). electron-updater reads
+ * reads "beta-2" as a custom release channel, so each of these builds would be pinned to a channel
+ * of its own that no other tag shares, and would skip standard betas and stable releases.
+ */
+export function isHyphenatedBeta(version: string): boolean {
+  return /^\d+\.\d+\.\d+-beta-\d+$/.test(version.split("+")[0] ?? "");
+}
+
 /** Only the installed app checks: never a development build, a test run, or KEPLER_UPDATES=off. */
 export function shouldCheck(packaged: boolean, env: Record<string, string | undefined>): boolean {
   return packaged && env.KEPLER_UPDATES !== "off";
