@@ -729,14 +729,21 @@ export function createHost(
   }
 
   if (backups) {
+    let backingUp = false;
     const backup = () => {
       // A running worker checks the daily backup itself (G-4): don't make a second one beside it.
-      if (replacing) return;
+      // Nor start another while this one is still being written: the newest backup does not exist
+      // until it is finished, so a second check would find none due and make a duplicate.
+      if (replacing || backingUp) return;
+      backingUp = true;
       Promise.resolve()
         .then(() => (workerAlive(store.db) ? null : backupIfDue(store)))
         .catch((error: unknown) =>
           onError(error instanceof Error ? error : new Error(String(error))),
-        );
+        )
+        .finally(() => {
+          backingUp = false;
+        });
     };
     setTimeout(() => {
       backup();

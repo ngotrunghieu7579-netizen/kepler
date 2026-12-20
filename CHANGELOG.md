@@ -8,6 +8,11 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ## Unreleased
 
+### New
+
+- **Skill Sync.** Sync personal skills between Claude Code, Codex and the shared .agents folder on this computer. Choose Sync now or automatic syncing while Memento is open. Sync starts off. A check beside the agent logos confirms all three folders match, including scripts and assets. Missing or outdated copies and conflicting edits are marked in the list.
+- **Linked skills count as copies.** Skill Sync recognizes a linked installation when it points to the same skill in another personal folder.
+
 ### Changed
 
 - **Memento installs its local models by itself.** The installer downloads the search model
@@ -23,14 +28,17 @@ those headings into coloured tags. A tag with no section here makes no release.
   **Turn off** and **Turn on**, and an earlier Turn off is respected. Libraries that used the
   English-only model move to the multilingual one, and their memories are checked again.
 
+### Fixed
+
+- **One backup at a time.** The automatic backup check no longer starts a second backup while the
+  first is still being written, which could leave two backups made moments apart.
+
 ## 0.1.0-beta-1 (2026-12-20)
 
 **First release under the Memento name.** Memento continues Kepler with a new desktop icon and a workspace built around projects. Existing libraries stay in place. If you use Kepler, install this beta manually. Earlier versions may skip it in update checks.
 
 ### New
 
-- Sync personal skills between Claude Code, Codex and the shared .agents folder on this computer. Choose Sync now or automatic syncing while Memento is open. Sync starts off. A check beside the agent logos confirms all three folders match, including scripts and assets. Missing or outdated copies and conflicting edits are marked in the list.
-- Skill Sync recognizes a linked installation when it points to the same skill in another personal folder.
 - **Appearance.** Choose Light, Dark or System, adjust pointer cursors and resize the interface in Settings or with Ctrl and the mouse wheel. Ctrl+0 restores 100%.
 - **All projects.** Find work that needs attention and see your latest sessions. Search and
   sort projects, filter for recent activity or open handoffs, and compare activity over seven days.
