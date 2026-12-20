@@ -74,6 +74,7 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### Fixed
 
+- **Opening existing libraries.** Memento now opens session databases from previews using versions 21 and 22. If the original Beta 1 reports newer data, download and run the refreshed installer manually. Keep your data folder in place.
 - **Handoffs made by Codex through T3 Code show the Codex logo.** The creator row used to show a
   plain "c" when Codex reported itself as `codex-mcp-client`.
 - Citing a changed PR or a large file again keeps the earlier evidence in history. Confirming

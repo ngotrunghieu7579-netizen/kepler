@@ -115,6 +115,23 @@ describe("migrations", () => {
     second.close();
   });
 
+  it.each([20, 21, 22])("opens a beta library at version %i and preserves data", (version) => {
+    const dir = freshDataDir();
+    const first = openStore({ dataDir: dir });
+    first.db.exec(insertMemory);
+    if (version < 22) first.db.exec("drop table session_model");
+    if (version < 21) first.db.exec("drop table session_parent");
+    first.close();
+    setUserVersion(dir, version);
+
+    const store = openStore({ dataDir: dir });
+    expect(store.readOnly).toBe(false);
+    expect(store.db.prepare("select count(*) as n from memory").get()).toEqual({ n: 1 });
+    writeTx(store, () => store.db.exec("update memory set title = 'Updated'"));
+    store.close();
+    expect(tableNames(dir)).toEqual(expect.arrayContaining(["session_parent", "session_model"]));
+  });
+
   it("opens a database newer than the code read-only and refuses writes", () => {
     const dir = freshDataDir();
     openStore({ dataDir: dir }).close();
@@ -195,7 +212,7 @@ describe("migrations", () => {
         "topic_ref",
       ]),
     );
-    expect(SCHEMA_VERSION).toBe(20);
+    expect(SCHEMA_VERSION).toBe(22);
   });
 
   it("migrates a scaffold (version 1) database and keeps its memories searchable", () => {
