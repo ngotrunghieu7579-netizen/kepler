@@ -45,6 +45,10 @@ Paths come from `claudeHome()`, `codexHome()` and `agentsHome()`, so a test sand
 
 An install is keyed on (source, path as found). A link in `~/.claude/skills` counts as a Claude Code install even when it points into `~/.agents/skills`; the real path is kept as an attribute. A file whose size and modified time match the stored values is not read again.
 
+### Personal Skill Sync
+
+Desktop Skill Sync copies complete personal skill folders between Claude Code, Codex and `.agents`. A linked folder counts as an existing installation when it resolves to the same folder name in another configured personal root and that destination is a plain directory. Sync reads and writes at that plain directory and preserves the link. Links to other locations and links inside packages are skipped.
+
 ### Identity *(Built)*
 
 - A skill is **(namespace, name)**. The namespace is the plugin's name for plugin skills and empty for plain ones, so `design:design-system` and `website-design:design-system` are two skills, and `impeccable` in `.agents` and in `.codex` is one.

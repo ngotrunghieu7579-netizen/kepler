@@ -5,12 +5,13 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  realpath,
   rename,
   rm,
   unlink,
   writeFile,
 } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { readFileIfExists, writeFileAtomic } from "../docs/files.js";
 import { parseSkillFile } from "./frontmatter.js";
 import { MAX_SKILL_BYTES } from "./scan.js";
@@ -148,6 +149,24 @@ async function writePackage(
 
 type Root = { root: string; agent: string };
 
+// A linked install can represent the same skill in another personal root. Resolve
+// it only to an existing plain peer, and always read and write through that peer.
+async function packagePath(path: string, peers: string[]) {
+  const info = await lstat(path).catch((error) => {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  });
+  if (!info?.isSymbolicLink()) return path;
+  const target = await realpath(path).catch(() => undefined);
+  if (target) {
+    for (const peer of peers) {
+      if (relative(peer, target) !== "") continue;
+      if ((await lstat(peer)).isDirectory()) return peer;
+    }
+  }
+  throw new PackageError("Linked folder points outside this skill's personal copies");
+}
+
 // The library groups by front matter name. Sharing uses the actual folder name, so
 // keep both identities and never create a second installation under a different alias.
 async function discover(roots: Root[]) {
@@ -163,20 +182,23 @@ async function discover(roots: Root[]) {
         (!entry.isDirectory() && !entry.isSymbolicLink())
       )
         continue;
-      const marker = join(root, folder, "SKILL.md");
       let name = folder;
       let reason: string | undefined;
       try {
-        if (entry.isSymbolicLink()) reason = "Linked folder";
-        else {
-          const info = await lstat(marker);
-          if (!info.isFile() || info.size > MAX_SKILL_BYTES)
-            reason = "Linked or oversized SKILL.md";
-          else name = parseSkillFile(await readFile(marker, "utf8")).name ?? folder;
-        }
+        const path = join(root, folder);
+        const source = entry.isSymbolicLink()
+          ? await packagePath(
+              path,
+              roots.map((peer) => join(peer.root, folder)),
+            )
+          : path;
+        const marker = join(source, "SKILL.md");
+        const info = await lstat(marker);
+        if (!info.isFile() || info.size > MAX_SKILL_BYTES) reason = "Linked or oversized SKILL.md";
+        else name = parseSkillFile(await readFile(marker, "utf8")).name ?? folder;
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
-        reason = "Cannot read SKILL.md";
+        reason = error instanceof PackageError ? error.message : "Cannot read SKILL.md";
       }
       const item: SharedSkill = groups.get(folder) ?? {
         folder,
@@ -208,7 +230,9 @@ async function reconcile(
   copied: () => void,
 ) {
   if (item.reason) throw new PackageError(item.reason);
-  const paths = roots.map(({ root }) => join(root, item.folder));
+  const locations = roots.map(({ root }) => join(root, item.folder));
+  const resolvePackages = () => Promise.all(locations.map((path) => packagePath(path, locations)));
+  const paths = await resolvePackages();
   const copies = await Promise.all(paths.map(snapshot));
   const hashes = copies.map((c) => c && fingerprint(c));
   const edits = new Set(hashes.filter((h) => h && h !== previous));
@@ -231,13 +255,15 @@ async function reconcile(
   item.matching = roots.filter((_, i) => hashes[i] === hash).map((r) => r.agent);
   if (item.matching.length < roots.length) {
     if (!copy) return;
+    const updated = new Set<string>();
     for (const [i, target] of paths.entries()) {
-      if (hashes[i] === hash) continue;
+      if (hashes[i] === hash || updated.has(target)) continue;
       await install(source, target, files, copies[i] ?? null, active);
+      updated.add(target);
       copied();
     }
     // Include the source in the final check. An edit during copying must never earn a check mark.
-    const verified = await Promise.all(paths.map(snapshot));
+    const verified = await Promise.all((await resolvePackages()).map(snapshot));
     if (verified.some((c) => !c || fingerprint(c) !== hash)) throw Error("Changed during sync");
   }
   item.names = [files.get("SKILL.md")?.skillName ?? item.folder];

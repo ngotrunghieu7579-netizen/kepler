@@ -11,6 +11,7 @@ those headings into coloured tags. A tag with no section here makes no release.
 ### New
 
 - Sync personal skills between Claude Code, Codex and the shared .agents folder on this computer. Choose Sync now or automatic syncing while Memento is open. Sync starts off. A check beside the agent logos confirms all three folders match, including scripts and assets. Missing or outdated copies and conflicting edits are marked in the list.
+- Skill Sync recognizes a linked installation when it points to the same skill in another personal folder.
 - **Appearance.** Choose Light, Dark or System, adjust pointer cursors and resize the interface in Settings or with Ctrl and the mouse wheel. Ctrl+0 restores 100%.
 - **All projects.** Find work that needs attention and see your latest sessions. Search and
   sort projects, filter for recent activity or open handoffs, and compare activity over seven days.

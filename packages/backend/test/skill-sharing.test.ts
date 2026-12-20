@@ -1,5 +1,6 @@
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -80,6 +81,34 @@ it("skips private files, system and plugin folders and linked packages", async (
   expect(result.copied).toBe(0);
   expect(result.skipped.sort()).toEqual(["linked", "review"]);
   expect(existsSync(path("claude"))).toBe(false);
+});
+
+it("syncs a junction to a plain personal copy without replacing the junction", async () => {
+  const { open, path, put, read } = sandbox();
+  put(".agents", "---\nname: peer-review\n---\nFirst");
+  mkdirSync(join(path("claude"), ".."), { recursive: true });
+  symlinkSync(path(".agents"), path("claude"), "junction");
+  const service = open();
+  expect((await service.request("automatic")).skills).toMatchObject([
+    { names: ["peer-review"], state: "synced", matching: ["claude-code", "shared", "codex"] },
+  ]);
+  expect(read("codex")).toContain("First");
+
+  put("codex", "---\nname: peer-review\n---\nSecond");
+  expect(await service.auto()).toMatchObject({ copied: 1 });
+  expect(read(".agents")).toContain("Second");
+  expect(lstatSync(path("claude")).isSymbolicLink()).toBe(true);
+});
+
+it("skips a junction to a different package without touching the target", async () => {
+  const { open, path, put, read } = sandbox();
+  put(".agents", "Unrelated");
+  mkdirSync(join(path("claude"), ".."), { recursive: true });
+  symlinkSync(path(".agents"), path("claude", "alias"), "junction");
+  const result = await open().request("automatic");
+  expect(result.skills.find((item) => item.folder === "alias")).toMatchObject({ state: "skipped" });
+  expect(existsSync(path("codex", "alias"))).toBe(false);
+  expect(read(".agents")).toBe("Unrelated");
 });
 
 it("reports actual package matches, including binary assets, without copying in manual mode", async () => {
