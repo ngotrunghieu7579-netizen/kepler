@@ -15,10 +15,10 @@ import { App } from "./App";
 import { connectLiveUpdates, createQueryClient } from "./data/queries";
 import { rpc } from "./host";
 import { AppErrorBoundary, CrashScreen } from "./recovery/CrashScreen";
-import { contrast } from "./theme/contrast";
+import { initAppearance } from "./theme/appearance";
 
 // The saved interface contrast, before the first paint.
-contrast.init();
+initAppearance();
 
 /** Matches main/window-guards.ts. */
 const RENDERER_GONE_HASH = "renderer-gone";

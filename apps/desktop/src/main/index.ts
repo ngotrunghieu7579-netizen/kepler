@@ -174,6 +174,18 @@ function createWindow(host: HostSupervisor): BrowserWindow {
   return win;
 }
 
+function updateChrome(win: BrowserWindow) {
+  const dark = nativeTheme.shouldUseDarkColors;
+  win.setBackgroundColor(dark ? WINDOW_BACKGROUND : "#f5f5f6");
+  if (process.platform === "win32") {
+    win.setTitleBarOverlay({
+      color: dark ? TITLE_BAR.color : "#f5f5f6",
+      symbolColor: dark ? TITLE_BAR.symbolColor : "#48484e",
+      height: Math.round(TITLE_BAR.height * win.webContents.getZoomFactor()),
+    });
+  }
+}
+
 app.whenReady().then(async () => {
   if (!firstInstance) return;
   // Data from before the app's rename is moved over first, before anything reads or creates files in the data folder.
@@ -185,7 +197,18 @@ app.whenReady().then(async () => {
     return;
   }
 
-  // Dark only (Agreed 2026-12-04): the title bar, menus and scrollbars follow, whatever Windows uses.
+  // The renderer sends its saved choice before first paint.
+  ipcMain.on("kepler:appearance", (event, theme: unknown, scale: unknown) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || (theme !== "light" && theme !== "dark" && theme !== "system")) return;
+    if (typeof scale !== "number" || !Number.isInteger(scale) || scale < 80 || scale > 150) return;
+    nativeTheme.themeSource = theme;
+    win.webContents.setZoomFactor(scale / 100);
+    updateChrome(win);
+  });
+  nativeTheme.on("updated", () => {
+    for (const win of BrowserWindow.getAllWindows()) updateChrome(win);
+  });
   nativeTheme.themeSource = "dark";
   // No Electron menu when installed (no DevTools, no Reload); no permissions; see hardening.ts.
   applyAppMenu(Menu, app.isPackaged);

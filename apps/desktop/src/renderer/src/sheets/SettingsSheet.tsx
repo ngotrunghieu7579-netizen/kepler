@@ -18,6 +18,7 @@ import styles from "./SettingsSheet.module.css";
 import { SheetFrame } from "./SheetFrame";
 import { AboutSection } from "./settings/AboutSection";
 import { AgentsSection } from "./settings/AgentsSection";
+import { AppearanceSection } from "./settings/AppearanceSection";
 import { BackgroundWorkSection } from "./settings/BackgroundWorkSection";
 import { BackupSection } from "./settings/BackupSection";
 import { ConflictSection } from "./settings/ConflictSection";
@@ -49,6 +50,7 @@ const PAGES: Record<string, () => ReactNode> = {
   "data-folder": () => <DataFolderSection />,
   backup: () => <BackupSection />,
   outbound: () => <OutboundSection />,
+  appearance: () => <AppearanceSection />,
   updates: () => <UpdatesSection />,
   about: () => <AboutSection />,
 };
@@ -99,6 +101,7 @@ const keywords: Record<string, string> = {
   "data-folder": "Open local storage",
   backup: "Schedule, restore and export",
   outbound: "Network activity and privacy",
+  appearance: "Theme light dark system interface size zoom scale pointer cursor",
   updates: "Releases and usage reporting",
   about: "Version, diagnostics, tour and credits",
 };
@@ -121,6 +124,13 @@ export function SettingsSheet() {
       .includes(query.trim().toLowerCase()),
   );
   const tabStop = matches.some((s) => s.section === current) ? current : matches[0]?.section;
+  // Zoom can turn the vertical list into a horizontal strip.
+  useEffect(() => {
+    if (width > 0)
+      index.current
+        ?.querySelector('[aria-current="page"]')
+        ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [width]);
   function goTo(id: string) {
     search("");
     setCurrent(id);

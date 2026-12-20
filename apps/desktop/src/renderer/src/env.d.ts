@@ -21,6 +21,7 @@ interface Window {
   kepler: {
     /** The OS: "win32" or "darwin". Missing in tests and the browser preview (counted as Windows). */
     platform?: string;
+    applyAppearance?: (theme: string, scale: number) => void;
     getGraphicsQuality(): Promise<GraphicsQuality>;
     /** Rejects, with a sentence to show, when config.json can't be written. */
     setGraphicsQuality(value: GraphicsQuality): Promise<void>;

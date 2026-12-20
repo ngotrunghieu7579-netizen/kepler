@@ -71,6 +71,7 @@ export const COMMANDS: Command[] = [
 export const SETTINGS: SettingEntry[] = [
   { section: "agents", title: "Connected agents", group: "Agents" },
   { section: "handoff-access", title: "Handoff permissions", group: "Agents" },
+  { section: "appearance", title: "Appearance", group: "General" },
   { section: "summaries", title: "Summaries", group: "General" },
   { section: "background-work", title: "Background work", group: "General" },
   { section: "search-model", title: "Search model", group: "General" },

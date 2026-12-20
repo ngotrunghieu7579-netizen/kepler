@@ -15,7 +15,7 @@ import {
 const fresh = () => mkdtempSync(join(tmpdir(), "kepler-settings-"));
 const config = (dir: string) => JSON.parse(readFileSync(join(dir, "config.json"), "utf8"));
 
-describe("an old appearance key (the app is dark only now)", () => {
+describe("an old appearance key (now stored in the window profile)", () => {
   it("is ignored on read and kept on write", () => {
     const dir = fresh();
     writeFileSync(join(dir, "config.json"), JSON.stringify({ appearance: "light" }));

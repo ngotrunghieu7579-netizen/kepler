@@ -1,5 +1,10 @@
 # Decisions
 
+## 2026-12-20
+
+**Agreed.** Settings includes Appearance with light mode and adjustable interface zoom, including Ctrl + mouse wheel. This supersedes the dark-only decision.
+[Appearance](specs/2026-12-20-appearance-design.md) describes the controls and defaults.
+
 ## 2026-12-19
 
 **Agreed.** The desktop UI uses smooth motion for both shortcuts and pointer input.

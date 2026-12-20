@@ -1,6 +1,6 @@
 // Non-secret settings live in <data folder>\config.json (blueprint §3). Each key has one owner:
 // the app owns `graphicsQuality`, `firstRunDone`, `onboarding`, `usagePing` and `usagePingLastSent`
-// (an old `appearance` key is ignored: the app is dark only); the back end owns `summarizer` and `backups`
+// (an old `appearance` key is ignored: appearance now lives in the local window profile); the back end owns `summarizer` and `backups`
 // and writes them itself (packages/backend/src/config.ts). A write here keeps every other key.
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
