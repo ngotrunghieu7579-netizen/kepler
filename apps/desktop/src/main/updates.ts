@@ -12,6 +12,7 @@ import {
   FIRST_CHECK_DELAY_MS,
   friendlyError,
   initialSnapshot,
+  isHyphenatedBeta,
   reduceUpdate,
   releasePageUrl,
   shouldCheck,
@@ -92,9 +93,9 @@ export function startUpdates(
     updater.autoInstallOnAppQuit = false;
     updater.autoRunAppAfterInstall = true;
     updater.allowPrerelease = allowsPrerelease(app.getVersion());
-    // The first Memento tag uses a hyphen. Otherwise electron-updater pins it to
-    // a custom "beta-1" channel and skips subsequent standard betas and stable releases.
-    if (app.getVersion() === "0.1.0-beta-1") updater.channel = "beta";
+    // Memento's hyphenated beta tags (0.1.0-beta-1, 0.1.0-beta-2...). Otherwise electron-updater pins
+    // the build to a custom "beta-N" channel and skips subsequent standard betas and stable releases.
+    if (isHyphenatedBeta(app.getVersion())) updater.channel = "beta";
     updater.allowDowngrade = false;
     updater.logger = {
       info: (m: unknown) => log(`info ${String(m)}`),
@@ -118,7 +119,7 @@ export function startUpdates(
     updater.on("error", (error, message) => {
       // Until the next standard release, the feed can contain only our custom tag.
       if (
-        app.getVersion() === "0.1.0-beta-1" &&
+        isHyphenatedBeta(app.getVersion()) &&
         status() === "checking" &&
         (error as NodeJS.ErrnoException).code === "ERR_UPDATER_NO_PUBLISHED_VERSIONS"
       ) {

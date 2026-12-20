@@ -8,6 +8,10 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ## Unreleased
 
+## 0.1.0-beta-2 (2026-12-20)
+
+**Skill Sync, models that install themselves, and fewer ways for a background task to go wrong.** Beta 1 cannot offer this update by itself, so install this installer over your existing Memento. Your library stays in place.
+
 ### New
 
 - **Skill Sync.** Sync personal skills between Claude Code, Codex and the shared .agents folder on this computer. Choose Sync now or automatic syncing while Memento is open. Sync starts off. A check beside the agent logos confirms all three folders match, including scripts and assets. Missing or outdated copies and conflicting edits are marked in the list.
@@ -30,8 +34,14 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### Fixed
 
+- **Update checks keep working on every Memento beta.** Memento's beta tags use a hyphen (beta-1, beta-2), which electron-updater treats as a channel of its own. The fix that kept beta 1 on the beta channel now covers every hyphenated beta, so a beta 2 install says it is up to date instead of showing an error.
 - **One backup at a time.** The automatic backup check no longer starts a second backup while the
   first is still being written, which could leave two backups made moments apart.
+
+### Known issues
+
+- **Beta 1 does not offer beta 2.** Install the beta 2 installer manually. Updates from beta 2 onward need a tag electron-updater can follow; the next release may use a different tag format.
+- **Skill Sync is tested against copied files, not against each agent.** The tests prove the folders match and the list refreshes; they do not prove that Codex or Claude Code loads a copied skill. Tell us if one does not.
 
 ## 0.1.0-beta-1 (2026-12-20)
 

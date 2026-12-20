@@ -13,11 +13,11 @@ Suppose you chose SQLite last week. Today a different agent suggests adding a da
 Memento is a Windows desktop app and a local [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) server. The app and your connected agents read and write the same library. You can inspect what was saved, correct it and restore earlier versions.
 
 > [!IMPORTANT]
-> **Coming from Kepler?** Install this first Memento beta manually. Earlier Kepler betas may skip it in update checks. This is the same project under a new name. Keep your existing library in `%USERPROFILE%\Kepler`. The command and MCP server name remain `kepler`.
+> **Coming from Kepler?** Install Memento manually. Earlier Kepler betas and Memento beta 1 do not offer it in update checks. This is the same project under a new name. Keep your existing library in `%USERPROFILE%\Kepler`. The command and MCP server name remain `kepler`.
 
 ## Get started
 
-1. **Windows 11 x64** — [Download Memento 0.1.0 Beta 1](https://github.com/ngotrunghieu7579-netizen/memento/releases/download/v0.1.0-beta-1/Memento-Setup-0.1.0-beta-1.exe). The installer is unsigned. Compare its SHA-256 checksum with the [release checksum](https://github.com/ngotrunghieu7579-netizen/memento/releases/download/v0.1.0-beta-1/Memento-Setup-0.1.0-beta-1.exe.sha256) before running it.
+1. **Windows 11 x64** — [Download Memento 0.1.0 Beta 2](https://github.com/ngotrunghieu7579-netizen/memento/releases/download/v0.1.0-beta-2/Memento-Setup-0.1.0-beta-2.exe). The installer is unsigned. Compare its SHA-256 checksum with the [release checksum](https://github.com/ngotrunghieu7579-netizen/memento/releases/download/v0.1.0-beta-2/Memento-Setup-0.1.0-beta-2.exe.sha256) before running it.
 2. **Connect an agent.** Open **Settings → Connected agents**. Review the proposed configuration changes and connect the client you use. Restart the client if prompted.
 3. **Save a decision.** In a project chat, ask your agent to save a memory in Memento. For example, “Remember that we chose SQLite because the app needs to work offline.”
 4. **Check it in a new session.** Ask “What database did we choose and why? Check Memento.” You can also press **Ctrl+K** in the app and search for `SQLite`.
