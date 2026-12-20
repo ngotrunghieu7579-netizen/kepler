@@ -472,7 +472,7 @@ export interface HostApi {
   /** What the scene can light around a memory: explicit links both ways, and up to 6 similar in meaning. Reads only. */
   memoryNeighbours(params: MemoryIdInput): MemoryNeighbours;
 
-  // Skills: what the user's coding agents have installed. Kepler only reads their folders.
+  // Skills: what the user's coding agents have installed. Only opt-in skill sharing writes to personal folders.
   /** Skills by name, without their text. Removed ones (no agent has them now) only with `include_removed`. */
   listSkills(params: ListSkillsInput): SkillList;
   /** One skill: its text, installs and version history. */

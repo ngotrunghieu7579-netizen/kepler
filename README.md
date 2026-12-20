@@ -93,7 +93,7 @@ Running out of context, switching agents, or stopping for the day? Save a handof
 
 ### Skills
 
-Open **Skills** to search the skills installed across your agents, see which agents have each one, and compare versions line by line. Kepler keeps its own history and never changes your original files. [How the library works](docs/specs/2026-12-14-skill-library-design.md)
+Open **Skills** to search the skills installed across your agents, see which agents have each one, and compare versions line by line. The library keeps its own history. Optional **Skill sync** copies personal skill folders between Claude Code, Codex and `.agents`. Use **Sync now** or enable automatic sync while Memento is open. A check beside the logos means the files match in all three folders. Conflicts, removed files, links and private files are skipped. Project, system and plugin skills stay separate. [How the library works](docs/specs/2026-12-14-skill-library-design.md)
 
 ### Search and list, from the keyboard
 

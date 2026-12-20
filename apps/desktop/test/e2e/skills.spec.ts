@@ -76,13 +76,18 @@ test("Skill sync copies on demand, follows edits automatically and stops", async
       await click("Turn on");
       await expect(page.getByRole("button", { name: "Sync now" })).toBeEnabled();
       expect(existsSync(claude)).toBe(false);
+      await expect(page.getByRole("status").filter({ hasText: "1 pending" })).toBeVisible();
       await click("Sync now");
       await expect(page.getByRole("status").filter({ hasText: "2 folders updated" })).toBeVisible();
       for (const root of [claude, shared]) expect(readFileSync(script(root), "utf8")).toBe("first");
       await click("Done");
       await expectAgentLogos(page);
-      await click("Skill sync · manual");
       writeFileSync(script(claude), "second");
+      const selected = page.locator('[role="option"][data-id][aria-selected="true"]');
+      await expect(selected.getByTitle("Out of date in Codex")).toBeVisible({ timeout: 10000 });
+      await expect(selected.getByTitle("Sync pending")).toBeVisible();
+      expect(readFileSync(script(codex), "utf8")).toBe("first");
+      await click("Skill sync · manual");
       await page.getByLabel("Sync automatically").click();
       await expect(page.getByLabel("Sync automatically")).toBeChecked();
       await expect.poll(() => readFileSync(script(codex), "utf8")).toBe("second");
@@ -91,10 +96,22 @@ test("Skill sync copies on demand, follows edits automatically and stops", async
       await expect
         .poll(() => readFileSync(script(claude), "utf8"), { timeout: 45000 })
         .toBe("third");
-      await click("Skill sync · automatic");
+      await expectAgentLogos(page);
+      writeFileSync(script(claude), "different");
+      writeFileSync(script(shared), "conflict");
+      await expect(
+        page.getByRole("article", { name: "Skill" }).getByText("Conflicting edits"),
+      ).toBeVisible({ timeout: 10000 });
+      await expect(selected.getByTitle("Synced across all three personal folders")).toHaveCount(0);
+      expect(readFileSync(script(codex), "utf8")).toBe("third");
+      await page.getByRole("button", { name: /Skill sync · automatic/ }).click();
+      await expect(
+        page.getByText("Different edits in multiple folders", { exact: false }),
+      ).toBeVisible();
       await click("Turn off");
       await expect(page.getByRole("button", { name: "Turn on" })).toBeVisible();
       writeFileSync(script(shared), "fourth");
+      writeFileSync(script(claude), "third");
       await page.waitForTimeout(32000);
       expect(readFileSync(script(codex), "utf8")).toBe("third");
     } finally {
@@ -135,13 +152,15 @@ test("Scheduled sync refreshes agent logos in the selected row and Overview when
       );
       const row = page.locator('[role="option"][data-id]').filter({ hasText: "Review changes" });
       await row.click();
-      await expect(row.getByTitle("Codex", { exact: true }).locator("svg")).toHaveCount(1);
-      await expect(page.getByTitle("Installed in Codex").locator("svg")).toBeVisible();
+      await expect(row.getByTitle("Installed in Codex").locator("svg")).toBeVisible();
+      await expect(row.getByTitle("Synced across all three personal folders")).toBeVisible({
+        timeout: 10000,
+      });
       const targets = [
         join(box.root, "claude-home", "skills"),
         join(box.root, "agents-home", ".agents", "skills"),
       ];
-      expect(targets.every((dir) => !existsSync(dir))).toBe(true);
+      // A watch event can complete the copy before the row is selected.
       await expect
         .poll(() => targets.every((dir) => existsSync(join(dir, "review", "SKILL.md"))), {
           timeout: 35000,
@@ -161,13 +180,20 @@ async function expectAgentLogos(page: import("@playwright/test").Page) {
   const row = page
     .locator('[role="option"][data-id][aria-selected="true"]')
     .filter({ hasText: "Review changes" });
-  const marks = row.locator(
-    'span[title*="Claude Code"][title*="Codex"][title*="Shared folder"] svg',
-  );
+  const marks = row.locator('span[title^="Installed in "] svg');
+  await expect(row.getByTitle("Synced across all three personal folders")).toBeVisible();
+  await expect(
+    page.getByRole("article", { name: "Skill" }).getByText("Synced", { exact: true }),
+  ).toBeVisible();
   await Promise.all([
     expect(marks).toHaveCount(3, { timeout: 1800 }),
     ...["Codex", "Claude Code", "Shared folder"].map((agent) =>
-      expect(page.getByTitle(`Installed in ${agent}`, { exact: true }).locator("svg")).toBeVisible({
+      expect(
+        page
+          .getByRole("article", { name: "Skill" })
+          .getByTitle(`Installed in ${agent}`, { exact: true })
+          .locator("svg"),
+      ).toBeVisible({
         timeout: 1800,
       }),
     ),

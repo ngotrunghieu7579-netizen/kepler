@@ -80,6 +80,7 @@
   grid-column: 2;
   grid-row: 1;
   align-self: center;
+  align-items: center;
   display: inline-flex;
   gap: 6px;
   color: var(--tertiary);
@@ -756,4 +757,26 @@ mark.match {
   min-height: 36px;
   border-top: 1px solid var(--subtle-line);
   padding-top: 8px;
+}
+
+.agentMark,
+.syncMark {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.agentMark[data-pending] > svg {
+  opacity: 0.4;
+}
+.syncMark[data-state="synced"] {
+  color: var(--text);
+}
+.syncMark:not([data-state]),
+.syncMark[data-state="skipped"],
+.syncMark[data-state="conflict"] {
+  color: var(--warn);
+}
+.syncIssues {
+  max-height: min(22vh, 160px);
+  overflow: auto;
 }

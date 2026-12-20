@@ -71,12 +71,12 @@ import {
   splitHits,
   UNSORTED,
 } from "./skills/model";
-import { SkillSharing } from "./skills/SkillSharing";
+import { type SharedSkill, SkillSharing, SyncMark, useSkillSharing } from "./skills/SkillSharing";
 
 /**
  * The Skills sheet: the skills every coding agent has installed, sorted by what they do. Places |
  * skills | the skill, like the List sheet. The places pane folds to icons when dragged narrow
- * (or with Ctrl+B); both splitters remember their place. Kepler only reads the agents' folders:
+ * (or with Ctrl+B); both splitters remember their place. Only Skill sync writes to personal folders.
  * archive, restore and Delete forever change Kepler's copy, never a file.
  */
 
@@ -93,6 +93,9 @@ type Tab = "overview" | "file" | "history";
 
 export function SkillsSheet() {
   const skillsQuery = useSkills();
+  const sharing = useSkillSharing();
+  const shared = (s: SkillEntry | null) =>
+    s && !s.namespace && !s.removed ? sharing.byName.get(s.name) : undefined;
   const skills = skillsQuery.data ?? [];
   const [place, setPlace] = useState<Place>({ type: "all" });
   const [query, setQuery] = useState("");
@@ -414,7 +417,7 @@ export function SkillsSheet() {
             <kbd>/</kbd>
           </label>
 
-          <SkillSharing />
+          <SkillSharing status={sharing.status} loadError={sharing.error} />
           <span className={styles.scanned}>Scanned {ago(scannedAt)}</span>
           <button
             type="button"
@@ -559,6 +562,7 @@ export function SkillsSheet() {
                     <SkillRow
                       key={s.id}
                       skill={s}
+                      sync={shared(s)}
                       used={usage.get(s.id) ?? 0}
                       selected={s.id === current}
                       query={searching ? query : ""}
@@ -595,6 +599,7 @@ export function SkillsSheet() {
         />
         <SkillPane
           entry={entry}
+          sync={shared(entry)}
           detail={detail && detail.id === entry?.id ? detail : null}
           tab={tab}
           onTab={setTab}
@@ -758,6 +763,44 @@ function SkillAgentMark({ agent, size = 14 }: { agent: string; size?: number }) 
   return <AgentGlyph client={agent as ConnectClient} size={size} />;
 }
 
+function AgentMarks({
+  skill,
+  sync,
+  detail = false,
+}: {
+  skill: SkillEntry;
+  sync?: SharedSkill;
+  detail?: boolean;
+}) {
+  const agents = sync
+    ? [...SKILL_AGENTS, ...skill.agents.filter((a) => !SKILL_AGENTS.some((id) => id === a))]
+    : skill.agents;
+  return agents.map((a) => {
+    const name = AGENT_NAME[a] ?? a;
+    const personal = sync && SKILL_AGENTS.some((id) => id === a);
+    const missing = personal && !sync.present.includes(a);
+    const stale = personal && sync.state === "pending" && !sync.matching.includes(a);
+    const title = missing
+      ? `Missing from ${name}`
+      : stale
+        ? `Out of date in ${name}`
+        : `Installed in ${name}`;
+    const Tag = detail ? "li" : "span";
+    return (
+      <Tag
+        key={a}
+        title={title}
+        aria-label={title}
+        className={styles.agentMark}
+        data-pending={missing || stale || undefined}
+      >
+        <SkillAgentMark agent={a} size={13} />
+        {detail && (missing ? `${name} missing` : stale ? `${name} out of date` : name)}
+      </Tag>
+    );
+  });
+}
+
 // ---- The list ----
 
 function Marked({ text, query }: { text: string; query: string }) {
@@ -780,6 +823,7 @@ function Marked({ text, query }: { text: string; query: string }) {
 
 function SkillRow({
   skill: s,
+  sync,
   used,
   selected,
   query,
@@ -787,6 +831,7 @@ function SkillRow({
   onMenu,
 }: {
   skill: SkillEntry;
+  sync?: SharedSkill;
   used: number;
   selected: boolean;
   query: string;
@@ -816,14 +861,13 @@ function SkillRow({
       </span>
       <span
         className={styles.agents}
-        title={s.agents.map((a) => AGENT_NAME[a] ?? a).join(", ") || "No agent"}
+        title={(sync?.present ?? s.agents).map((a) => AGENT_NAME[a] ?? a).join(", ") || "No agent"}
       >
         <small className={styles.used} title={`${used} sessions`}>
           {used}
         </small>
-        {s.agents.map((a) => (
-          <SkillAgentMark key={a} agent={a} size={13} />
-        ))}
+        <AgentMarks skill={s} sync={sync} />
+        {sync && <SyncMark item={sync} />}
       </span>
       <span className={lb.rowSnippet}>
         <Marked text={s.description || "No description"} query={query} />
@@ -877,6 +921,7 @@ const TABS: { id: Tab; label: string }[] = [
 
 function SkillPane({
   entry: s,
+  sync,
   detail: d,
   tab,
   onTab,
@@ -887,6 +932,7 @@ function SkillPane({
   onCopy,
 }: {
   entry: SkillEntry | null;
+  sync?: SharedSkill;
   detail: SkillDetail | null;
   tab: Tab;
   onTab: (t: Tab) => void;
@@ -951,17 +997,17 @@ function SkillPane({
         <h2 className={lb.readTitle}>{s.name}</h2>
         <p className={styles.lede}>{s.description || "No description."}</p>
         <ul className={styles.meta} aria-label="About this skill">
-          {s.agents.length ? (
-            s.agents.map((a) => (
-              <li key={a} title={`Installed in ${AGENT_NAME[a] ?? a}`}>
-                <SkillAgentMark agent={a} size={13} />
-                {AGENT_NAME[a] ?? a}
-              </li>
-            ))
+          {sync || s.agents.length ? (
+            <AgentMarks skill={s} sync={sync} detail />
           ) : (
             <li title={d?.removedAt ? `No agent since ${dayTime(d.removedAt)}` : "No agent has it"}>
               <span className={styles.ring} />
               No longer installed
+            </li>
+          )}
+          {sync && (
+            <li>
+              <SyncMark item={sync} detail />
             </li>
           )}
           {s.namespace && (

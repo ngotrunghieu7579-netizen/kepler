@@ -81,3 +81,62 @@ it("skips private files, system and plugin folders and linked packages", async (
   expect(result.skipped.sort()).toEqual(["linked", "review"]);
   expect(existsSync(path("claude"))).toBe(false);
 });
+
+it("reports actual package matches, including binary assets, without copying in manual mode", async () => {
+  const { open, put, path } = sandbox();
+  put("codex", "---\nname: peer-review\n---\nInstructions");
+  const asset = (agent: string) => join(path(agent), "assets", "icon.png");
+  mkdirSync(join(path("codex"), "assets"));
+  writeFileSync(asset("codex"), Buffer.from([0, 255, 4]));
+  const service = open();
+  expect((await service.request("manual")).skills).toMatchObject([
+    { names: ["peer-review"], state: "pending", present: ["codex"], matching: ["codex"] },
+  ]);
+  expect(existsSync(path("claude"))).toBe(false);
+  expect((await service.request("sync")).skills).toMatchObject([{ state: "synced" }]);
+  writeFileSync(asset("claude"), Buffer.from([0, 255, 5]));
+  expect((await service.auto())?.skills).toMatchObject([
+    { state: "pending", matching: ["claude-code"] },
+  ]);
+  expect(readFileSync(asset("codex"))).toEqual(Buffer.from([0, 255, 4]));
+  expect((await service.request("sync")).skills).toMatchObject([{ state: "synced" }]);
+  expect(readFileSync(asset(".agents"))).toEqual(Buffer.from([0, 255, 5]));
+  rmSync(path(".agents"), { recursive: true });
+  expect((await service.request("automatic")).copied).toBe(1);
+  expect(readFileSync(asset(".agents"))).toEqual(Buffer.from([0, 255, 5]));
+  rmSync(asset("codex"));
+  expect((await service.auto())?.skills).toMatchObject([{ state: "skipped", matching: [] }]);
+  expect(existsSync(asset("claude"))).toBe(true);
+});
+
+it("does not claim sync for conflicts or duplicate identities, and still syncs other skills", async () => {
+  const { open, put, path } = sandbox();
+  put("codex", "one");
+  put("claude", "two");
+  put("codex", "---\nname: alias\n---\nOne", "first");
+  put("claude", "---\nname: alias\n---\nTwo", "second");
+  put(".agents", "Good", "ok");
+  const result = await open().request("automatic");
+  expect(result.skills.find((s) => s.folder === "review")).toMatchObject({
+    state: "conflict",
+    matching: [],
+  });
+  expect(result.skipped.sort()).toEqual(["first", "review", "second"]);
+  expect(existsSync(path("claude", "first"))).toBe(false);
+  expect(existsSync(path("codex", "ok"))).toBe(true);
+});
+
+it("cancels a queued auto run and never publishes to a linked staging directory", async () => {
+  const { open, put, path } = sandbox();
+  put("codex", "new");
+  const service = open();
+  const running = service.request("automatic");
+  await service.request("off");
+  await running;
+  expect(existsSync(path("claude"))).toBe(false);
+  mkdirSync(path("claude", "other"), { recursive: true });
+  symlinkSync(path("claude", "other"), path("claude", ".staging"), "junction");
+  expect((await service.request("automatic")).skipped).toEqual(["review"]);
+  expect(existsSync(path("claude"))).toBe(false);
+  expect((await service.request("off")).skills).toEqual([]);
+});

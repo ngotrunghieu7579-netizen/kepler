@@ -291,6 +291,7 @@ const ALL_TABLES = [
 
 interface Context {
   sharing: ReturnType<typeof createSkillSharing>;
+  refreshSkillWatch?: () => void;
   store: Store;
   /** The environment the skill folders are listed from (HostOptions.skills.env). */
   skillsEnv: Record<string, string | undefined>;
@@ -544,7 +545,15 @@ const methods: MethodTable = {
   searchSkills: ({ store }, p) => searchSkills(store, CALLER, p, { vectors: "if-loaded" }),
   setSkillCategory: queuesJobs(({ store }, p) => setSkillCategory(store, CALLER, p)),
   skillStats: ({ store }) => skillStats(store, CALLER),
-  skillSharing: ({ sharing }, p) => sharing.request(p.action),
+  skillSharing: async ({ sharing, store, kick, skillsEnv, refreshSkillWatch }, p) => {
+    const result = await sharing.request(p.action);
+    if (result.mode !== "off" && (p.action === "sync" || p.action === "automatic")) {
+      refreshSkillWatch?.();
+      const report = await resyncSkills(store, { env: skillsEnv });
+      if (report.jobsQueued > 0) kick();
+    }
+    return result;
+  },
   resyncSkills: async ({ store, kick, skillsEnv }) => {
     const report = await resyncSkills(store, { env: skillsEnv });
     if (report.jobsQueued > 0) kick();
@@ -768,6 +777,7 @@ export function createHost(
       onError,
       onSource: (source) => {
         scanSource(source.id, source, true);
+        if (source.scope === "user") later("share", 100, autoShare);
         // fs.watch gets nothing for a change inside a linked sub-folder, so the sources whose
         // installs live under this root are scanned too.
         const delay = Math.min(skills.debounceMs ?? SKILL_WATCH_DEBOUNCE_MS, 500);
@@ -776,10 +786,13 @@ export function createHost(
       },
       onDiscover: () => syncAll(false),
     });
+    ctx.refreshSkillWatch = watcher.refresh;
     const autoShare = () =>
       guarded(async () => {
         const result = await sharing.auto();
-        if (!result?.copied) return;
+        if (!result || closed) return;
+        watcher.refresh();
+        if (result.mode !== "automatic" || !result.copied) return;
         // Newly created agent roots have no watcher yet. A scan already in progress
         // may have passed those folders, so queue one more scan in that case.
         if (fullRunning) refreshAfterCopy = true;
@@ -796,7 +809,6 @@ export function createHost(
     every.unref();
     stopSkills = () => {
       closed = true;
-      sharing.stop();
       clearInterval(shareTimer);
       clearTimeout(first);
       clearInterval(every);
@@ -811,6 +823,7 @@ export function createHost(
 
   return {
     close() {
+      sharing.stop();
       stopWatching();
       stopSkills();
     },
