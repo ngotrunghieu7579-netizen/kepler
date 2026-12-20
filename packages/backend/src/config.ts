@@ -166,13 +166,13 @@ function readForWrite(file: string): Record<string, unknown> {
     const plain = plainError(error);
     const reason =
       plain.code === "denied"
-        ? "Windows won't let Kepler read it"
+        ? "Windows won't let Memento read it"
         : plain.code === "in_use"
           ? "another program has it open"
           : "it can't be read";
     const failure = new KeplerError(
       plain.code,
-      `Kepler can't change its settings file, config.json, because ${reason}, so it left it alone. Try again; the details are in Kepler's log.`,
+      `Memento can't change its settings file, config.json, because ${reason}, so it left it alone. Try again; the details are in Memento's log.`,
     );
     failure.cause = error;
     throw failure;
@@ -187,7 +187,7 @@ function readForWrite(file: string): Record<string, unknown> {
     throw new KeplerError(
       "invalid",
       // The name only, never the full path under the person's user folder.
-      `Kepler's settings file, config.json, isn't valid, so Kepler left it alone. Fix it or delete it, then try again.`,
+      `Memento's settings file, config.json, isn't valid, so Memento left it alone. Fix it or delete it, then try again.`,
     );
   }
   return parsed;

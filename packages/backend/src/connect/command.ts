@@ -120,7 +120,7 @@ function markAutoSummarizeSince(dataDir: string, now: Date, warn: (text: string)
       store.close();
     }
   } catch (error) {
-    warn(`Could not open the Kepler database in ${dataDir}: ${(error as Error).message}\n`);
+    warn(`Could not open the Memento database in ${dataDir}: ${(error as Error).message}\n`);
   }
 }
 
@@ -200,7 +200,7 @@ export async function runConnectCommand(
         if (appExe) {
           const script = platform === "win32" ? `"${here}"` : posixQuote(here);
           err(
-            `This is the installed Kepler's kepler.js, started with Node. Start it with the Kepler app acting as Node instead. ${runAsNodeAdvice(platform, appExe, `${script} connect ${parsed.target}`)}\n`,
+            `This is the installed Memento's kepler.js, started with Node. Start it with the Memento app acting as Node instead. ${runAsNodeAdvice(platform, appExe, `${script} connect ${parsed.target}`)}\n`,
           );
           return 1;
         }
@@ -248,13 +248,15 @@ export async function runConnectCommand(
   if (changes.length === 0) {
     out(
       mode === "connect"
-        ? `${clientName} already uses this copy of Kepler. Nothing to change.\n`
-        : `Kepler is not set up in ${clientName}. Nothing to change.\n`,
+        ? `${clientName} already uses this copy of Memento. Nothing to change.\n`
+        : `Memento is not set up in ${clientName}. Nothing to change.\n`,
     );
     return 0;
   }
 
-  out(`Kepler will ${mode === "connect" ? "be connected to" : "be removed from"} ${clientName}.\n`);
+  out(
+    `Memento will ${mode === "connect" ? "be connected to" : "be removed from"} ${clientName}.\n`,
+  );
   if (mode === "connect") {
     out(
       plannedDir
@@ -269,7 +271,7 @@ export async function runConnectCommand(
   const needsClaude = changes.some((c) => c.kind === "mcp" || c.kind === "plugin");
   if (needsClaude && !claude) {
     out(
-      `Claude Code (claude) was not found, so Kepler can't change its MCP server or plugin from here. After the files are written, run:\n`,
+      `Claude Code (claude) was not found, so Memento can't change its MCP server or plugin from here. After the files are written, run:\n`,
     );
     for (const change of changes) {
       if (change.kind === "mcp") out(`  ${manualMcpCommand(change)}\n`);

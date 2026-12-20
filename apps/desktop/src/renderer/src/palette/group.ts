@@ -28,7 +28,7 @@ export interface SettingEntry {
   section: string;
   title: string;
   /** The heading the Settings index files it under. */
-  group: "General" | "Agents" | "Your data" | "Kepler";
+  group: "General" | "Agents" | "Your data" | "Memento" | "Setup" | "App";
   /** A shorter name for the index, where the group heading already says part of it. */
   short?: string;
 }

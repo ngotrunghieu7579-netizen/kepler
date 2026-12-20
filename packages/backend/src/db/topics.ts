@@ -258,12 +258,12 @@ export function claimTopicName(db: Db, projectId: string | null, owner: string, 
 const NOTES: Record<UnassignedReason, string> = {
   no_topics: "Kept loose in the asteroid belt: there are no topics here yet.",
   pending:
-    "Kept loose for now: no topic has that name. Once the search model has read the memory, Kepler compares it with the topics here, once, and files it only if one clearly fits.",
+    "Kept loose for now: no topic has that name. Once the search model has read the memory, Memento compares it with the topics here, once, and files it only if one clearly fits.",
   no_match: "Kept loose in the asteroid belt: no existing topic fits it closely enough.",
   ambiguous: "Kept loose in the asteroid belt: it fits more than one topic about equally.",
   too_few_members:
     "Kept loose in the asteroid belt: the closest topic has too few memories to judge by meaning yet.",
-  failed: "Kept loose in the asteroid belt: Kepler couldn't check the topics this time.",
+  failed: "Kept loose in the asteroid belt: Memento couldn't check the topics this time.",
 };
 export const unassigned = (reason: UnassignedReason): TopicPlacement => ({
   status: "unassigned",

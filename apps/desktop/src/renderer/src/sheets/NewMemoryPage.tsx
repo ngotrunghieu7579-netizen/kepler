@@ -1,7 +1,9 @@
 import type { LinkView, Memory, SearchHit } from "@kepler/backend/protocol";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import controls from "../components/controls.module.css";
-import { ClearIcon, PlusIcon } from "../components/icons";
+import { ClearIcon, MemoryKindIcon, PlusIcon } from "../components/icons";
+import { ProjectIcon } from "../components/ProjectIcon";
+import { SelectionGlide } from "../components/SelectionGlide";
 import {
   isChangedElsewhere,
   useLinkMemories,
@@ -15,7 +17,7 @@ import { MemoryPicker } from "../panel/MemoryPicker";
 import { focusedProjectId, useAppState } from "../state/app-state";
 import { Markdown } from "./docs/Markdown";
 import styles from "./NewMemoryPage.module.css";
-import { PlanetSwatch } from "./PlanetSwatch";
+
 import { SheetFrame } from "./SheetFrame";
 
 type Kind = (typeof CHOOSABLE_KINDS)[number];
@@ -73,7 +75,9 @@ export function NewMemoryPage() {
         title: "",
         body: "",
         kind: "note",
-        project: focusedProjectId(state),
+        project:
+          projects.data?.find((p) => state.sheet === "projects" && p.id === state.sheetTarget)
+            ?.id ?? focusedProjectId(state),
         pinned: false,
         links: [],
       },
@@ -180,7 +184,7 @@ export function NewMemoryPage() {
   return (
     <SheetFrame title="New memory" wide>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: Ctrl+Enter is a shortcut over the page's own Save button */}
-      <div className={styles.page} onKeyDown={onKeyDown}>
+      <div className={styles.page} data-arrive="dialog" onKeyDown={onKeyDown}>
         <div className={styles.writing}>
           <label htmlFor={titleId} className={styles.srOnly}>
             Title
@@ -199,6 +203,7 @@ export function NewMemoryPage() {
           <div className={styles.bodyHead}>
             <fieldset className={styles.modes}>
               <legend className={styles.srOnly}>Text view</legend>
+              <SelectionGlide />
               <button
                 type="button"
                 className={styles.mode}
@@ -256,7 +261,9 @@ export function NewMemoryPage() {
                   aria-pressed={(draft.kind ?? "note") === k}
                   onClick={() => change({ kind: k })}
                 >
-                  <span className={styles.kindName}>{KIND[k]}</span>
+                  <span className={styles.kindName}>
+                    <MemoryKindIcon kind={k} /> {KIND[k]}
+                  </span>
                   <span className={styles.kindHelp}>{KIND_HELP[k]}</span>
                 </button>
               ))}
@@ -268,7 +275,7 @@ export function NewMemoryPage() {
             <div className={styles.projects}>
               <ProjectChip
                 name="About me"
-                ramp="sun"
+                project={null}
                 on={(draft.project ?? null) === null}
                 onPick={() => change({ project: null })}
               />
@@ -278,7 +285,7 @@ export function NewMemoryPage() {
                   <ProjectChip
                     key={p.id}
                     name={p.name}
-                    ramp={p.color}
+                    project={p}
                     on={draft.project === p.id}
                     onPick={() => change({ project: p.id })}
                   />
@@ -426,18 +433,18 @@ export function NewMemoryPage() {
 
 function ProjectChip({
   name,
-  ramp,
+  project,
   on,
   onPick,
 }: {
   name: string;
-  ramp: Parameters<typeof PlanetSwatch>[0]["ramp"];
+  project: Parameters<typeof ProjectIcon>[0]["project"];
   on: boolean;
   onPick(): void;
 }) {
   return (
     <button type="button" className={styles.project} aria-pressed={on} onClick={onPick}>
-      <PlanetSwatch ramp={ramp} size={14} />
+      <ProjectIcon project={project} />
       {name}
     </button>
   );

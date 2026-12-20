@@ -4,7 +4,9 @@
    is a value or a consequence, and one control on the right. No icon tile at the start of a row.
    Rarely used options sit in a quiet "More options" row that opens in place. */
 .section {
-  padding: 4px 0 0;
+  padding: 0;
+  --group: var(--sheet);
+  --action-radius: var(--radius-well);
 }
 
 /* A section inside another screen that has its own heading (first-run setup). */
@@ -14,20 +16,27 @@
 }
 
 .heading {
-  width: fit-content;
   margin: 0 0 20px;
+  width: fit-content;
+  margin-top: 30px;
   color: var(--text);
-  font-family: var(--font-sans);
-  font-size: var(--size-detail-title);
-  font-weight: var(--weight-detail-title);
-  letter-spacing: -0.012em;
-  line-height: 1.25;
+  font: 500 22px / 1.25 var(--font-sans);
+  letter-spacing: -0.025em;
+}
+.heading:has(+ .intro) {
+  margin-bottom: 6px;
+}
+.intro {
+  color: var(--tertiary);
+  font: 400 13px / 1.55 var(--font-sans);
+  margin: 0 0 22px;
+  max-width: 76ch;
 }
 
 /* Focus lands here when the palette or the index opens a section; the heading says where you are. */
 .heading:focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: 4px;
+  outline-offset: 3px;
   border-radius: var(--radius-small);
 }
 
@@ -174,10 +183,17 @@
 
 /* input.check, so it outranks the base stylesheet's input[type="checkbox"] accent. */
 input.check {
-  width: 15px;
-  height: 15px;
+  width: 32px;
+  height: 20px;
   margin: 0;
   accent-color: var(--primary);
+  appearance: none;
+  border-radius: var(--radius-pill);
+  background: var(--switch-off);
+  padding: 3px;
+  cursor: pointer;
+  border: 0;
+  transition: background-color var(--dur-fast) var(--ease);
 }
 
 .check:focus-visible {
@@ -190,6 +206,7 @@ input.check:disabled,
 input.check[aria-disabled="true"] {
   accent-color: var(--muted);
   cursor: default;
+  opacity: 0.65;
 }
 
 .number {
@@ -225,7 +242,7 @@ input.check[aria-disabled="true"] {
   gap: 14px;
   min-height: 44px;
   padding: 8px 16px;
-  border-top: 1px solid var(--edge-1);
+  border-top: 1px solid var(--divider);
   font-size: 13px;
 }
 
@@ -281,17 +298,16 @@ input.check[aria-disabled="true"] {
 /* An empty group keeps its frame, so the page doesn't change shape when the first one arrives. */
 .empty {
   margin: 0;
-  padding: 14px 16px;
+  padding: 18px 16px;
   border-radius: var(--radius-card);
-  background: var(--well);
-  box-shadow: var(--recess);
+  background: var(--group);
   color: var(--text-secondary);
   font-size: 13px;
 }
 
 /* The title of a group further down the page. */
 .subheading {
-  margin: 32px 0 10px;
+  margin: 26px 14px 10px;
   color: var(--text);
   font-size: 14px;
   font-weight: 500;
@@ -302,6 +318,9 @@ input.check[aria-disabled="true"] {
 }
 
 .link {
+  background: none;
+  padding: 0;
+  border: 0;
   color: var(--link);
   text-decoration: underline;
   text-decoration-color: currentcolor;
@@ -326,12 +345,8 @@ input.check[aria-disabled="true"] {
 .rows {
   margin: 0;
   overflow: hidden;
-  border-radius: var(--radius-card);
-  background: var(--lifted);
-  box-shadow:
-    var(--rim-top),
-    0 0 0 var(--line-width) var(--edge-2),
-    var(--lift-1);
+  border-radius: var(--radius-island);
+  background: var(--group);
 }
 
 /* A group, a hint between two groups, and the More options row all keep the same 16px gap. */
@@ -346,9 +361,9 @@ input.check[aria-disabled="true"] {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 14px;
-  min-height: 52px;
-  padding: 10px 16px;
-  border-top: 1px solid var(--edge-1);
+  min-height: 60px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--divider);
 }
 
 .row:first-child {
@@ -356,13 +371,14 @@ input.check[aria-disabled="true"] {
 }
 
 .row > :not(.rowText) {
+  max-width: 100%;
   flex: none;
 }
 
 /* The words take what the control leaves and wrap first; only below 180px does the control drop. */
 .rowText {
   flex: 1 1 0;
-  min-width: 180px;
+  min-width: min(180px, 100%);
 }
 
 .rowLabel {
@@ -371,15 +387,15 @@ input.check[aria-disabled="true"] {
   margin: 0;
   overflow-wrap: anywhere;
   color: var(--text);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
 }
 
 .rowHelp {
   display: block;
   margin: 2px 0 0;
-  color: var(--text-secondary);
-  font-size: 12.5px;
+  color: var(--tertiary);
+  font-size: 12px;
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -525,8 +541,7 @@ input.check[aria-disabled="true"] {
 /* ---- Updates ---- */
 .update {
   container-type: inline-size;
-  border: 1px solid var(--hairline);
-  background: var(--well);
+  background: var(--group);
   border-radius: var(--radius-card);
   overflow: hidden;
 }
@@ -534,22 +549,18 @@ input.check[aria-disabled="true"] {
   position: relative;
   display: flex;
   align-items: center;
-  min-height: 180px;
-  padding: 24px;
-}
-.orbitArt {
-  position: absolute;
-  right: 0;
-  width: min(42%, 256px);
-  pointer-events: none;
-  color: var(--text-secondary);
+  padding: 16px;
 }
 .updateWords {
-  width: 60%;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 16px;
+}
+.updateWords > :is(a, button) {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  align-self: center;
 }
 .updateWords a {
   text-decoration: none;
@@ -560,7 +571,7 @@ input.check[aria-disabled="true"] {
   gap: 6px 12px;
   align-items: center;
   margin: 0;
-  font: 600 25px / 1.2 var(--font-sans);
+  font: 500 14px / 1.3 var(--font-sans);
   letter-spacing: -0.02em;
   color: var(--text);
 }
@@ -579,7 +590,7 @@ input.check[aria-disabled="true"] {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin: 0 0 10px;
+  margin: 0;
   color: var(--text-secondary);
   font-size: 13px;
   line-height: 1.5;
@@ -608,13 +619,15 @@ input.check[aria-disabled="true"] {
   container-type: inline-size;
 }
 .updateDetails h3 {
-  margin: 0 0 12px;
+  margin: 0 16px 12px;
   font: 600 15px / 1.35 var(--font-sans);
   color: var(--text);
 }
 .updateFacts {
   margin: 0;
-  border-block: 1px solid var(--hairline);
+  background: var(--group);
+  border-radius: var(--radius-card);
+  padding-inline: 16px;
   font: 400 13px / 1.5 var(--font-sans);
 }
 .updateFacts > div {
@@ -647,10 +660,13 @@ input.check[aria-disabled="true"] {
     padding: 18px;
   }
   .updateWords {
-    width: 68%;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
   }
-  .orbitArt {
-    right: -3%;
+  .updateWords > :is(a, button) {
+    align-self: flex-start;
   }
   .updateFacts > div {
     grid-template-columns: 1fr;
@@ -746,7 +762,7 @@ input.check[aria-disabled="true"] {
     color var(--dur-fast) var(--ease);
 }
 
-.sliderReset:hover:not(:disabled) {
+.sliderReset:hover:where(:not(:disabled)) {
   background: var(--tint-2);
   color: var(--text);
 }
@@ -797,5 +813,105 @@ input.check[aria-disabled="true"] {
   .updateFill {
     outline: 3px solid Highlight;
     outline-offset: -3px;
+  }
+}
+
+input.check::before {
+  display: block;
+  content: "";
+  width: 14px;
+  height: 14px;
+  background: var(--on-primary);
+  border-radius: var(--radius-pill);
+  transition: transform calc(var(--motion) * var(--dur-fast)) var(--ease);
+}
+input.check:checked {
+  background: var(--primary);
+}
+input.check:checked::before {
+  transform: translateX(12px);
+}
+@media (forced-colors: active) {
+  input.check {
+    appearance: auto;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+  }
+  input.check::before {
+    display: none;
+  }
+}
+
+@container (max-width: 420px) {
+  .heading {
+    font-size: 17px;
+    padding-block: 16px;
+    margin-bottom: 14px;
+  }
+  .row {
+    padding-inline: 12px;
+  }
+}
+
+.section > .text {
+  margin-inline: 14px;
+}
+.section > .rows + .text,
+.section > .rows + .hint {
+  margin: 12px 14px;
+}
+.section .rowNumber {
+  font-size: 13px;
+}
+.section .rowHelp {
+  max-width: 65ch;
+  line-height: 1.55;
+}
+.section .rowLabel {
+  font-size: 13.5px;
+}
+.section .row:has(.rowIcon) {
+  column-gap: 11px;
+}
+.section .rows:has(.rowNumber) .row:has(.rowNumber) {
+  min-height: 45px;
+  padding-block: 10px;
+}
+.section .row > input[type="number"] {
+  background: var(--raised);
+  border-radius: var(--radius-button);
+}
+.section .moreToggle {
+  min-height: 52px;
+}
+.section > .list {
+  background: var(--group);
+  border-radius: var(--radius-island);
+  box-shadow: none;
+}
+.section .quote {
+  line-height: 1.6;
+}
+
+.rowIcon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--tertiary);
+}
+
+.row:has(.rowHelp) .rowIcon {
+  align-self: flex-start;
+  padding-top: 2px;
+}
+@container (max-width: 415px) {
+  .row .rowIcon {
+    display: none;
+  }
+  .row > .rowText {
+    min-width: min(134px, 100%);
+  }
+  .row button {
+    white-space: normal;
   }
 }

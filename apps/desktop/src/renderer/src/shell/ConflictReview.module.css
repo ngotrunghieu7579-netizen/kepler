@@ -4,9 +4,9 @@
   max-height: calc(100vh - 80px);
   padding: 22px 26px 26px;
   border: 1px solid var(--hairline);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-window);
   color: var(--text);
-  background: var(--panel);
+  background: var(--sheet);
   font-family: var(--font-sans);
   box-shadow: var(--elevation-window);
   user-select: text;
@@ -24,7 +24,7 @@
 }
 .header h2 {
   margin: 0;
-  font-size: var(--size-detail-title);
+  font-size: 17px;
   font-weight: var(--weight-detail-title);
 }
 .review {

@@ -316,8 +316,8 @@ describe("the sessions list", () => {
     expect(field.value).toBe("");
     expect(shown().sheet).toBe("sessions");
     await user.keyboard("{Escape}");
-    // Without WebGL the List is what is left under the sheet.
-    expect(shown().sheet).toBe("list");
+    // Closing the sheet leaves All projects.
+    expect(shown().sheet).toBeNull();
   });
 
   it("/ goes to the search as soon as the sheet opens, before anything is clicked", async () => {
@@ -349,7 +349,7 @@ describe("the sessions list", () => {
     expect(search.value).toBe("");
     expect(shown().sheet).toBe("sessions");
     await user.keyboard("{Escape}");
-    expect(shown().sheet).toBe("list");
+    expect(shown().sheet).toBeNull();
   });
 
   it("+N lists the connected agents with no sessions yet, and Esc closes it before the sheet", async () => {
@@ -389,16 +389,17 @@ describe("the sessions list", () => {
     expect(shown().sheetTarget).toBeUndefined();
     await screen.findByRole("tree");
     await user.keyboard("{Escape}");
-    expect(shown().sheet).toBe("list");
+    expect(shown().sheet).toBeNull();
   });
 
   it("keeps Space colours when recent sessions move a project to the top", async () => {
     serve([session("a", { projectId: "p2" })]);
     renderSheet();
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Session projects" }));
     const recent = await screen.findByRole("radio", { name: "Quán, 1 session" });
-    expect(recent.querySelector('svg[data-star="ivory"][data-orbit="sage"]')).toBeTruthy();
+    expect(recent.querySelector('[data-project-icon][data-color="sage"]')).toBeTruthy();
     expect(
-      screen.getByRole("radio", { name: /^About me/ }).querySelector('svg[data-star="cloud"]'),
+      screen.getByRole("radio", { name: /^About me/ }).querySelector('[data-project-icon="user"]'),
     ).toBeTruthy();
   });
 
@@ -434,6 +435,7 @@ describe("the sessions list", () => {
     await user.keyboard("{ArrowLeft}");
     expect(within(screen.getByRole("tree")).getByText("Cursor chat")).toBeTruthy();
     await user.click(screen.getByRole("radio", { name: /^All(?! projects)/ }));
+    await user.click(screen.getByRole("button", { name: "Session projects" }));
     // The rail counts follow the other filters.
     expect(screen.getByRole("radio", { name: "Thesis, 1 session" })).toBeTruthy();
     await user.click(screen.getByRole("radio", { name: "Thesis, 1 session" }));
@@ -779,7 +781,7 @@ describe("the session page", () => {
     expect(await screen.findByText("Waiting for Claude")).toBeTruthy();
     // Kepler tries again by itself after its wait; to start now, the person retries from Settings.
     const notice = screen.getByText(/sign in, then choose Retry/i);
-    expect(notice.textContent).toMatch(/Kepler retries/);
+    expect(notice.textContent).toMatch(/Memento retries/);
     expect(notice.textContent).not.toMatch(/in a terminal/);
     expect(notice.textContent).toMatch(/then choose Retry in Settings/);
     expect(notice.textContent).not.toMatch(/starts when Claude is signed in/);
@@ -855,15 +857,13 @@ describe("the session page", () => {
     expect(await screen.findByDisplayValue("Half a thought")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Edit summary" })).toBeNull();
     // Another sheet from the dock asks about the draft, and stays put until the answer.
-    await user.click(
-      within(screen.getByRole("navigation", { name: "Main" })).getByText("Sessions"),
-    );
+    await user.click(within(screen.getByRole("navigation", { name: "Main" })).getByText("Skills"));
     const ask = await screen.findByRole("alertdialog");
     expect(shown()).toMatchObject({ editing: "new", confirmDiscard: true });
     await user.click(within(ask).getByRole("button", { name: "Discard" }));
-    expect(shown()).toMatchObject({ sheet: "sessions", editing: "none", confirmDiscard: false });
+    expect(shown()).toMatchObject({ sheet: "skills", editing: "none", confirmDiscard: false });
     expect(shown().sheetTarget).toBeFalsy();
-    expect(await screen.findByRole("tree")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Skills", level: 1 })).toBeTruthy();
   });
 
   it("lists the memories from the session; click opens one, Archive hides it", async () => {

@@ -18,6 +18,7 @@ describe("stacking order", () => {
       "dock",
       "popover",
       "toast",
+      "settings",
       "setup",
       "tour",
       "palette",
@@ -34,12 +35,12 @@ describe("stacking order", () => {
       const body = css.match(new RegExp(`\\${selector} \\{([^}]*)\\}`))?.[1] ?? "";
       expect(body, `${path} ${selector}`).toContain(`z-index: var(--layer-${name})`);
     };
-    uses("shell/Shell.module.css", ".dim", "sheet");
-    uses("shell/SettingsWindow.module.css", ".place", "sheet");
+    uses("shell/SettingsWindow.module.css", ".place", "settings");
     uses("panel/ReadingPanel.module.css", ".panel", "panel");
-    // The sheets sit on the sheet layer, under the reading panel; the title bar and the rail over both.
+    // Page headers share the stage. The sidebar status controls and floating menus sit above it.
     uses("shell/Stage.module.css", ".area", "sheet");
-    uses("shell/TopBar.module.css", ".bar", "dock");
+    uses("shell/Sidebar.module.css", ".foot", "dock");
+    uses("components/ActionMenu.module.css", ".menu", "popover");
     uses("shell/Rail.module.css", ".rail", "dock");
     uses("shell/Activity.module.css", ".popover", "popover");
     uses("shell/Shell.module.css", ".toastSlot", "toast");

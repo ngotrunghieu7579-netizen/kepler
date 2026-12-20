@@ -121,7 +121,7 @@ const AFFECTED: Record<string, { byId: string[]; always: string[] }> = {
     always: ["project", "search", "docs", "doc", "docHistory", "memoryTrace"],
   },
   // Links between projects draw arcs in the space.
-  topic: { byId: [], always: ["spaceScene"] },
+  topic: { byId: [], always: ["spaceScene", "memories"] },
   link: { byId: [], always: ["memory", "spaceScene", "memoryTrace"] },
   // A skill's text, category or state, and where it is installed (agents, removal).
   skill: { byId: ["skill"], always: ["skills", "skillStats", "skillSearch", "memoryTrace"] },
@@ -360,7 +360,7 @@ export function useSessions(filter: ListSessionRowsInput = {}) {
 export function useSession(id: string | null, page?: number) {
   return useQuery({
     queryKey: keys.session(id ?? "", page),
-    queryFn: () => rpc.call("getSession", { id: id ?? "", page }),
+    queryFn: () => rpc.call("getSession", { id: id ?? "", page, include_briefings: true }),
     enabled: id !== null,
   });
 }

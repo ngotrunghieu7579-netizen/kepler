@@ -44,8 +44,83 @@ export const MemoryIcon = () => (
     <path d="M15 3v5a1 1 0 0 0 1 1h5" />
   </Icon>
 );
-/** A project (a planet in the space). */
 export const ProjectsIcon = () => (
+  <Icon>
+    <path d="m10.9 2.3-7 3.9A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.8l7 3.9a2.1 2.1 0 0 0 2 0l7-3.9a2 2 0 0 0 1-1.8V8a2 2 0 0 0-1-1.8l-7-3.9a2.1 2.1 0 0 0-2.1 0Z" />
+    <path d="m3.5 7 8.5 4.9 8.5-4.9M12 12v9.5" />
+  </Icon>
+);
+export const TrashIcon = () => (
+  <Icon>
+    <path d="M3 6h18M9 6V3h6v3M6 6l1 14a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7" />
+  </Icon>
+);
+export const RestoreIcon = () => (
+  <Icon>
+    <path d="M4 4v6h6M5 9a8.5 8.5 0 1 1 .4 7M12 8v5l3 2" />
+  </Icon>
+);
+export const MergeIcon = () => (
+  <Icon>
+    <path d="M5 20v-4c0-5 7-3 7-9V3m7 17v-4c0-5-7-3-7-9m-4 0 4-4 4 4" />
+  </Icon>
+);
+export const ExternalIcon = () => (
+  <Icon>
+    <path d="M13 3h8v8M21 3 11 13m-1-9H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-4" />
+  </Icon>
+);
+export const CodeIcon = () => (
+  <Icon>
+    <path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16" />
+  </Icon>
+);
+export const CopyTitleIcon = () => (
+  <Icon>
+    <rect x="8" y="8" width="13" height="13" rx="3" />
+    <path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2" />
+  </Icon>
+);
+export const ExpandIcon = () => (
+  <Icon>
+    <path d="M4 10V4h6m4 0h6v6m0 4v6h-6M4 14v6h6" />
+  </Icon>
+);
+export const ViewsIcon = () => (
+  <Icon>
+    <path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" />
+  </Icon>
+);
+export const ComposeIcon = () => (
+  <Icon>
+    <path d="M12 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-6M10 14l1-4 8-8a2.12 2.12 0 0 1 3 3l-8 8z" />
+  </Icon>
+);
+export const FilterIcon = () => (
+  <Icon>
+    <path d="M3 6h18M6 12h12M10 18h4" />
+  </Icon>
+);
+export const PaneIcon = () => (
+  <Icon>
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <path d="M15 4v16" />
+  </Icon>
+);
+export const CommitIcon = () => (
+  <Icon>
+    <path d="M2 12h5m10 0h5" />
+    <circle cx="12" cy="12" r="5" />
+  </Icon>
+);
+export const DisplayIcon = () => (
+  <Icon>
+    <path d="M2 7h4m5 0h11M2 17h11m5 0h4" />
+    <circle cx="8.5" cy="7" r="2.5" />
+    <circle cx="15.5" cy="17" r="2.5" />
+  </Icon>
+);
+export const FolderIcon = () => (
   <Icon>
     <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
   </Icon>
@@ -65,8 +140,7 @@ export const DocIcon = () => (
     <path d="M10 9H8M16 13H8M16 17H8" />
   </Icon>
 );
-/** A folder of documents. The same glyph as a project: a project is a folder of them. */
-export const FolderIcon = ProjectsIcon;
+
 /** The List sheet. */
 export const ListIcon = () => (
   <Icon>
@@ -357,6 +431,19 @@ export const NoteIcon = () => (
   </Icon>
 );
 
+/** The same classification glyph follows a memory through the editor and both browsers. */
+export const memoryGlyphs = {
+  preference: PreferenceIcon,
+  decision: DecisionIcon,
+  fact: FactIcon,
+  event: EventIcon,
+  note: NoteIcon,
+  session_summary: SummariesIcon,
+};
+export function MemoryKindIcon({ kind }: { kind: keyof typeof memoryGlyphs }) {
+  const Glyph = memoryGlyphs[kind];
+  return <Glyph />;
+}
 // ---- Skills ----
 
 type Sized = { size?: number };
@@ -513,3 +600,14 @@ export const HandoffIcon = () => (
     <path d="M3 7h17m-5-5 5 5-5 5M21 17H4m5 5-5-5 5-5" />
   </Icon>
 );
+
+export function FavoriteIcon({ filled = false }: { filled?: boolean }) {
+  return (
+    <Icon size={15}>
+      <path
+        fill={filled ? "currentColor" : "none"}
+        d="M12 2.7 15 9l6.8.9-4.9 4.8 1.2 6.7-6.1-3.2-6.1 3.2 1.2-6.7-4.9-4.8L9 9Z"
+      />
+    </Icon>
+  );
+}

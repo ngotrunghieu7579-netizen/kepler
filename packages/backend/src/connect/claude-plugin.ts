@@ -146,8 +146,8 @@ export function writePluginFiles(
       join(marketplaceDir, ".claude-plugin", "marketplace.json"),
       {
         name: MARKETPLACE_NAME,
-        owner: { name: "Kepler" },
-        metadata: { description: "Written by the Kepler app on this computer." },
+        owner: { name: "Memento" },
+        metadata: { description: "Written by the Memento app on this computer." },
         plugins: [
           {
             name: PLUGIN_NAME,
@@ -163,14 +163,14 @@ export function writePluginFiles(
         name: PLUGIN_NAME,
         version,
         description:
-          "Kepler's memory server, a briefing when a session starts, and a record of each session. Written by the Kepler app; connect, reconnect or disconnect it from Kepler's Settings.",
-        author: { name: "Kepler" },
+          "Memento's memory server, a briefing when a session starts, and a record of each session. Written by the Memento app; connect, reconnect or disconnect it from Memento's Settings.",
+        author: { name: "Memento" },
       },
     ],
     [join(plugin, ".mcp.json"), { mcpServers: content.mcpServers }],
     [
       join(plugin, "hooks", "hooks.json"),
-      { description: "Kepler's session hooks.", hooks: content.hooks },
+      { description: "Memento's session hooks.", hooks: content.hooks },
     ],
   ];
   for (const [path, value] of files) {

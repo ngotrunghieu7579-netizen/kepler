@@ -1,6 +1,6 @@
 // Non-secret settings live in <data folder>\config.json (blueprint §3). Each key has one owner:
 // the app owns `graphicsQuality`, `firstRunDone`, `onboarding`, `usagePing` and `usagePingLastSent`
-// (an old `appearance` key is ignored: the app is dark only); the back end owns `summarizer` and `backups`
+// (an old `appearance` key is ignored: appearance now lives in the local window profile); the back end owns `summarizer` and `backups`
 // and writes them itself (packages/backend/src/config.ts). A write here keeps every other key.
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -33,7 +33,7 @@ function readForWrite(file: string): Record<string, unknown> {
     raw = readFileSync(file, "utf8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
-    throw new Error(`Kepler can't read ${file}, so it left it alone: ${(error as Error).message}`);
+    throw new Error(`Memento can't read ${file}, so it left it alone: ${(error as Error).message}`);
   }
   let parsed: unknown;
   try {
@@ -43,7 +43,7 @@ function readForWrite(file: string): Record<string, unknown> {
   }
   if (!isObject(parsed)) {
     throw new Error(
-      `${file} isn't a valid settings file, so Kepler left it alone. Fix it or delete it, then try again.`,
+      `${file} isn't a valid settings file, so Memento left it alone. Fix it or delete it, then try again.`,
     );
   }
   return parsed;

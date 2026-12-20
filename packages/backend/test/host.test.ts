@@ -75,7 +75,7 @@ describe("host RPC", () => {
       ok: false,
       // A window bug, logged as it is; the window gets the generic sentence (A-I3).
       code: "failed",
-      error: "Something went wrong. The details are in Kepler's log.",
+      error: "Something went wrong. The details are in Memento's log.",
     });
     expect(
       await host.handle({ id: 4, method: "saveMemory", params: { title: "" } as never }),
@@ -482,7 +482,7 @@ describe("host API: every screen's calls", () => {
   it("a failed download says what went wrong in one sentence (G-20)", () => {
     const offline = Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } });
     expect(downloadErrorSentence(offline)).toBe(
-      "Kepler couldn't reach Hugging Face. Check your connection, then try again.",
+      "Memento couldn't reach Hugging Face. Check your connection, then try again.",
     );
     expect(downloadErrorSentence(Object.assign(new Error("write"), { code: "ENOSPC" }))).toMatch(
       /disk is full/,

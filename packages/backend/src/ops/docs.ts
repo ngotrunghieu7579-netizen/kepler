@@ -141,7 +141,7 @@ function onDisk<T>(rel: string, step: () => T, after = " Nothing was saved."): T
     const text = fsErrorText(error, rel);
     if (text) throw new KeplerError("conflict", `${text}${after}`);
     const code = (error as NodeJS.ErrnoException | undefined)?.code ?? "an error";
-    throw new KeplerError("conflict", `Kepler couldn't use "${rel}" on disk (${code}).${after}`);
+    throw new KeplerError("conflict", `Memento couldn't use "${rel}" on disk (${code}).${after}`);
   }
 }
 

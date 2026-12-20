@@ -29,7 +29,7 @@ import { archivedMemoriesNote, archivedProjectNote, notes } from "./notes.js";
 
 // Without the local search model, search and the duplicate check fall back quietly (B-19): say so.
 const MEANING_OFF =
-  "Search by meaning is off: the search model isn't downloaded, so memory_search matches words only. The user can download it in Kepler's Settings.";
+  "Search by meaning is off: the search model isn't downloaded, so memory_search matches words only. The user can download it in Memento's Settings.";
 const TITLE_ONLY =
   "The near-duplicate check compared titles only, because the search model isn't downloaded: search for the topic first if a similar memory may exist.";
 
@@ -38,7 +38,7 @@ export const memoryTools: ToolDef[] = [
     name: "memory_briefing",
     title: "Get the memory briefing",
     description:
-      "Get what Kepler already knows: the user's general memory and, for a project, that project's memory, documents and recent sessions. Pass the project, or the absolute folder you work in as path and Kepler finds its project. Call it at the start of every chat or task, before asking the user things they may have said before.",
+      "Get what Memento already knows: the user's general memory and, for a project, that project's memory, documents and recent sessions. Pass the project, or the absolute folder you work in as path and Memento finds its project. Call it at the start of every chat or task, before asking the user things they may have said before.",
     input: getBriefingInput,
     op: getBriefing,
     writes: false,
@@ -63,9 +63,9 @@ export const memoryTools: ToolDef[] = [
   }),
   defineTool({
     name: "memory_stats",
-    title: "Count what Kepler holds",
+    title: "Count what Memento holds",
     description:
-      "Count what Kepler holds: memories by kind and by who saved them, pinned, archived and general ones, sessions by client and how many still lack a summary, and each project's memories, sessions and documents. Use it when the user asks how much Kepler knows, or before a clean-up.",
+      "Count what Memento holds: memories by kind and by who saved them, pinned, archived and general ones, sessions by client and how many still lack a summary, and each project's memories, sessions and documents. Use it when the user asks how much Memento knows, or before a clean-up.",
     input: keplerStatsInput,
     op: keplerStats,
     writes: false,
@@ -86,7 +86,7 @@ export const memoryTools: ToolDef[] = [
     name: "memory_save",
     title: "Save a memory",
     description:
-      "Save one thing worth remembering across sessions and clients: a fact about the user, a preference, a decision and why, or the outcome of a task. One idea per memory. Pass topic as a short subject hint, ideally an existing name from topic_list: Kepler files the memory under a matching topic or leaves it loose, never creates one, and says which in the result. Search first; if a near-duplicate exists the result says so, and you can pass force to save anyway. Optionally pass references for evidence: memories, documents, PRs, commits, files or links.",
+      "Save one thing worth remembering across sessions and clients: a fact about the user, a preference, a decision and why, or the outcome of a task. One idea per memory. Pass topic as a short subject hint, ideally an existing name from topic_list: Memento files the memory under a matching topic or leaves it loose, never creates one, and says which in the result. Search first; if a near-duplicate exists the result says so, and you can pass force to save anyway. Optionally pass references for evidence: memories, documents, PRs, commits, files or links.",
     input: saveMemoryInput,
     op: saveMemory,
     writes: true,

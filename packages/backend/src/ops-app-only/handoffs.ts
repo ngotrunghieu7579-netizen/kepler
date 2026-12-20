@@ -51,7 +51,7 @@ export type HandoffInputs = Inputs &
     savePolicy: Policy;
   };
 export type HandoffResults = {
-  list: Page<Summary & { pulls: Pull[] }> & {
+  list: Page<Summary & { pulls: Pull[]; attention?: "question" | "blocked" | "failed" }> & {
     counts: { project_id: string | null; status: Summary["status"]; count: number }[];
   };
   pullStatus: PullStatus;
@@ -85,7 +85,7 @@ function desktopContext(store: Store): Context {
     store,
     refresh: () => desktopContext(store),
     hours: policy.hours,
-    client: "Kepler",
+    client: "Memento",
     connection: "desktop",
     desktop: true,
     allows: () => true,
@@ -116,7 +116,7 @@ export function handoff(
       // MCP summaries and stored history remain unchanged.
       const query = store.db
         .prepare(
-          "select json_extract(snapshot,'$.repository','$.pull_requests') from handoff_revision where handoff_id=? and revision=?",
+          "select json_extract(snapshot,'$.repository','$.pull_requests','$.questions','$.blockers','$.tests') from handoff_revision where handoff_id=? and revision=?",
         )
         .pluck();
       const filter = r.input.query?.trim().toLowerCase() ?? "";
@@ -130,8 +130,20 @@ export function handoff(
         counts,
         items: page.items.map((row) => {
           const json = query.get(row.id, row.revision);
-          const [repository, pull_requests] = typeof json === "string" ? JSON.parse(json) : [];
-          return { ...row, pulls: githubPulls({ repository, pull_requests }).slice(0, 3) };
+          const [repository, pull_requests, questions, blockers, tests] =
+            typeof json === "string" ? JSON.parse(json) : [];
+          const attention = questions?.length
+            ? "question"
+            : blockers?.length
+              ? "blocked"
+              : tests?.some((t: { result: string }) => t.result === "failed")
+                ? "failed"
+                : undefined;
+          return {
+            ...row,
+            ...(attention ? { attention: attention as "question" | "blocked" | "failed" } : {}),
+            pulls: githubPulls({ repository, pull_requests }).slice(0, 3),
+          };
         }),
       };
     }

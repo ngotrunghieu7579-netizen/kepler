@@ -1,7 +1,9 @@
 import type { DocListEntry } from "@kepler/backend/protocol";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ActionMenu } from "../../components/ActionMenu";
 import controls from "../../components/controls.module.css";
-import { EditIcon, HistoryIcon } from "../../components/icons";
+import { EditIcon, ExternalIcon, FolderIcon, HistoryIcon, TrashIcon } from "../../components/icons";
+import { useContentChange } from "../../components/useContentChange";
 import { useDeleteDoc } from "../../data/mutations";
 import { useDoc } from "../../data/queries";
 import { rpc } from "../../host";
@@ -55,7 +57,6 @@ export function DocPane({
   const [note, setNote] = useState<string | null>(null);
   const doc = useDoc(project, entry.missing ? null : path);
   const remove = useDeleteDoc();
-  const moveId = useId();
 
   // Another document: back to reading, unless it was just made, moved while being edited, or
   // has unsaved text kept.
@@ -84,9 +85,11 @@ export function DocPane({
   };
 
   const folder = parentOf(path);
+  const pane = useRef<HTMLElement>(null);
+  useContentChange(pane, `${mode}/${path}`);
 
   return (
-    <article className={styles.pane} aria-label={path}>
+    <article ref={pane} data-arrive="page" className={styles.pane} aria-label={path}>
       <header className={styles.head}>
         <div className={styles.titles}>
           <h2 className={styles.name}>{withoutMd(baseName(path))}</h2>
@@ -120,42 +123,42 @@ export function DocPane({
               History
             </button>
           )}
-          {!entry.missing && (
-            <button
-              type="button"
-              className={controls.button}
-              disabled={!doc.data}
-              onClick={() => void openOutside()}
-            >
-              Open in editor
-            </button>
-          )}
-          <button type="button" className={controls.button} onClick={onRename}>
-            Rename
-          </button>
-          <label className={styles.move} htmlFor={moveId}>
-            <span className={controls.hidden}>Move to</span>
-            <select
-              id={moveId}
-              className={controls.select}
-              value={folder}
-              onChange={(event) => onMove(event.target.value)}
-            >
-              {folders.map((f) => (
-                <option key={f} value={f}>
-                  {f === "" ? "Top of the project" : f}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            className={controls.button}
-            disabled={remove.isPending}
-            onClick={deleteIt}
-          >
-            Delete
-          </button>
+          <ActionMenu
+            name="Document actions"
+            entries={[
+              ...(!entry.missing
+                ? [
+                    {
+                      label: "Open in editor",
+                      icon: <ExternalIcon />,
+                      disabled: !doc.data,
+                      run: () => void openOutside(),
+                    },
+                  ]
+                : []),
+              { label: "Rename", icon: <EditIcon />, run: onRename },
+              {
+                label: "Move to",
+                icon: <FolderIcon />,
+                choices: folders.map((f) => ({
+                  label: f || "Top of the project",
+                  icon: <FolderIcon />,
+                  checked: f === folder,
+                  run: () => {
+                    if (f !== folder) onMove(f);
+                  },
+                })),
+              },
+              {
+                label: "Delete",
+                icon: <TrashIcon />,
+                danger: true,
+                separator: true,
+                disabled: remove.isPending,
+                run: deleteIt,
+              },
+            ]}
+          />
         </div>
       </header>
       {note && (
@@ -172,20 +175,23 @@ export function DocPane({
         <p className={styles.state}>Loading…</p>
       ) : mode === "edit" ? (
         <DocEditor key={path} project={project} doc={doc.data} onDone={() => setMode("read")} />
-      ) : mode === "history" ? (
-        <div className={styles.scroll}>
-          <DocHistory project={project} path={path} />
-        </div>
       ) : (
-        <div className={styles.scroll}>
-          {doc.data.content.trim() === "" ? (
-            <p className={styles.state}>This document is empty. Edit it to add text.</p>
-          ) : (
-            <Markdown
-              content={doc.data.content}
-              resolve={(href) => resolveDocLink(path, href, docs)}
-              onOpen={onOpen}
-            />
+        <div className={styles.reading} data-history={mode === "history" || undefined}>
+          <div className={styles.scroll}>
+            {doc.data.content.trim() === "" ? (
+              <p className={styles.state}>This document is empty. Edit it to add text.</p>
+            ) : (
+              <Markdown
+                content={doc.data.content}
+                resolve={(href) => resolveDocLink(path, href, docs)}
+                onOpen={onOpen}
+              />
+            )}
+          </div>
+          {mode === "history" && (
+            <aside className={styles.versions} aria-label="Document versions">
+              <DocHistory project={project} path={path} />
+            </aside>
           )}
         </div>
       )}
@@ -221,8 +227,8 @@ function Missing({ project, path }: { project: string; path: string }) {
   return (
     <div className={styles.missing}>
       <p className={styles.state}>
-        This document's file is gone from the project's folder: something outside Kepler removed or
-        renamed it. Kepler still has its text and history.
+        This document's file is gone from the project's folder: something outside Memento removed or
+        renamed it. Memento still has its text and history.
       </p>
       <div className={controls.row}>
         <button

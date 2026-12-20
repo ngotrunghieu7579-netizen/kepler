@@ -6,13 +6,11 @@
 // one; hovering the list or moving focus into it holds them. With reduced motion they never step
 // on their own and there is no line. Without WebGL there is no spotlight: the dim covers the
 // window and the beats are just text.
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import controls from "../components/controls.module.css";
-import { Logo } from "../components/Logo";
-import { useSpaceScene } from "../data/queries";
+
 import { useReducedMotion } from "../space/motion";
-import { clearestPlanetId } from "../space/screen-rects";
-import { ExamplePlanet } from "../tour/ExamplePlanet";
+
 import { Spotlight, type SpotTarget } from "../tour/Spotlight";
 import styles from "./FirstRun.module.css";
 import { BEATS, FIRST_RUN_COPY, WELCOME_COPY } from "./first-run-copy";
@@ -42,7 +40,6 @@ export function beatTarget(
 }
 
 export function Welcome({
-  webgl,
   titleId,
   leaving,
   saving,
@@ -62,17 +59,6 @@ export function Welcome({
 }) {
   const reduced = useReducedMotion();
   const [beat, setBeat] = useState(0);
-  const scene = useSpaceScene();
-  const planets = scene.data?.planets;
-  // The clearest planet when the beat opens, kept for the beat so the spotlight doesn't hop.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: picked again per beat on purpose
-  const firstPlanet = useMemo(
-    () => clearestPlanetId() ?? planets?.[0]?.projectId ?? null,
-    [beat, planets],
-  );
-  // No project yet: the Example planet stands in for beats 2 and 3, only while they show.
-  const example = webgl && planets !== undefined && planets.length === 0;
-
   // The heading takes focus when the welcome shows, so a screen reader starts there.
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus({ preventScroll: true }), []);
@@ -111,14 +97,8 @@ export function Welcome({
 
   return (
     <div className={styles.welcomeLayer} role="dialog" aria-modal="true" aria-labelledby={titleId}>
-      {example && beat > 0 && <ExamplePlanet />}
-      <Spotlight
-        target={beatTarget(beat, { webgl, example, firstPlanet })}
-        bodies={webgl}
-        className={styles.veil}
-      />
+      <Spotlight target={null} bodies={false} className={styles.veil} />
       <div className={styles.welcome} data-leave={leaving ? "" : undefined}>
-        <Logo size={44} />
         {/* The one h1 while setup shows: everything under it is inert. */}
         <h1 id={titleId} ref={heading} className={`${styles.title} ${styles.hero}`} tabIndex={-1}>
           {WELCOME_COPY.title}

@@ -25,6 +25,8 @@ interface Onboarding {
 contextBridge.exposeInMainWorld("kepler", {
   /** "win32" or "darwin": the renderer says PowerShell or Terminal, claude.exe or claude, and so on. */
   platform: process.platform,
+  applyAppearance: (theme: string, scale: number) =>
+    ipcRenderer.send("kepler:appearance", theme, scale),
   getGraphicsQuality: (): Promise<GraphicsQuality> => ipcRenderer.invoke("kepler:graphics:get"),
   setGraphicsQuality: (value: GraphicsQuality): Promise<void> =>
     ipcRenderer.invoke("kepler:graphics:set", value).catch(sentence),

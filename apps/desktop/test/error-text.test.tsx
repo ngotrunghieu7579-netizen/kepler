@@ -14,9 +14,9 @@ describe("errorSentence", () => {
     expect(errorSentence(new RpcError("The disk is full. Free some space.", "disk_full"))).toBe(
       "The disk is full. Free some space.",
     );
-    expect(errorSentence(new Error("Kepler's back end didn't answer. It may be restarting."))).toBe(
-      "Kepler's back end didn't answer. It may be restarting.",
-    );
+    expect(
+      errorSentence(new Error("Memento's back end didn't answer. It may be restarting.")),
+    ).toBe("Memento's back end didn't answer. It may be restarting.");
   });
 
   it("never passes on a code-less host error or raw system text", () => {
@@ -36,7 +36,7 @@ describe("ErrorText and ReadError", () => {
       <ReadError what="the backups" queries={[{ error: new Error(RAW), refetch: () => {} }]} />,
     );
     expect(screen.getByRole("alert").textContent).toBe(
-      `Kepler couldn't read the backups. ${GENERIC_ERROR}`,
+      `Memento couldn't read the backups. ${GENERIC_ERROR}`,
     );
   });
 });

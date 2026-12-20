@@ -495,11 +495,13 @@ export function AgentsSection({ bare, firstRun }: { bare?: boolean; firstRun?: b
         failed={data.lines.primary?.tone === "failed" || unfound(data)}
       />
       <div className={styles.meta}>
-        {/* What the agent gains from Kepler is a tooltip, not a line on every row. */}
         <div className={styles.name} title={gainText(data.client)}>
           {CLIENT_NAMES[data.client]}
         </div>
-        {lineOf(data)}
+        {lineOf(data) ??
+          (!bare && data.shown !== "missing" ? (
+            <span className={styles.capability}>{gainText(data.client)}</span>
+          ) : null)}
       </div>
       <div className={styles.right}>{control(data)}</div>
       <div className={styles.extras} aria-live="polite" data-notes>
@@ -511,7 +513,11 @@ export function AgentsSection({ bare, firstRun }: { bare?: boolean; firstRun?: b
   );
 
   return (
-    <Section id="agents" bare={bare}>
+    <Section
+      id="agents"
+      bare={bare}
+      description="Choose which agents can save sessions and use your project memories."
+    >
       {/* biome-ignore lint/a11y/noStaticElementInteractions: focus is only watched here, so it can be brought back when a focused control goes away */}
       <div ref={root} className={settings.connect} tabIndex={-1} onFocus={onFocus} onBlur={onBlur}>
         {!status && !statusError && (
@@ -606,7 +612,12 @@ export function AgentsSection({ bare, firstRun }: { bare?: boolean; firstRun?: b
         )}
         <ErrorText error={locateError} />
       </div>
-      {!bare && <TopicPermissionRow />}
+      {!bare && (
+        <>
+          <h3 className={settings.subheading}>Memory organization</h3>
+          <TopicPermissionRow />
+        </>
+      )}
     </Section>
   );
 }

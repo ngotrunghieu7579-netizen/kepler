@@ -21,6 +21,23 @@ export interface Command {
  * With every agent on this PC connected it only opens that section.
  */
 export const COMMANDS: Command[] = [
+  {
+    id: "manage-projects",
+    title: "Manage projects",
+    keywords: "restore projects",
+    run: (dispatch) => dispatch({ type: "openSheet", sheet: "projects" }),
+  },
+  {
+    id: "browse-memories",
+    title: "All memories",
+    keywords: "library",
+    run: (dispatch) => dispatch({ type: "openSheet", sheet: "list" }),
+  },
+  {
+    id: "browse-sessions",
+    title: "All sessions",
+    run: (dispatch) => dispatch({ type: "openSheet", sheet: "sessions" }),
+  },
   { id: "new-memory", title: "New memory", run: (dispatch) => dispatch({ type: "newMemory" }) },
   {
     id: "show-archived",
@@ -52,21 +69,19 @@ export const COMMANDS: Command[] = [
  * shows them, under the headings its index groups them by.
  */
 export const SETTINGS: SettingEntry[] = [
-  { section: "graphics", title: "Graphics quality", group: "General" },
+  { section: "agents", title: "Connected agents", group: "Agents" },
+  { section: "handoff-access", title: "Handoff permissions", group: "Agents" },
+  { section: "appearance", title: "Appearance", group: "General" },
   { section: "summaries", title: "Summaries", group: "General" },
   { section: "background-work", title: "Background work", group: "General" },
   { section: "search-model", title: "Search model", group: "General" },
   { section: "conflicts", title: "Conflict detection", group: "General" },
-  // Agents, not Claude: Codex, Cursor and the others connect here too. Each entry has one name,
-  // the same in the index, on its page and in the palette.
-  { section: "agents", title: "Connected agents", group: "Agents" },
-  { section: "handoff-access", title: "Handoff permissions", group: "Agents" },
-  { section: "desktop-instructions", title: "Claude Desktop instructions", group: "Agents" },
-  { section: "ignored-folders", title: "Ignored folders", group: "Agents" },
-  { section: "import", title: "Import history", group: "Agents" },
+  { section: "desktop-instructions", title: "Claude Desktop instructions", group: "Setup" },
+  { section: "ignored-folders", title: "Ignored folders", group: "Setup" },
+  { section: "import", title: "Import history", group: "Setup" },
   { section: "data-folder", title: "Data folder", group: "Your data" },
   { section: "backup", title: "Backup", group: "Your data" },
   { section: "outbound", title: "What leaves this PC", group: "Your data" },
-  { section: "updates", title: "Updates", group: "Kepler" },
-  { section: "about", title: "About", group: "Kepler" },
+  { section: "updates", title: "Updates", group: "App" },
+  { section: "about", title: "About", group: "App" },
 ];

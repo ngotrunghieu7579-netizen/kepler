@@ -1,90 +1,104 @@
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { GetStarted } from "../checklist/GetStarted";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useSetupFinishedMark } from "../data/onboarding";
-import { useDockCounts, useSkillStats } from "../data/queries";
 import { FirstRun } from "../first-run/FirstRun";
 import { Palette } from "../palette/Palette";
 import { clearDraft } from "../panel/drafts";
 import { ReadingPanel } from "../panel/ReadingPanel";
-import { useHandoffs } from "../sheets/handoffs/api";
-import { MoonMenu } from "../space/MoonMenu";
-import { tourOpen, useAppState } from "../state/app-state";
+import { HomePage } from "../sheets/HomePage";
+import { ProjectsSheet } from "../sheets/ProjectsSheet";
+import {
+  AppStateContext,
+  NEW_PROJECT,
+  type ProjectTab,
+  ReportProjectTab,
+  tourOpen,
+  useAppState,
+  workspaceUnderSettings,
+} from "../state/app-state";
 import { Tour } from "../tour/Tour";
 import { UpdateNotice } from "../updates/UpdateNotice";
-import { Rail } from "./Rail";
 import { SettingsWindow } from "./SettingsWindow";
 import styles from "./Shell.module.css";
+import { Sidebar } from "./Sidebar";
 import { Stage } from "./Stage";
 import { Toast } from "./Toast";
-import { TopBar } from "./TopBar";
+import { useLinger } from "./useLinger";
 import { useShortcuts } from "./useShortcuts";
 
 /**
- * The window (Agreed 2026-12-14): the title bar across the top, the rail down the left, and the
- * content area beside it. The content area holds the space (`space`: the canvas, or nothing
- * without WebGL) and over it, bottom to top (the --layer-* tokens): the dim and the Settings
- * window, the planet view's list and the reading panel, the stage (List, Sessions and Projects),
- * the undo toast and the update notice, and the Get started card. Over the whole window: the
- * palette, first-run setup, the tour and confirm dialogs. While setup or the tour shows,
- * everything under it is inert: no Tab or click reaches the rail or a sheet.
+ * The workspace remains mounted behind Settings, with its previous route and pane state.
+ * Settings, first run and the tour each make the workspace inert while visible.
  */
-export function Shell({ space }: { space?: ReactNode }) {
+export function Shell() {
   const [state, dispatch] = useAppState();
-  const handoffCount = useHandoffs("list", { limit: 1 }).data?.total;
-  const counts = useDockCounts();
-  const skillCount = useSkillStats().data?.installed;
   // Bumped when a new memory's draft is thrown away, so the next new memory starts empty.
   const [discards, setDiscards] = useState(0);
   useShortcuts();
   useSetupFinishedMark();
+  const [activeTab, reportTab] = useState<ProjectTab | null>(null);
+  const workspace = workspaceUnderSettings(state);
+  const settings = state.sheet === "settings";
+  // The underlying route regains input immediately. The exiting dialog keeps its
+  // own section target instead of briefly switching to the restored project's ID.
+  const shownSettings = useLinger(settings ? state : null, 160);
   const covered = state.firstRun !== null || tourOpen(state);
 
   return (
-    <div className={styles.window}>
+    <div
+      className={styles.window}
+      data-drag={
+        (!settings && !covered && !state.confirmDiscard && !state.paletteOpen) || undefined
+      }
+    >
       {/* Under setup or the tour the window is inert and hidden from screen readers: the dialog is
           what is read (aria-hidden too, since not every reader of the page takes inert as hidden). */}
-      <div className={styles.base} inert={covered} aria-hidden={covered || undefined}>
-        <TopBar />
-        <Rail
-          counts={{
-            list: counts.memories,
-            sessions: counts.sessions,
-            projects: counts.projects,
-            skills: skillCount,
-            handoffs: handoffCount,
-          }}
-        />
-        <div className={styles.content}>
-          {space}
-          {/* The screen's one h1 while no sheet is open (a sheet has its own): the space, the planet
-              view and the reading panel are all parts of this one screen, whatever the camera shows. */}
-          {state.sheet === null && <h1 className={styles.srOnly}>Kepler, your memory space</h1>}
-          {/* The space dims under a sheet; a click on it closes the sheet. */}
-          <div
-            className={styles.dim}
-            data-on={state.sheet !== null ? "" : undefined}
-            aria-hidden="true"
-            onClick={() => dispatch({ type: "closeSheet" })}
-          />
-          <SettingsWindow />
-          {/* The galaxy yields its topic panel to the reader. */}
-          <ReadingPanel />
-          <Stage newKey={discards} />
-          <MoonMenu />
-          <div className={styles.toastSlot}>
-            <Toast />
-          </div>
-          <div className={styles.startSlot}>
-            <GetStarted />
-          </div>
-          <div className={styles.updateSlot}>
-            <UpdateNotice />
-          </div>
+      <AppStateContext.Provider value={[workspace, dispatch]}>
+        <div
+          className={styles.base}
+          inert={covered || settings}
+          aria-hidden={covered || settings || undefined}
+        >
+          <ReportProjectTab.Provider value={reportTab}>
+            <Sidebar activeTab={activeTab} />
+            <div className={styles.content}>
+              {/* All projects: the floor every page opens over, and what closing a page goes back to. */}
+              <div
+                className={styles.home}
+                inert={workspace.sheet !== null || workspace.editing === "new"}
+                aria-hidden={workspace.sheet !== null || workspace.editing === "new" || undefined}
+              >
+                <HomePage />
+              </div>
+              <ReadingPanel />
+              {workspace.sheet === "projects" &&
+              workspace.sheetTarget === NEW_PROJECT &&
+              state.editing !== "new" ? (
+                <ProjectsSheet />
+              ) : (
+                <Stage newKey={discards} />
+              )}
+              <div className={styles.toastSlot}>
+                <Toast />
+              </div>
+              <div className={styles.startSlot}>
+                <GetStarted />
+              </div>
+              <div className={styles.updateSlot}>
+                <UpdateNotice />
+              </div>
+            </div>
+            {/* Always mounted so the palette can restore its trigger on close. */}
+            <Palette />
+          </ReportProjectTab.Provider>
         </div>
-        {/* Always mounted: it opens out of the title bar's field and folds back into it. */}
-        <Palette />
-      </div>
+      </AppStateContext.Provider>
+      {shownSettings && (
+        <AppStateContext.Provider value={[shownSettings, dispatch]}>
+          <SettingsWindow open={settings} />
+        </AppStateContext.Provider>
+      )}
       {state.firstRun && <FirstRun />}
       <Tour />
       {state.confirmDiscard && (
@@ -92,6 +106,7 @@ export function Shell({ space }: { space?: ReactNode }) {
           title={
             state.editing === "existing" ? "Discard your changes?" : "Discard this new memory?"
           }
+          destructive
           confirmLabel="Discard"
           cancelLabel={state.editing === "existing" ? "Keep editing" : "Keep writing"}
           onCancel={() => dispatch({ type: "cancelDiscard" })}

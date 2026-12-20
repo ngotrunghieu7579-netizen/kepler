@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import controls from "../../components/controls.module.css";
 import { useHostMutation, useLongCall } from "../../data/mutations";
 import { rpc } from "../../host";
+import { useAppState } from "../../state/app-state";
 import { ErrorText, Rows, Section, SettingRow } from "./Section";
 import styles from "./settings.module.css";
 
@@ -16,6 +17,7 @@ const models = {
   },
 };
 export function ConflictSection() {
+  const [, dispatch] = useAppState();
   const cache = useQueryClient();
   const refresh = () => void cache.invalidateQueries({ queryKey: ["conflicts"] });
   const state = useQuery({
@@ -30,7 +32,10 @@ export function ConflictSection() {
   const active = status?.model ?? "off";
   const failure = status?.failed || (active !== "off" && !status?.[active]);
   return (
-    <Section id="conflicts">
+    <Section
+      id="conflicts"
+      description="Memento flags memories that appear to disagree. You decide which information to keep."
+    >
       <ErrorText error={state.error} />
       <Rows>
         <SettingRow
@@ -63,6 +68,9 @@ export function ConflictSection() {
             </button>
           ) : null}
         </SettingRow>
+      </Rows>
+      <h3 className={styles.subheading}>Detection model</h3>
+      <Rows>
         {(["small", "multi"] as const).map((model) => (
           <SettingRow key={model} title={models[model].name} help={models[model].help}>
             {active === model && !failure ? (
@@ -84,12 +92,22 @@ export function ConflictSection() {
       <ErrorText error={select.error ?? cancel.error} />
       {status && !status.search && (
         <p className={styles.text}>
-          Download the search model in Settings to find related memories first.
+          Download the{" "}
+          <button
+            type="button"
+            className={styles.link}
+            onClick={() =>
+              dispatch({ type: "openSheet", sheet: "settings", target: "search-model" })
+            }
+          >
+            search model
+          </button>{" "}
+          to find related memories first.
         </p>
       )}
       <p className={styles.text}>
-        Model files come from Hugging Face. Kepler checks existing memories when you turn detection
-        on. You decide how to handle each conflict, from the top bar or with your agent.
+        Model files come from Hugging Face. Memento checks existing memories when you turn detection
+        on.
       </p>
     </Section>
   );

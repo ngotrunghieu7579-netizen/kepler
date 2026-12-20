@@ -17,7 +17,9 @@ import { captureSession, scanStoredSession } from "../src/capture/capture.js";
 import { migrate } from "../src/db/migrate.js";
 import type { Store } from "../src/db/open.js";
 import { pinSkill, sessionSkills } from "../src/db/session-skills.js";
+import { withGists, withSummaryStates } from "../src/jobs/summary-state.js";
 import { createMcpServer } from "../src/mcp/server.js";
+import { listSessionRows } from "../src/ops/sessions.js";
 import { syncSkills } from "../src/skills/sync.js";
 import { scanEntries } from "../src/transcripts/read.js";
 import { skillCalls } from "../src/transcripts/skills.js";
@@ -120,6 +122,12 @@ describe("session skills", () => {
     const sessionId = "11111111-2222-3333-4444-555555555555";
     const { projects } = projectsWithFixture(sessionId);
     captureSession(store, { sessionId }, { projectsDir: projects });
+    const timeline = withGists(
+      store.db,
+      withSummaryStates(store.db, listSessionRows(store, "user")),
+    );
+    const output = timeline.find((row) => row.id === sessionId);
+    expect(output?.skills).toEqual([{ name: "probe-skill", skillId: expect.any(String) }]);
     expect(sessionSkills(store.db, sessionId)).toEqual([
       expect.objectContaining({ name: "probe-skill", version: 1 }),
     ]);

@@ -43,7 +43,11 @@ export function ImportSection() {
     : "";
 
   return (
-    <Section id="import" onFocus={keep.onFocus}>
+    <Section
+      id="import"
+      description="Scan local Claude Code history for previous sessions. You can choose whether to summarize older sessions after the scan."
+      onFocus={keep.onFocus}
+    >
       <ReadError what="the import status" queries={[status]} />
       {status.isPending && (
         <p className={`${styles.hint} ${styles.block}`} role="status">
@@ -68,6 +72,9 @@ export function ImportSection() {
             {scan.isPending ? "Scanning…" : "Scan now"}
           </button>
         </SettingRow>
+      </Rows>
+      <h3 className={styles.subheading}>Session history</h3>
+      <Rows>
         <SettingRow title="Sessions imported">
           <span className={styles.rowNumber}>{s ? s.sessionsImported.toLocaleString() : "…"}</span>
         </SettingRow>

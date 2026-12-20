@@ -29,7 +29,9 @@ export function Section({
   bare = false,
   onFocus,
   children,
+  description,
 }: {
+  description?: string;
   id: string;
   bare?: boolean;
   onFocus?: (e: FocusEvent) => void;
@@ -54,6 +56,7 @@ export function Section({
       <h2 id={`${domId}-title`} className={styles.heading} tabIndex={-1}>
         {title}
       </h2>
+      {description && <p className={styles.intro}>{description}</p>}
       {children}
     </section>
   );
@@ -71,6 +74,7 @@ export function Rows({ children }: { children: ReactNode }) {
  * control goes away (useKeepFocus). `hint` is longer explanation for a tooltip, never on screen.
  */
 export function SettingRow({
+  icon,
   title,
   titleFor,
   hint,
@@ -78,6 +82,7 @@ export function SettingRow({
   helpProps,
   children,
 }: {
+  icon?: ReactNode;
   title: string;
   titleFor?: string;
   hint?: string;
@@ -88,6 +93,11 @@ export function SettingRow({
   const { className, ...rest } = helpProps ?? {};
   return (
     <div className={styles.row}>
+      {icon && (
+        <span className={styles.rowIcon} aria-hidden="true">
+          {icon}
+        </span>
+      )}
       <div className={styles.rowText} title={hint}>
         {titleFor ? (
           <label className={styles.rowLabel} htmlFor={titleFor}>
@@ -132,6 +142,8 @@ export function MoreOptions({
       <button
         type="button"
         className={styles.moreToggle}
+        aria-label={title}
+        aria-describedby={help !== undefined ? `${bodyId}-description` : undefined}
         aria-expanded={open}
         aria-controls={bodyId}
         onClick={() => {
@@ -141,7 +153,11 @@ export function MoreOptions({
       >
         <span className={styles.rowText}>
           <span className={styles.rowLabel}>{title}</span>
-          {help !== undefined && <span className={styles.rowHelp}>{help}</span>}
+          {help !== undefined && (
+            <span id={`${bodyId}-description`} className={styles.rowHelp}>
+              {help}
+            </span>
+          )}
         </span>
         <span className={styles.moreChevron} aria-hidden="true">
           <ChevronIcon />
@@ -195,7 +211,7 @@ export function ReadError({
   return (
     <div className={styles.block}>
       <p className={`${controls.error} ${styles.error}`} role="alert">
-        {`Kepler couldn't read ${what}. ${reason}`}
+        {`Memento couldn't read ${what}. ${reason}`}
       </p>
       <div className={styles.actions}>
         <button

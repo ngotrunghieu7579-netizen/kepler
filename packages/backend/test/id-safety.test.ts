@@ -95,7 +95,7 @@ describe("hooks ignore a bad session id", () => {
       { session_id: "../evil", cwd: "C:\\proj", source: "startup" },
       { env: { ...process.env, KEPLER_DATA_DIR: dir } },
     );
-    expect(out).toContain("Kepler");
+    expect(out).toContain("Memento");
     expect(out).not.toContain("../evil");
     expect(counts(dir).sessions).toBe(0);
   });

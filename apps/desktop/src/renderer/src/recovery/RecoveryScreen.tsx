@@ -4,7 +4,7 @@
 import type { HostProblem } from "@kepler/backend/protocol";
 import { type ReactNode, useState } from "react";
 import controls from "../components/controls.module.css";
-import { Logo } from "../components/Logo";
+
 import { rpc } from "../host";
 import { errorSentence, type HostResult } from "../rpc";
 import { diagnosticsExtra } from "./host-state";
@@ -33,10 +33,6 @@ export function ProblemFrame({
   return (
     <main className={styles.screen} aria-labelledby={labelledBy}>
       <div className={styles.column}>
-        <p className={styles.brand}>
-          <Logo size={20} />
-          Kepler
-        </p>
         <h1 id={labelledBy} className={styles.title}>
           {title}
         </h1>
@@ -78,7 +74,7 @@ export function RecoveryScreen({ problem }: { problem: HostProblem }) {
       await rpc.call("restoreBackup", { path: backup.path });
       // The file that couldn't be opened was kept beside it; start the back end on the restored one.
       await window.kepler.retryHost?.();
-      return "Restored. Starting Kepler…";
+      return "Restored. Restarting…";
     });
 
   const folder = problem.kind === "crashed" ? problem.path : parentFolder(problem.path);
@@ -87,9 +83,9 @@ export function RecoveryScreen({ problem }: { problem: HostProblem }) {
     <ProblemFrame title={problem.message} labelledBy="recovery-title">
       <p className={styles.text}>
         {problem.kind === "newer"
-          ? "Your memories are safe: this version of Kepler doesn't change them."
+          ? "Your memories are safe: this version doesn't change them."
           : "Your memories have not been deleted."}{" "}
-        Kepler keeps everything in one folder on this PC.
+        Everything is stored in one folder on this PC.
       </p>
 
       <div className={styles.actions}>

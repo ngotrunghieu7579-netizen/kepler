@@ -163,7 +163,7 @@ export function noticeVisible(s: UpdateSnapshot): boolean {
 }
 
 export function noticeText(version: string): string {
-  return `Kepler ${version} is ready. Restart to update`;
+  return `Version ${version} is ready. Restart to update`;
 }
 
 /**
@@ -196,19 +196,19 @@ export function describeUpdate(s: UpdateSnapshot): string {
     case "unavailable":
       return "This build doesn't check for updates. The installed app does.";
     case "idle":
-      return "Kepler checks GitHub for a new version at start and every 4 hours.";
+      return "The app checks GitHub for a new version at start and every 4 hours.";
     case "checking":
       return "Checking for updates…";
     case "up-to-date":
-      return "Kepler is up to date.";
+      return "The app is up to date.";
     case "downloading":
-      return `Downloading Kepler ${state.version}: ${state.percent}%`;
+      return `Downloading version ${state.version}: ${state.percent}%`;
     case "available":
-      return `Kepler ${state.version} is available. Download it, then open the disk image and drag Kepler into Applications.`;
+      return `Version ${state.version} is available. Download it, then open the disk image and drag the app into Applications.`;
     case "ready":
       return noticeText(state.version);
     case "restarting":
-      return `Restarting to install Kepler ${state.version}…`;
+      return `Restarting to install version ${state.version}…`;
     case "error":
       return `Couldn't update. ${state.message}`;
   }

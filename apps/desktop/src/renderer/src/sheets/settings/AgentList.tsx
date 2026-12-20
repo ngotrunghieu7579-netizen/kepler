@@ -15,7 +15,6 @@ import {
 import controls from "../../components/controls.module.css";
 import { ChevronIcon, MoreIcon } from "../../components/icons";
 import { Logo } from "../../components/Logo";
-import { AGENT_INFO } from "../../data/agents";
 import {
   CLIENT_NAMES,
   type ConnectClient,
@@ -24,7 +23,7 @@ import {
   SECTION_TEXT,
 } from "../../data/connect-copy";
 import { platformWords } from "../../data/platform";
-import { Monogram } from "../project/AgentMark";
+import { AgentSymbol } from "../project/AgentMark";
 import styles from "./AgentList.module.css";
 import type { Note, NoteButton } from "./connect-notes";
 import { ErrorText } from "./Section";
@@ -45,8 +44,7 @@ export function MarkTile({
   size?: "default" | "medium" | "small";
   failed?: boolean;
 }) {
-  const { mark, name, brand } = AGENT_INFO[client];
-  const px = size === "small" ? 14 : size === "medium" ? 16 : 18;
+  const px = size === "small" ? 14 : size === "medium" ? 16 : 20;
   return (
     <span
       className={styles.mark}
@@ -54,20 +52,7 @@ export function MarkTile({
       data-failed={failed || undefined}
       aria-hidden="true"
     >
-      {mark ? (
-        <svg
-          width={px}
-          height={px}
-          viewBox="0 0 24 24"
-          fill="currentColor"
-          aria-hidden="true"
-          style={{ color: brand }}
-        >
-          <path d={mark} />
-        </svg>
-      ) : (
-        <Monogram name={name} size={px} />
-      )}
+      <AgentSymbol client={client} size={px} />
       {failed && <i className={styles.failDot} />}
     </span>
   );

@@ -37,11 +37,11 @@ const NOT_ASKED =
   "The transcript was not included. Call session_get with include_transcript: true to read it.";
 const SUMMARY_QUEUED = "A summary is being written in the background.";
 const SUMMARY_PAUSED =
-  "A summary is queued, but summaries are paused in Kepler's settings, so none is being written now. Read the transcript instead.";
+  "A summary is queued, but summaries are paused in Memento's settings, so none is being written now. Read the transcript instead.";
 const SUMMARY_BLOCKED =
-  "A summary is queued, but Claude Code can't write it right now (signed out, at its usage limit or not answering). Kepler tries again later; read the transcript instead.";
+  "A summary is queued, but Claude Code can't write it right now (signed out, at its usage limit or not answering). Memento tries again later; read the transcript instead.";
 const SUMMARY_NO_CLAUDE =
-  "A summary is queued, but Claude Code wasn't found on this PC, so none can be written until it is installed (or summarizer.claudePath is set in Kepler's config.json). Read the transcript instead.";
+  "A summary is queued, but Claude Code wasn't found on this PC, so none can be written until it is installed (or summarizer.claudePath is set in Memento's config.json). Read the transcript instead.";
 
 /**
  * What the note on a queued summary can honestly promise (B-17): the worker is held while

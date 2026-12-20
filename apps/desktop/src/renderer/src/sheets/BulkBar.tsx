@@ -1,6 +1,13 @@
 import type { MemoryListRow } from "@kepler/backend/protocol";
 import controls from "../components/controls.module.css";
-import { ClearIcon } from "../components/icons";
+import {
+  ArchiveIcon,
+  ClearIcon,
+  MergeIcon,
+  PinIcon,
+  RestoreIcon,
+  TrashIcon,
+} from "../components/icons";
 import styles from "./MemoryBrowser.module.css";
 
 /** The Move to project value for memories in no project. */
@@ -67,6 +74,7 @@ export function BulkBar(props: Props) {
             disabled={busy}
             onClick={() => props.onPin(!allPinned)}
           >
+            <PinIcon />
             {allPinned ? "Unpin" : "Pin"}
           </button>
           <button
@@ -75,6 +83,7 @@ export function BulkBar(props: Props) {
             disabled={busy}
             onClick={props.onArchive}
           >
+            <ArchiveIcon />
             Archive
           </button>
           {chosen.length === 2 && (
@@ -84,6 +93,7 @@ export function BulkBar(props: Props) {
               disabled={busy}
               onClick={props.onMerge}
             >
+              <MergeIcon />
               Merge
             </button>
           )}
@@ -97,6 +107,7 @@ export function BulkBar(props: Props) {
             disabled={busy}
             onClick={props.onRestore}
           >
+            <RestoreIcon />
             Restore
           </button>
           <button
@@ -105,6 +116,7 @@ export function BulkBar(props: Props) {
             disabled={busy}
             onClick={props.onDelete}
           >
+            <TrashIcon />
             Delete forever
           </button>
         </>

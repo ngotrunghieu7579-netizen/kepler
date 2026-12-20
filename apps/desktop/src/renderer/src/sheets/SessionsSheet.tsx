@@ -1,5 +1,6 @@
 // biome-ignore-all lint/a11y/useFocusableInteractive: the tree holds the focus and names the active row (aria-activedescendant)
 // biome-ignore-all lint/a11y/useKeyWithClickEvents: the tree takes the keys (arrows, Enter) for its active row
+
 import type { ConnectClient, ProjectSummary, SessionRowView } from "@kepler/backend/protocol";
 import {
   type CSSProperties,
@@ -14,9 +15,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { ChevronIcon } from "../components/icons";
+import { ActionMenu, choices } from "../components/ActionMenu";
+import { ChevronIcon, ClearIcon, FilterIcon, ProjectsIcon } from "../components/icons";
+import { PaneToggle } from "../components/PaneToggle";
+import { ProjectIcon } from "../components/ProjectIcon";
 import { ResizeHandle } from "../components/ResizeHandle";
 import { useElementWidth, useStoredSize } from "../components/sizes";
+import { useContentChange } from "../components/useContentChange";
 import { CONNECT_CLIENTS } from "../data/agents";
 import { clientStatus, getConnectStore } from "../data/connect";
 import { useProjects, useSessions } from "../data/queries";
@@ -79,7 +84,7 @@ const toggled = (set: ReadonlySet<string>, key: string) => {
  * session's own page (`sheetTarget`, so the palette and the reading panel can open one directly).
  */
 export function SessionsSheet() {
-  const [{ sheetTarget }, dispatch] = useAppState();
+  const [{ sheetTarget, sessionParent }, dispatch] = useAppState();
   const [view, setView] = useState<View>(START);
   const update = (change: Partial<View>) => setView((v) => ({ ...v, ...change }));
   /** Where the list was scrolled to when a session was opened from it. */
@@ -93,10 +98,15 @@ export function SessionsSheet() {
     setView((v) => (v.picked === sheetTarget ? v : { ...v, picked: sheetTarget }));
   }, [sheetTarget]);
 
-  const back = () => dispatch({ type: "openSheet", sheet: "sessions" });
+  const back = () =>
+    dispatch(
+      sessionParent
+        ? { type: "openSheet", sheet: "projects", target: sessionParent, projectTab: "sessions" }
+        : { type: "openSheet", sheet: "sessions" },
+    );
 
   return (
-    <SheetFrame title="Sessions" wide>
+    <SheetFrame title="Sessions" bare={!!sheetTarget} wide>
       {sheetTarget ? (
         <SessionPage key={sheetTarget} id={sheetTarget} onBack={back} />
       ) : (
@@ -123,7 +133,8 @@ function Browser({
   const [grid, setGrid] = useState<HTMLDivElement | null>(null);
   const [railPref, setRail, resetRail] = useStoredSize("sessions.projects");
   const [listPref, setList, resetList] = useStoredSize("sessions.list");
-  const layout = sessionLayout(useElementWidth(grid) ?? 1200, railPref, listPref);
+  const [showRail, reveal] = useState(railPref !== null);
+  const layout = sessionLayout(useElementWidth(grid) ?? 1200, railPref, listPref, showRail);
   const sessions = useSessions(archived ? { include_archived: true } : {});
   const projects = useProjects(true);
   // Read only: the status chip starts the store and keeps it current.
@@ -210,7 +221,7 @@ function Browser({
         entry(
           p.id,
           p.name,
-          { index, ramp: p.color, memories: p.memoryCount },
+          { index, ramp: p.color, surface: p.surface, memories: p.memoryCount },
           forProjects.filter((s) => s.projectId === p.id),
         ),
       ),
@@ -402,7 +413,7 @@ function Browser({
   // ---- What there is to say instead of rows ----
   let empty: { title?: string; text: string } | null = null;
   if (sessions.isError) {
-    empty = { text: `Couldn't reach Kepler's back end. ${sessions.error.message}` };
+    empty = { text: `Couldn't reach Memento's back end. ${sessions.error.message}` };
   } else if (sessions.isPending) empty = { text: "Loading sessions…" };
   else if (base.length === 0) {
     empty = archived
@@ -421,6 +432,8 @@ function Browser({
     }
   }
 
+  const pane = useRef<HTMLDivElement>(null);
+  useContentChange(pane, paneRow && `${paneRow.key}:${tab}`);
   const activeId =
     current && index >= virtual.start && index < virtual.end
       ? `${treeId}-${current.key}`
@@ -432,6 +445,45 @@ function Browser({
     <div ref={root} className={styles.browser}>
       {query !== "" && <EscStep onEsc={() => update({ query: "" })} />}
       <Toolbar
+        projectTools={
+          <>
+            {project && !showRail && (
+              <button
+                type="button"
+                className={styles.projectFilter}
+                onClick={() => update({ project: "" })}
+                title="Clear project filter"
+              >
+                <span>{rail.find((r) => r.value === project)?.name ?? "Project"}</span>
+                <ClearIcon />
+              </button>
+            )}
+            <ActionMenu
+              name="Filter sessions by project"
+              search="Find a project"
+              icon={<FilterIcon />}
+              active={!!project}
+              entries={choices(
+                project,
+                (value) => update({ project: value }),
+                rail.map((r) => ({
+                  value: r.value,
+                  label: r.name,
+                  hint: String(r.count),
+                  icon:
+                    r.value === "" ? (
+                      <ProjectsIcon />
+                    ) : (
+                      <ProjectIcon project={byId.get(r.value) ?? null} />
+                    ),
+                })),
+              )}
+            />
+            {!empty && (
+              <PaneToggle name="Session projects" side="left" open={showRail} toggle={reveal} />
+            )}
+          </>
+        }
         agents={chipAgents}
         counts={agentCounts}
         total={forAgents.length}
@@ -462,12 +514,14 @@ function Browser({
             } as CSSProperties
           }
         >
-          <ProjectRail
-            entries={rail}
-            value={project}
-            onChange={(v) => update({ project: v })}
-            now={now}
-          />
+          {showRail && (
+            <ProjectRail
+              entries={rail}
+              value={project}
+              onChange={(v) => update({ project: v })}
+              now={now}
+            />
+          )}
           {layout.rail.resizable && (
             <ResizeHandle
               edge="left"
@@ -485,6 +539,7 @@ function Browser({
           )}
           <div
             ref={list}
+            style={{ gridColumn: 2 }}
             className={styles.list}
             role="tree"
             aria-label="Sessions"
@@ -557,7 +612,7 @@ function Browser({
               onReset={resetList}
             />
           )}
-          <div className={styles.paneSlot} data-reading-pane="">
+          <div ref={pane} className={styles.paneSlot} data-reading-pane="">
             {noMatch || !paneRow ? (
               <BlankPane text="Nothing to read here." />
             ) : paneRow.type === "fold" ? (
@@ -573,7 +628,11 @@ function Browser({
                 session={paneRow.session}
                 project={(() => {
                   const p = projectOf(paneRow.session);
-                  return p === null ? null : p ? { name: p.name, ramp: p.color } : undefined;
+                  return p === null
+                    ? null
+                    : p
+                      ? { name: p.name, ramp: p.color, surface: p.surface }
+                      : undefined;
                 })()}
                 tab={tab}
                 onTab={(t) => update({ tab: t })}
@@ -692,11 +751,7 @@ function Line({
       <span className={styles.rowLine}>
         {showProject && (
           <span className={styles.rowProject}>
-            <span
-              className={styles.dot}
-              data-about={p === null || undefined}
-              style={p ? { background: `var(--ramp-${p.color}-mid)` } : undefined}
-            />
+            <ProjectIcon project={p ?? null} />
             {p === null ? "About me" : (p?.name ?? "")}
           </span>
         )}

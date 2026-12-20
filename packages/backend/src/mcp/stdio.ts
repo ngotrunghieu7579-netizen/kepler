@@ -12,7 +12,7 @@ export const MAX_LINE_BYTES = 8 * 1024 * 1024;
 /** How much of a skipped line's start and end is kept, to find its id. */
 const EDGE_BYTES = 4096;
 export const TOO_LONG =
-  "The message was larger than 8 MB, so Kepler did not read it. Send less at once, for example a shorter body or a document in parts.";
+  "The message was larger than 8 MB, so Memento did not read it. Send less at once, for example a shorter body or a document in parts.";
 
 /** The id of a JSON-RPC request from the start or end of its line, or null when it can't be told. */
 function idOf(head: string, tail: string): string | number | null {

@@ -22,9 +22,12 @@ import {
   SkillsIcon,
   SummarizedIcon,
 } from "../../components/icons";
-import { useMemory, useSkill } from "../../data/queries";
+import { ProjectIcon } from "../../components/ProjectIcon";
+import { SelectionGlide } from "../../components/SelectionGlide";
+import { useMemory, useProjects, useSkill } from "../../data/queries";
 import { claims, date, message, relativeTime, request, useHandoff, useHandoffs } from "./api";
 import { Continuation } from "./Continuation";
+import { continuationPrompt } from "./continuation-prompt";
 import { Editor } from "./Editor";
 import { Files, OverviewFiles } from "./Files";
 import s from "./Handoffs.module.css";
@@ -163,7 +166,7 @@ function Content({
         <Text title="Work so far" value={d.summary} />
         <Text title="Note for the next agent" value={d.continuation_prompt} />
         {navigate && !!d.attachment_ids?.length && (
-          <OverviewFiles d={d} viewAll={() => navigate("Attachments")} />
+          <OverviewFiles d={d} viewAll={() => navigate("Context")} />
         )}
         <Text title="Background" value={d.description} />
         <Text title="Requirements" value={d.requirements} />
@@ -253,7 +256,11 @@ function Content({
             <div key={f.path} className={s.line}>
               <i
                 className={
-                  f.change === "deleted" ? s.red : f.change === "created" ? s.green : s.neutral
+                  f.change === "deleted"
+                    ? s.negative
+                    : f.change === "created"
+                      ? s.positive
+                      : s.neutral
                 }
               >
                 <DocIcon />
@@ -290,7 +297,7 @@ function Content({
             <div key={t.name} className={s.line}>
               <i
                 className={
-                  t.result === "passed" ? s.green : t.result === "failed" ? s.red : s.quiet
+                  t.result === "passed" ? s.positive : t.result === "failed" ? s.negative : s.quiet
                 }
               >
                 {t.result === "passed" ? (
@@ -557,6 +564,7 @@ export function Reader({
     client = useQueryClient(),
     d = query.data;
   const parent = useHandoff(d?.proposed_parent).data;
+  const project = useProjects(true).data?.find((p) => p.id === d?.project_id);
   const [tab, setTab] = useState<Tab>("Overview"),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -661,7 +669,7 @@ export function Reader({
           <div className={s.actions}>
             {d.status === "open" && button("claim", true)}
             {d.status === "draft" && button("update", true)}
-            <Continuation d={d} />
+            {d.status === "open" && <Continuation d={d} />}
             {editable && (
               <button className={controls.secondary} type="button" onClick={() => edit(d, false)}>
                 <EditIcon />
@@ -687,6 +695,10 @@ export function Reader({
         <h2>{d.title}</h2>
         <div className={s.meta}>
           <span>
+            <ProjectIcon project={project ?? null} />
+            {project?.name ?? (d.project_id ? "Project unavailable" : "You & General")}
+          </span>
+          <span>
             Created by <Author name={d.origin?.agent} />
             {d.origin?.platform &&
               d.origin.platform !== d.origin.agent &&
@@ -696,52 +708,143 @@ export function Reader({
             <ClockIcon />
             Updated {relativeTime(d.updated_at, now)}
           </span>
-          <span title={`Created ${date(d.created_at)}`}>
-            <HistoryIcon />
-            Revision {d.revision}
-          </span>
         </div>
-        {active && <Ownership d={d} now={now} mine={mine} />}
       </header>
       {error && (
         <p role="alert" className={s.error}>
           {error}
         </p>
       )}
+      {d.status !== "archived" && (
+        <ol className={s.lifecycle} aria-label="Handoff progress">
+          {(["draft", "open", "in_progress", "completed"] as const).map((stage, i) => (
+            <li
+              key={stage}
+              data-active={stage === d.status || undefined}
+              aria-current={stage === d.status ? "step" : undefined}
+            >
+              <Status value={stage} compact />
+              {["Draft", "Waiting for an agent", "In progress", "Done"][i]}
+            </li>
+          ))}
+        </ol>
+      )}
       <nav ref={sections} className={s.tabs} aria-label="Handoff sections">
-        {tabs.map((t) => (
-          <button
-            type="button"
-            key={t}
-            className={controls.button}
-            title={t}
-            aria-label={t}
-            aria-pressed={tab === t}
-            onClick={() => {
-              if (tab !== t) navigate(t);
-            }}
-          >
-            {tabIcons[t]}
-            <span>{t}</span>
-            {t === "Attachments" && d.attachment_count ? <small>{d.attachment_count}</small> : null}
-          </button>
-        ))}
+        {tabs
+          .filter((t) => t !== "Skills" && t !== "Attachments")
+          .map((t) => (
+            <button
+              type="button"
+              key={t}
+              className={controls.button}
+              title={t === "Changes" ? "Code" : t}
+              aria-label={t === "Changes" ? "Code" : t}
+              aria-pressed={tab === t}
+              onClick={() => {
+                if (tab !== t) navigate(t);
+              }}
+            >
+              {tabIcons[t]}
+              <span>{t === "Changes" ? "Code" : t}</span>
+              {t === "Context" && d.attachment_count ? <small>{d.attachment_count}</small> : null}
+            </button>
+          ))}
+        <SelectionGlide />
       </nav>
-      <div key={tab} className={s.content}>
-        {tab === "History" ? (
-          <History d={d} select={select} />
-        ) : (
-          <Content
-            d={d}
-            tab={tab}
-            navigate={navigate}
-            edit={editable && !busy ? (tasks) => void act("update", { tasks }) : undefined}
-          />
-        )}
+      <div className={s.columns}>
+        <div key={tab} data-arrive="page" className={s.content}>
+          {tab === "Overview" && (
+            <section className={s.nextAction}>
+              <strong>
+                {d.questions?.length
+                  ? "Open question"
+                  : d.blockers?.length
+                    ? "Blocked"
+                    : d.status === "draft"
+                      ? "Ready to publish?"
+                      : d.status === "open"
+                        ? "Waiting for an agent"
+                        : active
+                          ? "In progress"
+                          : d.status === "archived"
+                            ? "Archived"
+                            : "Done"}
+              </strong>
+              <p>
+                {d.questions?.[0] ??
+                  d.blockers?.[0] ??
+                  (d.status === "draft"
+                    ? "Check the objective and tasks before publishing."
+                    : d.status === "open"
+                      ? "Copy the prompt into the session that will continue this work."
+                      : active
+                        ? "Work has been claimed."
+                        : d.summary)}
+              </p>
+            </section>
+          )}
+          {tab === "History" ? (
+            <History d={d} select={select} />
+          ) : (
+            <Content
+              d={d}
+              tab={tab}
+              navigate={navigate}
+              edit={editable && !busy ? (tasks) => void act("update", { tasks }) : undefined}
+            />
+          )}
+          {tab === "Context" && (
+            <>
+              {!!(d.used_skills?.length || d.required_skills?.length) && (
+                <Content d={d} tab="Skills" />
+              )}
+
+              <Content
+                d={d}
+                tab="Attachments"
+                edit={editable && !busy ? (tasks) => void act("update", { tasks }) : undefined}
+              />
+            </>
+          )}
+        </div>
+        <aside className={s.aside}>
+          {active && (
+            <>
+              <h3>Who has it</h3>
+              <Ownership d={d} now={now} mine={mine} />
+            </>
+          )}
+          <h3>Progress</h3>
+          {d.total > 0 && <progress aria-label="Completed tasks" value={d.done} max={d.total} />}
+          <p>{d.total > 0 ? `${d.done} of ${d.total} tasks complete` : "No tasks"}</p>
+          <h3>Details</h3>
+          <dl className={s.properties}>
+            <dt>Created</dt>
+            <dd>{date(d.created_at)}</dd>
+            <dt>Updated</dt>
+            <dd>{date(d.updated_at)}</dd>
+            <dt>Revision</dt>
+            <dd>{d.revision}</dd>
+            <dt>ID</dt>
+            <dd>
+              <code>{d.id}</code>
+            </dd>
+          </dl>
+          {d.status === "open" && (
+            <>
+              <details className={s.prompt}>
+                <summary>Prompt for the next agent</summary>
+                <pre>{continuationPrompt(d)}</pre>
+              </details>
+              <Continuation d={d} />
+            </>
+          )}
+        </aside>
       </div>
       {confirm && (
         <ConfirmDialog
           title={`${actions[confirm.action]} this handoff?`}
+          destructive={confirm.action === "delete" || confirm.action === "force"}
           confirmLabel={actions[confirm.action]}
           busy={busy}
           onCancel={() => setConfirm(undefined)}

@@ -130,22 +130,22 @@ export class ConnectFailure extends Error {
  */
 export const CONNECT_MESSAGES: Record<ConnectErrorCode, string> = {
   claude_not_found: "Claude Code wasn't found on this PC.",
-  claude_too_old: "This Claude Code is too old to install Kepler's plugin.",
+  claude_too_old: "This Claude Code is too old to install Memento's plugin.",
   claude_failed: "Claude Code couldn't finish the change.",
   claude_timeout: "Claude Code took too long to answer.",
   config_invalid: "A Claude settings file can't be read, so nothing was changed.",
   config_locked: "A Claude settings file is in use or protected, so nothing was changed.",
   config_changed:
-    "A Claude settings file changed while Kepler was connecting, so nothing was written.",
+    "A Claude settings file changed while Memento was connecting, so nothing was written.",
   plan_expired: "That change is no longer waiting.",
   desktop_not_found: "Claude Desktop wasn't found on this PC.",
   desktop_first_start: "Claude Desktop has never been opened on this PC.",
   program_missing: "The program the connection runs is missing.",
-  verify_failed: "Kepler started but didn't answer as it should.",
-  verify_timeout: "Kepler didn't answer in time.",
-  plugin_missing: "Claude Code doesn't have Kepler's plugin turned on.",
+  verify_failed: "Memento started but didn't answer as it should.",
+  verify_timeout: "Memento didn't answer in time.",
+  plugin_missing: "Claude Code doesn't have Memento's plugin turned on.",
   dev_build: "A development build can't connect your real Claude apps.",
-  no_runtime: "Kepler couldn't find a program to run its connection with.",
+  no_runtime: "Memento couldn't find a program to run its connection with.",
   unknown: "Something went wrong while connecting.",
 };
 

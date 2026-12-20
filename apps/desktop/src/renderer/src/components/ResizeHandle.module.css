@@ -7,7 +7,7 @@
   display: grid;
   place-items: center;
   --handle-inset: 12px;
-  --grip: var(--line-strong);
+  --grip: var(--hairline);
   --guide: transparent;
 }
 .handle::before,
@@ -22,7 +22,7 @@
 .handle::after {
   border-color: var(--grip);
   border-style: solid;
-  background: var(--sheet);
+  background: transparent;
   transition: border-color var(--dur-fast) var(--ease);
 }
 @media (hover: hover) {

@@ -65,12 +65,12 @@ export function UpdateNotice() {
             <UpdateIcon />
           </span>
           <p className={styles.text}>
-            {shown.stage === "restarting" && <>Restarting to install Kepler {v}…</>}
-            {shown.stage === "ready" && <>Kepler {v} is ready. Restart to update</>}
-            {shown.stage === "found" && <>Kepler {v} is available</>}
+            {shown.stage === "restarting" && <>Restarting to install version {v}…</>}
+            {shown.stage === "ready" && <>Version {v} is ready. Restart to update</>}
+            {shown.stage === "found" && <>Version {v} is available</>}
             {shown.stage === "available" && (
               <>
-                Kepler {v} is available. Downloading…{" "}
+                Version {v} is available. Downloading…{" "}
                 <span className={styles.version}>{shown.percent}%</span>
               </>
             )}

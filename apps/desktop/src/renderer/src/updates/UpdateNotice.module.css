@@ -1,6 +1,4 @@
-/* The update notice: a lifted island at the bottom left (a lifted surface, an edge, a faint top
-   light). No hue: the words say what it is, the one white button is
-   the action. It arrives the way the undo toast does. */
+/* The update notice shares the undo toast’s timing and surface. */
 .region {
   display: flex;
   flex-direction: column;
@@ -15,8 +13,8 @@
   max-width: min(440px, calc(100vw - 32px));
   min-height: 44px;
   padding: 6px 6px 6px 12px;
-  border-radius: var(--radius-card);
-  background: var(--lifted);
+  border-radius: var(--radius-island);
+  background: var(--popover);
   box-shadow:
     var(--rim-top),
     0 0 0 var(--line-width) var(--edge-2),

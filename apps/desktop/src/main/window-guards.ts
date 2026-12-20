@@ -40,10 +40,10 @@ export function guardWindow(
       void dialog
         .showMessageBox(win, {
           type: "error",
-          title: "Kepler",
-          message: "Kepler's window keeps stopping.",
+          title: "Memento",
+          message: "Memento's window keeps stopping.",
           detail:
-            "Close Kepler and open it again. If it happens again, copy the diagnostics for a bug report.",
+            "Close Memento and open it again. If it happens again, copy the diagnostics for a bug report.",
           buttons: ["Copy diagnostics", "Close"],
           defaultId: 1,
           cancelId: 1,
@@ -64,8 +64,8 @@ export function guardWindow(
     void dialog
       .showMessageBox(win, {
         type: "warning",
-        title: "Kepler",
-        message: "Kepler isn't responding.",
+        title: "Memento",
+        message: "Memento isn't responding.",
         detail: "You can wait for it, or reload the window.",
         buttons: ["Wait", "Reload"],
         defaultId: 0,
@@ -88,9 +88,9 @@ export function guardWindow(
     void dialog
       .showMessageBox(win, {
         type: "error",
-        title: "Kepler",
-        message: "Kepler's window couldn't load.",
-        detail: "Try again. If it keeps happening, reinstall Kepler; your memories are kept.",
+        title: "Memento",
+        message: "Memento's window couldn't load.",
+        detail: "Try again. If it keeps happening, reinstall Memento; your memories are kept.",
         buttons: ["Try again", "Copy diagnostics", "Close"],
         defaultId: 0,
         cancelId: 2,

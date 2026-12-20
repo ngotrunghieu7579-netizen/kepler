@@ -26,7 +26,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 0 20px 14px;
+  padding: 7px var(--list-inset);
+  border-bottom: 1px solid var(--divider);
 }
 
 .agentRow {
@@ -53,10 +54,10 @@
   flex: none;
   align-items: center;
   gap: 7px;
-  height: 32px;
+  height: var(--view-height);
   padding: 0 12px;
   border: 0;
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-sans);
@@ -96,10 +97,7 @@
 .chip[aria-checked="true"] {
   background: var(--raised);
   color: var(--text);
-  box-shadow:
-    var(--rim-top),
-    0 0 0 var(--line-width) var(--selected-ring),
-    var(--lift-1);
+  box-shadow: inset 0 0 0 1px var(--hairline);
 }
 
 .moreChip[aria-expanded="true"] {
@@ -173,15 +171,15 @@
 .search {
   position: relative;
   display: flex;
-  flex: 0 1 300px;
+  flex: 0 1 236px;
   align-items: center;
   gap: 6px;
   min-width: 160px;
-  height: var(--height-search);
+  height: var(--view-height);
   margin-left: auto;
   padding: 0 6px 0 10px;
   border-radius: var(--radius-card);
-  background: var(--well);
+  background: var(--panel);
   box-shadow: var(--recess);
   color: var(--tertiary);
   cursor: text;
@@ -290,11 +288,11 @@
   flex-direction: column;
   min-height: 0;
   margin-right: 10px;
-  padding: 8px;
+  padding: 6px 8px 10px 0;
   overflow: auto;
-  border-radius: var(--radius-well);
-  background: var(--well);
-  box-shadow: var(--recess);
+  border-radius: 0;
+  background: var(--panel);
+  border-right: 1px solid var(--divider);
 }
 
 .railList {
@@ -316,7 +314,7 @@
   z-index: 1;
   display: grid;
   width: 100%;
-  --system-size: 38px;
+  --system-size: 21px;
   grid-template-columns: var(--system-size) minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px;
@@ -326,7 +324,7 @@
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
-  font-size: var(--size-index-row);
+  font-size: 13px;
   font-weight: var(--weight-index-row);
   text-align: left;
   transition:
@@ -354,10 +352,7 @@
   left: 0;
   border-radius: var(--radius-row);
   background: var(--raised);
-  box-shadow:
-    var(--rim-top),
-    0 0 0 var(--line-width) var(--selected-ring),
-    var(--lift-1);
+  box-shadow: inset 0 0 0 var(--line-width) var(--hairline);
   transform: translateY(var(--y, 0));
 }
 
@@ -406,22 +401,6 @@
 }
 
 /* Every project: a ring around a dot. */
-.allSwatch {
-  position: relative;
-  justify-self: center;
-  width: 14px;
-  height: 14px;
-  border: 1px solid var(--tertiary);
-  border-radius: 50%;
-}
-
-.allSwatch::after {
-  position: absolute;
-  inset: 3px;
-  border-radius: 50%;
-  background: var(--text-secondary);
-  content: "";
-}
 
 /* ---- The list ---- */
 .list {
@@ -464,7 +443,7 @@
   right: 0;
   left: 0;
   padding: 0 12px;
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-well);
   cursor: default;
 }
 
@@ -476,6 +455,9 @@
   color: var(--text-secondary);
   font-weight: 500;
   transition: color var(--dur-fast) var(--ease);
+  background: var(--group);
+  border-radius: var(--radius-well);
+  font-size: 12px;
 }
 
 .group:hover {
@@ -524,10 +506,7 @@
 .row[aria-selected="true"],
 .group[aria-selected="true"] {
   background: var(--raised);
-  box-shadow:
-    var(--rim-top),
-    0 0 0 var(--line-width) var(--selected-ring),
-    var(--lift-1);
+  box-shadow: inset 0 0 0 var(--line-width) var(--hairline);
 }
 
 .list:focus-visible .row[aria-selected="true"],
@@ -546,7 +525,7 @@
   overflow: hidden;
   color: var(--text);
   font-family: var(--font-memory);
-  font-weight: var(--weight-memory-title);
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -590,20 +569,30 @@
   text-overflow: ellipsis;
 }
 
-.dot {
+.projectFilter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  max-width: 190px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--hairline);
+  background: var(--group);
+  color: var(--body);
+}
+.projectFilter span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.projectFilter svg {
   flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--no-project);
+  height: 13px;
+  width: 13px;
 }
-
-/* About me is the sun: a ring, not a fill. */
-.dot[data-about] {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--about-me);
+.projectFilter:hover {
+  background: var(--raised);
 }
-
 .row mark {
   border-radius: var(--radius-small);
   background: var(--mark);
@@ -718,7 +707,7 @@
 /* Too narrow for the pane: the list alone, and Enter opens the session's page. */
 @container (max-width: 640px) {
   .body {
-    grid-template-columns: 60px minmax(0, 1fr);
+    grid-template-columns: var(--rail-size) minmax(0, 1fr);
   }
 
   .paneSlot {

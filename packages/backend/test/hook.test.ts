@@ -50,14 +50,14 @@ describe("kepler hook session-start", () => {
     const dir = freshDataDir();
     const r = runKepler(["hook", "session-start"], { dataDir: dir, stdin: sessionStartInput(dir) });
     expect(r.code).toBe(0);
-    expect(r.stdout).toContain("Nothing saved in Kepler yet.");
+    expect(r.stdout).toContain("Nothing saved in Memento yet.");
   });
 
   it("still briefs when stdin isn't valid JSON", () => {
     const dir = freshDataDir();
     const r = runKepler(["hook", "session-start"], { dataDir: dir, stdin: "not json" });
     expect(r.code).toBe(0);
-    expect(r.stdout).toContain("Kepler");
+    expect(r.stdout).toContain("Memento");
   });
 });
 
@@ -190,7 +190,7 @@ describe("session-start: recording and matching", () => {
     });
     expect(r.code).toBe(0);
     expect(r.stderr).toBe("");
-    expect(r.stdout).toContain("# Kepler briefing");
+    expect(r.stdout).toContain("# Memento briefing");
     expect(r.stdout).not.toContain("probably");
     expect(r.stdout).not.toContain("Ask the user once");
     expect(sessionRows(dir).map((x) => [x.id, x.project_id])).toEqual([["sess-rel", null]]);
@@ -208,7 +208,7 @@ describe("session-start: recording and matching", () => {
       dataDir: dir,
       stdin: startInput({ cwd: folder }),
     });
-    expect(r.stdout).toContain("# Kepler briefing");
+    expect(r.stdout).toContain("# Memento briefing");
     expect(r.stdout).not.toContain("probably");
     expect(r.stdout).not.toContain("Ask the user once");
     expect(sessionRows(dir)[0]?.project_id).toBeNull();
@@ -251,7 +251,7 @@ describe("session-start: recording and matching", () => {
       dataDir: dir,
       stdin: startInput({ id: null, cwd: dir }),
     });
-    expect(r.stdout).toContain("# Kepler briefing");
+    expect(r.stdout).toContain("# Memento briefing");
     expect(r.stdout).not.toContain("This session:");
     expect(sessionRows(dir)).toEqual([]);
   });
@@ -266,7 +266,7 @@ describe("session-start: the briefing by source (decision 9)", () => {
 
   it("resume with nothing new prints nothing; with a new memory it prints a short note", async () => {
     const dir = freshDataDir();
-    expect(run(dir, "s1", "startup").stdout).toContain("## Using Kepler");
+    expect(run(dir, "s1", "startup").stdout).toContain("## Using Memento");
     const quiet = run(dir, "s1", "resume");
     expect(quiet.code).toBe(0);
     expect(quiet.stdout).toBe("");
@@ -279,7 +279,7 @@ describe("session-start: the briefing by source (decision 9)", () => {
     const note = run(dir, "s1", "resume");
     expect(note.stdout).toContain("Fresh decision");
     expect(note.stdout).toContain("Planning chat");
-    expect(note.stdout).not.toContain("## Using Kepler");
+    expect(note.stdout).not.toContain("## Using Memento");
     expect(note.stdout.length).toBeLessThan(1_500);
     expect(run(dir, "s1", "resume").stdout).toBe(""); // the note moves the marker forward
   });
@@ -291,7 +291,7 @@ describe("session-start: the briefing by source (decision 9)", () => {
       ["new-b", "fork"],
     ] as const) {
       const r = run(dir, id, source);
-      expect(r.stdout).toContain("## Using Kepler");
+      expect(r.stdout).toContain("## Using Memento");
       expect(r.stdout).toContain(`This session: id ${id}`);
     }
   });
@@ -300,7 +300,7 @@ describe("session-start: the briefing by source (decision 9)", () => {
     const dir = freshDataDir();
     run(dir, "s2", "startup");
     for (const source of ["compact", "clear", "something-new"]) {
-      expect(run(dir, "s2", source).stdout).toContain("## Using Kepler");
+      expect(run(dir, "s2", source).stdout).toContain("## Using Memento");
     }
   });
 });
@@ -558,7 +558,7 @@ describe("session-start under trouble (task 6 review)", () => {
     });
     expect(r.code).toBe(0);
     expect(r.ms).toBeLessThan(1500);
-    expect(r.stdout).toContain("Kepler");
+    expect(r.stdout).toContain("Memento");
     expect(sessionRows(dir)).toEqual([]); // not recorded, but briefed
   });
 

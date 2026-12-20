@@ -1,3 +1,8 @@
+.read,
+.places,
+.list {
+  min-width: 0;
+}
 /* The Skills sheet's own parts (SkillsSheet.tsx). The panes, rows, search field and splitters are
    the List sheet's (MemoryBrowser.module.css), so the two sheets look and behave alike. Tokens only. */
 
@@ -186,7 +191,7 @@ mark.match {
   outline: 2px solid var(--focus);
   outline-offset: 0;
 }
-.where > svg:last-child {
+.where > svg:where(:last-child) {
   color: var(--tertiary);
 }
 
@@ -213,32 +218,31 @@ mark.match {
   gap: 6px;
   height: 26px;
   padding: 0 9px;
-  border-radius: var(--radius-small);
+  border-radius: var(--radius-pill);
   background: var(--tint-1);
   box-shadow: inset 0 0 0 var(--line-width) var(--edge-1);
-  font: 13px / 1 var(--font-sans);
+  font: 12px / 1 var(--font-sans);
   color: var(--text-secondary);
   white-space: nowrap;
 }
-.meta li > svg {
+.meta :where(li) > svg {
   flex: none;
   color: var(--tertiary);
 }
 
-/* The tab bar sits on a full-width 1px line and stays put while the panel scrolls. */
+/* The tab bar stays put while the panel scrolls. */
 .tabBar {
   position: sticky;
   top: -18px;
   z-index: 1;
   margin: 0 calc(-1 * clamp(20px, 4vw, 44px));
-  padding: 8px clamp(20px, 4vw, 44px) 0;
-  border-bottom: var(--line-width) solid var(--edge-1);
-  background: var(--lifted);
+  padding: 8px clamp(20px, 4vw, 44px);
+  background: var(--panel);
 }
 .tabs {
   position: relative;
   display: flex;
-  gap: 2px;
+  gap: 4px;
 }
 .tab {
   position: relative;
@@ -246,14 +250,15 @@ mark.match {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  height: 34px;
-  padding: 0 12px;
-  border: 0;
+  height: 29px;
+  padding: 0 10px;
+  border: 1px solid var(--divider);
   background: none;
   color: var(--tertiary);
-  font: 500 13px / 1 var(--font-sans);
-  cursor: default;
+  font: 500 12px var(--font-sans);
+  cursor: pointer;
   transition: color var(--dur-fast) var(--ease);
+  border-radius: var(--radius-pill);
 }
 .tab:hover,
 .tab[aria-selected="true"] {
@@ -261,32 +266,16 @@ mark.match {
 }
 .tab:focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: -4px;
-  border-radius: var(--radius-button);
+  outline-offset: -2px;
+  border-radius: var(--radius-pill);
 }
 .tabCount {
   font: 12px / 1 var(--font-mono);
   font-stretch: var(--mono-stretch);
   color: var(--tertiary);
 }
-/* The selected tab's 2px underline slides on a click; from the keyboard it moves at once. */
-.thumb {
-  position: absolute;
-  bottom: -1px;
-  left: 0;
-  height: 2px;
-  background: var(--text);
-  transition:
-    transform var(--dur) var(--ease),
-    width var(--dur) var(--ease);
-}
-.thumb[data-instant] {
-  transition: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .thumb {
-    transition: none;
-  }
+.tab[aria-selected="true"] {
+  background: var(--raised);
 }
 
 .panel {
@@ -525,31 +514,15 @@ mark.match {
   max-height: min(420px, 70vh);
   overflow-y: auto;
   padding: 4px;
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-island);
   background: var(--popover);
   box-shadow:
     0 0 0 var(--line-width) var(--hairline),
     var(--shadow-palette);
   transform-origin: top left;
-  animation: pop var(--dur-fast) var(--ease);
 }
 .menu[data-align="end"] {
   transform-origin: top right;
-}
-/* Opened from the keyboard, it appears at once. */
-.menu[data-instant] {
-  animation: none;
-}
-@keyframes pop {
-  from {
-    opacity: 0;
-    transform: translateY(var(--drop)) scale(var(--pop-scale));
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .menu {
-    animation: none;
-  }
 }
 .menuItem {
   display: flex;
@@ -625,8 +598,140 @@ mark.match {
   .version[aria-pressed="true"] {
     outline: 2px solid Highlight;
   }
-  .thumb,
   .skillRow + .skillRow::before {
     background: CanvasText;
+  }
+}
+
+.filters,
+.filters > button:not([data-side])[aria-pressed],
+.search,
+.session {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.filters {
+  margin: 0;
+  padding: 7px var(--list-inset);
+  border-bottom: 1px solid var(--divider);
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.filters > button:not([data-side])[aria-pressed],
+.search,
+.session {
+  color: var(--tertiary);
+  font: 13px var(--font-sans);
+  padding: 4px 10px;
+  min-height: var(--view-height);
+  border: 1px solid var(--divider);
+  background: var(--panel);
+  border-radius: 6px;
+}
+.spacer {
+  flex: 1;
+}
+.session {
+  width: 100%;
+  border: 0;
+  background: none;
+}
+.filters > button:not([data-side])[aria-pressed] {
+  border-radius: var(--radius-pill);
+}
+.filters > button:not([data-side])[aria-pressed="true"],
+.filters button:hover,
+.session:hover {
+  background: var(--raised);
+  color: var(--text);
+  border-color: var(--hairline);
+}
+.search {
+  margin-right: 10px;
+}
+.search input {
+  width: clamp(90px, 16vw, 230px);
+  font: inherit;
+  color: var(--text);
+  border: none;
+  background: none;
+}
+.usage {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  color: var(--tertiary);
+  font-size: 12px;
+  border: 0;
+  border-radius: var(--radius-card);
+  margin: 16px 0;
+  background: var(--group);
+}
+.usage div {
+  padding: 10px 12px;
+}
+.usage strong {
+  display: block;
+  color: var(--text);
+  font: 16px var(--font-mono);
+  margin-top: 6px;
+}
+.usage div + div {
+  border-left: 1px solid var(--divider);
+}
+.panel h3 {
+  margin: 18px 0 10px;
+  font: 500 13px var(--font-sans);
+}
+@container (max-width: 850px) {
+  .scanned {
+    display: none;
+  }
+  .filters {
+    padding-inline: 8px;
+  }
+  .filters > button:not([data-side])[aria-pressed] {
+    padding: 4px 7px;
+  }
+  .usage div {
+    padding: 8px 4px;
+  }
+}
+
+.used {
+  font: 11px var(--font-mono);
+  padding-inline: 5px;
+}
+@container (max-width: 330px) {
+  .used {
+    display: none;
+  }
+}
+.read .lede {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+.read h2 {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+.tab:hover {
+  background: var(--tint-1);
+}
+@media (forced-colors: active) {
+  .tab[aria-selected="true"]:not(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* Only deliberate folds move the grid. Splitter drags and window resizing stay direct. */
+@media (prefers-reduced-motion: no-preference) {
+  .browser[data-folding] {
+    transition: grid-template-columns var(--dur-switch) var(--settle);
+  }
+  .browser[data-folding] > [role="separator"] {
+    transition: left var(--dur-switch) var(--settle);
   }
 }

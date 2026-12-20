@@ -109,7 +109,7 @@ async function refresh(
     if (getPolicy(store.dataDir).github === false) return { state: "off" };
     appendLog(store.dataDir, "network.log", "Public GitHub pull request status for Handoffs");
     const response = await fetch(`https://api.github.com/repos/${repo}/pulls/${number}`, {
-      headers: { Accept: "application/vnd.github+json", "User-Agent": "Kepler-Desktop" },
+      headers: { Accept: "application/vnd.github+json", "User-Agent": "Memento-Desktop" },
       credentials: "omit",
       redirect: "error",
       signal: AbortSignal.timeout(6000),

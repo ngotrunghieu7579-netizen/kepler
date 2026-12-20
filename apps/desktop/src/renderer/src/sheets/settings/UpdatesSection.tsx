@@ -100,10 +100,9 @@ export function UpdatesSection() {
     <Section id="updates">
       <div className={styles.update} data-status={status ?? "idle"}>
         <div className={styles.updateTop}>
-          <OrbitArt />
           <div className={styles.updateWords}>
             <h3 className={styles.updateVersion}>
-              Kepler
+              App updates
               {version && (
                 <span className={styles.updateNumber}>{preview ? "Browser preview" : version}</span>
               )}
@@ -125,7 +124,7 @@ export function UpdatesSection() {
           <div
             className={styles.updateTrack}
             role="progressbar"
-            aria-label={`Downloading Kepler ${state.version}`}
+            aria-label={`Downloading version ${state.version}`}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={state.percent}
@@ -138,43 +137,6 @@ export function UpdatesSection() {
       <ErrorText error={error} />
       <UsageCountRow />
     </Section>
-  );
-}
-
-/** An engraved globe with a broken orbit, clipped to the right edge of the status panel. */
-function OrbitArt() {
-  return (
-    <svg
-      className={styles.orbitArt}
-      viewBox="0 0 256 180"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-    >
-      <g transform="translate(150 90) rotate(-24)">
-        <ellipse rx="154" ry="77" opacity=".23" strokeDasharray="2 4" />
-        <ellipse rx="124" ry="47" opacity=".34" />
-        <ellipse rx="111" ry="23" opacity=".65" />
-        <circle r="58" fill="var(--well)" stroke="var(--tertiary)" />
-        {Array.from({ length: 41 }, (_, i) => {
-          const y = (i - 20) * 2.8;
-          const x = Math.sqrt(58 ** 2 - y ** 2);
-          return (
-            <path
-              key={y}
-              d={`M${-x} ${y} Q0 ${y + x * 0.29} ${x} ${y}`}
-              strokeWidth={1.9 - i * 0.038}
-              opacity={1 - i * 0.019}
-            />
-          );
-        })}
-        <path d="M-111 0a111 23 0 0 0 222 0" stroke="var(--well)" strokeWidth="6" />
-        <path d="M-111 0a111 23 0 0 0 222 0" strokeWidth="1.3" />
-        <circle cx="-84" cy="15" r="4" fill="currentColor" stroke="var(--well)" />
-        <circle cx="-72" cy="-38.3" r="3" fill="var(--well)" />
-        <circle cx="88" cy="-33" r="2" fill="currentColor" />
-      </g>
-    </svg>
   );
 }
 

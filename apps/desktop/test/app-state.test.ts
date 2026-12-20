@@ -32,40 +32,56 @@ const everythingOpen: AppState = {
 const run = (state: AppState, ...actions: Action[]) => actions.reduce(appReducer, state);
 
 describe("initialState", () => {
-  it("opens on the List sheet until the space exists, and without WebGL", () => {
+  it("opens on All projects once the app is ready, with or without WebGL, and on the List before", () => {
     expect(initialState(false, false).sheet).toBe("list");
     expect(initialState(true, false).sheet).toBe("list");
-    expect(initialState(false, true).sheet).toBe("list");
+    expect(initialState(false, true).sheet).toBeNull();
     expect(initialState(true, true).sheet).toBeNull();
   });
 });
 
-describe("without WebGL the List sheet is the base layer", () => {
-  const noWebGL = initialState(false, false);
+describe("without WebGL All projects is the base layer", () => {
+  const noWebGL = initialState(false, true);
 
   it("remembers whether WebGL is there", () => {
     expect(noWebGL.webgl).toBe(false);
     expect(initialState(true, false).webgl).toBe(true);
   });
 
-  it("Esc never closes the List into an empty void", () => {
-    expect(run(noWebGL, { type: "escape" }).sheet).toBe("list");
+  it("Esc on All projects leaves it as it is, and clears the search lighting", () => {
+    expect(run(noWebGL, { type: "escape" }).sheet).toBeNull();
     const lit = { ...noWebGL, searchLit: ["m1"] };
-    // Esc goes on to what is under the sheet.
-    expect(run(lit, { type: "escape" })).toMatchObject({ sheet: "list", searchLit: [] });
+    expect(run(lit, { type: "escape" })).toMatchObject({ sheet: null, searchLit: [] });
   });
 
-  it("closing another sheet goes back to the List", () => {
+  it("closes Settings back to the same project tab, even after another settings target", () => {
+    const project = run(noWebGL, {
+      type: "openSheet",
+      sheet: "projects",
+      target: "p1",
+      projectTab: "knowledge",
+    });
+    const modal = run(
+      project,
+      { type: "openSheet", sheet: "settings" },
+      { type: "openSheet", sheet: "settings", target: "backup" },
+    );
+    expect(run(modal, { type: "escape" })).toEqual(project);
+    expect(run(modal, { type: "closeSheet" })).toEqual(project);
+  });
+  it("closing a sheet goes back to All projects", () => {
     const settings = run(noWebGL, { type: "openSheet", sheet: "settings", target: "graphics" });
     expect(run(settings, { type: "escape" })).toMatchObject({
-      sheet: "list",
+      sheet: null,
       sheetTarget: undefined,
     });
     expect(run(settings, { type: "closeSheet" })).toMatchObject({
-      sheet: "list",
+      sheet: null,
       sheetTarget: undefined,
     });
-    expect(run(noWebGL, { type: "closeSheet" }).sheet).toBe("list");
+    const list = run(noWebGL, { type: "openSheet", sheet: "list" });
+    expect(run(list, { type: "escape" }).sheet).toBeNull();
+    expect(run(list, { type: "closeSheet" }).sheet).toBeNull();
   });
 
   it("with WebGL, closing the List shows the space", () => {
@@ -76,17 +92,17 @@ describe("without WebGL the List sheet is the base layer", () => {
 });
 
 describe("webglLost", () => {
-  it("turns into the no-WebGL state, and opens the List if the space was showing", () => {
+  it("turns into the no-WebGL state and leaves the sheet as it is", () => {
     const space = initialState(true, true);
-    expect(run(space, { type: "webglLost" })).toMatchObject({ webgl: false, sheet: "list" });
+    expect(run(space, { type: "webglLost" })).toMatchObject({ webgl: false, sheet: null });
     const settings = run(space, { type: "openSheet", sheet: "settings", target: "graphics" });
     expect(run(settings, { type: "webglLost" })).toMatchObject({
       webgl: false,
       sheet: "settings",
       sheetTarget: "graphics",
     });
-    // From then on the List is the base layer.
-    expect(run(space, { type: "webglLost" }, { type: "escape" }).sheet).toBe("list");
+    // From then on All projects is the base layer.
+    expect(run(space, { type: "webglLost" }, { type: "escape" }).sheet).toBeNull();
   });
 });
 
@@ -437,11 +453,10 @@ describe("first-run setup", () => {
     expect(fromList.sheet).toBeNull();
   });
 
-  it("without WebGL ends on the List at All memories", () => {
+  it("without WebGL ends on All projects", () => {
     const flat = run(initialState(false, true), { type: "startFirstRun", importStep: false });
     const ended = run(flat, { type: "endFirstRun" });
-    expect(ended).toMatchObject({ firstRun: null, sheet: "list", sheetTarget: "all" });
-    expect(ended.sheetSeq).toBe(1);
+    expect(ended).toMatchObject({ firstRun: null, sheet: null, sheetTarget: undefined });
     expect(ended.focusSearch).toBe(1);
   });
 });
@@ -686,10 +701,10 @@ describe("the tour", () => {
     expect(run(writing, { type: "startTour" })).toMatchObject({ tour: 0, editing: "new" });
   });
 
-  it("without WebGL keeps the List as the base layer", () => {
+  it("without WebGL keeps All projects as the base layer", () => {
     expect(run(initialState(false, true), { type: "startTour" })).toMatchObject({
       tour: 0,
-      sheet: "list",
+      sheet: null,
     });
   });
 

@@ -173,7 +173,7 @@ function renderPage(initialPath: string | null = null) {
   return render(
     <QueryClientProvider client={client}>
       <AppStateProvider initial={{ ...initialState(true, false), sheet: "projects" }}>
-        <DocumentsPage projectId="thesis" initialPath={initialPath} onBack={() => {}} />
+        <DocumentsPage projectId="thesis" initialPath={initialPath} />
         <Toast />
       </AppStateProvider>
     </QueryClientProvider>,
@@ -195,6 +195,17 @@ afterEach(() => {
 const tree = () => screen.findByRole("list", { name: "Folders and documents" });
 
 describe("the Documents view", () => {
+  it("filters the document index by folder and opens the matching file", async () => {
+    fakeDocs({ "Plans/Old/first.md": "# First", "notes.md": "# Notes" });
+    const user = userEvent.setup();
+    renderPage();
+    const search = await screen.findByRole("searchbox", { name: "Find a document" });
+    await user.type(search, "plans/old");
+    expect(screen.queryByRole("button", { name: "Open document notes.md" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Open document Plans/Old/first.md" }));
+    expect(await screen.findByRole("article", { name: "Plans/Old/first.md" })).toBeTruthy();
+  });
+
   it("shows the tree, opens a folder and reads a document, rendered", async () => {
     fakeDocs({
       "Plans/v1.md":
@@ -325,7 +336,7 @@ describe("the Documents view", () => {
     renderPage("Plans/v1.md");
     const pane = await screen.findByRole("article", { name: "Plans/v1.md" });
 
-    await user.click(within(pane).getByRole("button", { name: "Rename" }));
+    await user.click((await documentActions(user, pane)).getByRole("menuitem", { name: "Rename" }));
     const field = screen.getByLabelText("New name for v1.md");
     await user.clear(field);
     await user.type(field, "first draft");
@@ -335,7 +346,10 @@ describe("the Documents view", () => {
     await waitFor(() => expect(live("Plans/first draft.md")).toBeDefined());
     const renamed = await screen.findByRole("article", { name: "Plans/first draft.md" });
 
-    await user.selectOptions(within(renamed).getByLabelText("Move to"), "Archive");
+    await user.click(
+      (await documentActions(user, renamed)).getByRole("menuitem", { name: "Move to" }),
+    );
+    await user.click(screen.getByRole("menuitemradio", { name: "Archive" }));
     await waitFor(() => expect(live("Archive/first draft.md")).toBeDefined());
     expect(await screen.findByRole("article", { name: "Archive/first draft.md" })).toBeTruthy();
   });
@@ -376,7 +390,7 @@ describe("the Documents view", () => {
     const user = userEvent.setup();
     renderPage("a.md");
     const pane = await screen.findByRole("article", { name: "a.md" });
-    await user.click(within(pane).getByRole("button", { name: "Delete" }));
+    await user.click((await documentActions(user, pane)).getByRole("menuitem", { name: "Delete" }));
     await waitFor(() => expect(docs.find((d) => d.path === "a.md")?.recycled).toBe(true));
 
     const recycle = screen.getByRole("region", { name: "Recycle folder" });
@@ -388,9 +402,12 @@ describe("the Documents view", () => {
     // Delete again, then empty.
     await user.click(within(await tree()).getByRole("button", { name: "a" }));
     await user.click(
-      within(await screen.findByRole("article", { name: "a.md" })).getByRole("button", {
-        name: "Delete",
-      }),
+      (await documentActions(user, await screen.findByRole("article", { name: "a.md" }))).getByRole(
+        "menuitem",
+        {
+          name: "Delete",
+        },
+      ),
     );
     await user.click(await within(recycle).findByRole("button", { name: "Empty…" }));
     const dialog = screen.getByRole("alertdialog");
@@ -429,7 +446,9 @@ describe("the Documents view", () => {
     renderPage("Plans/v1.md");
     const pane = await screen.findByRole("article", { name: "Plans/v1.md" });
     await screen.findByText("one");
-    await user.click(within(pane).getByRole("button", { name: "Open in editor" }));
+    await user.click(
+      (await documentActions(user, pane)).getByRole("menuitem", { name: "Open in editor" }),
+    );
     expect(openDocument).toHaveBeenCalledWith("C:\\data\\projects\\thesis\\Plans/v1.md");
   });
 
@@ -569,7 +588,10 @@ describe("editing a document", () => {
     const { live, field, user, pane } = await startEditing({ "a.md": "one", "Plans/b.md": "b" });
     type(field, "typed just before the move");
     // Before the autosave: the move must not lose it.
-    await user.selectOptions(within(pane).getByLabelText("Move to"), "Plans");
+    await user.click(
+      (await documentActions(user, pane)).getByRole("menuitem", { name: "Move to" }),
+    );
+    await user.click(screen.getByRole("menuitemradio", { name: "Plans" }));
     await waitFor(() => expect(live("Plans/a.md")).toBeDefined());
     // Read back through the host: the text is in the moved document.
     expect(live("Plans/a.md")?.versions.at(-1)?.content).toBe("typed just before the move");
@@ -584,7 +606,7 @@ describe("editing a document", () => {
   it("renaming while editing keeps the typing too (UI-4)", async () => {
     const { live, field, user, pane } = await startEditing({ "a.md": "one" });
     type(field, "renamed with this");
-    await user.click(within(pane).getByRole("button", { name: "Rename" }));
+    await user.click((await documentActions(user, pane)).getByRole("menuitem", { name: "Rename" }));
     const name = screen.getByLabelText("New name for a.md");
     await user.clear(name);
     await user.type(name, "c");
@@ -623,3 +645,8 @@ describe("editing a document", () => {
     await waitFor(() => expect(live("a.md")?.versions.at(-1)?.content).toBe("typed, then left"));
   });
 });
+
+async function documentActions(user: ReturnType<typeof userEvent.setup>, pane: HTMLElement) {
+  await user.click(within(pane).getByRole("button", { name: "Document actions" }));
+  return within(screen.getByRole("menu", { name: "Document actions" }));
+}

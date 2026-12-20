@@ -67,8 +67,8 @@ export function appExecutableBeside(platform: NodeJS.Platform, keplerJs: string)
   const p = pathsFor(platform);
   const resources = p.join(p.dirname(keplerJs), "..");
   return platform === "darwin"
-    ? p.join(resources, "..", "MacOS", "Kepler")
-    : p.join(resources, "..", "Kepler.exe");
+    ? p.join(resources, "..", "MacOS", "Memento")
+    : p.join(resources, "..", "Memento.exe");
 }
 
 /**

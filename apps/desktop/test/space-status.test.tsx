@@ -68,7 +68,7 @@ describe("<SpaceStatus>", () => {
 
   it("offers Try again on a failed read", async () => {
     const { onRetry } = view("error");
-    expect(screen.getByRole("alert").textContent).toContain("Kepler couldn't read your memories.");
+    expect(screen.getByRole("alert").textContent).toContain("Memento couldn't read your memories.");
     expect(screen.queryByText(/Nothing here yet/)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetry).toHaveBeenCalledOnce();

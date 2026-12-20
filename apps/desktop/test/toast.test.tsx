@@ -102,12 +102,12 @@ describe("undo toast", () => {
       api.push({
         label: "Archived “A”",
         undo: async () => {
-          throw new Error("Kepler's back end didn't answer.");
+          throw new Error("Memento's back end didn't answer.");
         },
       }),
     );
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Undo" })));
-    expect(region().textContent).toContain("Couldn't undo it. Kepler's back end didn't answer.");
+    expect(region().textContent).toContain("Couldn't undo it. Memento's back end didn't answer.");
     expect(region().textContent).not.toContain("Undone");
   });
 });

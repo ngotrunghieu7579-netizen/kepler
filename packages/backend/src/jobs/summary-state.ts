@@ -23,7 +23,11 @@ export type SummaryState =
 export type SessionView = Session & { summaryState: SummaryState };
 export type SessionDetailView = Omit<SessionDetail, "session"> & { session: SessionView };
 /** A row of the app's Sessions timeline: a session with the opening line of its summary, when it has one. */
-export type SessionRowView = SessionView & { gist?: string };
+export type SessionRowView = SessionView & {
+  gist?: string;
+  code?: Omit<import("../transcripts/commits.js").SessionCommit, "toolUseId">[];
+  skills?: { name: string; skillId: string | null }[];
+};
 
 /** Session ids per query, well under SQLite's limit on bound values. */
 const ID_CHUNK = 500;
@@ -138,7 +142,39 @@ export function withGists(db: Db, sessions: SessionView[]): SessionRowView[] {
       .all(...chunk) as { id: string; head: string }[];
     for (const row of rows) heads.set(row.id, row.head);
   }
-  return sessions.map((s) => {
+  // Fetch output for just the sessions in this view, in batches. Never read transcript bodies.
+  const outputs = new Map<string, SessionRowView>(
+    sessions.map((session) => [session.id, { ...session }]),
+  );
+  for (let i = 0; i < sessions.length; i += ID_CHUNK) {
+    const batch = sessions.slice(i, i + ID_CHUNK).map((s) => s.id);
+    const slots = batch.map(() => "?").join(",");
+    const code = db
+      .prepare(
+        `select session_id,kind,ref,repo,title,url,at from session_commit where session_id in (${slots}) order by at,rowid`,
+      )
+      .all(...batch) as (NonNullable<SessionRowView["code"]>[number] & { session_id: string })[];
+    for (const { session_id, ...item } of code) {
+      const row = outputs.get(session_id);
+      if (row) {
+        row.code ??= [];
+        row.code.push(item);
+      }
+    }
+    const skills = db
+      .prepare(
+        `select distinct session_id,name,skill_id from session_skill where session_id in (${slots}) order by name`,
+      )
+      .all(...batch) as { session_id: string; name: string; skill_id: string | null }[];
+    for (const item of skills) {
+      const row = outputs.get(item.session_id);
+      if (row) {
+        row.skills ??= [];
+        row.skills.push({ name: item.name, skillId: item.skill_id });
+      }
+    }
+  }
+  return [...outputs.values()].map((s) => {
     const head = s.summaryMemoryId ? heads.get(s.summaryMemoryId) : undefined;
     const gist = head ? gistOf(head) : undefined;
     return gist ? { ...s, gist } : s;

@@ -24,6 +24,7 @@ body,
    scrolling sheet, list and menu gets it; the reading panel keeps its own fainter one. */
 html {
   scrollbar-color: var(--muted) transparent;
+  scrollbar-width: thin;
 }
 
 body {
@@ -39,6 +40,8 @@ body {
 }
 
 button,
+select,
+textarea,
 input {
   font: inherit;
   color: inherit;
@@ -53,7 +56,7 @@ button {
   outline-offset: 2px;
 }
 
-/* A text field in focus is quiet: its own edge in Periwinkle, no offset white frame (a text field
+/* A text field in focus is quiet: its own edge in indigo, no offset white frame (a text field
    always matches :focus-visible, even on a click). A field with its own rule redraws this with its
    recess; one inside a wrapper that shows the focus (:focus-within) sets box-shadow: none. */
 :where(
@@ -74,8 +77,8 @@ button {
 
 /* The accent's quiet everyday places: selected text, the caret, and checked native controls. */
 ::selection {
-  background: var(--accent-tint);
-  color: var(--text);
+  background: var(--primary);
+  color: var(--on-primary);
 }
 
 input,
@@ -88,7 +91,7 @@ input[type="checkbox"],
 input[type="radio"],
 input[type="range"],
 progress {
-  accent-color: var(--accent);
+  accent-color: var(--primary);
 }
 
 /* Reduced motion (Windows: Settings → Accessibility → Animation effects) means less motion, not
@@ -142,4 +145,152 @@ progress {
     outline: 2px solid Highlight;
     outline-offset: 0;
   }
+}
+
+/* A selection moves beneath stationary labels. The native selected styling takes
+   over again at rest, and is the only styling in high contrast and reduced motion. */
+:where(div, nav, fieldset):has(> [data-selection-glide]) {
+  position: relative;
+  isolation: isolate;
+}
+[data-selection-glide] {
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  inset: 0 auto auto 0;
+  border-radius: var(--radius-pill);
+  background: var(--raised);
+  box-shadow: var(--recess);
+  transform-origin: top left;
+}
+[data-selection-glide="row"] {
+  border-radius: var(--radius-row);
+  background: var(--nav-active);
+  box-shadow: none;
+}
+[data-selection-glide="setting"] {
+  border-radius: var(--radius-button);
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected-ring);
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  #root
+    :where(div, nav, fieldset):has(> [data-selection-glide])
+    > button:is([role="tab"], [role="radio"], [aria-pressed]):not([data-side]) {
+    transition-property: color, scale;
+  }
+  #root [data-gliding] {
+    background: transparent;
+    box-shadow: none;
+    border-color: transparent;
+    transition: color var(--dur-feedback) var(--ease);
+  }
+}
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  [data-selection-glide] {
+    display: none;
+  }
+}
+
+/* Let the pointer and the keyboard act on the destination from the first frame. */
+:where(button, [role="option"], [role="treeitem"], summary) {
+  transition:
+    background-color var(--dur-feedback) var(--ease),
+    color var(--dur-feedback) var(--ease);
+}
+:where(button:enabled:active, [role="menuitem"]:active) {
+  background-color: var(--tint-2);
+}
+:where(
+  button[aria-haspopup],
+  button[role="tab"],
+  button[aria-pressed],
+  button[aria-keyshortcuts],
+  [data-caption] button,
+  [data-window-grip] button
+) {
+  transition:
+    scale var(--dur-switch) var(--settle),
+    background-color var(--dur-feedback) var(--ease),
+    color var(--dur-feedback) var(--ease);
+}
+:where(
+  button[aria-haspopup],
+  button[role="tab"],
+  button[aria-pressed],
+  button[aria-keyshortcuts],
+  [data-caption] button,
+  [data-window-grip] button
+):where(:enabled:active:not([aria-disabled="true"])) {
+  scale: var(--press);
+  transition-duration: var(--dur-feedback);
+}
+:where([data-arrive]) {
+  transition:
+    opacity var(--dur-switch) var(--ease),
+    translate calc(var(--dur-switch) * var(--motion)) var(--settle);
+  @starting-style {
+    opacity: 0.65;
+    translate: 0 var(--pane-shift);
+  }
+}
+:where([data-arrive="page"]) {
+  @starting-style {
+    translate: var(--pane-shift) 0;
+  }
+}
+:where([data-arrive="menu"]) {
+  transform-origin: top left;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    scale calc(var(--dur-switch) * var(--motion)) var(--settle);
+  @starting-style {
+    opacity: 0;
+    scale: var(--window-scale);
+    translate: none;
+  }
+}
+:where([data-arrive="dialog"]) {
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    translate calc(var(--dur-surface) * var(--motion)) var(--settle);
+  @starting-style {
+    opacity: 0;
+    translate: 0 var(--rise);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-switch: 100ms;
+    --dur-surface: 120ms;
+  }
+}
+
+[data-selection-glide="result"] {
+  background: var(--tint-2);
+  border-radius: var(--radius-row);
+}
+@media (prefers-contrast: more) {
+  [data-selection-glide] {
+    outline: 1px solid var(--line-strong);
+    outline-offset: -1px;
+  }
+}
+
+:root[data-pointer="false"]
+  :is(
+    button,
+    a,
+    select,
+    label,
+    summary,
+    input[type="checkbox"],
+    input[type="radio"],
+    [role="button"],
+    [role="link"],
+    [role="menuitem"],
+    [role="tab"],
+    [role="option"]
+  ):not(:disabled) {
+  cursor: default;
 }

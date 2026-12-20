@@ -38,7 +38,10 @@ export function IgnoredFoldersSection() {
   }, [ignored.data]);
 
   return (
-    <Section id="ignored-folders">
+    <Section
+      id="ignored-folders"
+      description="Memento skips these folders when suggesting projects. Remove a folder from this list to allow suggestions again."
+    >
       {ignored.isSuccess && paths.length === 0 && (
         <p className={styles.empty}>{IGNORED_COPY.empty}</p>
       )}

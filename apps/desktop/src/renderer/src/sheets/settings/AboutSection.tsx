@@ -32,13 +32,12 @@ const SOURCE_PAGES: Record<string, { href: string; what: string; note?: string }
     what: "Surface textures by",
   },
 };
-// Chakra Petch and Martian Mono are SIL OFL 1.1; their licence text ships beside the page (licenses/).
-const CHAKRA = "https://github.com/m4rc1e/Chakra-Petch";
-const MARTIAN = "https://github.com/evilmartians/mono";
+// Geist and Geist Mono are SIL OFL 1.1; their licence text ships beside the page (licenses/).
+const GEIST = "https://github.com/vercel/geist-font";
 const OFL = "https://openfontlicense.org/";
 const LUCIDE = "https://lucide.dev/";
 // The agents' marks (components/brand/README.md): Simple Icons' path data is CC0; GitHub Copilot's
-// comes from Primer Octicons and Antigravity's from LobeHub Icons, both MIT, whose licence texts
+// comes from Primer Octicons and the full-colour Gemini and Antigravity marks from LobeHub Icons, both MIT, whose licence texts
 // ship in licenses/.
 const SIMPLE_ICONS = "https://simpleicons.org/";
 const OCTICONS = "https://primer.style/foundations/icons";
@@ -82,7 +81,7 @@ export function AboutSection() {
   return (
     <Section id="about" onFocus={keep.onFocus}>
       <Rows>
-        <SettingRow title="Kepler" help={info.data ? `Version ${info.data.version}` : "…"} />
+        <SettingRow title="Memento" help={info.data ? `Version ${info.data.version}` : "…"} />
         <SettingRow title={ABOUT_COPY.dataTitle}>
           <button
             type="button"
@@ -127,7 +126,10 @@ export function AboutSection() {
             Copy diagnostics
           </button>
         </SettingRow>
-        <SettingRow title={TOUR_COPY.settingsTitle} hint={TOUR_COPY.settingsText}>
+      </Rows>
+      <h3 className={styles.subheading}>Getting started</h3>
+      <Rows>
+        <SettingRow title={TOUR_COPY.settingsTitle} help={TOUR_COPY.settingsText}>
           <button
             type="button"
             className={controls.secondary}
@@ -173,9 +175,8 @@ export function AboutSection() {
         );
       })}
       <p className={styles.text}>
-        Type set in <ExternalLink href={CHAKRA}>Chakra Petch</ExternalLink> by Cadson Demak and{" "}
-        <ExternalLink href={MARTIAN}>Martian Mono</ExternalLink> by Evil Martians, licensed under
-        the <ExternalLink href={OFL}>SIL Open Font License 1.1</ExternalLink>.
+        Type set in <ExternalLink href={GEIST}>Geist and Geist Mono</ExternalLink> by Vercel,
+        licensed under the <ExternalLink href={OFL}>SIL Open Font License 1.1</ExternalLink>.
       </p>
       <p className={styles.text}>
         Icons from <ExternalLink href={LUCIDE}>Lucide</ExternalLink>, licensed under the{" "}

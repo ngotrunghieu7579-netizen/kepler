@@ -7,6 +7,7 @@ interface Props {
   title: string;
   children?: ReactNode;
   confirmLabel: string;
+  destructive?: boolean;
   cancelLabel?: string;
   onConfirm(): void;
   onCancel(): void;
@@ -25,6 +26,7 @@ export function ConfirmDialog({
   title,
   children,
   confirmLabel,
+  destructive = false,
   cancelLabel = "Cancel",
   onConfirm,
   onCancel,
@@ -96,7 +98,12 @@ export function ConfirmDialog({
           >
             {cancelLabel}
           </button>
-          <button type="button" className={controls.primary} onClick={onConfirm} disabled={busy}>
+          <button
+            type="button"
+            className={destructive ? controls.danger : controls.primary}
+            onClick={onConfirm}
+            disabled={busy}
+          >
             {confirmLabel}
           </button>
         </div>

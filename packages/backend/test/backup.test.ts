@@ -218,7 +218,7 @@ describe("restoreBackup", () => {
     const raw = openConnection(path);
     raw.pragma("user_version = 99");
     raw.close();
-    await expect(restoreBackup(store, { path })).rejects.toThrow(/newer Kepler/);
+    await expect(restoreBackup(store, { path })).rejects.toThrow(/newer Memento/);
     // Said plainly: no schema numbers (review, fix round 1).
     await expect(restoreBackup(store, { path })).rejects.toThrow(/^[^\d]*$/);
     expect(titles(store)).toEqual(["Keep me"]);

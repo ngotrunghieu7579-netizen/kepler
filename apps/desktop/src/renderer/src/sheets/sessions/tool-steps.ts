@@ -126,13 +126,13 @@ define(["TodoWrite", "update_plan"], {
   icon: "plan",
 });
 define(["memory_save"], {
-  verb: "Saved to Kepler",
-  phrase: (n) => (n === 1 ? "saved a memory to Kepler" : `saved ${n} memories to Kepler`),
+  verb: "Saved to Memento",
+  phrase: (n) => (n === 1 ? "saved a memory to Memento" : `saved ${n} memories to Memento`),
   icon: "memory",
 });
 define(["memory_search", "memory_list", "memory_get", "memory_briefing", "session_get"], {
-  verb: "Looked in Kepler",
-  phrase: (n) => `looked in Kepler ${times(n)}`,
+  verb: "Looked in Memento",
+  phrase: (n) => `looked in Memento ${times(n)}`,
   icon: "memory",
 });
 

@@ -19,7 +19,7 @@ describe("AppErrorBoundary", () => {
       </AppErrorBoundary>,
     );
     expect(
-      screen.getByRole("heading", { name: "Something in Kepler's window went wrong." }),
+      screen.getByRole("heading", { name: "Something in Memento's window went wrong." }),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Reload" }));
     expect(reloadWindow).toHaveBeenCalled();

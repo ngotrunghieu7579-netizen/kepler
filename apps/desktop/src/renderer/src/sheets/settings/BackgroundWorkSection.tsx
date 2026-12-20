@@ -1,4 +1,5 @@
 import controls from "../../components/controls.module.css";
+import { ActivityIcon, ClockIcon, FailedIcon, WaitingIcon } from "../../components/icons";
 import { useHostMutation } from "../../data/mutations";
 import { useJobStatus, useRefreshSettings } from "../../data/queries";
 import { ErrorText, Rows, Section, SettingRow } from "./Section";
@@ -12,13 +13,22 @@ export function BackgroundWorkSection() {
   const retry = useHostMutation("retryFailedJobs");
   const pause = useHostMutation("setSummariesPaused");
   const s = status.data;
+  const icons = {
+    waiting: <ClockIcon />,
+    running: <ActivityIcon />,
+    failed: <FailedIcon />,
+    waitingForClaude: <WaitingIcon />,
+  };
 
   return (
-    <Section id="background-work">
+    <Section
+      id="background-work"
+      description="Track jobs in the queue, retry failures or pause new summaries."
+    >
       {s && (
         <Rows>
           {BACKGROUND_COPY.counts.map(({ key, title, hint }) => (
-            <SettingRow key={key} title={title} hint={hint}>
+            <SettingRow key={key} icon={icons[key]} title={title} hint={hint}>
               <span className={styles.rowNumber}>{s[key].toLocaleString()}</span>
             </SettingRow>
           ))}
@@ -39,10 +49,11 @@ export function BackgroundWorkSection() {
           </ul>
         </div>
       )}
+      {s && <h3 className={styles.subheading}>Queue controls</h3>}
       {s && (
         <Rows>
           {/* Retry also wakes summaries that wait for Claude, so it stays on while any do. */}
-          <SettingRow title={BACKGROUND_COPY.retryTitle} hint={BACKGROUND_COPY.retryHint}>
+          <SettingRow title={BACKGROUND_COPY.retryTitle} help={BACKGROUND_COPY.retryHint}>
             <button
               type="button"
               className={controls.secondary}
@@ -60,7 +71,7 @@ export function BackgroundWorkSection() {
           <SettingRow
             title="Summaries"
             hint={BACKGROUND_COPY.runningHint}
-            help={s.paused ? BACKGROUND_COPY.pausedHelp : undefined}
+            help={s.paused ? BACKGROUND_COPY.pausedHelp : BACKGROUND_COPY.runningHint}
           >
             <button
               type="button"

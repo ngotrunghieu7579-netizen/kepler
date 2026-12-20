@@ -1,12 +1,15 @@
-/* The window: the title bar across the top, the rail down the left, the content area beside it.
-   The palette and the window-wide layers are placed against the whole window. */
+/* Page headers share the native title row. The sidebar is resizable. */
 .window {
   position: relative;
   display: grid;
-  grid-template-rows: var(--titlebar-height) minmax(0, 1fr);
-  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  --caption-space: max(
+    0px,
+    calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))
+  );
+  grid-template-columns: auto minmax(0, 1fr);
   height: 100%;
-  background: var(--void);
+  background: var(--side);
 }
 
 /* Groups what setup makes inert without changing the layout: its children are the window's grid items. */
@@ -14,34 +17,36 @@
   display: contents;
 }
 
-.base > header {
-  grid-column: 1 / -1;
+/* The desktop owns the caption buttons. Keep the controls inside each header clickable. */
+.window [data-caption] {
+  padding-right: calc(14px + var(--caption-space));
+}
+.window[data-drag]:not(:has([aria-modal="true"])) :where([data-caption], [data-window-grip]) {
+  -webkit-app-region: drag;
+}
+.window
+  :where([data-caption], [data-window-grip])
+  :is(button, a, input, textarea, select, [role="button"], [contenteditable]) {
+  -webkit-app-region: no-drag;
 }
 
-/* The space's own room: its canvas fills it (the void shows without WebGL), and the sheets, the
-   panel and the windows float over it. */
+/* The content area: All projects fills it, and the pages, the panel and the windows sit over it. */
 .content {
   position: relative;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  margin: 8px 8px 8px 0;
+  background: var(--panel);
+  border: var(--line-width) solid var(--subtle-line);
+  border-radius: var(--radius-island);
 }
 
-/* The space stays behind a sheet, dimmed and still. Fades with the sheet: in over --dur, out faster. */
-.dim {
+/* Ends where the reading panel begins (--panel-room, set while it is open), as the stage does. */
+.home {
   position: absolute;
-  z-index: var(--layer-sheet);
   inset: 0;
-  background: var(--dim);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--dur-fast) var(--ease);
-}
-
-.dim[data-on] {
-  opacity: 1;
-  pointer-events: auto;
-  transition-duration: var(--dur);
+  right: var(--panel-room, 0px);
 }
 
 /* The undo toast floats at the foot of the space, centred in the room the reading panel leaves
@@ -59,16 +64,6 @@
 
 .toastSlot > * {
   pointer-events: auto;
-}
-
-/* Said to screen readers only. */
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 /* The update notice: bottom left, clear of the toast in the middle and the reading panel on the right. */
@@ -96,4 +91,14 @@
 
 .startSlot > * {
   pointer-events: auto;
+}
+
+/* Keep a readable page behind the drawer when the sidebar and history are both wide. */
+.content {
+  container-type: inline-size;
+}
+@container (max-width: 740px) {
+  .home {
+    right: 0;
+  }
 }

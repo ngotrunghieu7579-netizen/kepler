@@ -5,6 +5,7 @@ import {
   ActivityIcon,
   ArchiveIcon,
   BackupIcon,
+  ComposeIcon,
   ConnectIcon,
   DataFolderIcon,
   GraphicsIcon,
@@ -14,16 +15,19 @@ import {
   InfoIcon,
   InstructionsIcon,
   LinkIcon,
-  PlusIcon,
   PrivacyIcon,
+  ProjectsIcon,
   SearchIcon,
+  SessionsIcon,
   SettingsIcon,
   SummariesIcon,
   TourIcon,
   UpdateIcon,
+  ViewsIcon,
 } from "./icons";
 
 const SECTION_ICONS: Record<string, () => ReactNode> = {
+  appearance: GraphicsIcon,
   graphics: GraphicsIcon,
   summaries: SummariesIcon,
   agents: ConnectIcon,
@@ -42,7 +46,10 @@ const SECTION_ICONS: Record<string, () => ReactNode> = {
 };
 
 const COMMAND_ICONS: Record<string, () => ReactNode> = {
-  "new-memory": PlusIcon,
+  "new-memory": ComposeIcon,
+  "manage-projects": ProjectsIcon,
+  "browse-memories": ViewsIcon,
+  "browse-sessions": SessionsIcon,
   "show-archived": ArchiveIcon,
   "open-settings": SettingsIcon,
   "connect-agents": ConnectIcon,

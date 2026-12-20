@@ -175,7 +175,7 @@ describe("the usage count", () => {
     const { dir, ping } = setup();
     await ping.tick();
     const log = readFileSync(join(dir, "logs", "network.log"), "utf8");
-    expect(log).toContain(`usage count: ${PING_URL} (Kepler 0.1.0-beta.3, windows)`);
+    expect(log).toContain(`usage count: ${PING_URL} (Memento 0.1.0-beta.3, windows)`);
   });
 
   it("names the local day as YYYY-MM-DD", () => {

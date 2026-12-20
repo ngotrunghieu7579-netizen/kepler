@@ -48,7 +48,7 @@ describe("first run: motion", () => {
     );
   });
 
-  it("checked things use the one accent, never the success green (CLAUDE.md)", () => {
+  it("completed steps use the primary action colour, separate from service status", () => {
     const card = readFileSync(
       fileURLToPath(
         new URL("../src/renderer/src/checklist/GetStarted.module.css", import.meta.url),
@@ -56,7 +56,7 @@ describe("first run: motion", () => {
       "utf8",
     );
     expect(card).not.toMatch(/--success/);
-    expect(card).toMatch(/\.item\[data-done\] \.mark \{[^}]*background: var\(--accent\)/);
+    expect(card).toMatch(/\.item\[data-done\] \.mark \{[^}]*background: var\(--primary\)/);
   });
 
   it("the active beat's line opens by grid rows, and the switch is a real switch", () => {

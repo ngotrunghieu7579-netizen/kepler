@@ -142,7 +142,7 @@ describe("reference state texts", () => {
     const managed = insert(store, { kind: "managed", filename: "bug.png", size: 4, locator: "x" });
     expect(referenceState(store.db, store.dataDir, managed, yes)).toMatchObject({
       recorded: "bug.png, 4 bytes, when recorded",
-      now: { state: "missing", text: "Removed from Kepler" },
+      now: { state: "missing", text: "Removed from Memento" },
     });
     const url = insert(store, {
       kind: "url",

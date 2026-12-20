@@ -16,7 +16,7 @@ export const fields = z.strictObject({
     .max(1200)
     .optional()
     .describe(
-      "Clipboard-ready context for the next agent, about 60–100 words. Kepler adds the ID and MCP steps. Omit secrets and private details.",
+      "Clipboard-ready context for the next agent, about 60–100 words. Memento adds the ID and MCP steps. Omit secrets and private details.",
     ),
   requirements: notes.optional(),
   summary: note.optional(),

@@ -63,7 +63,7 @@ describe("briefing", () => {
       .run("2026-01-02T10:00:00.000Z", old.session.id);
 
     const text = buildBriefing(s, { projectId: project.id });
-    expect(text.startsWith("# Kepler briefing")).toBe(true);
+    expect(text.startsWith("# Memento briefing")).toBe(true);
     expect(text).toContain("## About you");
     expect(text).toMatch(/- Likes tea \(id [\w-]+\): Drinks tea\./);
     expect(text).not.toContain("Unpinned fact");
@@ -82,7 +82,7 @@ describe("briefing", () => {
     );
     expect(text).not.toContain("four");
     expect(text).not.toContain("Other chat");
-    expect(text).toContain("## Using Kepler");
+    expect(text).toContain("## Using Memento");
     expect(text).toContain(SAVE_GUIDANCE);
 
     // Without a project: sessions come from everywhere, and there is no project section.
@@ -225,19 +225,19 @@ describe("briefing", () => {
     for (const projectId of [null, project.id]) {
       const text = buildBriefing(s, { projectId });
       expect(text.length).toBeLessThanOrEqual(8_000);
-      expect(text).toContain("## Using Kepler");
+      expect(text).toContain("## Using Memento");
       expect(text).toContain(SAVE_GUIDANCE);
     }
     const atlas = getBriefing(s, "user", { project: "Atlas" });
     expect(atlas.length).toBeLessThanOrEqual(8_000);
     expect(atlas).toContain("- … more: use memory_search");
-    expect(atlas).toContain("## Using Kepler");
+    expect(atlas).toContain("## Using Memento");
   }, 120_000); // 1,500 saves: a slow CI runner needs more than the default 20 s
 
   it("empty store says nothing saved yet and still has the guidance", () => {
     const text = buildBriefing(freshStore());
-    expect(text).toMatch(/^# Kepler briefing\n\nNothing saved in Kepler yet\.\n/);
-    expect(text).toContain("## Using Kepler");
+    expect(text).toMatch(/^# Memento briefing\n\nNothing saved in Memento yet\.\n/);
+    expect(text).toContain("## Using Memento");
     expect(text).toContain(SAVE_GUIDANCE);
     for (const tool of ["memory_search", "memory_get", "session_get", "memory_save"]) {
       expect(text).toContain(tool);
@@ -256,7 +256,7 @@ describe("briefing", () => {
       .run("x".repeat(20_000), "P".repeat(9_000), project.id);
     const text = buildBriefing(s, { projectId: project.id });
     expect(text.length).toBeLessThanOrEqual(8_000);
-    expect(text).toContain("## Using Kepler");
+    expect(text).toContain("## Using Memento");
     expect(text).toContain(SAVE_GUIDANCE);
     expect(text).not.toContain("x".repeat(601));
     expect(text).not.toContain("P".repeat(201));
@@ -314,7 +314,7 @@ describe("briefing", () => {
     expect(text).not.toContain("Nothing saved");
     expect(text).toContain("## About you");
     expect(text).toContain("- … more: use memory_search");
-    expect(text).toContain("## Using Kepler");
+    expect(text).toContain("## Using Memento");
   });
 
   it("shows the first non-blank body line", async () => {
@@ -360,7 +360,7 @@ describe("briefing: session id, guess question, empty state, since-note (milesto
   it("says nothing saved only when there are no memories at all", async () => {
     const s = freshStore();
     createProject(s, "user", { name: "Atlas" });
-    expect(buildBriefing(s)).toContain("Nothing saved in Kepler yet.");
+    expect(buildBriefing(s)).toContain("Nothing saved in Memento yet.");
 
     await saveMemory(s, "user", { title: "Atlas note", body: "x", project: "Atlas" });
     createProject(s, "user", { name: "Beta" });

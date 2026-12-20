@@ -683,7 +683,7 @@ async function capturePanel(win: BrowserWindow, dir: string): Promise<void> {
   };
   const shoot = (name: string) => shootTo(win, dir, name);
   const before = nativeTheme.themeSource;
-  const title = "Kepler dev check: cà phê sữa đá in the morning";
+  const title = "Memento dev check: cà phê sữa đá in the morning";
   const added = "Less ice since December.";
   /** The panel shows the memory this check wrote, in read mode: its title and its edit. */
   const showsOwn = () =>

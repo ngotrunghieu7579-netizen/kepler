@@ -2,7 +2,21 @@
 import { createContext, type Dispatch, useContext } from "react";
 import { nextStep, previousStep, type SetupStep } from "../first-run/steps";
 
+export type ProjectTab =
+  | "overview"
+  | "sessions"
+  | "knowledge"
+  | "handoffs"
+  | "code"
+  | "skills"
+  | "docs"
+  | "settings";
+/** Keep sidebar shortcuts in sync with the current project page. */
+export const ReportProjectTab = createContext<(tab: ProjectTab | null) => void>(() => {});
 export type Sheet = "list" | "sessions" | "projects" | "skills" | "handoffs" | "settings";
+
+/** The Projects sheet target that opens its New project form. */
+export const NEW_PROJECT = "new";
 
 /** What the space is focused on: the whole system, the sun (About me) or one planet. */
 export type SpaceFocus =
@@ -47,8 +61,16 @@ export interface AppState {
   spaceStopped?: boolean;
   /** The flat sheet over the space, or null when the space itself is showing. */
   sheet: Sheet | null;
+  /** Keep the current route mounted and unchanged behind the Settings dialog. */
+  underSettings?: Pick<
+    AppState,
+    "sheet" | "sheetTarget" | "sheetSeq" | "projectTab" | "sessionParent"
+  >;
   /** Where inside the sheet to land, e.g. the Settings section "claude-code". */
   sheetTarget?: string;
+  /** Return from a session or handoff to its project tab. */
+  projectTab?: ProjectTab;
+  sessionParent?: string;
   /** Counts every openSheet, so asking for the same target again still goes there (UI-14). */
   sheetSeq?: number;
   paletteOpen: boolean;
@@ -94,13 +116,14 @@ export const TOUR_STOPS = 5;
 type DiscardingAction =
   | { type: "selectMemory"; id: string | null; intent?: MemoryIntent }
   | { type: "newMemory" }
-  | { type: "openSheet"; sheet: Sheet; target?: string };
+  | { type: "closeSheet" }
+  | { type: "openSheet"; sheet: Sheet; target?: string; projectTab?: ProjectTab };
 
 /** Why a memory is opened: to edit it, or to link it to another. */
 export type MemoryIntent = "edit" | "link";
 
 export type Action =
-  | { type: "openSheet"; sheet: Sheet; target?: string }
+  | { type: "openSheet"; sheet: Sheet; target?: string; projectTab?: ProjectTab }
   | { type: "closeSheet" }
   | { type: "openPalette" }
   | { type: "closePalette" }
@@ -170,8 +193,7 @@ export type Action =
   | { type: "endTour" };
 
 /**
- * Until milestone 4 the space has nothing to show, and without WebGL it cannot be drawn:
- * both open on the List sheet.
+ * The window opens on All projects (no sheet). Before milestone 4 it opened on the List sheet.
  */
 export function initialState(webgl: boolean, milestone4: boolean): AppState {
   return {
@@ -179,7 +201,7 @@ export function initialState(webgl: boolean, milestone4: boolean): AppState {
     sheet:
       import.meta.env.VITE_KEPLER_BRIDGE && globalThis.location?.hash === "#handoffs"
         ? "handoffs"
-        : webgl && milestone4
+        : milestone4
           ? null
           : "list",
     paletteOpen: false,
@@ -237,15 +259,23 @@ export function spaceDimmed(s: AppState): boolean {
 const opened = (s: AppState, id: string | null): AppState =>
   id === null ? leaveMoon(s) : navTo(s, { kind: "moon", id });
 
-/** What closing the sheet leaves: the space, or without WebGL the List under it. */
+/** What closing the sheet leaves: All projects (redesign 2026-12-18), or the space with WebGL. */
 const sheetClosed = (s: AppState): AppState => ({
   ...s,
-  sheet: s.webgl ? null : "list",
+  underSettings: undefined,
+  sheet: null,
   sheetTarget: undefined,
+  projectTab: undefined,
+  sessionParent: undefined,
 });
 
-/** Without WebGL the List is the floor: Esc goes on past it to what is under it. */
-const closesSheet = (s: AppState) => s.sheet !== null && (s.webgl || s.sheet !== "list");
+export function workspaceUnderSettings(s: AppState): AppState {
+  if (s.sheet !== "settings") return s;
+  return s.underSettings ? { ...s, ...s.underSettings, underSettings: undefined } : sheetClosed(s);
+}
+
+/** Esc closes whatever page is open, back to All projects. */
+const closesSheet = (s: AppState) => s.sheet !== null;
 
 export const panelOpen = (s: AppState) => s.selectedMemoryId !== null || s.editing !== "none";
 
@@ -271,6 +301,7 @@ export const escapeClosesSheet = (s: AppState) =>
   !s.paletteOpen &&
   !s.activityOpen &&
   !panelOpen(s) &&
+  s.sheet !== "settings" &&
   s.sheet !== null;
 
 /** Esc closes one thing: the discard question, palette, Activity, panel, sheet, focused planet, search lighting. */
@@ -282,6 +313,7 @@ function closeTopmost(s: AppState): AppState {
   if (s.confirmDiscard) return { ...s, confirmDiscard: false, afterDiscard: undefined };
   if (s.paletteOpen) return { ...s, paletteOpen: false };
   if (s.activityOpen) return { ...s, activityOpen: false };
+  if (s.sheet === "settings") return workspaceUnderSettings(s);
   if (panelOpen(s)) {
     // Esc leaves edit mode first; the panel closes on the next Esc (UI-26).
     if (s.editing === "existing") return appReducer(s, { type: "cancelEdit" });
@@ -343,14 +375,36 @@ export function appReducer(state: AppState, action: Action): AppState {
       }
       return {
         ...state,
+        underSettings:
+          action.sheet === "settings"
+            ? state.sheet === "settings"
+              ? state.underSettings
+              : {
+                  sheet: state.sheet,
+                  sheetTarget: state.sheetTarget,
+                  projectTab: state.projectTab,
+                  sessionParent: state.sessionParent,
+                  sheetSeq: state.sheetSeq,
+                }
+            : undefined,
         sheet: action.sheet,
         sheetTarget: action.target,
+        projectTab: action.projectTab,
+        sessionParent:
+          action.sheet === "sessions" && action.target && state.sheet === "projects"
+            ? state.sheetTarget
+            : undefined,
         sheetSeq: (state.sheetSeq ?? 0) + 1,
         paletteOpen: false,
         activityOpen: false,
         moonMenu: null,
       };
     case "closeSheet":
+      if (state.sheet === "settings") return workspaceUnderSettings(state);
+      if (state.editing === "new")
+        return state.draftDirty
+          ? { ...state, confirmDiscard: true, afterDiscard: action }
+          : sheetClosed(closePanel(state));
       return closesSheet(state) ? sheetClosed(state) : state;
     case "openPalette":
       return { ...state, paletteOpen: true, activityOpen: false, moonMenu: null };
@@ -427,7 +481,8 @@ export function appReducer(state: AppState, action: Action): AppState {
         : state;
     case "home": {
       const kept = asksFirst(state) ? state : closePanel(state);
-      return navTo({ ...kept, focus: SYSTEM, moonMenu: null }, SYSTEM, true);
+      const base = state.webgl ? kept : sheetClosed(kept);
+      return navTo({ ...base, focus: SYSTEM, moonMenu: null }, SYSTEM, true);
     }
     case "stepPlanet": {
       const ids = state.planetOrder;
@@ -494,9 +549,8 @@ export function appReducer(state: AppState, action: Action): AppState {
       return {
         ...state,
         firstRun: null,
-        sheet: state.webgl ? null : "list",
-        sheetTarget: state.webgl ? undefined : "all",
-        sheetSeq: state.webgl ? state.sheetSeq : (state.sheetSeq ?? 0) + 1,
+        sheet: null,
+        sheetTarget: undefined,
         focusSearch: (state.focusSearch ?? 0) + 1,
       };
     case "webglLost":
@@ -510,7 +564,7 @@ export function appReducer(state: AppState, action: Action): AppState {
         searchLit: [],
         moonMenu: null,
       };
-      return state.sheet === null ? { ...flat, sheet: "list", sheetTarget: undefined } : flat;
+      return flat;
     }
     case "startTour": {
       // The whole system in view: the tour points at the sun and a planet.

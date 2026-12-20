@@ -11,12 +11,9 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border-radius: var(--radius-well);
-  background: var(--lifted);
-  box-shadow:
-    var(--rim-top),
-    0 0 0 var(--line-width) var(--edge-1),
-    var(--lift-1);
+  border-radius: 0;
+  background: var(--panel);
+  border-left: 1px solid var(--divider);
 }
 
 .num {
@@ -100,7 +97,7 @@
   height: 30px;
   padding: 0 12px;
   border: 0;
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-pill);
   background: var(--tint-1);
   box-shadow: 0 0 0 var(--line-width) var(--edge-2);
   color: var(--text-secondary);
@@ -137,9 +134,9 @@
   max-width: calc(100% - 56px);
   margin: 0 28px 12px;
   padding: 3px;
-  border-radius: var(--radius-card);
-  background: var(--well);
-  box-shadow: var(--recess);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  gap: 4px;
 }
 
 .tab {
@@ -151,7 +148,7 @@
   height: 30px;
   padding: 0 14px;
   border: 0;
-  border-radius: var(--radius-row);
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--tertiary);
   font: inherit;
@@ -174,7 +171,7 @@
   top: 3px;
   left: 0;
   height: 30px;
-  border-radius: var(--radius-row);
+  border-radius: var(--radius-pill);
   background: var(--raised);
   box-shadow:
     var(--rim-top),
@@ -352,7 +349,7 @@
   gap: 8px 10px;
   padding: 12px 28px;
   border-bottom: 1px solid var(--edge-1);
-  background: var(--lifted);
+  background: var(--panel);
 }
 
 .field {
@@ -504,10 +501,7 @@
   width: 26px;
   height: 16px;
   border-radius: var(--radius-card);
-  background: var(--well);
-  box-shadow:
-    var(--recess),
-    0 0 0 var(--line-width) var(--edge-2);
+  background: var(--switch-off);
   transition:
     background-color var(--dur-fast) var(--ease),
     box-shadow var(--dur-fast) var(--ease);
@@ -520,7 +514,7 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--tertiary);
+  background: var(--on-primary);
   content: "";
   transition:
     transform calc(var(--dur) * var(--motion)) var(--ease),
@@ -529,12 +523,12 @@
 
 /* A checked control is one of the accent's places; the knob's side says it too. */
 .switch[aria-checked="true"] .track {
-  background: var(--accent-tint);
+  background: var(--primary);
   box-shadow: 0 0 0 var(--line-width) var(--accent-line);
 }
 
 .switch[aria-checked="true"] .track::after {
-  background: var(--accent);
+  background: var(--on-primary);
   transform: translateX(10px);
 }
 

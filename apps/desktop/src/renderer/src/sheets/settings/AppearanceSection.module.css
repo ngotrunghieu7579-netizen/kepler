@@ -1,0 +1,28 @@
+.zoom {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-row);
+  background: var(--raised);
+  box-shadow: var(--recess);
+}
+.zoom button {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  height: 28px;
+  min-width: 28px;
+  border-radius: var(--radius-small);
+  color: var(--body);
+  font-size: 16px;
+}
+.zoom button:nth-child(2) {
+  min-width: 52px;
+  font: 12px var(--font-mono);
+}
+.zoom button:hover:enabled {
+  background: var(--tint-2);
+}
+.zoom button:disabled {
+  color: var(--muted);
+  cursor: default;
+}

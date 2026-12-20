@@ -13,11 +13,14 @@ export const CONTRAST_MIN = 0;
 export const CONTRAST_MAX = 150;
 export const CONTRAST_DEFAULT = 0;
 
-/** Neutral darks: the void, surfaces, lines, and the label on a white button. */
+/** Only adjust neutral surfaces and text. Workflow and action colours stay stable. */
 const DARKS = [
   "void",
   "galaxy-void",
-  "chrome",
+  "side",
+  "group",
+  "hover",
+  "nav-active",
   "well",
   "panel",
   "sheet",
@@ -28,20 +31,9 @@ const DARKS = [
   "hairline",
   "line-strong",
   "no-project-dark",
-  "on-primary",
 ];
-/** Neutral lights: text, the focus ring and the white controls. */
-const LIGHTS = [
-  "text",
-  "body",
-  "text-secondary",
-  "tertiary",
-  "muted",
-  "focus",
-  "primary",
-  "primary-hover",
-  "success",
-];
+/** Neutral text and focus rings. */
+const LIGHTS = ["text", "body", "text-secondary", "tertiary", "muted", "focus"];
 /** White tints: their alpha follows the spread (written as #rrggbbaa). */
 const TINTS = ["selected", "selected-ring", "tint-1", "tint-2", "ring", "ring-on", "success-tint"];
 /** The grey everything meets at 0%, in perceptual lightness. */
@@ -80,7 +72,7 @@ const hexOf = (rgb: number[]) =>
 export function applyContrast(percent: number) {
   const root = document.documentElement;
   for (const name of [...DARKS, ...LIGHTS, ...TINTS]) root.style.removeProperty(`--${name}`);
-  if (percent === CONTRAST_DEFAULT) return;
+  if (root.dataset.theme === "light" || percent === CONTRAST_DEFAULT) return;
   // 0% is tokens.css as written; 150% doubles the spread. Nothing goes below the pure-black look.
   const k = 1 + percent / CONTRAST_MAX;
   const css = getComputedStyle(root);

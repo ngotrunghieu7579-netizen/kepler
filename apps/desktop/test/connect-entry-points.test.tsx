@@ -37,7 +37,7 @@ vi.mock("../src/renderer/src/host", () => ({
 import { type ConnectSnapshot, resetConnectStore } from "../src/renderer/src/data/connect";
 import { COMMANDS } from "../src/renderer/src/palette/commands";
 import { chipMessage, JobStatusChip } from "../src/renderer/src/shell/StatusChip";
-import { TopBar } from "../src/renderer/src/shell/TopBar";
+import { SidebarStatus, SidebarTools } from "../src/renderer/src/shell/TopBar";
 import { AppStateProvider } from "../src/renderer/src/state/AppStateProvider";
 import { type AppState, initialState, useAppState } from "../src/renderer/src/state/app-state";
 
@@ -185,7 +185,7 @@ describe("the chip's connection message comes from the store (CF-15)", () => {
 
   it("says what is going: the repair, then a run", () => {
     expect(chipMessage(idle, snap({ repairing: true }))).toEqual({
-      text: "Updating Kepler's connection…",
+      text: "Updating Memento's connection…",
       target: "agents",
       busy: true,
     });
@@ -207,7 +207,7 @@ describe("the chip's connection message comes from the store (CF-15)", () => {
         idle,
         snap({ status: outOfDate, repairDeciding: true, repairing: true, busy: true }),
       )?.text,
-    ).toBe("Updating Kepler's connection…");
+    ).toBe("Updating Memento's connection…");
     // Jobs still show meanwhile.
     expect(
       chipMessage({ ...idle, failed: 1 }, snap({ status: outOfDate, repairDeciding: true }))?.text,
@@ -224,7 +224,7 @@ describe("the chip's connection message comes from the store (CF-15)", () => {
     expect(screen.queryByRole("button")).toBeNull();
     await act(async () => finish(null));
     expect(await screen.findByRole("button", { name: "Claude needs reconnecting" })).toBeTruthy();
-    expect(screen.queryByText("Updating Kepler's connection…")).toBeNull();
+    expect(screen.queryByText("Updating Memento's connection…")).toBeNull();
   });
 
   it("a run for Codex alone says Codex, not Claude", () => {
@@ -341,9 +341,9 @@ describe("Claude Code's folder without its program (fix round 1)", () => {
   const unfound = (over: Partial<ConnectionStatus> = {}) =>
     status({ ...code({ state: "not_connected", claudePath: null }), ...over });
 
-  it("the chip says Kepler can't find Claude Code, and nothing implies Desktop is disconnected", () => {
+  it("the chip says Claude Code not found, and nothing implies Desktop is disconnected", () => {
     expect(chipMessage(idle, snap({ status: unfound() }))).toEqual({
-      text: "Kepler can't find Claude Code",
+      text: "Claude Code not found",
       target: "agents",
     });
     expect(chipMessage(idle, snap({ status: unfound() }))?.text).not.toMatch(/isn't connected/);
@@ -366,9 +366,9 @@ describe("Claude Code's folder without its program (fix round 1)", () => {
     host.handlers.connectionStatus = () => unfound();
     const user = userEvent.setup();
     renderIn(<JobStatusChip />);
-    await user.click(await screen.findByRole("button", { name: "Kepler can't find Claude Code" }));
+    await user.click(await screen.findByRole("button", { name: "Claude Code not found" }));
     const activity = screen.getByRole("dialog", { name: "Activity" });
-    expect(activity.textContent).toContain("Kepler can't find Claude Code");
+    expect(activity.textContent).toContain("Claude Code not found");
     expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Open Settings" }));
     await act(async () => {});
@@ -498,7 +498,10 @@ describe("focus never falls to the page when the chip or Activity goes (B-I1)", 
     const user = userEvent.setup();
     renderIn(
       <>
-        <TopBar />
+        <>
+          <SidebarTools />
+          <SidebarStatus />
+        </>
         <EscCloses />
       </>,
     );
@@ -518,7 +521,12 @@ describe("focus never falls to the page when the chip or Activity goes (B-I1)", 
   it("when a run ends and the chip goes, focus moves to the top bar's search", async () => {
     let current = status(code({ state: "not_connected" }));
     host.handlers.connectionStatus = () => current;
-    renderIn(<TopBar />);
+    renderIn(
+      <>
+        <SidebarTools />
+        <SidebarStatus />
+      </>,
+    );
     await screen.findByRole("button", { name: "Claude isn't connected" });
     await act(async () => host.runListener?.(RUN));
     const chip = await screen.findByRole("button", { name: "Connecting to Claude…" });
@@ -541,7 +549,12 @@ describe("focus never falls to the page when the chip or Activity goes (B-I1)", 
       return 1;
     };
     const user = userEvent.setup();
-    renderIn(<TopBar />);
+    renderIn(
+      <>
+        <SidebarTools />
+        <SidebarStatus />
+      </>,
+    );
     await user.click(await screen.findByRole("button", { name: "1 job failed" }));
     await user.click(screen.getByRole("button", { name: /Retry/ }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Activity" })).toBeNull());

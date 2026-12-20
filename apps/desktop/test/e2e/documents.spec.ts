@@ -75,19 +75,15 @@ test("documents: adopted from disk, read, edited with history, changed outside, 
     if (SHOTS) await target.screenshot({ path: join(SHOTS, `${name}.png`) });
   };
 
-  // Projects, the Kepler project, its Documents.
   await page
     .getByRole("navigation", { name: "Main" })
-    .getByRole("button", { name: "Projects" })
+    .getByRole("button", { name: /^Kepler/ })
     .click();
-  await page
-    .getByRole("list", { name: "Projects" })
-    .getByRole("button", { name: "Kepler", exact: true })
-    .click();
-  await page.getByRole("button", { name: "Open project" }).click();
-  await expect(page.getByRole("heading", { name: "Documents", level: 3 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Recent documents/, level: 3 })).toBeVisible();
   await shot("1-project-page");
-  await page.getByRole("button", { name: "Launch plan" }).click();
+  await page.getByRole("button", { name: /Launch plan/ }).click();
+  await page.getByRole("button", { name: "Open document" }).click();
+  await expect(page.getByRole("tab", { name: "Docs", selected: true })).toBeVisible();
 
   // The reader: rendered Markdown, the tree open at the document.
   const pane = page.getByRole("article", { name: "Plans/Launch.md" });
@@ -136,7 +132,11 @@ test("documents: adopted from disk, read, edited with history, changed outside, 
   const scratch = page.getByRole("article", { name: "Plans/Scratch.md" });
   await expect(scratch.getByRole("textbox")).toBeVisible();
   await scratch.getByRole("button", { name: "Done" }).click();
-  await scratch.getByRole("button", { name: "Delete" }).click();
+  await scratch.getByRole("button", { name: "Document actions" }).click();
+  await page
+    .getByRole("menu", { name: "Document actions" })
+    .getByRole("menuitem", { name: "Delete" })
+    .click();
   const recycle = page.getByRole("region", { name: "Recycle folder" });
   await recycle.getByRole("button", { name: /Recycle folder/ }).click();
   await expect(recycle.getByText("Plans/Scratch.md")).toBeVisible();

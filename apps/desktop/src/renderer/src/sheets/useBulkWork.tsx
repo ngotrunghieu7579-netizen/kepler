@@ -191,6 +191,7 @@ export function useBulkWork({ chosen, archived, projects, clear }: Options) {
               ? `Delete ${quoted(question.rows[0]?.title ?? "")} forever?`
               : `Delete ${question.rows.length.toLocaleString()} memories forever?`
           }
+          destructive
           confirmLabel="Delete forever"
           busy={busy}
           error={questionError}
