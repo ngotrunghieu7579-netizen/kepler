@@ -58,10 +58,16 @@ const norm = (value: string | undefined): string | undefined =>
   value?.toLowerCase().replace(/\s+/g, "");
 
 describe("tokens.css", () => {
-  it("is dark only: one :root block, no theme or color-scheme variants", () => {
-    expect([...all.keys()]).toEqual([":root"]);
-    expect(CSS).not.toMatch(/prefers-color-scheme|data-theme/);
-    expect(CSS).toMatch(/color-scheme:\s*dark/);
+  it("defaults to dark and keeps light text readable across surfaces", () => {
+    expect(CSS).toMatch(/:root\s*\{\s*color-scheme:\s*dark/);
+    const light = all.get(':root[data-theme="light"]') ?? {};
+    for (const fg of ["text", "body", "text-secondary", "tertiary", "accent"]) {
+      for (const bg of ["panel", "sheet", "side", "group", "selected", "settings-body"]) {
+        expect(contrast(light[fg] ?? "", light[bg] ?? ""), `${fg} on ${bg}`).toBeGreaterThanOrEqual(
+          4.5,
+        );
+      }
+    }
   });
 
   it("every token has a value", () => {

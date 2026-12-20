@@ -10,6 +10,7 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### New
 
+- **Appearance.** Choose Light, Dark or System, adjust pointer cursors and resize the interface in Settings or with Ctrl and the mouse wheel. Ctrl+0 restores 100%.
 - **All projects.** Find work that needs attention and see your latest sessions. Search and
   sort projects, filter for recent activity or open handoffs, and compare activity over seven days.
 - **Project icons you choose.** Each project has an icon and a colour, picked from 40 filled

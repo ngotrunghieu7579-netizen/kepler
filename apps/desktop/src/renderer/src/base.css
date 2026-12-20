@@ -276,3 +276,21 @@ progress {
     outline-offset: -1px;
   }
 }
+
+:root[data-pointer="false"]
+  :is(
+    button,
+    a,
+    select,
+    label,
+    summary,
+    input[type="checkbox"],
+    input[type="radio"],
+    [role="button"],
+    [role="link"],
+    [role="menuitem"],
+    [role="tab"],
+    [role="option"]
+  ):not(:disabled) {
+  cursor: default;
+}

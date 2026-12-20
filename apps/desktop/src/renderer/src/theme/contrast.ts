@@ -72,7 +72,7 @@ const hexOf = (rgb: number[]) =>
 export function applyContrast(percent: number) {
   const root = document.documentElement;
   for (const name of [...DARKS, ...LIGHTS, ...TINTS]) root.style.removeProperty(`--${name}`);
-  if (percent === CONTRAST_DEFAULT) return;
+  if (root.dataset.theme === "light" || percent === CONTRAST_DEFAULT) return;
   // 0% is tokens.css as written; 150% doubles the spread. Nothing goes below the pure-black look.
   const k = 1 + percent / CONTRAST_MAX;
   const css = getComputedStyle(root);

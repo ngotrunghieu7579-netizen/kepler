@@ -27,6 +27,7 @@ import {
 } from "./icons";
 
 const SECTION_ICONS: Record<string, () => ReactNode> = {
+  appearance: GraphicsIcon,
   graphics: GraphicsIcon,
   summaries: SummariesIcon,
   agents: ConnectIcon,

@@ -172,6 +172,7 @@
   .index {
     display: flex;
     grid-column: 1 / -1;
+    overflow-y: hidden;
     gap: 8px;
     padding: 4px 8px 8px;
   }
@@ -181,6 +182,7 @@
   .index ul {
     display: flex;
     white-space: nowrap;
+    width: max-content;
   }
   .container > .body {
     width: 100%;

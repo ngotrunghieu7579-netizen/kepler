@@ -212,6 +212,7 @@ describe("the Settings sheet", () => {
     expect(SETTINGS.map((s) => s.section)).toEqual([
       "agents",
       "handoff-access",
+      "appearance",
       "summaries",
       "background-work",
       "search-model",
