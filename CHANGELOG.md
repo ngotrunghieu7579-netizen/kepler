@@ -8,6 +8,8 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ## Unreleased
 
+**First release under the Memento name.** Memento continues Kepler with a new desktop icon and a workspace built around projects. Existing libraries stay in place. Earlier releases below retain their original Kepler names and version numbers.
+
 ### New
 
 - **Appearance.** Choose Light, Dark or System, adjust pointer cursors and resize the interface in Settings or with Ctrl and the mouse wheel. Ctrl+0 restores 100%.
@@ -35,7 +37,7 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### Changed
 
-- **Kepler is now Memento.** Your existing library and settings stay in place. The app opens on All projects, replacing the galaxy view.
+- **All projects replaces the galaxy view.** Open a project from the sidebar or return to a recent session from the home screen.
 
 - **Smoother navigation.** Selection highlights follow rapid arrow presses. Search, Settings,
   and the memory editor open with the same motion from shortcuts and clicks. Memento respects
