@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { _electron, expect, test } from "@playwright/test";
@@ -44,6 +44,59 @@ test("Skills shares Codex installs, rescans and version history with the back en
       await app.close();
     }
     expect(JSON.parse(skills("list", "--json"))).toMatchObject([{ name: "release-check" }]);
+  } finally {
+    box.remove();
+  }
+});
+
+test("Skill sync copies on demand, follows edits automatically and stops", async () => {
+  const box = makeSandbox();
+  try {
+    const codex = join(box.root, "codex-home", "skills", "review");
+    const claude = join(box.root, "claude-home", "skills", "review");
+    const shared = join(box.root, "agents-home", ".agents", "skills", "review");
+    mkdirSync(join(codex, "scripts"), { recursive: true });
+    writeFileSync(
+      join(codex, "SKILL.md"),
+      "---\nname: review\ndescription: Review changes\n---\nReview",
+    );
+    const script = (root: string) => join(root, "scripts", "review.js");
+    writeFileSync(script(codex), "first");
+    const app = await _electron.launch({
+      executablePath: createRequire(__filename)("electron") as string,
+      args: [desktop],
+      env: box.env,
+    });
+    try {
+      const page = await app.firstWindow();
+      const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+      await page.getByRole("button", { name: /^Skills\b/ }).click();
+      await expect(page.getByRole("tab", { name: "Overview" })).toBeVisible();
+      await click("Skill sync · off");
+      await click("Turn on");
+      await expect(page.getByRole("button", { name: "Sync now" })).toBeEnabled();
+      expect(existsSync(claude)).toBe(false);
+      await click("Sync now");
+      await expect(page.getByRole("status").filter({ hasText: "2 folders updated" })).toBeVisible();
+      for (const root of [claude, shared]) expect(readFileSync(script(root), "utf8")).toBe("first");
+      writeFileSync(script(claude), "second");
+      await page.getByLabel("Sync automatically").click();
+      await expect(page.getByLabel("Sync automatically")).toBeChecked();
+      await expect.poll(() => readFileSync(script(codex), "utf8")).toBe("second");
+      await click("Done");
+      writeFileSync(script(shared), "third");
+      await expect
+        .poll(() => readFileSync(script(claude), "utf8"), { timeout: 45000 })
+        .toBe("third");
+      await click("Skill sync · automatic");
+      await click("Turn off");
+      await expect(page.getByRole("button", { name: "Turn on" })).toBeVisible();
+      writeFileSync(script(shared), "fourth");
+      await page.waitForTimeout(32000);
+      expect(readFileSync(script(codex), "utf8")).toBe("third");
+    } finally {
+      await app.close();
+    }
   } finally {
     box.remove();
   }

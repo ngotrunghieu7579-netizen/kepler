@@ -15,6 +15,7 @@ those headings into coloured tags. A tag with no section here makes no release.
 - **Project icons you choose.** Each project has an icon and a colour, picked from 40 filled
   icons and eight colours or a neutral option. Click a project's icon in the sidebar or project list to change it, or let
   Kepler pick one. Agents can set it too (`project_update`, as `surface`).
+- Sync personal skills between Claude Code, Codex and the shared .agents folder on this computer. Choose Sync now or automatic syncing while Kepler is open. Sync starts off.
 - **Memories remember how they changed.** Each edit is a revision (better wording) or an
   evolution (the answer changed, with a reason). History shows evolutions as a timeline with the
   small revisions folded between them, and you pick the kind when you edit.

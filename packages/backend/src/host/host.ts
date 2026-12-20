@@ -131,6 +131,7 @@ import { memoryNeighbours, spaceScene } from "../ops-app-only/space.js";
 import { setSummaryModel, summaryModel } from "../ops-app-only/summarizer.js";
 import { setTopicSettings, topicSettings } from "../ops-app-only/topic-settings.js";
 import { plainError } from "../plain-errors.js";
+import { createSkillSharing } from "../skills/share.js";
 import { listSkillSources, pluginWatchTargets, type SkillSource } from "../skills/sources.js";
 import {
   hasCandidate,
@@ -289,6 +290,7 @@ const ALL_TABLES = [
 ];
 
 interface Context {
+  sharing: ReturnType<typeof createSkillSharing>;
   store: Store;
   /** The environment the skill folders are listed from (HostOptions.skills.env). */
   skillsEnv: Record<string, string | undefined>;
@@ -542,6 +544,7 @@ const methods: MethodTable = {
   searchSkills: ({ store }, p) => searchSkills(store, CALLER, p, { vectors: "if-loaded" }),
   setSkillCategory: queuesJobs(({ store }, p) => setSkillCategory(store, CALLER, p)),
   skillStats: ({ store }) => skillStats(store, CALLER),
+  skillSharing: ({ sharing }, p) => sharing.request(p.action),
   resyncSkills: async ({ store, kick, skillsEnv }) => {
     const report = await resyncSkills(store, { env: skillsEnv });
     if (report.jobsQueued > 0) kick();
@@ -626,7 +629,9 @@ export function createHost(
       onError(error instanceof Error ? error : new Error(String(error))),
     );
   };
+  const sharing = createSkillSharing(store.dataDir, skills?.env ?? process.env);
   const ctx: Context = {
+    sharing,
     store,
     skillsEnv: skills?.env ?? process.env,
     kick,
@@ -766,12 +771,22 @@ export function createHost(
       },
       onDiscover: () => syncAll(false),
     });
-    const first = setTimeout(() => syncAll(true), skills.scanDelayMs);
+    const autoShare = () => {
+      if (!closed && !replacing) void sharing.auto();
+    };
+    const shareTimer = setInterval(autoShare, 30000);
+    shareTimer.unref();
+    const first = setTimeout(() => {
+      autoShare();
+      syncAll(true);
+    }, skills.scanDelayMs);
     const every = setInterval(() => syncAll(false), skills.everyMs ?? SKILL_SCAN_EVERY_MS);
     first.unref();
     every.unref();
     stopSkills = () => {
       closed = true;
+      sharing.stop();
+      clearInterval(shareTimer);
       clearTimeout(first);
       clearInterval(every);
       for (const timer of pending.values()) clearTimeout(timer);

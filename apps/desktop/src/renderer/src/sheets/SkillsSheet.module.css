@@ -735,3 +735,25 @@ mark.match {
     transition: left var(--dur-switch) var(--settle);
   }
 }
+
+.sharing {
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--subtle-line);
+  border-radius: var(--radius-window);
+  background: var(--popover);
+  color: var(--text);
+  font-size: 13px;
+  max-width: min(420px, 95vw);
+}
+.sharing::backdrop {
+  background: var(--dim);
+}
+.shareRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+  border-top: 1px solid var(--subtle-line);
+  padding-top: 8px;
+}

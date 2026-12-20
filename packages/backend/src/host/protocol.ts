@@ -1,4 +1,5 @@
 import type { HandoffRequest, HandoffResults } from "../ops-app-only/handoffs.js";
+import type { ShareMode, ShareStatus } from "../skills/share.js";
 
 export type {
   Detail as HandoffDetail,
@@ -482,6 +483,7 @@ export interface HostApi {
   setSkillCategory(params: SetSkillCategoryInput): SkillEntry;
   skillStats(params: NoParams): SkillStats;
   /** Rescans every agent's skill folders now. */
+  skillSharing(params: { action: ShareMode | "status" | "sync" }): Promise<ShareStatus>;
   resyncSkills(params: NoParams): Promise<SkillResync>;
   /** Sorts every installed skill again with the local model; a chosen category stays. Returns how many jobs it queued. */
   recategorizeAllSkills(params: NoParams): { queued: number };

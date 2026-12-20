@@ -71,6 +71,7 @@ import {
   splitHits,
   UNSORTED,
 } from "./skills/model";
+import { SkillSharing } from "./skills/SkillSharing";
 
 /**
  * The Skills sheet: the skills every coding agent has installed, sorted by what they do. Places |
@@ -413,6 +414,7 @@ export function SkillsSheet() {
             <kbd>/</kbd>
           </label>
 
+          <SkillSharing />
           <span className={styles.scanned}>Scanned {ago(scannedAt)}</span>
           <button
             type="button"
