@@ -367,6 +367,7 @@ describe("host API: every screen's calls", () => {
     setSkillCategory: (f) => ({ skill: f.skill, category: "coding" }),
     skillStats: () => ({}),
     handoff: () => ({ action: "list", input: {} }),
+    skillSharing: () => ({ action: "status" }),
     resyncSkills: () => ({}),
     recategorizeAllSkills: () => ({}),
     archiveSkill: (f) => ({ id: f.skill }),

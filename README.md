@@ -36,7 +36,7 @@ Browse **Knowledge** by topic or search for a phrase. Select a memory to see who
 
 - **Conflicting memories** stay visible until you decide which one is right. [How conflict review works](docs/app/conflicting-memories.md)
 - **Handoffs** give the next agent a starting point. Record what is done, what remains and how to verify the result. Preview the handoff before saving.
-- **Skills** lets you inspect installed instructions and compare versions across agents.
+- **Skills** lets you inspect installed instructions and compare versions across agents. Optional **Skill sync** copies personal skill folders between Claude Code, Codex and `.agents`, on demand or automatically while Memento is open.
 
 ### Adjust the workspace
 

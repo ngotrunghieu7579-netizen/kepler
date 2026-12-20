@@ -133,6 +133,7 @@ import { memoryNeighbours, spaceScene } from "../ops-app-only/space.js";
 import { setSummaryModel, summaryModel } from "../ops-app-only/summarizer.js";
 import { setTopicSettings, topicSettings } from "../ops-app-only/topic-settings.js";
 import { plainError } from "../plain-errors.js";
+import { createSkillSharing } from "../skills/share.js";
 import { listSkillSources, pluginWatchTargets, type SkillSource } from "../skills/sources.js";
 import {
   hasCandidate,
@@ -364,6 +365,8 @@ const ALL_TABLES = [
 ];
 
 interface Context {
+  sharing: ReturnType<typeof createSkillSharing>;
+  refreshSkillWatch?: () => void;
   store: Store;
   /** The environment the skill folders are listed from (HostOptions.skills.env). */
   skillsEnv: Record<string, string | undefined>;
@@ -574,6 +577,15 @@ const methods: MethodTable = {
   searchSkills: ({ store }, p) => searchSkills(store, CALLER, p, { vectors: "if-loaded" }),
   setSkillCategory: queuesJobs(({ store }, p) => setSkillCategory(store, CALLER, p)),
   skillStats: ({ store }) => skillStats(store, CALLER),
+  skillSharing: async ({ sharing, store, kick, skillsEnv, refreshSkillWatch }, p) => {
+    const result = await sharing.request(p.action);
+    if (result.mode !== "off" && (p.action === "sync" || p.action === "automatic")) {
+      refreshSkillWatch?.();
+      const report = await resyncSkills(store, { env: skillsEnv });
+      if (report.jobsQueued > 0) kick();
+    }
+    return result;
+  },
   resyncSkills: async ({ store, kick, skillsEnv }) => {
     const report = await resyncSkills(store, { env: skillsEnv });
     if (report.jobsQueued > 0) kick();
@@ -659,7 +671,9 @@ export function createHost(
       onError(error instanceof Error ? error : new Error(String(error))),
     );
   };
+  const sharing = createSkillSharing(store.dataDir, skills?.env ?? process.env);
   const ctx: Context = {
+    sharing,
     store,
     skillsEnv: skills?.env ?? process.env,
     kick,
@@ -715,14 +729,21 @@ export function createHost(
   }
 
   if (backups) {
+    let backingUp = false;
     const backup = () => {
       // A running worker checks the daily backup itself (G-4): don't make a second one beside it.
-      if (replacing) return;
+      // Nor start another while this one is still being written: the newest backup does not exist
+      // until it is finished, so a second check would find none due and make a duplicate.
+      if (replacing || backingUp) return;
+      backingUp = true;
       Promise.resolve()
         .then(() => (workerAlive(store.db) ? null : backupIfDue(store)))
         .catch((error: unknown) =>
           onError(error instanceof Error ? error : new Error(String(error))),
-        );
+        )
+        .finally(() => {
+          backingUp = false;
+        });
     };
     setTimeout(() => {
       backup();
@@ -775,6 +796,7 @@ export function createHost(
     };
     const clock = skills.now ? { now: skills.now } : {};
     let fullRunning = false;
+    let refreshAfterCopy = false;
     const syncAll = (startup: boolean) =>
       guarded(async () => {
         if (fullRunning) return;
@@ -786,6 +808,10 @@ export function createHost(
           queued(report);
         } finally {
           fullRunning = false;
+          if (refreshAfterCopy) {
+            refreshAfterCopy = false;
+            syncAll(false);
+          }
         }
       });
     // One pending timer per key, never stacked: a scan that is already waiting will see the latest state.
@@ -820,6 +846,7 @@ export function createHost(
       onError,
       onSource: (source) => {
         scanSource(source.id, source, true);
+        if (source.scope === "user") later("share", 100, autoShare);
         // fs.watch gets nothing for a change inside a linked sub-folder, so the sources whose
         // installs live under this root are scanned too.
         const delay = Math.min(skills.debounceMs ?? SKILL_WATCH_DEBOUNCE_MS, 500);
@@ -828,12 +855,30 @@ export function createHost(
       },
       onDiscover: () => syncAll(false),
     });
-    const first = setTimeout(() => syncAll(true), skills.scanDelayMs);
+    ctx.refreshSkillWatch = watcher.refresh;
+    const autoShare = () =>
+      guarded(async () => {
+        const result = await sharing.auto();
+        if (!result || closed) return;
+        watcher.refresh();
+        if (result.mode !== "automatic" || !result.copied) return;
+        // Newly created agent roots have no watcher yet. A scan already in progress
+        // may have passed those folders, so queue one more scan in that case.
+        if (fullRunning) refreshAfterCopy = true;
+        else syncAll(false);
+      });
+    const shareTimer = setInterval(autoShare, 30000);
+    shareTimer.unref();
+    const first = setTimeout(() => {
+      autoShare();
+      syncAll(true);
+    }, skills.scanDelayMs);
     const every = setInterval(() => syncAll(false), skills.everyMs ?? SKILL_SCAN_EVERY_MS);
     first.unref();
     every.unref();
     stopSkills = () => {
       closed = true;
+      clearInterval(shareTimer);
       clearTimeout(first);
       clearInterval(every);
       for (const timer of pending.values()) clearTimeout(timer);
@@ -847,6 +892,7 @@ export function createHost(
 
   return {
     close() {
+      sharing.stop();
       stopModels();
       stopWatching();
       stopSkills();

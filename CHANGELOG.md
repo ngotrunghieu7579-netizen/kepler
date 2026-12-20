@@ -8,6 +8,11 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ## Unreleased
 
+### New
+
+- **Skill Sync.** Sync personal skills between Claude Code, Codex and the shared .agents folder on this computer. Choose Sync now or automatic syncing while Memento is open. Sync starts off. A check beside the agent logos confirms all three folders match, including scripts and assets. Missing or outdated copies and conflicting edits are marked in the list.
+- **Linked skills count as copies.** Skill Sync recognizes a linked installation when it points to the same skill in another personal folder.
+
 ### Changed
 
 - **Memento installs its local models by itself.** The installer downloads the search model
@@ -22,6 +27,11 @@ those headings into coloured tags. A tag with no section here makes no release.
   turns on by itself once the models are installed. Settings → Conflict detection keeps
   **Turn off** and **Turn on**, and an earlier Turn off is respected. Libraries that used the
   English-only model move to the multilingual one, and their memories are checked again.
+
+### Fixed
+
+- **One backup at a time.** The automatic backup check no longer starts a second backup while the
+  first is still being written, which could leave two backups made moments apart.
 
 ## 0.1.0-beta-1 (2026-12-20)
 

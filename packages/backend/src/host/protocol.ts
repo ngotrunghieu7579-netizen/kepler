@@ -1,4 +1,5 @@
 import type { HandoffRequest, HandoffResults } from "../ops-app-only/handoffs.js";
+import type { ShareMode, ShareStatus } from "../skills/share.js";
 
 export type {
   Detail as HandoffDetail,
@@ -471,7 +472,7 @@ export interface HostApi {
   /** What the scene can light around a memory: explicit links both ways, and up to 6 similar in meaning. Reads only. */
   memoryNeighbours(params: MemoryIdInput): MemoryNeighbours;
 
-  // Skills: what the user's coding agents have installed. Kepler only reads their folders.
+  // Skills: what the user's coding agents have installed. Only opt-in skill sharing writes to personal folders.
   /** Skills by name, without their text. Removed ones (no agent has them now) only with `include_removed`. */
   listSkills(params: ListSkillsInput): SkillList;
   /** One skill: its text, installs and version history. */
@@ -482,6 +483,7 @@ export interface HostApi {
   setSkillCategory(params: SetSkillCategoryInput): SkillEntry;
   skillStats(params: NoParams): SkillStats;
   /** Rescans every agent's skill folders now. */
+  skillSharing(params: { action: ShareMode | "status" | "sync" }): Promise<ShareStatus>;
   resyncSkills(params: NoParams): Promise<SkillResync>;
   /** Sorts every installed skill again with the local model; a chosen category stays. Returns how many jobs it queued. */
   recategorizeAllSkills(params: NoParams): { queued: number };
