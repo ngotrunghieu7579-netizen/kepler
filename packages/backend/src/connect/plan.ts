@@ -107,13 +107,13 @@ export function connectWarnings(
   if (platform === "darwin") {
     if (!appExe || !isTemporaryMacApp(appExe)) return [];
     return [
-      "Kepler is running from the disk image or a temporary folder, so Claude would lose it after a restart. Drag Kepler into Applications, open it from there, and connect again.",
+      "Memento is running from the disk image or a temporary folder, so Claude would lose it after a restart. Drag Memento into Applications, open it from there, and connect again.",
     ];
   }
   if (client !== "claude-code" || platform !== "win32") return [];
   if (findGitBash(env, { settingsEnv: readSettingsEnv(env) })) return [];
   return [
-    "Git Bash was not found. Claude Code runs Kepler's hooks in Git Bash, so without it Claude Code sessions start without a briefing. Install Git for Windows, or set CLAUDE_CODE_GIT_BASH_PATH to its bash.exe.",
+    "Git Bash was not found. Claude Code runs Memento's hooks in Git Bash, so without it Claude Code sessions start without a briefing. Install Git for Windows, or set CLAUDE_CODE_GIT_BASH_PATH to its bash.exe.",
   ];
 }
 

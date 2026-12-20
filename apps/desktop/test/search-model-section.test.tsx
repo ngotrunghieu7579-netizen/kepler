@@ -81,11 +81,11 @@ describe("Settings → Search model", () => {
 
   it("a failed download says why in one sentence and offers Try again (G-20)", async () => {
     host.handlers.downloadModel = () =>
-      new Error("Kepler couldn't reach Hugging Face. Check your connection, then try again.");
+      new Error("Memento couldn't reach Hugging Face. Check your connection, then try again.");
     renderSection();
     await userEvent.click(await screen.findByRole("button", { name: "Download model" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Kepler couldn't reach Hugging Face. Check your connection, then try again.",
+      "Memento couldn't reach Hugging Face. Check your connection, then try again.",
     );
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });

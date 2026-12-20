@@ -242,7 +242,7 @@ function planLegacyRemoval(
     changes.push({
       kind: "mcp",
       path: claudeJsonPathOf(input),
-      label: `Claude Code MCP server "${LEGACY_MCP_NAME}" (the app's old name, replaced by Kepler)`,
+      label: `Claude Code MCP server "${LEGACY_MCP_NAME}" (the app's old name, replaced by Memento)`,
       name: LEGACY_MCP_NAME,
       before: legacyMcp,
       after: null,
@@ -256,7 +256,7 @@ function planLegacyRemoval(
     changes.push({
       kind: "plugin",
       path: legacyMarketplace ?? input.claudeHome,
-      label: `Claude Code plugin (${LEGACY_PLUGIN_ID}, the app's old name, replaced by Kepler)`,
+      label: `Claude Code plugin (${LEGACY_PLUGIN_ID}, the app's old name, replaced by Memento)`,
       claudeHome: input.claudeHome,
       ...(input.sandboxed ? { configDir: input.claudeHome } : {}),
       legacy: true,
@@ -288,7 +288,7 @@ function legacyHookRemoval(
   }
   const file = fileChange(
     path,
-    "Claude Code settings (Kepler's hooks from before the plugin)",
+    "Claude Code settings (Memento's hooks from before the plugin)",
     original,
     settings,
   );

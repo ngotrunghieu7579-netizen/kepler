@@ -20,7 +20,7 @@ export function DataFolderSection() {
   return (
     <Section
       id="data-folder"
-      description="Kepler stores memories, projects and session history on this computer."
+      description="Memento stores memories, projects and session history on this computer."
     >
       <Rows>
         <SettingRow

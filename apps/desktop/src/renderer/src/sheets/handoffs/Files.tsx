@@ -382,7 +382,7 @@ export function Files(props: Props) {
             <p className={s.sub}>
               {kind === "local"
                 ? "The file stays in place. Each connection needs approval to read it."
-                : "Kepler stores the address without visiting it."}
+                : "Memento stores the address without visiting it."}
             </p>
           </div>
         ))}

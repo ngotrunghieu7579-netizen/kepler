@@ -215,7 +215,7 @@ export function SkillsSheet() {
         id ? { skill: s.id, category: id } : { skill: s.id, clear: true },
       );
       refreshSkills();
-      notify(id ? `Moved to ${CATEGORY_LABEL[id]}` : "Kepler will sort it again");
+      notify(id ? `Moved to ${CATEGORY_LABEL[id]}` : "Memento will sort it again");
     } catch (error) {
       fail(error);
     }
@@ -301,7 +301,7 @@ export function SkillsSheet() {
     })),
     "sep" as const,
     {
-      label: "Let Kepler sort it",
+      label: "Let Memento sort it",
       icon: <SortedIcon size={14} />,
       disabled: s.categorySource !== "user",
       run: () => void setCategory(s, null),
@@ -615,7 +615,7 @@ export function SkillsSheet() {
           onCancel={() => setConfirm(null)}
         >
           <p>
-            Kepler forgets its text and every version. No agent has it, so nothing on disk changes.
+            Memento forgets its text and every version. No agent has it, so nothing on disk changes.
             This can't be undone.
           </p>
         </ConfirmDialog>
@@ -856,7 +856,7 @@ function Empty({
     );
   const text =
     place.type === "removed"
-      ? "Every skill Kepler knows is still installed somewhere."
+      ? "Every skill Memento knows is still installed somewhere."
       : place.type === "archived"
         ? "Nothing archived."
         : place.type === "category"
@@ -1177,7 +1177,7 @@ function Installs({ detail: d }: { detail: SkillDetail }) {
   if (!d.installs.length)
     return (
       <p className={styles.hint}>
-        No agent has this skill since {dayTime(d.removedAt)}. Kepler keeps its text and history.
+        No agent has this skill since {dayTime(d.removedAt)}. Memento keeps its text and history.
       </p>
     );
   return (
@@ -1209,7 +1209,7 @@ function Installs({ detail: d }: { detail: SkillDetail }) {
           ) : (
             <span
               className={styles.state}
-              title="This copy's text differs from the one Kepler shows"
+              title="This copy's text differs from the one Memento shows"
             >
               <span className={styles.ring} />
               Differs

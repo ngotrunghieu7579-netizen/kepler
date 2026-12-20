@@ -33,7 +33,7 @@ function readForWrite(file: string): Record<string, unknown> {
     raw = readFileSync(file, "utf8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
-    throw new Error(`Kepler can't read ${file}, so it left it alone: ${(error as Error).message}`);
+    throw new Error(`Memento can't read ${file}, so it left it alone: ${(error as Error).message}`);
   }
   let parsed: unknown;
   try {
@@ -43,7 +43,7 @@ function readForWrite(file: string): Record<string, unknown> {
   }
   if (!isObject(parsed)) {
     throw new Error(
-      `${file} isn't a valid settings file, so Kepler left it alone. Fix it or delete it, then try again.`,
+      `${file} isn't a valid settings file, so Memento left it alone. Fix it or delete it, then try again.`,
     );
   }
   return parsed;

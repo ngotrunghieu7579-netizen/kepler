@@ -43,7 +43,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.workspaceName svg {
+.workspaceName svg:first-child {
+  flex: none;
+  margin-right: 2px;
+}
+.workspaceName svg:last-child {
   width: 12px;
   height: 12px;
   color: var(--tertiary);

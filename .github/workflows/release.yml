@@ -1,7 +1,7 @@
 # Builds the Windows installer and the Mac app (Apple silicon), each on its own runner: each builds
 # its own native modules (better-sqlite3, sqlite-vec, @napi-rs/keyring), nothing is cross-built.
 # - Pushing a tag vX.Y.Z builds and checks both, then publishes ONE GitHub release (no draft) with
-#   Kepler-Setup-X.Y.Z.exe, its .sha256 and .blockmap, latest.yml, and Kepler-X.Y.Z-mac-arm64.dmg and
+#   Memento-Setup-X.Y.Z.exe, its .sha256 and .blockmap, latest.yml, and Memento-X.Y.Z-mac-arm64.dmg and
 #   .zip with their .sha256 files, the blockmaps and latest-mac.yml attached. Installed copies see the update as
 #   soon as it is published, so the release goes out at once.
 #   The Mac app is signed ad hoc and not notarized (experimental).
@@ -65,7 +65,7 @@ jobs:
         run: pnpm test
 
       - name: Build the installer
-        # pnpm dist builds from scratch, checks the unpacked app (kepler doctor under Kepler.exe),
+        # pnpm dist builds from scratch, checks the unpacked app (kepler doctor under Memento.exe),
         # then makes the installer from that checked folder.
         run: pnpm dist
 
@@ -74,7 +74,7 @@ jobs:
         # latest.yml is what the installed app reads to find an update (electron-updater); the block map
         # lets it download only the changed blocks. Both must name this installer.
         run: |
-          $exe = Get-ChildItem apps/desktop/release -Filter 'Kepler-Setup-*.exe' | Select-Object -First 1
+          $exe = Get-ChildItem apps/desktop/release -Filter 'Memento-Setup-*.exe' | Select-Object -First 1
           if (-not $exe) { Write-Error "No installer in apps/desktop/release."; exit 1 }
           $yml = Join-Path $exe.DirectoryName 'latest.yml'
           if (-not (Test-Path $yml)) { Write-Error "No latest.yml beside the installer."; exit 1 }
@@ -102,7 +102,7 @@ jobs:
           retention-days: 14
 
   build-mac:
-    # Off for good (2026-12-17): Kepler ships for Windows only for now. Remove this line to build the Mac app again
+    # Off for good (2026-12-17): Memento ships for Windows only for now. Remove this line to build the Mac app again
     # and restore the Mac files in the release job below.
     if: false
     runs-on: macos-15
@@ -145,12 +145,12 @@ jobs:
 
       - name: Build the Mac app
         # pnpm dist:mac builds from scratch, checks the unpacked app (kepler doctor under
-        # Kepler.app/Contents/MacOS/Kepler, codesign --verify), then makes the dmg and zip.
+        # Memento.app/Contents/MacOS/Memento, codesign --verify), then makes the dmg and zip.
         run: pnpm dist:mac
 
       - name: Check the signature
         run: |
-          app=apps/desktop/release/mac-arm64/Kepler.app
+          app=apps/desktop/release/mac-arm64/Memento.app
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign -dv "$app" 2>&1 | grep -q 'Signature=adhoc' || { echo "::error::$app is not signed ad hoc."; exit 1; }
 
@@ -159,10 +159,10 @@ jobs:
         # latest-mac.yml is what an installed Mac copy reads to learn of a new version; it must name the zip.
         run: |
           cd apps/desktop/release
-          dmg=$(ls Kepler-*-mac-arm64.dmg 2>/dev/null | head -1)
-          zip=$(ls Kepler-*-mac-arm64.zip 2>/dev/null | head -1)
-          [[ -n "$dmg" ]] || { echo "::error::No Kepler-*-mac-arm64.dmg in apps/desktop/release."; exit 1; }
-          [[ -n "$zip" ]] || { echo "::error::No Kepler-*-mac-arm64.zip in apps/desktop/release."; exit 1; }
+          dmg=$(ls Memento-*-mac-arm64.dmg 2>/dev/null | head -1)
+          zip=$(ls Memento-*-mac-arm64.zip 2>/dev/null | head -1)
+          [[ -n "$dmg" ]] || { echo "::error::No Memento-*-mac-arm64.dmg in apps/desktop/release."; exit 1; }
+          [[ -n "$zip" ]] || { echo "::error::No Memento-*-mac-arm64.zip in apps/desktop/release."; exit 1; }
           [[ -f latest-mac.yml ]] || { echo "::error::No latest-mac.yml beside the Mac files."; exit 1; }
           grep -q "$zip" latest-mac.yml || { echo "::error::latest-mac.yml does not name $zip."; exit 1; }
           [[ -f "$zip.blockmap" ]] || { echo "::error::No $zip.blockmap beside the zip."; exit 1; }
@@ -172,12 +172,12 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Kepler-mac-arm64
+          name: Memento-mac-arm64
           path: |
-            apps/desktop/release/Kepler-*-mac-arm64.dmg
-            apps/desktop/release/Kepler-*-mac-arm64.zip
-            apps/desktop/release/Kepler-*-mac-arm64.*.sha256
-            apps/desktop/release/Kepler-*-mac-arm64.*.blockmap
+            apps/desktop/release/Memento-*-mac-arm64.dmg
+            apps/desktop/release/Memento-*-mac-arm64.zip
+            apps/desktop/release/Memento-*-mac-arm64.*.sha256
+            apps/desktop/release/Memento-*-mac-arm64.*.blockmap
             apps/desktop/release/latest-mac.yml
           if-no-files-found: error
           retention-days: 14
@@ -198,10 +198,10 @@ jobs:
         # merge-multiple: the files land in dist/ itself. Without it, v8 put the one artifact's files
         # straight into dist/ while the old glob looked one folder down (dist/*/*), so the
         # v0.1.0-beta.1 run made no release.
-        # Both builds: Kepler-Setup-<version>.exe (Windows) and Kepler-mac-arm64.
+        # Both builds: Memento-Setup-<version>.exe (Windows) and Memento-mac-arm64.
         with:
           path: dist
-          pattern: Kepler-*
+          pattern: Memento-*
           merge-multiple: true
       - name: Publish the release
         env:
@@ -211,17 +211,17 @@ jobs:
         # Beta tag on its button, and only pre-release builds of the app take it as an update.
         # dist/ holds the Windows installer, .sha256, .blockmap and latest.yml, and the Mac dmg and
         # zip, their .sha256 files, the zip's .blockmap and latest-mac.yml: every one must be there.
-        # The website picks the asset matching ^Kepler-Setup-.+\.exe$, which is only the installer.
+        # The installer asset matches ^Memento-Setup-.+\.exe$, which is only the installer.
         run: |
           ls -l dist
           # Exactly one of each main file (nullglob only here: a glob that matches nothing counts 0).
           shopt -s nullglob
-          for want in 'dist/Kepler-Setup-*.exe'; do
+          for want in 'dist/Memento-Setup-*.exe'; do
             matches=($want)
             (( ${#matches[@]} == 1 )) || { echo "::error::Expected exactly one $want, found ${#matches[@]}."; exit 1; }
           done
           shopt -u nullglob
-          for f in dist/latest.yml dist/Kepler-Setup-*.exe.sha256 dist/Kepler-Setup-*.exe.blockmap; do
+          for f in dist/latest.yml dist/Memento-Setup-*.exe.sha256 dist/Memento-Setup-*.exe.blockmap; do
             [[ -f "$f" ]] || { echo "::error::Missing $f in the downloaded artifacts."; exit 1; }
           done
           # The notes are this version's section of CHANGELOG.md ("## 0.1.0-beta.2.2 (date)" up to the
@@ -233,7 +233,7 @@ jobs:
           cat changes.md > notes.md
           printf '\n---\n\n' >> notes.md
           cat >> notes.md <<'NOTES'
-          **Windows 11:** Kepler-Setup-*.exe. It is not signed yet, so Windows SmartScreen will warn: choose More info, then Run anyway. Kepler already installed finds this version by itself once it is published (latest.yml and the .blockmap are for that).
+          **Windows 11:** Memento-Setup-*.exe. It is not signed yet, so Windows SmartScreen will warn: choose More info, then Run anyway. Memento already installed finds this version by itself once it is published (latest.yml and the .blockmap are for that).
 
           **Mac:** this release has no Mac build. The next release brings it back.
 
@@ -244,5 +244,5 @@ jobs:
           gh release create "$TAG" dist/* \
             --repo "${{ github.repository }}" \
             "${prerelease[@]}" \
-            --title "Kepler ${{ github.ref_name }}" \
+            --title "Memento ${{ github.ref_name }}" \
             --notes-file notes.md

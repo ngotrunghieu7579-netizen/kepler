@@ -207,7 +207,7 @@ describe("MCP server", () => {
       arguments: { project: "x", path: "a.md", content: "hi" },
     });
     expect(result.isError).toBe(true);
-    expect(text(result)).toMatch(/Kepler was updated/);
+    expect(text(result)).toMatch(/Memento was updated/);
   });
 
   it("logs the client name to logs/clients.log, never to stdout", async () => {
@@ -227,7 +227,7 @@ describe("MCP server", () => {
       arguments: { title: "T", body: "B" },
     });
     expect(result.isError).toBe(true);
-    expect(text(result)).toMatch(/Kepler was updated/);
+    expect(text(result)).toMatch(/Memento was updated/);
   });
 });
 

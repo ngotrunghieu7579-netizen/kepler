@@ -38,7 +38,7 @@ export function DesktopInstructionsSection({ bare }: { bare?: boolean }) {
     <Section
       id="desktop-instructions"
       bare={bare}
-      description="Give Claude Desktop guidance on when to read and save memories in Kepler."
+      description="Give Claude Desktop guidance on when to read and save memories in Memento."
     >
       <Rows>
         <SettingRow title={DESKTOP_COPY.title} help={DESKTOP_COPY.help}>

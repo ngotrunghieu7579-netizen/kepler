@@ -107,7 +107,7 @@ describe("Copy diagnostics (G-13)", () => {
         status: "failed",
         problem: {
           kind: "unreadable",
-          message: "Kepler can't open its data file. It may be damaged.",
+          message: "Memento can't open its data file. It may be damaged.",
           path: "C:\\Users\\me\\Kepler\\kepler.db",
           detail: "file is not a database",
           canRestore: true,
@@ -119,7 +119,7 @@ describe("Copy diagnostics (G-13)", () => {
       ],
       osRelease: "10.0.26200",
     });
-    expect(text).toContain("Kepler version: 0.0.0");
+    expect(text).toContain("Memento version: 0.0.0");
     expect(text).toContain("Windows version: 10.0.26200");
     expect(text).toContain("Back end: failed (unreadable): file is not a database");
     expect(text).toContain("Claude Code: connected");

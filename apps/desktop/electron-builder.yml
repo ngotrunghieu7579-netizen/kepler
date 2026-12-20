@@ -2,7 +2,7 @@
 # this repo's GitHub Releases), built by `pnpm dist`; and the Mac app for Apple silicon (a .dmg and a
 # .zip, signed ad hoc, not notarized), built by `pnpm dist:mac` on a Mac.
 appId: app.kepler.desktop
-productName: Kepler
+productName: Memento
 directories:
   output: release
 files:
@@ -10,11 +10,11 @@ files:
   - package.json
   - "!**/node_modules/**"
 # The back end sits outside app.asar, in the resources folder's kepler/ (kepler.js beside host.js), so its
-# native modules are real files: <install>/resources/kepler on Windows, Kepler.app/Contents/Resources/kepler
+# native modules are real files: <install>/resources/kepler on Windows, Memento.app/Contents/Resources/kepler
 # on a Mac. `pnpm stage:backend` makes stage/kepler; scripts/after-pack.cjs copies it, before the Mac app
 # is signed, so the signature covers it.
 afterPack: scripts/after-pack.cjs
-# Kepler is in English only: Chromium's other 54 language packs (about 45 MB) are left out, so an
+# Memento is in English only: Chromium's other 54 language packs (about 45 MB) are left out, so an
 # install and an update have fewer files to write.
 electronLanguages:
   - en-US
@@ -36,7 +36,7 @@ win:
   target:
     - target: nsis
       arch: x64
-  artifactName: Kepler-Setup-${version}.${ext}
+  artifactName: Memento-Setup-${version}.${ext}
 nsis:
   oneClick: false
   perMachine: false
@@ -47,20 +47,20 @@ nsis:
   differentialPackage: true
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
-  # "Kepler is running" names what to close; uninstalling disconnects Claude Code, Claude Desktop and
+  # "Memento is running" names what to close; uninstalling disconnects Claude Code, Claude Desktop and
   # Codex first, and keeps the data folder unless the person says to delete it (build/installer.nsh).
   include: build/installer.nsh
 mac:
   icon: build/icon.png
   category: public.app-category.productivity
-  # Apple silicon only. The zip is what electron-updater reads latest-mac.yml against; Kepler on a Mac
+  # Apple silicon only. The zip is what electron-updater reads latest-mac.yml against; Memento on a Mac
   # only tells the person about an update (Squirrel.Mac would need a signed app), so nothing installs it.
   target:
     - target: dmg
       arch: arm64
     - target: zip
       arch: arm64
-  artifactName: Kepler-${version}-mac-${arch}.${ext}
+  artifactName: Memento-${version}-mac-${arch}.${ext}
   # "-" signs ad hoc: no certificate, but a valid signature over the whole app, which Apple silicon
   # needs to run it. (null would skip signing altogether.) Not notarized, so Gatekeeper asks once.
   identity: "-"
@@ -70,6 +70,6 @@ mac:
   gatekeeperAssess: false
   extendInfo:
     # Restart Claude Desktop (Settings) quits it through Apple events; macOS asks once.
-    NSAppleEventsUsageDescription: Kepler asks Claude Desktop to quit and opens it again, so it picks up a new connection.
+    NSAppleEventsUsageDescription: Memento asks Claude Desktop to quit and opens it again, so it picks up a new connection.
 dmg:
-  artifactName: Kepler-${version}-mac-${arch}.${ext}
+  artifactName: Memento-${version}-mac-${arch}.${ext}

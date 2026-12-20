@@ -211,7 +211,7 @@ export function ReadError({
   return (
     <div className={styles.block}>
       <p className={`${controls.error} ${styles.error}`} role="alert">
-        {`Kepler couldn't read ${what}. ${reason}`}
+        {`Memento couldn't read ${what}. ${reason}`}
       </p>
       <div className={styles.actions}>
         <button

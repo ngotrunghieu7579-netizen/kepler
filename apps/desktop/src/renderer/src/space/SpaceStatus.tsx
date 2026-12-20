@@ -43,7 +43,7 @@ export function SpaceStatus({
   if (kind === "error")
     return (
       <p className={styles.line} role="alert">
-        <span>Kepler couldn't read your memories.</span>
+        <span>Memento couldn't read your memories.</span>
         <button type="button" className={styles.action} onClick={onRetry} disabled={retrying}>
           Try again
         </button>

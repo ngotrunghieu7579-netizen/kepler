@@ -89,7 +89,7 @@ describe("classifyOpenError", () => {
     expect(problem.kind).toBe("unreadable");
     expect(problem.canRestore).toBe(true);
     expect(problem.path).toBe(join(dataDir, "kepler.db"));
-    expect(problem.message).toBe("Kepler can't open its data file. It may be damaged.");
+    expect(problem.message).toBe("Memento can't open its data file. It may be damaged.");
   });
 
   it("sorts disk full and locked apart", () => {
@@ -107,7 +107,7 @@ describe("classifyOpenError", () => {
   it("never offers Restore for a newer schema", () => {
     const problem = hostProblem("newer", "D");
     expect(problem.canRestore).toBe(false);
-    expect(problem.message).toMatch(/newer version of Kepler/);
+    expect(problem.message).toMatch(/newer version of Memento/);
   });
 });
 
@@ -122,7 +122,7 @@ describe("recoveryHandler", () => {
     expect(other).toEqual({
       id: 2,
       ok: false,
-      error: "Kepler can't open its data file. It may be damaged.",
+      error: "Memento can't open its data file. It may be damaged.",
       code: "unavailable",
     });
   });
@@ -169,7 +169,7 @@ describe("recoveryHandler", () => {
     const answer = recoveryHandler(dataDir, hostProblem("unreadable", join(dataDir, "kepler.db")));
     const refused = await answer({ id: 1, method: "restoreBackup", params: { path: backup } });
     expect(refused).toMatchObject({ ok: false, code: "invalid" });
-    expect((refused as { error: string }).error).toMatch(/newer Kepler/);
+    expect((refused as { error: string }).error).toMatch(/newer Memento/);
     expect(readFileSync(join(dataDir, "kepler.db"), "utf8")).toBe(GARBAGE);
   });
 
@@ -489,7 +489,7 @@ describe("a missing kepler.db beside a kept original is never replaced by an emp
     expect(problem.message).toContain("kepler-unreadable-20261201-090000-000.db");
     expect(problem.message.indexOf("20261208")).toBeLessThan(problem.message.indexOf("20261201"));
     expect(problem.message).toMatch(
-      /Quit Kepler, then rename kepler-unreadable-20261208-090000-000\.db to kepler\.db/,
+      /Quit Memento, then rename kepler-unreadable-20261208-090000-000\.db to kepler\.db/,
     );
     expect(problem.message).not.toContain(dataDir);
   });

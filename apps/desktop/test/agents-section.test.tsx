@@ -213,11 +213,11 @@ describe("before the status is known (CF-5, CF-21)", () => {
 
   it("a status read that fails says so with Try again, which reads again", async () => {
     host.handlers.connectionStatus = () => {
-      throw new Error("Kepler's back end didn't answer. It may be restarting.");
+      throw new Error("Memento's back end didn't answer. It may be restarting.");
     };
     const user = userEvent.setup();
     renderSection();
-    expect(await within(section()).findByText("Kepler couldn't check your agents.")).toBeTruthy();
+    expect(await within(section()).findByText("Memento couldn't check your agents.")).toBeTruthy();
     expect(queryConnectAll()).toBeNull();
     host.handlers.connectionStatus = () => status();
     await user.click(within(section()).getByRole("button", { name: "Try again" }));
@@ -313,7 +313,7 @@ describe("the head and the list", () => {
     await row("cursor");
     expect(order()).toEqual(["claude-code", "claude-desktop", "codex", "cursor"]);
     await user.click(within(await row("codex")).getByRole("button", { name: "Connect Codex" }));
-    await within(await row("codex")).findByText("Checking that Codex can reach Kepler…");
+    await within(await row("codex")).findByText("Checking that Codex can reach Memento…");
     expect(order()).toEqual(["claude-code", "claude-desktop", "cursor", "codex"]);
     await emit(
       done([
@@ -479,7 +479,7 @@ describe("one tap (CF-3, CF-16, CF-27)", () => {
     expect(document.activeElement).toBe(working);
     // One line per row, from its step, announced as progress.
     const code = await row("claude-code");
-    expect(within(code).getByRole("status").textContent).toBe("Installing Kepler's plugin…");
+    expect(within(code).getByRole("status").textContent).toBe("Installing Memento's plugin…");
     expect(within(await row("claude-desktop")).getByRole("status").textContent).toBe(
       "Claude Desktop is next.",
     );
@@ -498,7 +498,7 @@ describe("one tap (CF-3, CF-16, CF-27)", () => {
     );
     expect(
       within(await row("claude-desktop")).getByText(
-        "Checking that Claude Desktop can reach Kepler…",
+        "Checking that Claude Desktop can reach Memento…",
       ),
     ).toBeTruthy();
   });
@@ -544,7 +544,7 @@ describe("the success banner", () => {
     const list = within(section()).getByRole("list", { name: "Agents" });
     expect(title.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The backup is a plain sentence, never a folder.
-    expect(section().textContent).toContain("Kepler backed up the files it changed.");
+    expect(section().textContent).toContain("Memento backed up the files it changed.");
     expect(section().textContent).not.toMatch(/connect-20261209|backups/);
     // Everything is connected, so the button is gone; focus went to the banner, not to <body>.
     await waitFor(() => expect(queryConnectAll()).toBeNull());
@@ -715,7 +715,7 @@ describe("focus follows a row's own button", () => {
     renderSection();
     const cursor = await row("cursor");
     await user.click(within(cursor).getByRole("button", { name: "Connect Cursor" }));
-    await within(cursor).findByText("Checking that Cursor can reach Kepler…");
+    await within(cursor).findByText("Checking that Cursor can reach Memento…");
     await waitFor(() => expect(cursor.contains(document.activeElement)).toBe(true));
     expect(document.activeElement).not.toBe(document.body);
     // The run ends: focus stays with that row (its result), not on Connect all or another row.
@@ -755,10 +755,10 @@ describe("a row that failed", () => {
     const alert = await within(desktop).findByRole("alert");
     // The short reason is drawn; the sentence is what a screen reader hears and the tooltip.
     expect(alert.textContent).toContain(
-      "A settings file can't be read, so Kepler changed nothing.",
+      "A settings file can't be read, so Memento changed nothing.",
     );
     expect(within(alert).getByText("Settings unreadable").getAttribute("title")).toBe(
-      "A settings file can't be read, so Kepler changed nothing.",
+      "A settings file can't be read, so Memento changed nothing.",
     );
     const open = within(desktop).getByRole("button", { name: "Open the file" });
     await waitFor(() => expect(document.activeElement).toBe(open));
@@ -813,7 +813,7 @@ describe("a row that failed", () => {
     const desktop = await row("claude-desktop");
     expect((await within(desktop).findByRole("alert")).textContent).toMatch(/in use or protected/);
     expect(within(await row("claude-code")).getByRole("alert").textContent).toContain(
-      "Kepler was added, but it didn't answer in time when checked.",
+      "Memento was added, but it didn't answer in time when checked.",
     );
     host.handlers.connectAll = () => run({ id: 2 });
     await user.click(within(desktop).getByRole("button", { name: "Try again" }));
@@ -841,7 +841,9 @@ describe("a row that failed", () => {
       ]),
     );
     const code = await row("claude-code");
-    expect(await within(code).findByText("Kepler can't find Claude Code on this PC.")).toBeTruthy();
+    expect(
+      await within(code).findByText("Memento can't find Claude Code on this PC."),
+    ).toBeTruthy();
     const reads = called("connectionStatus").length;
     await user.click(within(code).getByRole("button", { name: "Locate claude.exe…" }));
     await waitFor(() =>
@@ -886,7 +888,7 @@ describe("a row that failed", () => {
     await user.click(await connectAll("Connect all 2"));
     expect(
       await within(section()).findByText(
-        "This development copy of Kepler can't connect your agents.",
+        "This development copy of Memento can't connect your agents.",
       ),
     ).toBeTruthy();
     expect(section().textContent).not.toMatch(/kepler`|not allowed/);
@@ -901,7 +903,7 @@ describe("a row that failed", () => {
     host.handlers.connectionStatus = () =>
       status({ codex: { ...CLIENT, present: true, state: "not_connected" } });
     host.handlers.connectAll = () => {
-      throw new Error("Kepler's back end didn't answer. It may be restarting.");
+      throw new Error("Memento's back end didn't answer. It may be restarting.");
     };
     const user = userEvent.setup();
     renderSection();
@@ -910,7 +912,7 @@ describe("a row that failed", () => {
     expect(
       // Worded for any agent, Codex included (task 2 review).
       (await within(codex).findByRole("alert")).textContent,
-    ).toContain("Something went wrong, so Kepler couldn't finish the change.");
+    ).toContain("Something went wrong, so Memento couldn't finish the change.");
     const retry = within(codex).getByRole("button", { name: "Try again" });
     await waitFor(() => expect(document.activeElement).toBe(retry));
     host.handlers.connectAll = () => run({ clients: [runClient("codex", { state: "working" })] });
@@ -943,7 +945,7 @@ describe("a row that failed", () => {
     const code = await row("claude-code");
     expect(
       await within(code).findByText(
-        "Connected, but Claude Code's own settings file can't be read, so Kepler left it alone.",
+        "Connected, but Claude Code's own settings file can't be read, so Memento left it alone.",
       ),
     ).toBeTruthy();
     await user.click(within(code).getByRole("button", { name: "Open the file" }));
@@ -1023,7 +1025,7 @@ describe("the ⋯ menu", () => {
     await user.click(within(menu).getByRole("menuitem", { name: "Disconnect" }));
     const desktop = await row("claude-desktop");
     const line = await within(desktop).findByText(
-      "Claude Desktop is disconnected. Restart Claude Desktop so it lets go of Kepler.",
+      "Claude Desktop is disconnected. Restart Claude Desktop so it lets go of Memento.",
     );
     expect(called("planConnection")[0]?.params).toEqual({
       client: "claude-desktop",
@@ -1059,7 +1061,7 @@ describe("the ⋯ menu", () => {
     const code = await row("claude-code");
     expect(
       await within(code).findByText(
-        "Kepler can't find Claude Code, so its plugin is still turned on. Show Kepler where Claude Code is to finish.",
+        "Memento can't find Claude Code, so its plugin is still turned on. Show Memento where Claude Code is to finish.",
       ),
     ).toBeTruthy();
     expect(within(code).getByRole("button", { name: "Locate claude.exe…" })).toBeTruthy();
@@ -1082,7 +1084,7 @@ describe("the ⋯ menu", () => {
     await user.click(within(menu).getByRole("menuitem", { name: "Disconnect" }));
     const desktop = await row("claude-desktop");
     expect((await within(desktop).findByRole("alert")).textContent).toContain(
-      "A settings file is in use or protected, so Kepler changed nothing.",
+      "A settings file is in use or protected, so Memento changed nothing.",
     );
     expect(section().textContent).not.toMatch(/EPERM/);
     await user.click(within(desktop).getByRole("button", { name: "Try again" }));
@@ -1097,7 +1099,7 @@ describe("the ⋯ menu", () => {
     host.handlers.connectionStatus = allConnected;
     host.handlers.planConnection = () => ({ ...PLAN, token: "out-1" });
     host.handlers.applyConnection = () => {
-      throw new RpcError("Kepler's back end hasn't answered yet.", "still_running");
+      throw new RpcError("Memento's back end hasn't answered yet.", "still_running");
     };
     const user = userEvent.setup();
     renderSection();
@@ -1107,7 +1109,7 @@ describe("the ⋯ menu", () => {
     const code = await row("claude-code");
     expect(
       await within(code).findByText(
-        "Kepler is still taking itself out of Claude Code. Check again in a moment.",
+        "Memento is still taking itself out of Claude Code. Check again in a moment.",
       ),
     ).toBeTruthy();
     // Nothing else may start: Disconnect on the other row waits.
@@ -1197,7 +1199,7 @@ describe("the ⋯ menu", () => {
     await waitFor(() => expect(store.getSnapshot().status).not.toBeNull());
     connectAndShow(() => {});
     renderSection();
-    await within(await row("claude-code")).findByText("Installing Kepler's plugin…");
+    await within(await row("claude-code")).findByText("Installing Memento's plugin…");
     host.handlers.connectionStatus = desktopOpen;
     await emit(
       done([
@@ -1234,9 +1236,9 @@ describe("What does connecting change?", () => {
         .getAllByRole("listitem")
         .map((li) => li.textContent),
     ).toEqual([
-      "Adds Kepler to Claude Code's tools.",
-      "Adds Kepler to Claude Desktop's tools.",
-      "Adds Kepler's plugin to Claude Code, for its briefing.",
+      "Adds Memento to Claude Code's tools.",
+      "Adds Memento to Claude Desktop's tools.",
+      "Adds Memento's plugin to Claude Code, for its briefing.",
       "Keeps your other tools and settings as they are.",
       "Backs up every file before changing it.",
       "You can disconnect any app here in Settings.",
@@ -1269,7 +1271,7 @@ describe("What does connecting change?", () => {
     const lines = within(dialog)
       .getAllByRole("listitem")
       .map((li) => li.textContent);
-    expect(lines[0]).toBe("Adds Kepler to each app's tools.");
+    expect(lines[0]).toBe("Adds Memento to each app's tools.");
     expect(lines.some((l) => /plugin/.test(l ?? ""))).toBe(false);
     expect(lines).toHaveLength(4);
   });
@@ -1498,7 +1500,7 @@ describe("no Claude app found (CF-39)", () => {
     renderSection();
     // One sentence, no second action in it: the buttons carry Locate and Check again.
     const message = await within(section()).findByText(
-      "Kepler can't find Claude Code or Claude Desktop on this PC.",
+      "Memento can't find Claude Code or Claude Desktop on this PC.",
     );
     expect(message).toBeTruthy();
     expect(within(section()).getAllByText(/can't find/)).toHaveLength(1);
@@ -1535,7 +1537,7 @@ describe("the section itself", () => {
 
 describe("the Claude Desktop paragraph (CF-32)", () => {
   it("is optional and collapsed; Copy works without opening it, and Show the text opens it", async () => {
-    host.handlers.desktopInstructions = () => "I keep my memory in Kepler.";
+    host.handlers.desktopInstructions = () => "I keep my memory in Memento.";
     const writeText = vi.fn(async () => {});
     const user = userEvent.setup();
     // user-event installs its own clipboard on setup; put the spy in after it.
@@ -1550,18 +1552,18 @@ describe("the Claude Desktop paragraph (CF-32)", () => {
     expect(region.textContent).not.toMatch(/\bmust\b|\bneeds? to\b/);
     const toggle = await within(region).findByRole("button", { name: "Show the text" });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(within(region).queryByText("I keep my memory in Kepler.")).toBeNull();
+    expect(within(region).queryByText("I keep my memory in Memento.")).toBeNull();
     await waitFor(() =>
       expect(within(region).getByRole("button", { name: "Copy" }).hasAttribute("disabled")).toBe(
         false,
       ),
     );
     await user.click(within(region).getByRole("button", { name: "Copy" }));
-    expect(writeText).toHaveBeenCalledWith("I keep my memory in Kepler.");
+    expect(writeText).toHaveBeenCalledWith("I keep my memory in Memento.");
     expect(await within(region).findByText("Copied")).toBeTruthy();
     await user.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    expect(within(region).getByText("I keep my memory in Kepler.")).toBeTruthy();
+    expect(within(region).getByText("I keep my memory in Memento.")).toBeTruthy();
   });
 });
 

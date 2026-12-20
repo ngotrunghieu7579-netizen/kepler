@@ -554,7 +554,7 @@ describe("jobStatus: Claude connections", () => {
 
   // Several Desktop configs (MSIX, plain) exist only on Windows.
   it.runIf(process.platform === "win32")(
-    "reads only the newest Claude Desktop config: an older one with Kepler's entry does not count",
+    "reads only the newest Claude Desktop config: an older one with Memento's entry does not count",
     () => {
       const s = freshStore();
       const root = freshDataDir();
@@ -578,7 +578,7 @@ describe("jobStatus: Claude connections", () => {
       const classic = join(env.APPDATA, "Claude", "claude_desktop_config.json");
       const withKepler = { mcpServers: { kepler: { command: "node", args: [keplerJs, "mcp"] } } };
       write(classic, withKepler, 1_000_000);
-      write(msix, { mcpServers: {} }, 2_000_000); // newer, no Kepler: this is the one Desktop reads
+      write(msix, { mcpServers: {} }, 2_000_000); // newer, no Memento: this is the one Desktop reads
       expect(jobStatus(s, { env }).claudeDesktop).toBe("not_connected");
       write(msix, withKepler, 3_000_000);
       expect(jobStatus(s, { env }).claudeDesktop).toBe("connected");
@@ -632,7 +632,7 @@ describe("jobStatus: Claude connections", () => {
       const keplerJs = join(
         freshDataDir(),
         "Programs",
-        "Kepler",
+        "Memento",
         "resources",
         "kepler",
         "kepler.js",

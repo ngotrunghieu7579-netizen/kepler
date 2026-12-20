@@ -31,15 +31,16 @@ export interface HostProblem {
 }
 
 const MESSAGES: Record<HostProblemKind, string> = {
-  unreadable: "Kepler can't open its data file. It may be damaged.",
-  newer: "This data was made by a newer version of Kepler. Install that version to open it.",
-  disk_full: "The disk is full, so Kepler can't open its data. Free some space, then try again.",
+  unreadable: "Memento can't open its data file. It may be damaged.",
+  newer: "This data was made by a newer version of Memento. Install that version to open it.",
+  disk_full: "The disk is full, so Memento can't open its data. Free some space, then try again.",
   locked:
-    "Another program is holding Kepler's data file. Close Claude Desktop and Claude Code, then try again.",
+    "Another program is holding Memento's data file. Close Claude Desktop and Claude Code, then try again.",
   denied:
-    "Windows won't let Kepler open its data file. Check that the data folder isn't read-only, then try again.",
-  failed: "Kepler couldn't open its data file. Try again; if it keeps happening, restore a backup.",
-  crashed: "Kepler's back end stopped while starting, three times in a row.",
+    "Windows won't let Memento open its data file. Check that the data folder isn't read-only, then try again.",
+  failed:
+    "Memento couldn't open its data file. Try again; if it keeps happening, restore a backup.",
+  crashed: "Memento's back end stopped while starting, three times in a row.",
 };
 
 export function hostProblem(kind: HostProblemKind, path: string, detail?: string): HostProblem {
@@ -64,7 +65,7 @@ function strandedProblem(kept: string[], dataDir: string): HostProblem {
     kept.length > 1 ? ` Older copies kept the same way: ${kept.slice(1).join(", ")}.` : "";
   return {
     kind: "failed",
-    message: `Kepler's data file, kepler.db, is missing, and your memories are kept in Kepler's data folder as ${newest}.${also} Quit Kepler, then rename ${newest} to kepler.db, and its -wal and -shm files, if any, the same way (to kepler.db-wal and kepler.db-shm). Then start Kepler again.`,
+    message: `Memento's data file, kepler.db, is missing, and your memories are kept in Memento's data folder as ${newest}.${also} Quit Memento, then rename ${newest} to kepler.db, and its -wal and -shm files, if any, the same way (to kepler.db-wal and kepler.db-shm). Then start Memento again.`,
     path: join(dataDir, newest),
     canRestore: false,
   };

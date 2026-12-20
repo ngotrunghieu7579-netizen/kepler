@@ -90,7 +90,7 @@ function probeKeyring(): string {
   } catch (error) {
     return `failed to load: ${(error as Error).message}`;
   }
-  const entry = new Entry("Kepler (doctor probe)", "probe");
+  const entry = new Entry("Memento (doctor probe)", "probe");
   const value = `probe-${process.pid}-${Date.now()}`;
   try {
     entry.setPassword(value);

@@ -87,13 +87,13 @@ function findMarkdown(dir: string, skipped: ReindexResult["skipped"]): Found[] {
 /** The file's text, or why it is left alone. Null when it went away meanwhile. */
 function readForIndex(file: Found): { content: string } | { why: string } | null {
   try {
-    if (statSync(file.abs).size > MAX_BYTES) return { why: "it is too long for Kepler to keep" };
+    if (statSync(file.abs).size > MAX_BYTES) return { why: "it is too long for Memento to keep" };
   } catch {
     return null;
   }
   const content = readFileIfExists(file.abs);
   if (content === null) return null;
-  if (content.length > MAX_CHARS) return { why: "it is too long for Kepler to keep" };
+  if (content.length > MAX_CHARS) return { why: "it is too long for Memento to keep" };
   return { content };
 }
 
@@ -277,7 +277,7 @@ export function emptyDocRecycle(store: Store, raw: DocProjectInput): { removed: 
       throw Object.assign(
         new KeplerError(
           "in_use",
-          "The documents are gone from Kepler, but some files in the recycle folder couldn't be removed. Try Empty again later.",
+          "The documents are gone from Memento, but some files in the recycle folder couldn't be removed. Try Empty again later.",
         ),
         { cause: error },
       );

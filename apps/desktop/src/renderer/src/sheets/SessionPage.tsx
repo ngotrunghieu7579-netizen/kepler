@@ -376,7 +376,7 @@ function StatusNote({
   } else if (status === "waiting_for_claude") {
     body = {
       title: "Waiting for Claude",
-      text: "Claude Code may be signed out or at its limit. Kepler retries within a few hours. To start now, sign in, then choose Retry in Settings.",
+      text: "Claude Code may be signed out or at its limit. Memento retries within a few hours. To start now, sign in, then choose Retry in Settings.",
       action: (
         <button type="button" className={controls.secondary} onClick={onSettings}>
           Open Settings

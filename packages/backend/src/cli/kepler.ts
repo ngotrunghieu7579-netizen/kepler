@@ -32,11 +32,11 @@ async function moveLegacyData(): Promise<void> {
   const result = await migrateLegacyDataDir({ dataDir });
   if (result.kind === "copy") {
     process.stderr.write(
-      `Kepler copied its data from ${result.from} (${result.memories} memories). The original folder was left as it was.
+      `Memento copied its data from ${result.from} (${result.memories} memories). The original folder was left as it was.
 `,
     );
   } else if (result.kind === "rename") {
-    process.stderr.write(`Kepler renamed its database in ${result.from} (old file name to kepler.db).
+    process.stderr.write(`Memento renamed its database in ${result.from} (old file name to kepler.db).
 `);
   }
 }

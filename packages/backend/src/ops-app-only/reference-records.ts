@@ -45,7 +45,7 @@ async function recordPull(store: Store, a: Row): Promise<"done" | { waitUntil: D
   if (recorded.state !== undefined) return "done";
   if (typeof recorded.repo !== "string" || typeof recorded.number !== "string") return "done";
   const status = await pullStatus(store, { repo: recorded.repo, number: recorded.number });
-  if (status.state === "off") return "done"; // GitHub is off for Kepler: the state stays unchecked
+  if (status.state === "off") return "done"; // GitHub is off for Memento: the state stays unchecked
   if (status.state === "limited" || status.state === "unknown") {
     const age = Date.now() - Date.parse(a.created_at);
     return age >= GIVE_UP_MS ? "done" : { waitUntil: new Date(Date.now() + RETRY_MS) };

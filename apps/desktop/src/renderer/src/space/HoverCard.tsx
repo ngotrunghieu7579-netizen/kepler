@@ -82,7 +82,7 @@ export function HoverCard({
       {sun && (
         <Body
           name="About me"
-          description="What Kepler knows about you, beyond any one project."
+          description="What Memento knows about you, beyond any one project."
           memories={scene.sun.memoryCount}
           sessions={scene.sun.sessionCount}
           lastActive={scene.sun.lastActiveAt}

@@ -1,8 +1,8 @@
 {
   "name": "@kepler/desktop",
-  "productName": "Kepler",
+  "productName": "Memento",
   "description": "One shared, local memory for Claude Code and Claude Desktop.",
-  "author": "Kepler",
+  "author": "Memento",
   "version": "0.1.0-beta.3.2.5",
   "private": true,
   "license": "AGPL-3.0-only",

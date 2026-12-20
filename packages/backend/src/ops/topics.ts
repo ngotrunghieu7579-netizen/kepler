@@ -186,7 +186,7 @@ export function editTopic(store: Store, caller: Caller, raw: EditTopicInput): To
       if (!readConfig(store.dataDir).topics.agentsMayCreate)
         throw new KeplerError(
           "denied",
-          "Only the user names topics. Suggest the name to the user and ask them to create or rename the topic in Kepler, or to allow agents to name topics in Settings; don't change Kepler's settings yourself. Until then, use an existing topic or leave memories loose.",
+          "Only the user names topics. Suggest the name to the user and ask them to create or rename the topic in Memento, or to allow agents to name topics in Settings; don't change Memento's settings yourself. Until then, use an existing topic or leave memories loose.",
         );
     }
     function guardAgentTopic(name: string, ids: Set<string>, sources: Map<string, string>) {

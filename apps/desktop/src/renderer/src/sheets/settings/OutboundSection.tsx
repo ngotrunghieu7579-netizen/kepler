@@ -24,7 +24,7 @@ export function OutboundSection() {
   return (
     <Section
       id="outbound"
-      description="Review when Kepler contacts another service and which data it sends."
+      description="Review when Memento contacts another service and which data it sends."
     >
       <Rows>
         <SettingRow

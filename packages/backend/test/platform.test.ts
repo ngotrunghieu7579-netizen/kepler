@@ -24,7 +24,7 @@ const MAC = { platform: "darwin" as const, home: "/Users/me" };
 
 describe("the app's executable and its resources folder", () => {
   it("Windows: resources beside Kepler.exe", () => {
-    const exe = "C:\\Users\\me\\AppData\\Local\\Programs\\Kepler\\Kepler.exe";
+    const exe = "C:\\Users\\me\\AppData\\Local\\Programs\\Kepler\\Memento.exe";
     expect(resourcesDir("win32", exe)).toBe(
       "C:\\Users\\me\\AppData\\Local\\Programs\\Kepler\\resources",
     );
@@ -37,7 +37,7 @@ describe("the app's executable and its resources folder", () => {
   });
 
   it("macOS: Contents/Resources beside Contents/MacOS", () => {
-    const exe = "/Applications/Kepler.app/Contents/MacOS/Kepler";
+    const exe = "/Applications/Kepler.app/Contents/MacOS/Memento";
     expect(resourcesDir("darwin", exe)).toBe("/Applications/Kepler.app/Contents/Resources");
     expect(
       appExecutableBeside("darwin", "/Applications/Kepler.app/Contents/Resources/kepler/kepler.js"),

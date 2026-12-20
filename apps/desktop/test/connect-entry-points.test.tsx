@@ -185,7 +185,7 @@ describe("the chip's connection message comes from the store (CF-15)", () => {
 
   it("says what is going: the repair, then a run", () => {
     expect(chipMessage(idle, snap({ repairing: true }))).toEqual({
-      text: "Updating Kepler's connection…",
+      text: "Updating Memento's connection…",
       target: "agents",
       busy: true,
     });
@@ -207,7 +207,7 @@ describe("the chip's connection message comes from the store (CF-15)", () => {
         idle,
         snap({ status: outOfDate, repairDeciding: true, repairing: true, busy: true }),
       )?.text,
-    ).toBe("Updating Kepler's connection…");
+    ).toBe("Updating Memento's connection…");
     // Jobs still show meanwhile.
     expect(
       chipMessage({ ...idle, failed: 1 }, snap({ status: outOfDate, repairDeciding: true }))?.text,
@@ -224,7 +224,7 @@ describe("the chip's connection message comes from the store (CF-15)", () => {
     expect(screen.queryByRole("button")).toBeNull();
     await act(async () => finish(null));
     expect(await screen.findByRole("button", { name: "Claude needs reconnecting" })).toBeTruthy();
-    expect(screen.queryByText("Updating Kepler's connection…")).toBeNull();
+    expect(screen.queryByText("Updating Memento's connection…")).toBeNull();
   });
 
   it("a run for Codex alone says Codex, not Claude", () => {

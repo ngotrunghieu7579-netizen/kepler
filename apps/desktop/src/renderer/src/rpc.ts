@@ -75,7 +75,7 @@ export function isStillRunning(error: unknown): boolean {
 }
 
 /** What the window says for an error it has no sentence for. The host logs the details. */
-export const GENERIC_ERROR = "Something went wrong. The details are in Kepler's log.";
+export const GENERIC_ERROR = "Something went wrong. The details are in Memento's log.";
 
 /** Node's and SQLite's own text: an errno code first, or a stack. Never shown to a person. */
 const RAW_TEXT = /^(E[A-Z]{2,}|SQLITE_[A-Z_]+)\b|\berrno\b|\n\s+at /;
@@ -135,7 +135,7 @@ export function createRpcClient({
       // Requests already sent on the old port will never be answered.
       const sent = [...waiting.keys()].filter((id) => !queued.some((q) => q.id === id));
       for (const id of sent) {
-        settle(id)?.reject(new Error("Kepler's back end reconnected; try again."));
+        settle(id)?.reject(new Error("Memento's back end reconnected; try again."));
       }
       const reconnected = port !== null;
       port = newPort;
@@ -155,10 +155,10 @@ export function createRpcClient({
             reject(
               long
                 ? new RpcError(
-                    "Kepler's back end hasn't answered yet. It may still be working.",
+                    "Memento's back end hasn't answered yet. It may still be working.",
                     "still_running",
                   )
-                : new Error("Kepler's back end didn't answer. It may be restarting."),
+                : new Error("Memento's back end didn't answer. It may be restarting."),
             );
           },
           long ? longTimeoutMs : timeoutMs,

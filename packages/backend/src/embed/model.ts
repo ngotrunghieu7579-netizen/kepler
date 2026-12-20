@@ -242,7 +242,7 @@ export function downloadErrorSentence(error: unknown): string {
       text,
     )
   ) {
-    return "Kepler couldn't reach Hugging Face. Check your connection, then try again.";
+    return "Memento couldn't reach Hugging Face. Check your connection, then try again.";
   }
   return `The download didn't finish (${(e?.message ?? String(error)).slice(0, 160)}). Try again.`;
 }

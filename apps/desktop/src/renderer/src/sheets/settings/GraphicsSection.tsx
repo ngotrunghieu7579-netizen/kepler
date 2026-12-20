@@ -114,7 +114,7 @@ export function GraphicsSection() {
           help={
             webgl
               ? undefined
-              : `3D isn't available on ${platformWords().machine}. Kepler shows the List.`
+              : `3D isn't available on ${platformWords().machine}. Memento shows the List.`
           }
         >
           <fieldset className={styles.segmented} aria-label="Graphics quality" disabled={!webgl}>

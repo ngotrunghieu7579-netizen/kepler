@@ -91,7 +91,7 @@ export function createUsagePing(options: UsagePingOptions): { tick: () => Promis
     } catch {
       // A config.json that can't be written: sentDay still holds for this run.
     }
-    appendLog(dataDir, "network.log", `usage count: ${PING_URL} (Kepler ${version}, ${os})`);
+    appendLog(dataDir, "network.log", `usage count: ${PING_URL} (Memento ${version}, ${os})`);
   }
 
   return { tick };

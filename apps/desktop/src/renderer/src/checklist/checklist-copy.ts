@@ -20,7 +20,7 @@ export const CHECKLIST_COPY = {
   /** The card's name, and its heading until everything is done. */
   title: "Get started",
   allDone: "All done",
-  allDoneLine: "Kepler is set up. This card goes away on its own.",
+  allDoneLine: "Memento is set up. This card goes away on its own.",
   count: (n: number, of: number) => `${n} of ${of}`,
   show: "Show the list",
   hide: "Hide the list",

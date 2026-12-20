@@ -53,7 +53,7 @@ function render(root: HTMLElement) {
     <StrictMode>
       {/* Main loads the page with #renderer-gone after the page's process ended (window-guards.ts). */}
       {window.location.hash === `#${RENDERER_GONE_HASH}` ? (
-        <CrashScreen title="Kepler's window stopped, so it was opened again." />
+        <CrashScreen title="Memento's window stopped, so it was opened again." />
       ) : (
         <AppErrorBoundary>
           <QueryClientProvider client={queryClient}>

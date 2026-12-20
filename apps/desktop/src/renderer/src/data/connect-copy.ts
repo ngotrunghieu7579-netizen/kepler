@@ -38,24 +38,24 @@ export const CONNECT_LABELS = {
 
 /** One sentence per error code. The button (FAILURE_ACTIONS) says what to do. */
 export const FAILURE_TEXT: Record<ConnectErrorCode, string> = {
-  claude_not_found: `Kepler can't find Claude Code on ${W.machine}.`,
-  claude_too_old: "This version of Claude Code is too old for Kepler's plugin.",
+  claude_not_found: `Memento can't find Claude Code on ${W.machine}.`,
+  claude_too_old: "This version of Claude Code is too old for Memento's plugin.",
   claude_failed: "Claude Code couldn't finish the change.",
   claude_timeout: "Claude Code took too long to answer.",
-  config_invalid: "A settings file can't be read, so Kepler changed nothing.",
-  config_locked: "A settings file is in use or protected, so Kepler changed nothing.",
-  config_changed: "A settings file changed while Kepler was working, so Kepler changed nothing.",
-  plan_expired: "Kepler restarted before it could make the change.",
+  config_invalid: "A settings file can't be read, so Memento changed nothing.",
+  config_locked: "A settings file is in use or protected, so Memento changed nothing.",
+  config_changed: "A settings file changed while Memento was working, so Memento changed nothing.",
+  plan_expired: "Memento restarted before it could make the change.",
   desktop_not_found: `Claude Desktop isn't on ${W.machine}.`,
   desktop_first_start: "Open Claude Desktop once so it can set itself up, then check again.",
-  program_missing: "Part of Kepler that this agent needs is missing.",
-  verify_failed: "Kepler was added, but it didn't answer properly when checked.",
-  verify_timeout: "Kepler was added, but it didn't answer in time when checked.",
-  plugin_missing: "Claude Code doesn't have Kepler's plugin turned on.",
-  dev_build: "This development copy of Kepler can't connect your agents.",
-  no_runtime: "Kepler can't find the program it runs with. Reinstall Kepler.",
+  program_missing: "Part of Memento that this agent needs is missing.",
+  verify_failed: "Memento was added, but it didn't answer properly when checked.",
+  verify_timeout: "Memento was added, but it didn't answer in time when checked.",
+  plugin_missing: "Claude Code doesn't have Memento's plugin turned on.",
+  dev_build: "This development copy of Memento can't connect your agents.",
+  no_runtime: "Memento can't find the program it runs with. Reinstall Memento.",
   // Shown under any row (Codex's too) and for a Disconnect: it names no app.
-  unknown: "Something went wrong, so Kepler couldn't finish the change.",
+  unknown: "Something went wrong, so Memento couldn't finish the change.",
 };
 
 /** The back end's one action for each code (connect/errors.ts CONNECT_ACTIONS; the test keeps them equal). */
@@ -145,9 +145,9 @@ export function failureButton(failure: ConnectFailureInfo): ConnectButton | null
 export const WARNING_TEXT: Record<ConnectWarning, string> = {
   git_bash_missing: "Connected, but briefings and session capture need Git for Windows.",
   settings_unreadable:
-    "Connected, but Claude Code's own settings file can't be read, so Kepler left it alone.",
+    "Connected, but Claude Code's own settings file can't be read, so Memento left it alone.",
   app_not_installed:
-    "Connected, but Kepler is running from the disk image. Move Kepler to Applications, open it from there and connect again, or your agents lose it after a restart.",
+    "Connected, but Memento is running from the disk image. Move Memento to Applications, open it from there and connect again, or your agents lose it after a restart.",
 };
 
 export function warningText(code: ConnectWarning): string {
@@ -180,10 +180,10 @@ export const STEP_TEXT: Record<"waiting" | "plan" | ConnectStep, (name: string) 
   waiting: (name) => `${name} is next.`,
   plan: (name) => `Reading ${name}'s settings…`,
   write_config: (name) => `Updating ${name}'s settings…`,
-  remove_old: () => "Removing Kepler's old entries…",
-  install_plugin: () => "Installing Kepler's plugin…",
-  remove_plugin: () => "Removing Kepler's plugin…",
-  verify: (name) => `Checking that ${name} can reach Kepler…`,
+  remove_old: () => "Removing Memento's old entries…",
+  install_plugin: () => "Installing Memento's plugin…",
+  remove_plugin: () => "Removing Memento's plugin…",
+  verify: (name) => `Checking that ${name} can reach Memento…`,
 };
 
 /** What is left for the person after a client connected. */
@@ -216,11 +216,11 @@ export const RESTART_LABELS = {
 export const RESTART_TEXT: Record<"restarted" | "unknown" | RestartReason, string> = {
   restarted: "Claude Desktop restarted and can use your memory.",
   // The call failed or ran out of time: Kepler doesn't know.
-  unknown: "Kepler couldn't tell whether Claude Desktop restarted.",
+  unknown: "Memento couldn't tell whether Claude Desktop restarted.",
   not_running: "Claude Desktop isn't running, so it picks up the change the next time it starts.",
   // One sentence each, at most one thing to do. Restarting it by hand is the one step left.
-  refused: "This copy of Kepler can't restart Claude Desktop, so restart it yourself.",
-  cant_start: "Kepler can't tell how to start this Claude Desktop again, so restart it yourself.",
+  refused: "This copy of Memento can't restart Claude Desktop, so restart it yourself.",
+  cant_start: "Memento can't tell how to start this Claude Desktop again, so restart it yourself.",
   not_closed: "Claude Desktop didn't close, so restart it yourself.",
   not_back: "Claude Desktop closed but didn't open again, so open it yourself.",
 };
@@ -235,18 +235,18 @@ export function restartText(result: RestartResult): string {
 
 /** Disconnecting one client, as it ended (CF-25: never "disconnected" while something is left). */
 export const DISCONNECT_TEXT = {
-  working: (name: string) => `Taking Kepler out of ${name}…`,
+  working: (name: string) => `Taking Memento out of ${name}…`,
   done: (name: string) =>
     name === CLIENT_NAMES["claude-desktop"]
-      ? "Claude Desktop is disconnected. Restart Claude Desktop so it lets go of Kepler."
-      : `${name} is disconnected. Sessions you start from now on don't use Kepler.`,
-  nothing: (name: string) => `${name} had nothing of Kepler's.`,
+      ? "Claude Desktop is disconnected. Restart Claude Desktop so it lets go of Memento."
+      : `${name} is disconnected. Sessions you start from now on don't use Memento.`,
+  nothing: (name: string) => `${name} had nothing of Memento's.`,
   // Past the time limit: the host may still be at it. The one button is Check again.
   stillRunning: (name: string) =>
-    `Kepler is still taking itself out of ${name}. Check again in a moment.`,
+    `Memento is still taking itself out of ${name}. Check again in a moment.`,
   // `claude` wasn't found, so Claude Code still has Kepler's plugin installed and turned on.
   left: () =>
-    "Kepler can't find Claude Code, so its plugin is still turned on. Show Kepler where Claude Code is to finish.",
+    "Memento can't find Claude Code, so its plugin is still turned on. Show Memento where Claude Code is to finish.",
 } as const;
 
 /** "Claude Code, Codex and Zed": names in a sentence, the last one after "and". */
@@ -272,7 +272,7 @@ export function gainText(client: ConnectClient): string {
 
 /** Connected agents' own lines (Settings, and the same list in first run): the lead, the rows and the notes under them. */
 export const SECTION_TEXT = {
-  lead: "Give your coding agents one shared memory. Kepler backs up every file it changes, and you can disconnect any agent at any time.",
+  lead: "Give your coding agents one shared memory. Memento backs up every file it changes, and you can disconnect any agent at any time.",
   allConnected: `Every agent on ${W.machine} shares your memory. A new Claude Code session starts with a briefing and is summarized when it ends; the others can read and save your memory.`,
   // Claude Code connected but its briefings wait for Git for Windows (its row says so).
   allConnectedShort: `Every agent on ${W.machine} shares your memory.`,
@@ -300,13 +300,13 @@ export const SECTION_TEXT = {
   absentFold: (names: string, many?: boolean) =>
     `${names} ${many ? "aren't" : "isn't"} on ${W.machine}`,
   /** After something was written: Kepler's own copy, never a path. */
-  backedUp: "Kepler backed up the files it changed.",
+  backedUp: "Memento backed up the files it changed.",
   // Claude Code isn't found: one message, whether or not Claude Desktop is (CF-39).
-  codeMissing: `Kepler can't find Claude Code on ${W.machine}. If it's installed, show Kepler where its program is.`,
+  codeMissing: `Memento can't find Claude Code on ${W.machine}. If it's installed, show Memento where its program is.`,
   /** Claude Code's row when its folder is here but its program isn't: said once, in the row. */
   programNotFound: "Claude Code's program wasn't found.",
   // One sentence and no action in it: its buttons are Locate claude.exe (claude on a Mac)… and Check again.
-  noneFound: `Kepler can't find Claude Code or Claude Desktop on ${W.machine}.`,
+  noneFound: `Memento can't find Claude Code or Claude Desktop on ${W.machine}.`,
   /** The banner when a run connected something: the names, then what to do next. */
   joined: (names: string, many?: boolean) => `${names} ${many ? "are" : "is"} connected`,
   joinedNext: "Start a new session in each one to use your memory.",
@@ -316,10 +316,10 @@ export const SECTION_TEXT = {
 export const EXPLAIN_TEXT = {
   open: "What does connecting change?",
   title: "What connecting changes",
-  addsTo: (name: string) => `Adds Kepler to ${name}'s tools.`,
+  addsTo: (name: string) => `Adds Memento to ${name}'s tools.`,
   // Past three agents the list would be longer than the answer.
-  addsToEach: "Adds Kepler to each app's tools.",
-  plugin: "Adds Kepler's plugin to Claude Code, for its briefing.",
+  addsToEach: "Adds Memento to each app's tools.",
+  plugin: "Adds Memento's plugin to Claude Code, for its briefing.",
   keeps: "Keeps your other tools and settings as they are.",
   backsUp: "Backs up every file before changing it.",
   undo: "You can disconnect any app here in Settings.",
@@ -330,8 +330,8 @@ export const EXPLAIN_TEXT = {
 /** The status lines above the clients. */
 export const STATUS_TEXT = {
   checking: "Checking your agents…",
-  failed: "Kepler couldn't check your agents.",
-  repairing: "Updating Kepler's connection…",
+  failed: "Memento couldn't check your agents.",
+  repairing: "Updating Memento's connection…",
   checkAgain: "Check again",
   tryAgain: "Try again",
 } as const;

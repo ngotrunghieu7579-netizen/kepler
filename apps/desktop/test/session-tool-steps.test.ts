@@ -46,7 +46,7 @@ describe("tool steps", () => {
       "→ mcp__plugin_kepler_kepler__memory_save(x)",
     ]);
     expect(stepsSentence(steps)).toBe(
-      "Read 2 files, searched once, ran 1 command and saved a memory to Kepler",
+      "Read 2 files, searched once, ran 1 command and saved a memory to Memento",
     );
     expect(stepsSentence(parseSteps(["→ Grep(a)", "→ Grep(b)"]))).toBe("Searched twice");
     expect(stepsSentence(parseSteps(["→ Frobnicate(a)"]))).toBe("Used Frobnicate once");

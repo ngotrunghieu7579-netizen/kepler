@@ -10,6 +10,7 @@ import {
   SearchIcon,
   SettingsIcon,
 } from "../components/icons";
+import { Logo } from "../components/Logo";
 import { useReviewCounts } from "../data/queries";
 import { NEW_PROJECT, useAppState } from "../state/app-state";
 import { stepBack } from "./back-steps";
@@ -42,12 +43,13 @@ export function SidebarTools() {
         </button>
       )}
       <ActionMenu
-        name="Workspace"
+        name="Memento workspace"
         align="start"
         className={styles.workspaceName}
         icon={
           <>
-            <span>Workspace</span>
+            <Logo />
+            <span>Memento</span>
             <ChevronIcon />
           </>
         }

@@ -39,17 +39,29 @@ it("reserves colour for identity, actions and named states", () => {
   expect(css).toContain("--brand-claude: #d97757;");
   expect(css).toContain("--ramp-sage-icon: #61a34f;");
   expect(css).toContain("--dev-merged: #bc99fa;");
-  const neutral = css.replace(
-    /--(?:brand-[\w-]+|ramp-[\w-]+-icon|dev-(?:positive|negative|merged)|accent(?:-strong|-line|-tint)?|primary(?:-hover)?|danger(?:-hover)?|workflow-(?:active|complete)|success|conflict-attention|failure(?:-text|-line|-fill)?):[^;]+;/g,
-    "",
-  );
-  for (const [literal, hex, rgb] of neutral.matchAll(/#([a-f\d]{6})\b|rgba?\(([^)]+)\)/gi)) {
-    const channels = hex
-      ? hex.match(/../g)
-      : rgb
-          ?.split(",")
-          .slice(0, 3)
-          .map((v) => v.trim());
-    expect(new Set(channels).size, literal).toBe(1);
+  const [dark, light] = css.split(':root[data-theme="light"]');
+  expect(light).toBeTruthy();
+  for (const [theme, section] of [
+    ["dark", dark],
+    ["light", light],
+  ] as const) {
+    const neutral = (section ?? "").replace(
+      /--(?:brand-[\w-]+|ramp-[\w-]+-icon|dev-(?:positive|negative|merged)|accent(?:-strong|-line|-tint)?|primary(?:-hover)?|danger(?:-hover)?|workflow-(?:active|complete)|success(?:-tint)?|mark|conflict-(?:attention|outline|surface)|failure(?:-text|-line|-fill|-tint)?):[^;]+;/g,
+      "",
+    );
+    for (const [literal, hex, rgb] of neutral.matchAll(/#([a-f\d]{6})\b|rgba?\(([^)]+)\)/gi)) {
+      const channels = hex
+        ? hex.match(/../g)
+        : rgb
+            ?.split(",")
+            .slice(0, 3)
+            .map((v) => v.trim());
+      const values = (channels ?? []).map((v) => Number.parseInt(v, hex ? 16 : 10));
+      expect(values, literal).toHaveLength(3);
+      // Light surfaces and text use cool greys. Dark neutrals remain strictly achromatic.
+      expect(Math.max(...values) - Math.min(...values), literal).toBeLessThanOrEqual(
+        theme === "light" ? 10 : 0,
+      );
+    }
   }
 });

@@ -29,7 +29,7 @@ export function SummariesSection() {
   return (
     <Section
       id="summaries"
-      description="Kepler uses Claude Code on your subscription to summarize sessions in the background."
+      description="Memento uses Claude Code on your subscription to summarize sessions in the background."
     >
       <Rows>
         <SettingRow title="Model" titleFor={modelId} help={SUMMARIES_COPY.modelHint}>
@@ -85,7 +85,7 @@ export function SummariesSection() {
       <ErrorText error={setModel.error ?? retry.error} />
       <ReadError what="the summary settings" queries={[model, status]} />
 
-      <MoreOptions help="Choose where Kepler looks for Claude Code.">
+      <MoreOptions help="Choose where Memento looks for Claude Code.">
         <SettingRow title={SUMMARIES_COPY.locateTitle}>
           <button type="button" className={controls.secondary} onClick={locate}>
             {SUMMARIES_COPY.locateButton}

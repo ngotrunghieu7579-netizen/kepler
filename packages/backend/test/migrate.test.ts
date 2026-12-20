@@ -124,7 +124,7 @@ describe("migrations", () => {
     expect(store.readOnly).toBe(true);
     expect(store.db.prepare("select count(*) as n from memory").get()).toEqual({ n: 0 });
     expect(() => writeTx(store, () => store.db.exec(insertMemory))).toThrow(NewerSchemaError);
-    expect(() => writeTx(store, () => store.db.exec(insertMemory))).toThrow(/Kepler was updated/);
+    expect(() => writeTx(store, () => store.db.exec(insertMemory))).toThrow(/Memento was updated/);
     store.close();
   });
 
@@ -148,7 +148,7 @@ describe("migrations", () => {
       /being updated or restored/,
     );
     expect(() => writeTx(store, () => store.db.exec(insertMemory))).not.toThrow(
-      /Kepler was updated/,
+      /Memento was updated/,
     );
     store.close();
   });

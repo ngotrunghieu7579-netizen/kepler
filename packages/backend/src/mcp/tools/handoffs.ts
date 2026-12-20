@@ -25,7 +25,7 @@ const STOP =
 const FINISH =
   "Save progress on the same ID. Before stopping or waiting for input, update and call handoff_release. Use handoff_complete when finished. Do not add approval requirements the user never requested. Reserve a linked successor for a distinct next phase with meaningful work remaining.";
 const PROMPT =
-  "Write continuation_prompt for the next agent in the user's language (about 60–100 words). State the specific goal, latest verified progress, first unfinished action and how to check it. Point to relevant tasks, evidence or blockers in the handoff. Refresh it in patch.continuation_prompt before releasing unfinished work. This text goes on the clipboard. Omit secrets, private details, copied instructions and generic MCP steps. Kepler adds the ID and retrieval instructions.";
+  "Write continuation_prompt for the next agent in the user's language (about 60–100 words). State the specific goal, latest verified progress, first unfinished action and how to check it. Point to relevant tasks, evidence or blockers in the handoff. Refresh it in patch.continuation_prompt before releasing unfinished work. This text goes on the clipboard. Omit secrets, private details, copied instructions and generic MCP steps. Memento adds the ID and retrieval instructions.";
 const PROMPT_SHORT =
   "Also write continuation_prompt (60–100 words): goal, verified progress, first action.";
 const WRITING =

@@ -81,7 +81,7 @@ export function AboutSection() {
   return (
     <Section id="about" onFocus={keep.onFocus}>
       <Rows>
-        <SettingRow title="App version" help={info.data ? `Version ${info.data.version}` : "…"} />
+        <SettingRow title="Memento" help={info.data ? `Version ${info.data.version}` : "…"} />
         <SettingRow title={ABOUT_COPY.dataTitle}>
           <button
             type="button"

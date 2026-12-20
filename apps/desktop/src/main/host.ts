@@ -119,7 +119,7 @@ export function superviseHost(
     // Up: it said ready, or it is in recovery mode. An exit after that is not a failed start.
     let up = false;
     const proc = utilityProcess.fork(entry, [], {
-      serviceName: "Kepler back end",
+      serviceName: "Memento back end",
       stdio: "pipe",
       env: hostEnv(process.env, dataDir, app.isPackaged, process.execPath),
     });
@@ -170,7 +170,7 @@ export function superviseHost(
           status: "failed",
           problem: {
             kind: "crashed",
-            message: "Kepler's back end stopped while starting, three times in a row.",
+            message: "Memento's back end stopped while starting, three times in a row.",
             path: dataDir,
             detail: lastError || `exit code ${code}`,
             canRestore: false,

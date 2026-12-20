@@ -76,9 +76,9 @@ function assertOnlyKeplers(dir: string): void {
   if (foreign.length === 0) return;
   const shown = foreign.slice(0, 3).join(", ") + (foreign.length > 3 ? ", …" : "");
   throw new NotKeplersFolderError(
-    `Kepler keeps its data in ${dir}, but that folder already holds files that aren't Kepler's (${shown}). ` +
-      "Kepler won't move or change them. Move or rename that folder (a project folder called kepler, for example), " +
-      "then start Kepler again. Your Loom data is untouched.",
+    `Memento keeps its data in ${dir}, but that folder already holds files that aren't Memento's (${shown}). ` +
+      "Memento won't move or change them. Move or rename that folder (a project folder called kepler, for example), " +
+      "then start Memento again. Your Loom data is untouched.",
   );
 }
 
@@ -117,8 +117,8 @@ export function assertNoPendingLegacy(options: LegacyOptions): void {
   if (!pending) return;
   const where = pending.kind === "copy" ? pending.from : pending.dir;
   throw new Error(
-    `Kepler has not moved your data yet: it is still in ${where} (loom.db). ` +
-      "Start the Kepler app once, or run `kepler migrate-data`. Nothing was changed.",
+    `Memento has not moved your data yet: it is still in ${where} (loom.db). ` +
+      "Start the Memento app once, or run `kepler migrate-data`. Nothing was changed.",
   );
 }
 
@@ -292,8 +292,8 @@ export async function migrateLegacyDataDir(
     const reason = (error as Error).message;
     const from = pending.kind === "copy" ? pending.from : pending.dir;
     throw new Error(
-      `Kepler could not move its data from ${from}: ${reason}. ` +
-        "Your original data is untouched. Close Claude Desktop, Claude Code and Codex, then start Kepler again.",
+      `Memento could not move its data from ${from}: ${reason}. ` +
+        "Your original data is untouched. Close Claude Desktop, Claude Code and Codex, then start Memento again.",
     );
   }
 }

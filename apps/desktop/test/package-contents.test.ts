@@ -6,7 +6,7 @@
 // - Opt-in, KEPLER_PACKAGE_TEST=1 (`pnpm --filter @kepler/desktop check:package`; `pnpm dist` runs it
 //   before it makes the installer): builds everything first (`pnpm build`, then `pack:dir`), so it
 //   can never pass on a stale build, then checks the unpacked build this machine makes
-//   (release/win-unpacked on Windows, release/mac-arm64/Kepler.app on a Mac): kepler.js beside
+//   (release/win-unpacked on Windows, release/mac-arm64/Memento.app on a Mac): kepler.js beside
 //   host.js, this platform's native binaries, no proprietary font in the folders or inside app.asar
 //   (by extension, and by name and content hash against fonts/ or KEPLER_FONTS_DIR), `kepler doctor`
 //   under the app's own executable, the update feed (app-update.yml) with electron-updater bundled,
@@ -107,11 +107,11 @@ describe("what the installer is made from (always checked)", () => {
       join(desktop, "scripts", "after-pack.cjs"),
     ) as { resourcesDirOf: (platform: string, appOutDir: string, name: string) => string };
     const slash = (p: string) => p.replaceAll("\\", "/");
-    expect(slash(resourcesDirOf("darwin", "/r/mac-arm64", "Kepler"))).toBe(
-      resourcesDir("darwin", "/r/mac-arm64/Kepler.app/Contents/MacOS/Kepler"),
+    expect(slash(resourcesDirOf("darwin", "/r/mac-arm64", "Memento"))).toBe(
+      resourcesDir("darwin", "/r/mac-arm64/Memento.app/Contents/MacOS/Memento"),
     );
-    expect(slash(resourcesDirOf("win32", "/r/win-unpacked", "Kepler"))).toBe(
-      slash(resourcesDir("win32", "/r/win-unpacked/Kepler.exe")),
+    expect(slash(resourcesDirOf("win32", "/r/win-unpacked", "Memento"))).toBe(
+      slash(resourcesDir("win32", "/r/win-unpacked/Memento.exe")),
     );
   });
 
@@ -125,25 +125,29 @@ describe("what the installer is made from (always checked)", () => {
     ]);
     // electron-builder's own placeholders, not template strings.
     const v = (name: string) => `$\{${name}}`;
-    expect(mac).toContain(`artifactName: Kepler-${v("version")}-mac-${v("arch")}.${v("ext")}`);
-    expect(config).toContain(`artifactName: Kepler-Setup-${v("version")}.${v("ext")}`);
+    expect(mac).toContain(`artifactName: Memento-${v("version")}-mac-${v("arch")}.${v("ext")}`);
+    expect(config).toContain(`artifactName: Memento-Setup-${v("version")}.${v("ext")}`);
     const pkg = JSON.parse(read("package.json"));
     // The Windows installer is still made from the checked folder; the Mac build is not prepackaged.
     expect(pkg.scripts.dist).toContain("--prepackaged release/win-unpacked");
     expect(pkg.scripts["dist:mac"]).not.toContain("--prepackaged");
   });
 
-  it("keeps the install folder fixed, so Claude's configs still point at Kepler.exe and kepler.js after an update", () => {
-    // Per user (%LOCALAPPDATA%\Programs\Kepler), no choice of folder, no elevation: an update reuses
+  it("keeps the install folder fixed, so Claude's configs still point at Memento.exe and kepler.js after an update", () => {
+    // Per user (%LOCALAPPDATA%\Programs\Memento), no choice of folder, no elevation: an update reuses
     // the registered InstallLocation, so the paths connect wrote stay valid.
     expect(config).toMatch(/^\s+perMachine: false$/m);
     expect(config).toMatch(/^\s+allowToChangeInstallationDirectory: false$/m);
     expect(config).toMatch(/^\s+allowElevation: false$/m);
-    expect(config).toMatch(/^productName: Kepler$/m);
+    expect(config).toMatch(/^productName: Memento$/m);
+    expect(config).toMatch(/^appId: app\.kepler\.desktop$/m);
+    const script = readFileSync(join(desktop, "build", "installer.nsh"), "utf8");
+    expect(script).toContain('CreateHardLinkW(w "$INSTDIR\\Kepler.exe", w "$INSTDIR\\Memento.exe"');
+    expect(script).toContain('StrCpy $R9 "$PROFILE\\Kepler"');
     expect(config).toMatch(/^appId: app\.kepler\.desktop$/m);
   });
 
-  it("keeps an install and an update quick: few files, and an update that ends Kepler's processes and shows only its progress", () => {
+  it("keeps an install and an update quick: few files, and an update that ends Memento's processes and shows only its progress", () => {
     // Every file is unpacked, copied and scanned one by one: the count is what makes an update slow.
     expect(config).toMatch(/^electronLanguages:\n {2}- en-US\n/m);
     const stage = read("scripts", "stage-backend.mjs");
@@ -154,13 +158,13 @@ describe("what the installer is made from (always checked)", () => {
     // running would serve the old code); by hand it asks instead.
     expect(nsh).toMatch(/\$\{If\} \$\{Silent\}\n\s+\$\{OrIf\} \$\{isUpdated\}/);
     expect(nsh).toContain("Stop-Process -Force");
-    // The installer is 32-bit: its own $SYSDIR PowerShell can't read a 64-bit Kepler.exe's path
+    // The installer is 32-bit: its own $SYSDIR PowerShell can't read a 64-bit Memento.exe's path
     // and saw nothing (found 2026-12-17), so the check runs the 64-bit one through Sysnative.
     expect(nsh).toContain("$WINDIR\\Sysnative\\WindowsPowerShell\\v1.0\\powershell.exe");
     expect(nsh).not.toMatch(/nsExec::ExecToStack `"\$SYSDIR/);
     // The progress window stays in front: it opened behind other windows.
     expect(nsh).toContain("!define MUI_CUSTOMFUNCTION_GUIINIT keplerGuiInit");
-    // The Finish page skips itself on an update and opens Kepler again.
+    // The Finish page skips itself on an update and opens Memento again.
     // No page waits for a click on an update: not "who is this for", not Finish.
     expect(nsh).toContain("!macro customInstallMode");
     expect(nsh).toContain("!macro customFinishPage");
@@ -222,10 +226,10 @@ const LAYOUT = MAC
         desktop,
         "release",
         `mac-${process.arch}`,
-        "Kepler.app",
+        "Memento.app",
         "Contents",
         "MacOS",
-        "Kepler",
+        "Memento",
       ),
       natives: [
         `better-sqlite3/prebuilds/darwin-${process.arch}.node`,
@@ -237,7 +241,7 @@ const LAYOUT = MAC
     }
   : {
       unpacked: join(desktop, "release", "win-unpacked"),
-      exe: join(desktop, "release", "win-unpacked", "Kepler.exe"),
+      exe: join(desktop, "release", "win-unpacked", "Memento.exe"),
       natives: [
         "better-sqlite3/prebuilds/win32-x64.node",
         "sqlite-vec-windows-x64/vec0.dll",
@@ -363,7 +367,7 @@ describe.runIf(process.env.KEPLER_PACKAGE_TEST === "1")(
     it.runIf(MAC)(
       "is signed ad hoc, and the signature covers the back end staged before signing",
       () => {
-        const app = join(unpacked, "Kepler.app");
+        const app = join(unpacked, "Memento.app");
         const verify = spawnSync("codesign", ["--verify", "--deep", "--strict", app], {
           encoding: "utf8",
         });

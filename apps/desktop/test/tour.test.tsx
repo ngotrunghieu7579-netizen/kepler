@@ -258,7 +258,7 @@ describe("the tour", () => {
   });
 
   it("points at the first planet instead when there is a project", async () => {
-    host.planets = [{ projectId: "p1", name: "Kepler website", x: 4, z: 0, radius: 0.3 }];
+    host.planets = [{ projectId: "p1", name: "Memento website", x: 4, z: 0, radius: 0.3 }];
     const user = userEvent.setup();
     renderApp();
     await user.click(screen.getByRole("button", { name: "Start here" }));

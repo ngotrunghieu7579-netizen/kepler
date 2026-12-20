@@ -16,7 +16,7 @@ const DENIED = [
 const IN_USE = ["EBUSY", "ETXTBSY", "SQLITE_BUSY", "SQLITE_LOCKED"];
 const MISSING = ["ENOENT", "ENOTDIR"];
 
-export const GENERIC_ERROR = "Something went wrong. The details are in Kepler's log.";
+export const GENERIC_ERROR = "Something went wrong. The details are in Memento's log.";
 
 /** The error's code, matched with SQLite's extended codes (SQLITE_BUSY_SNAPSHOT is SQLITE_BUSY). */
 function codeIn(error: unknown, codes: string[]): boolean {
@@ -48,23 +48,23 @@ export function plainError(error: unknown, place?: string): KeplerError {
     return new KeplerError(
       "denied",
       place
-        ? `Windows won't let Kepler write to ${place}. Choose another folder, or check that this one isn't read-only.`
-        : "Windows refused Kepler access to a file it needed. Try again; the details are in Kepler's log.",
+        ? `Windows won't let Memento write to ${place}. Choose another folder, or check that this one isn't read-only.`
+        : "Windows refused Memento access to a file it needed. Try again; the details are in Memento's log.",
     );
   if (codeIn(error, IN_USE))
     return new KeplerError(
       "in_use",
       place
         ? `A file in ${place} is in use by another program. Close it, then try again.`
-        : "A file Kepler needed is in use by another program. Try again in a moment.",
+        : "A file Memento needed is in use by another program. Try again in a moment.",
     );
   // Not `not_found`: the window reads that as "this record is gone" or "plan again".
   if (codeIn(error, MISSING))
     return new KeplerError(
       "failed",
       place
-        ? `Kepler can't find ${place}. Choose another folder.`
-        : "A file Kepler needed is missing. Try again; the details are in Kepler's log.",
+        ? `Memento can't find ${place}. Choose another folder.`
+        : "A file Memento needed is missing. Try again; the details are in Memento's log.",
     );
   if (codeIn(error, ["EEXIST"]))
     return new KeplerError("conflict", "A file with that name is already there. Try again.");

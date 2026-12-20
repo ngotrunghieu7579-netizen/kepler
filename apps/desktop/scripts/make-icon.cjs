@@ -1,5 +1,5 @@
-// Renders the app icon from build/icon.svg (and build/icon-small.svg for 24 px and below) into
-// build/icon.ico (Windows: the installer, Kepler.exe and the taskbar) and build/icon.png (the
+// Renders the app icon from build/icon.svg (and build/icon-small.svg for 32 px and below) into
+// build/icon.ico (Windows: the installer, Memento.exe and the taskbar) and build/icon.png (the
 // window icon). Run with Electron, so no extra image library is needed:
 //   pnpm --filter @kepler/desktop icon
 // Each size is drawn from the vector at that size, never scaled down from a big bitmap.
@@ -8,9 +8,9 @@ const { join } = require("node:path");
 const { app, BrowserWindow } = require("electron");
 
 const build = join(__dirname, "..", "build");
-const ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256];
-const SMALL_MAX = 24;
-const PNG_SIZE = 512;
+const ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256];
+const SMALL_MAX = 32;
+const PNG_SIZE = 1024;
 
 /** One PNG of the SVG at `size` px, drawn on a canvas in a hidden window. */
 async function render(win, svg, size) {

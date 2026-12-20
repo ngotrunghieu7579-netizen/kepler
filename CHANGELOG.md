@@ -1,6 +1,6 @@
 # Changelog
 
-What changed in each release of Kepler, newest first. Changes that are merged but not released yet
+What changed in each release of Memento, newest first. Changes that are merged but not released yet
 wait under **Unreleased**; when you make a release, give that section the new version and date.
 Sort each release under `### New`, `### Changed` and `### Fixed` (also `### Removed`, `### Known
 issues`): the release workflow copies the section into the GitHub release, and the website turns
@@ -34,6 +34,8 @@ those headings into coloured tags. A tag with no section here makes no release.
   through `memory_trace` and `session_get`.
 
 ### Changed
+
+- Kepler is now Memento, with a new Graphite desktop icon. Existing memories and settings stay in the same folder.
 
 - **Smoother navigation.** Selection highlights follow rapid arrow presses. Search, Settings,
   and the memory editor open with the same motion from shortcuts and clicks. Kepler respects
