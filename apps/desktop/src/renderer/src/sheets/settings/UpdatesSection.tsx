@@ -24,7 +24,7 @@ import styles from "./settings.module.css";
 import { UPDATES_COPY } from "./settings-copy";
 import { useAppInfo } from "./useAppInfo";
 
-const releases = "https://github.com/ngotrunghieu7579-netizen/kepler/releases";
+const releases = "https://github.com/ngotrunghieu7579-netizen/memento/releases";
 
 export function UpdatesSection() {
   const { snapshot, check, restart, download } = useUpdates();

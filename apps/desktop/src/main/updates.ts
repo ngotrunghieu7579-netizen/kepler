@@ -22,7 +22,7 @@ import {
 import type { HostSupervisor } from "./host";
 import { appendLog } from "./network-log";
 
-const FEED = "github.com/ngotrunghieu7579-netizen/kepler releases";
+const FEED = "github.com/ngotrunghieu7579-netizen/memento releases";
 
 /**
  * Registers the update IPC and, in the installed app, starts checking. In a development build the
@@ -92,6 +92,9 @@ export function startUpdates(
     updater.autoInstallOnAppQuit = false;
     updater.autoRunAppAfterInstall = true;
     updater.allowPrerelease = allowsPrerelease(app.getVersion());
+    // The first Memento tag uses a hyphen. Otherwise electron-updater pins it to
+    // a custom "beta-1" channel and skips subsequent standard betas and stable releases.
+    if (app.getVersion() === "0.1.0-beta-1") updater.channel = "beta";
     updater.allowDowngrade = false;
     updater.logger = {
       info: (m: unknown) => log(`info ${String(m)}`),
@@ -113,6 +116,15 @@ export function startUpdates(
       apply({ type: "downloaded", version: info.version });
     });
     updater.on("error", (error, message) => {
+      // Until the next standard release, the feed can contain only our custom tag.
+      if (
+        app.getVersion() === "0.1.0-beta-1" &&
+        status() === "checking" &&
+        (error as NodeJS.ErrnoException).code === "ERR_UPDATER_NO_PUBLISHED_VERSIONS"
+      ) {
+        apply({ type: "not-available", at: new Date().toISOString() });
+        return;
+      }
       const raw = `${message ?? ""}\n${error?.stack ?? error?.message ?? String(error)}`.trim();
       // electron-updater's logger has already written the whole error; add only what Settings shows.
       log(`shown as: ${friendlyError(raw)}`);

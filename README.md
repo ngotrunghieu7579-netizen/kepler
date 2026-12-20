@@ -3,7 +3,7 @@
   <h1>Memento</h1>
   <p><strong>One local memory for your coding agents.</strong></p>
   <p>Keep project decisions, supporting evidence and unfinished work available across sessions.</p>
-  <p><a href="https://github.com/ngotrunghieu7579-netizen/kepler/releases">GitHub Releases</a> · <a href="#get-started">Get started</a> · <a href="#supported-agents">Supported agents</a> · <a href="docs/development.md">Build from source</a></p>
+  <p><a href="https://github.com/ngotrunghieu7579-netizen/memento/releases">GitHub Releases</a> · <a href="#get-started">Get started</a> · <a href="#supported-agents">Supported agents</a> · <a href="docs/development.md">Build from source</a></p>
 </div>
 
 ![Memento in dark mode showing three projects, seven days of activity and the latest sessions](docs/images/memento-projects.png)
@@ -12,12 +12,12 @@ Suppose you chose SQLite last week. Today a different agent suggests adding a da
 
 Memento is a Windows desktop app and a local [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) server. The app and your connected agents read and write the same library. You can inspect what was saved, correct it and restore earlier versions.
 
-> [!NOTE]
-> **Coming from Kepler?** This is the same project under a new name. Keep your existing library in `%USERPROFILE%\Kepler`. The command and MCP server name remain `kepler`.
+> [!IMPORTANT]
+> **Coming from Kepler?** Install this first Memento beta manually. Earlier Kepler betas may skip it in update checks. This is the same project under a new name. Keep your existing library in `%USERPROFILE%\Kepler`. The command and MCP server name remain `kepler`.
 
 ## Get started
 
-1. **Install on Windows 11 x64.** Look for `Memento-Setup-<version>.exe` on [GitHub Releases](https://github.com/ngotrunghieu7579-netizen/kepler/releases). The installer is unsigned. Verify its SHA-256 checksum against the accompanying checksum file. If no installer is listed, [build from source](docs/development.md).
+1. **Windows 11 x64** — [Download Memento 0.1.0 Beta 1](https://github.com/ngotrunghieu7579-netizen/memento/releases/download/v0.1.0-beta-1/Memento-Setup-0.1.0-beta-1.exe). The installer is unsigned. Compare its SHA-256 checksum with the [release checksum](https://github.com/ngotrunghieu7579-netizen/memento/releases/download/v0.1.0-beta-1/Memento-Setup-0.1.0-beta-1.exe.sha256) before running it.
 2. **Connect an agent.** Open **Settings → Connected agents**. Review the proposed configuration changes and connect the client you use. Restart the client if prompted.
 3. **Save a decision.** In a project chat, ask your agent to save a memory in Memento. For example, “Remember that we chose SQLite because the app needs to work offline.”
 4. **Check it in a new session.** Ask “What database did we choose and why? Check Memento.” You can also press **Ctrl+K** in the app and search for `SQLite`.
@@ -75,6 +75,6 @@ Memento keeps your library on your computer. It requires no separate Memento acc
 
 Use Node 24 and pnpm 12. From the repository root, run `pnpm install` and `pnpm dev`. Development builds use a separate data directory. See the [development guide](docs/development.md) for testing and packaging.
 
-[Report a bug](https://github.com/ngotrunghieu7579-netizen/kepler/issues) · [Report a security issue privately](https://github.com/ngotrunghieu7579-netizen/kepler/security) · [Change history](CHANGELOG.md) · [Contribution policy](CONTRIBUTING.md) · [AGPL-3.0](LICENSE)
+[Report a bug](https://github.com/ngotrunghieu7579-netizen/memento/issues) · [Report a security issue privately](https://github.com/ngotrunghieu7579-netizen/memento/security) · [Change history](CHANGELOG.md) · [Contribution policy](CONTRIBUTING.md) · [AGPL-3.0](LICENSE)
 
 Memento is independent of Anthropic and OpenAI. Geist and Geist Mono are distributed under the SIL Open Font License. Planet textures by [Solar System Scope](https://www.solarsystemscope.com/textures/) are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Screenshots show sample data.

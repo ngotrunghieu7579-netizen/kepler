@@ -83,7 +83,7 @@ describe("what the installer is made from (always checked)", () => {
 
   it("updates from this repo's GitHub Releases, but electron-builder never publishes anything itself", () => {
     expect(config).toMatch(
-      /^publish:\n {2}provider: github\n {2}owner: ngotrunghieu7579-netizen\n {2}repo: kepler\n/m,
+      /^publish:\n {2}provider: github\n {2}owner: ngotrunghieu7579-netizen\n {2}repo: memento\n/m,
     );
     expect(config).toMatch(/^\s+differentialPackage: true$/m);
     // electron-builder writes the feed only when packing for NSIS; dist packs --dir, then --prepackaged.
@@ -350,7 +350,7 @@ describe.runIf(process.env.KEPLER_PACKAGE_TEST === "1")(
       expect(feed).toMatchObject({
         provider: "github",
         owner: "ngotrunghieu7579-netizen",
-        repo: "kepler",
+        repo: "memento",
       });
       expect(feed.updaterCacheDirName).toMatch(/updater$/);
     });

@@ -8,7 +8,9 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ## Unreleased
 
-**First release under the Memento name.** Memento continues Kepler with a new desktop icon and a workspace built around projects. Existing libraries stay in place. Earlier releases below retain their original Kepler names and version numbers.
+## 0.1.0-beta-1 (2026-12-20)
+
+**First release under the Memento name.** Memento continues Kepler with a new desktop icon and a workspace built around projects. Existing libraries stay in place. If you use Kepler, install this beta manually. Earlier versions may skip it in update checks.
 
 ### New
 

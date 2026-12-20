@@ -1,8 +1,8 @@
-# Introducing Memento for Windows
+# Memento 0.1.0 Beta 1 for Windows
 
 This is the first release of **Memento**, formerly Kepler. Open the app to see your projects, recent sessions and unfinished work together. Pick a project to find the decisions behind it, then hand the next step to a connected agent.
 
-**Upgrading from Kepler?** Keep your existing library where it is. Memento uses the same data folder, settings and `kepler` command.
+**Upgrading from Kepler?** Download this installer manually. Earlier Kepler betas may skip this release. Keep your existing library where it is. Memento uses the same data folder, settings and `kepler` command.
 
 ## What changed
 
