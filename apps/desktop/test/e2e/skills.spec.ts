@@ -79,6 +79,9 @@ test("Skill sync copies on demand, follows edits automatically and stops", async
       await click("Sync now");
       await expect(page.getByRole("status").filter({ hasText: "2 folders updated" })).toBeVisible();
       for (const root of [claude, shared]) expect(readFileSync(script(root), "utf8")).toBe("first");
+      await click("Done");
+      await expectAgentLogos(page);
+      await click("Skill sync · manual");
       writeFileSync(script(claude), "second");
       await page.getByLabel("Sync automatically").click();
       await expect(page.getByLabel("Sync automatically")).toBeChecked();
@@ -101,3 +104,72 @@ test("Skill sync copies on demand, follows edits automatically and stops", async
     box.remove();
   }
 });
+
+test("Scheduled sync refreshes agent logos in the selected row and Overview when roots are new", async () => {
+  const box = makeSandbox();
+  try {
+    const root = join(box.root, "codex-home", "skills");
+    const seed = join(root, ".system", "starter");
+    mkdirSync(seed, { recursive: true });
+    writeFileSync(join(seed, "SKILL.md"), "---\nname: starter\ndescription: Starter\n---\nStart");
+    const app = await _electron.launch({
+      executablePath: createRequire(__filename)("electron") as string,
+      args: [desktop],
+      env: box.env,
+    });
+    try {
+      const page = await app.firstWindow();
+      await page.getByRole("button", { name: /^Skills\b/ }).click();
+      // Wait for startup discovery. System skills stay local, so neither destination exists.
+      await expect(page.getByRole("option", { name: /starter/i })).toBeVisible();
+      await page.getByRole("button", { name: "Skill sync · off" }).click();
+      await page.getByRole("button", { name: "Turn on" }).click();
+      await page.getByLabel("Sync automatically").click();
+      await expect(page.getByLabel("Sync automatically")).toBeChecked();
+      await page.getByRole("button", { name: "Done", exact: true }).click();
+      const folder = join(root, "review");
+      mkdirSync(folder);
+      writeFileSync(
+        join(folder, "SKILL.md"),
+        "---\nname: review\ndescription: Review changes\n---\nReview",
+      );
+      const row = page.locator('[role="option"][data-id]').filter({ hasText: "Review changes" });
+      await row.click();
+      await expect(row.getByTitle("Codex", { exact: true }).locator("svg")).toHaveCount(1);
+      await expect(page.getByTitle("Installed in Codex").locator("svg")).toBeVisible();
+      const targets = [
+        join(box.root, "claude-home", "skills"),
+        join(box.root, "agents-home", ".agents", "skills"),
+      ];
+      expect(targets.every((dir) => !existsSync(dir))).toBe(true);
+      await expect
+        .poll(() => targets.every((dir) => existsSync(join(dir, "review", "SKILL.md"))), {
+          timeout: 35000,
+          intervals: [100],
+        })
+        .toBe(true);
+      await expectAgentLogos(page);
+    } finally {
+      await app.close();
+    }
+  } finally {
+    box.remove();
+  }
+});
+
+async function expectAgentLogos(page: import("@playwright/test").Page) {
+  const row = page
+    .locator('[role="option"][data-id][aria-selected="true"]')
+    .filter({ hasText: "Review changes" });
+  const marks = row.locator(
+    'span[title*="Claude Code"][title*="Codex"][title*="Shared folder"] svg',
+  );
+  await Promise.all([
+    expect(marks).toHaveCount(3, { timeout: 1800 }),
+    ...["Codex", "Claude Code", "Shared folder"].map((agent) =>
+      expect(page.getByTitle(`Installed in ${agent}`, { exact: true }).locator("svg")).toBeVisible({
+        timeout: 1800,
+      }),
+    ),
+  ]);
+}

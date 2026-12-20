@@ -718,6 +718,7 @@ export function createHost(
     };
     const clock = skills.now ? { now: skills.now } : {};
     let fullRunning = false;
+    let refreshAfterCopy = false;
     const syncAll = (startup: boolean) =>
       guarded(async () => {
         if (fullRunning) return;
@@ -729,6 +730,10 @@ export function createHost(
           queued(report);
         } finally {
           fullRunning = false;
+          if (refreshAfterCopy) {
+            refreshAfterCopy = false;
+            syncAll(false);
+          }
         }
       });
     // One pending timer per key, never stacked: a scan that is already waiting will see the latest state.
@@ -771,9 +776,15 @@ export function createHost(
       },
       onDiscover: () => syncAll(false),
     });
-    const autoShare = () => {
-      if (!closed && !replacing) void sharing.auto();
-    };
+    const autoShare = () =>
+      guarded(async () => {
+        const result = await sharing.auto();
+        if (!result?.copied) return;
+        // Newly created agent roots have no watcher yet. A scan already in progress
+        // may have passed those folders, so queue one more scan in that case.
+        if (fullRunning) refreshAfterCopy = true;
+        else syncAll(false);
+      });
     const shareTimer = setInterval(autoShare, 30000);
     shareTimer.unref();
     const first = setTimeout(() => {
