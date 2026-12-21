@@ -6,7 +6,7 @@ export const topicTools: ToolDef[] = [
     name: "topic_list",
     title: "List memory topics",
     description:
-      "List a project's topics (with their old names as aliases) and active memory titles with their assignment ids. Omit project for About me. Unassigned memories have a null topicId and sit in the asteroid belt. A memory's topicId is its home topic; also lists the secondary topics it is listed in too, without a copy. Pass an existing topic's name as memory_save's topic hint. With suggest=true, review groups of at least three loose memories with similar local search vectors and suggest names to the user; only the user creates topics unless they have allowed agents to.",
+      "List a project's topics (with old names as aliases, and parentId for a subtopic; none means top level) and active memory titles with assignment ids. Omit project for About me. Unassigned memories have a null topicId and sit in the asteroid belt. A memory's topicId is its home topic; also lists its secondary topics, without a copy. Pass an existing topic's name as memory_save's topic hint. With suggest=true, review groups of at least three loose memories with similar local search vectors and suggest names to the user; only the user creates topics unless they have allowed agents to.",
     input: listTopicsInput,
     op: listTopics,
     writes: false,
@@ -15,7 +15,7 @@ export const topicTools: ToolDef[] = [
     name: "topic_edit",
     title: "Organize memory topics",
     description:
-      "Move memories, merge topics or undo an edit by its undoId. Use topic_list first. A move without a destination returns memories to the asteroid belt. add_secondary lists memories that have a home topic in another topic too (up to 3), without a copy; remove_secondary undoes it. A merge or rename keeps the old name as an alias. new (with the ids that start it) and rename work only if the user allows agents to name topics, and are refused for a name a topic has or had, or for memories that clearly belong to another topic. Omit project for About me. Memory text and history are kept.",
+      "Organize topics: move memories (no destination: asteroid belt), merge, nest (new or reparent with parentId, null for top level; 5 levels max), remove a section keeping its memories (they and subtopics go to its parent; at top level memories go to the belt), add_secondary/remove_secondary (max 3, no copy), undo by undoId. Use topic_list first. Merge and rename keep old names as aliases. Only authorized agents can create, rename, reparent, merge or remove sections. New needs ids. Reuse names and aliases. Omit project for About me. Memory text and history are kept.",
     input: editTopicInput,
     op: editTopic,
     writes: true,

@@ -21,6 +21,7 @@ import { ResizeHandle } from "../../components/ResizeHandle";
 import { useElementWidth, useStoredSize } from "../../components/sizes";
 import { useContentChange } from "../../components/useContentChange";
 import { useBackStep } from "../../shell/back-steps";
+import { sessionInset } from "../sessions/families";
 import s from "./Workspace.module.css";
 
 // Keep navigation in this window only. Never persist searches, document text or drafts.
@@ -53,6 +54,11 @@ export function useProjectJump(project: string | null) {
   return (tab: string, id: string) => {
     const cache = windows.get(client);
     if (!cache) return;
+    if (tab === "knowledge") {
+      cache.set(JSON.stringify([project, "knowledge.section"]), id);
+      cache.set(JSON.stringify([project, "knowledge.view"]), "Overview");
+      return;
+    }
     for (const name of [
       "query",
       "kind",
@@ -75,6 +81,8 @@ export function useProjectJump(project: string | null) {
 // Mount view actions next to the tabs without moving search or list state out of its page.
 export const ToolSlot = createContext<HTMLDivElement | null>(null);
 export type Entry = {
+  depth?: number;
+  leading?: ReactNode;
   id: string;
   group: string;
   title: string;
@@ -319,13 +327,22 @@ export function ProjectBrowser({
                         >
                           <ChevronIcon />
                           {group}
-                          <small>{items.length}</small>
+                          <small>{items.filter((item) => !item.depth).length}</small>
                         </button>
                       </h3>
                     </div>
                     {!shut &&
                       items.map((row) => (
-                        <div key={row.id} className={s.line}>
+                        <div
+                          key={row.id}
+                          className={s.line}
+                          data-session={row.leading ? "" : undefined}
+                          data-child={row.depth || undefined}
+                          style={
+                            row.leading ? { paddingLeft: sessionInset(row.depth ?? 0) } : undefined
+                          }
+                        >
+                          {row.leading}
                           <button
                             type="button"
                             className={s.row}

@@ -4,6 +4,8 @@
 // error responses or go to onError, and the next poll tries again.
 import { ZodError } from "zod";
 import { DESKTOP_PREFERENCES_TEXT } from "../briefing/guidance.js";
+import { syncDelegations } from "../capture/capture.js";
+import { queueClaudeChildren, SWEEP_EVERY_MS } from "../capture/sweep.js";
 import {
   claudeDesktopRunning,
   type DesktopProcessDeps,
@@ -44,6 +46,7 @@ import {
   writeDoc,
 } from "../ops/docs.js";
 import { linkPath, listIgnoredPaths, unignorePath, unlinkPath } from "../ops/folders.js";
+import { knowledge } from "../ops/knowledge.js";
 import { linkMemories, mergeMemories, unlinkMemories } from "../ops/links.js";
 import {
   forgetMemory,
@@ -107,6 +110,7 @@ import {
 } from "../ops-app-only/docs.js";
 import { exportEverything } from "../ops-app-only/export.js";
 import { handoff } from "../ops-app-only/handoffs.js";
+import { confirmImpact } from "../ops-app-only/impacts.js";
 import { importBacklog, importStatus, outboundLog, scanNow } from "../ops-app-only/import.js";
 import {
   jobStatus,
@@ -568,6 +572,8 @@ const methods: MethodTable = {
   // The space
   spaceScene: ({ store }) => spaceScene(store),
   listTopics: ({ store }, p) => listTopics(store, CALLER, p),
+  knowledge: ({ store }, p) => knowledge(store, CALLER, p),
+  confirmImpact: ({ store }, p) => confirmImpact(store, CALLER, p),
   editTopic: ({ store }, p) => editTopic(store, CALLER, p),
   memoryNeighbours: ({ store }, p) => memoryNeighbours(store, p.id),
 
@@ -688,7 +694,29 @@ export function createHost(
   };
 
   // Jobs are also queued by other processes, so look now and then, not only after our own writes.
-  if (kickCheckMs !== undefined) setInterval(() => kick(), kickCheckMs).unref();
+  if (kickCheckMs !== undefined) {
+    setInterval(() => kick(), kickCheckMs).unref();
+    const checkChildren = () => {
+      if (replacing || !store.db.open || store.readOnly) return;
+      try {
+        if (queueClaudeChildren(store, projectsDir) > 0) kick();
+      } catch (error) {
+        onError(error instanceof Error ? error : new Error(String(error)));
+      }
+    };
+    const checkDelegations = () => {
+      if (replacing || !store.db.open || store.readOnly) return;
+      try {
+        if (syncDelegations(store) > 0) kick();
+      } catch (error) {
+        onError(error instanceof Error ? error : new Error(String(error)));
+      }
+    };
+    setTimeout(checkDelegations, kickCheckMs).unref();
+    setInterval(checkDelegations, 30_000).unref();
+    setTimeout(checkChildren, kickCheckMs).unref();
+    setInterval(checkChildren, SWEEP_EVERY_MS).unref();
+  }
 
   // The model loads in this process so search can use it; until it is ready, search is keyword-only.
   if (warmUpDelayMs !== undefined) {

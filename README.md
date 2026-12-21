@@ -30,7 +30,7 @@ Star a project to keep it in Favorites. Its overview brings together recent sess
 
 ### Follow a decision back to its source
 
-Browse **Knowledge** by topic or search for a phrase. Select a memory to see who saved it, when it changed and what it connects to. History distinguishes wording edits from changes to the decision itself. A memory can point to a session, commit, pull request, document or file.
+Browse **Knowledge** by section. Each section reads as one page, and the number after a sentence leads to the memory behind it. **More → All memories** lists and searches the originals. [How project knowledge works](docs/app/project-knowledge.md). Select a memory to see who saved it, when it changed and what it connects to. History distinguishes wording edits from changes to the decision itself. A memory can point to a session, commit, pull request, document or file.
 
 ![Light mode showing a reduced-motion decision, its topic, author and related memories](docs/images/memento-memories.png)
 

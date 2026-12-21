@@ -10,7 +10,8 @@ import type { Db } from "../db/connection.js";
 import { lastAddition, recordLinkEvent, recordRemovals } from "../db/link-events.js";
 import { getMemory } from "../db/memory-rows.js";
 import { type Store, writeTx } from "../db/open.js";
-import { protectDispute, selectedModel } from "../db/reviews.js";
+import { protectDispute } from "../db/reviews.js";
+import { hasLiveReplacer } from "../db/supersedes.js";
 import { carryTopics } from "../db/topics.js";
 import { KeplerError } from "../errors.js";
 import { linkKindSchema } from "../references/link-kinds.js";
@@ -69,12 +70,40 @@ export const linkInput = z.object({
     "The id of the memory, session, document, handoff, skill or attachment it points to",
   ),
   kind: linkKindSchema,
+  expected: z
+    .object({ projectId: id.nullable(), from: z.int().positive(), to: z.int().positive() })
+    .optional()
+    .describe(
+      "For a suggested link, verify both current memory versions and project before confirming.",
+    ),
 });
 export type LinkMemoriesInput = z.input<typeof linkInput>;
 
 export function linkMemories(store: Store, caller: Caller, raw: LinkMemoriesInput): LinkView {
-  const { from, to, kind } = linkInput.parse(raw);
+  const { from, to, kind, expected } = linkInput.parse(raw);
   return writeTx(store, () => {
+    if (expected) {
+      const db = store.db;
+      const version = db
+        .prepare(`select max(v.version) from memory m join memory_version v on m.id=v.memory_id
+        left join project p on p.id=m.project_id where m.id=? and m.project_id is ? and m.archived=0
+        and coalesce(p.archived,0)=0 and m.kind!='session_summary' and not ${hasLiveReplacer("m")}`)
+        .pluck();
+      if (
+        !["related", "depends_on", "supports"].includes(kind) ||
+        version.get(from, expected.projectId) !== expected.from ||
+        version.get(to, expected.projectId) !== expected.to ||
+        db
+          .prepare("select 1 from link where (from_id=? and to_id=?) or (from_id=? and to_id=?)")
+          .get(from, to, to, from)
+      )
+        throw new KeplerError(
+          "changed_elsewhere",
+          "These memories or their links changed. Review the current sources first.",
+        );
+      protectDispute(db, from);
+      protectDispute(db, to);
+    }
     // Linking again re-stamps: it records the target's version as of now.
     insertLink(store.db, caller, from, to, kind, false, { restamp: true });
     const target = targetOf(store.db, to) as { type: LinkTarget; title: string };

@@ -11,6 +11,7 @@ import { type Store, writeTx } from "../db/open.js";
 import { getProjectRow } from "../db/project-rows.js";
 import { withWarnings } from "../db/reviews.js";
 import { resolveInsideDataDir } from "../db/safe-ids.js";
+import { isSubsession, recordParent } from "../db/session-parent.js";
 import { getSessionRow, rowToSession, type SessionRow } from "../db/session-rows.js";
 import { KeplerError } from "../errors.js";
 import { enqueue } from "../jobs/queue.js";
@@ -19,6 +20,7 @@ import { withVersionProvenance } from "../provenance/scope.js";
 import { condense, pageOf } from "../transcripts/condense.js";
 import {
   type Caller,
+  CONFIG_AGENTS,
   CONNECT_CLIENTS,
   type Memory,
   type Session,
@@ -61,6 +63,15 @@ function queuedNote(store: Store): string {
 }
 
 export const saveSessionSummaryInput = z.object({
+  parent_session_id: z
+    .string()
+    .trim()
+    .min(1)
+    .max(128)
+    .optional()
+    .describe(
+      "Cursor, GitHub Copilot, Gemini CLI, Antigravity and Zed only. For a subagent, supply the Memento session ID returned when its parent was saved. Never guess a parent.",
+    ),
   title: z.string().trim().min(1).max(200).describe("What the chat was about, on one line"),
   summary: z
     .string()
@@ -171,7 +182,17 @@ export function saveSessionSummary(
     throw new KeplerError("invalid", "Only a connected agent can save a session summary.");
   }
   return writeTx(store, () => {
-    const projectId = input.project ? resolveProject(store, input.project).id : null;
+    const parentId = input.parent_session_id;
+    if (parentId && !(CONFIG_AGENTS as readonly string[]).includes(caller)) {
+      throw new KeplerError("invalid", "This client cannot supply a parent session.");
+    }
+    const parent = parentId ? requireSession(store.db, parentId) : undefined;
+    const projectId = input.project
+      ? resolveProject(store, input.project).id
+      : (parent?.projectId ?? null);
+    if (parent && (parent.client !== caller || parent.projectId !== projectId || parent.archived)) {
+      throw new KeplerError("invalid", "Choose an active parent from the same client and project.");
+    }
     const id = randomUUID();
     const now = new Date().toISOString();
     // The session goes in first: the summary memory references it.
@@ -181,6 +202,7 @@ export function saveSessionSummary(
          values (:id, :client, :projectId, :title, :now, :now, 0, :now, :now)`,
       )
       .run({ id, client: caller, projectId, title: input.title, now });
+    if (parentId) recordParent(store.db, id, parentId);
     // The summary is that session's own: its version 1 is attributed to it.
     // The caller's tool call belongs to the caller's session, not to this new one.
     const summary = withVersionProvenance(
@@ -432,6 +454,7 @@ function sessionWithTranscript(store: Store, caller: Caller, raw: GetSessionInpu
     !session.summarized &&
     session.endedAt !== null &&
     caller !== "summarizer" &&
+    !isSubsession(store.db, session.id) &&
     ensureSummaryQueued(store, session.id);
   const transcript: SessionTranscript = {
     available: true,

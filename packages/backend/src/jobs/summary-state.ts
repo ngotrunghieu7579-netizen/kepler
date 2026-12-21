@@ -24,6 +24,9 @@ export type SessionView = Session & { summaryState: SummaryState };
 export type SessionDetailView = Omit<SessionDetail, "session"> & { session: SessionView };
 /** A row of the app's Sessions timeline: a session with the opening line of its summary, when it has one. */
 export type SessionRowView = SessionView & {
+  parentSessionId?: string;
+  model?: string;
+  delegated?: boolean;
   gist?: string;
   code?: Omit<import("../transcripts/commits.js").SessionCommit, "toolUseId">[];
   skills?: { name: string; skillId: string | null }[];
@@ -149,6 +152,22 @@ export function withGists(db: Db, sessions: SessionView[]): SessionRowView[] {
   for (let i = 0; i < sessions.length; i += ID_CHUNK) {
     const batch = sessions.slice(i, i + ID_CHUNK).map((s) => s.id);
     const slots = batch.map(() => "?").join(",");
+    const links = db
+      .prepare(`select id, parent_session_id from session_parent where id in (${slots})`)
+      .all(...batch) as { id: string; parent_session_id: string }[];
+    for (const link of links) {
+      const session = outputs.get(link.id);
+      if (session) session.parentSessionId = link.parent_session_id;
+    }
+    const models = db
+      .prepare(`select id,model,delegated from session_model where id in (${slots})`)
+      .all(...batch) as { id: string; model: string | null; delegated: number }[];
+    for (const info of models) {
+      const session = outputs.get(info.id);
+      if (!session) continue;
+      if (info.model) session.model = info.model;
+      if (info.delegated) session.delegated = true;
+    }
     const code = db
       .prepare(
         `select session_id,kind,ref,repo,title,url,at from session_commit where session_id in (${slots}) order by at,rowid`,

@@ -33,13 +33,14 @@ export function reviewCounts({ db }: Store) {
     .get() as { total: number; alerts: number };
   return { ...counts, enabled: selectedModel(db) !== "off" };
 }
-export function reviewPage({ db }: Store, raw: { offset: number }) {
+export function reviewPage({ db }: Store, raw: { offset: number; id?: string }) {
   const offset = z.number().int().nonnegative().parse(raw.offset);
+  const id = z.string().min(1).optional().parse(raw.id) ?? null;
   const row = db
     .prepare(
-      `select r.* ${openReviews} order by (${notify}) desc,r.created desc,r.id limit 1 offset ?`,
+      `select r.* ${openReviews} and (? is null or r.id=?) order by (${notify}) desc,r.created desc,r.id limit 1 offset ?`,
     )
-    .get(offset) as OpenReview | undefined;
+    .get(id, id, offset) as OpenReview | undefined;
   if (!row) return null;
   function side(id: string) {
     const memory = getMemory(db, id) as Memory;

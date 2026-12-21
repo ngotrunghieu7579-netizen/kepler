@@ -44,15 +44,19 @@ import { ABOUT_ME } from "./BulkBar";
 import { MemoryBody } from "./docs/MemoryBody";
 import { rangeIds, rankHits, type SortKey, sortMemories } from "./list-model";
 import styles from "./MemoryBrowser.module.css";
-
-import { SheetFrame } from "./SheetFrame";
+import { useProjectValue } from "./project/ProjectBrowser";
 import { useBulkWork } from "./useBulkWork";
 
 /**
- * The List sheet: a memory browser in three panes. Places and kinds on the left, the memories of
- * the chosen place in the middle (grouped by kind in a place, by place elsewhere), and the chosen
- * memory on the right. Arrow keys move inside a pane and between panes; Enter or Edit opens the
- * memory in the reading panel, where it is edited with history; `/` searches.
+ * The Records pane: a scoped memory browser in three panes. The views of one project (or About me)
+ * on the left (the briefing's pinned memories, every record, a kind, Archived), the records of the
+ * chosen view in the middle (grouped by kind), and the chosen memory on the right. Arrow keys move
+ * inside a pane and between panes; Enter or Edit opens the memory in the reading panel, where it
+ * is edited with history; `/` searches (keywords and meaning, bodies included).
+ *
+ * It has no page of its own: it fills the flex container it is put in (a project's Knowledge tab),
+ * and shows nothing from outside its scope. `project` is a project id or ABOUT_ME; `ids` narrows
+ * it to those memories, archived ones included (the Archived view shows them).
  *
  * Several memories can be ticked (Ctrl-click, Shift-click, Space, Shift-arrows, Ctrl+A) and acted
  * on at once from the bulk bar: move, pin, archive, merge two, and in Archived restore or delete
@@ -64,8 +68,6 @@ type Kind = Memory["kind"];
 type Place =
   | { type: "briefing" }
   | { type: "all" }
-  | { type: "about" }
-  | { type: "project"; id: string }
   | { type: "kind"; kind: Kind }
   | { type: "archived" };
 type PaneName = "nav" | "list" | "read";
@@ -80,8 +82,7 @@ const SORTS: { value: SortKey; label: string }[] = [
   { value: "relevance", label: "Relevance" },
 ];
 const NONE: ReadonlySet<string> = new Set();
-const placeKey = (p: Place) =>
-  p.type === "project" ? `p:${p.id}` : p.type === "kind" ? `k:${p.kind}` : p.type;
+const placeKey = (p: Place) => (p.type === "kind" ? `k:${p.kind}` : p.type);
 
 /** Default widths of the places and memories panes, and how far each edge may be dragged. */
 const NAV = { start: 240, min: 150, max: 360 };
@@ -133,18 +134,12 @@ export function listLayout(
 
 /** Search answers at most this many hits (the host's cap, documents and sessions included). */
 const SEARCH_LIMIT = 50;
+// Bound the DOM and bulk selection even when the scope includes a long import.
+const PAGE_SIZE = 200;
 
 /** Lower case without accents, so "ca phe" finds "cà phê" while the search hasn't answered. */
 const fold = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/đ/g, "d");
-
-function placeFromTarget(target: string | undefined): Place {
-  if (target === "archived") return { type: "archived" };
-  if (target === "all") return { type: "all" };
-  if (target === ABOUT_ME) return { type: "about" };
-  if (target) return { type: "project", id: target };
-  return { type: "briefing" };
-}
 
 interface NavItem {
   place: Place;
@@ -153,21 +148,47 @@ interface NavItem {
   icon?: ReactNode;
 }
 
-export function MemoryBrowser() {
+export interface MemoryBrowserProps {
+  /** A project's id, or ABOUT_ME for the memories that belong to no project. */
+  project: string;
+  /** Only these memories, archived ones included. Left out: every memory of the project. */
+  ids?: readonly string[];
+  section?: string;
+}
+
+/** One scope at a time: another project starts a fresh browser (its query, ticks and view). */
+export function MemoryBrowser({ project, ids, section }: MemoryBrowserProps) {
+  return <RecordsPane key={project} project={project} ids={ids} section={section} />;
+}
+
+function RecordsPane({ project, ids, section }: MemoryBrowserProps) {
   const [state, dispatch] = useAppState();
-  const { sheet, sheetTarget, sheetSeq } = state;
-  const active = useMemories({});
-  const archived = useMemories({ archived: true });
+  const aboutMe = project === ABOUT_ME;
+  // The host narrows to the project; the checks below keep the scope whatever it answers.
+  const scope = aboutMe ? null : project;
+  const active = useMemories({ project: scope });
+  const archived = useMemories({ archived: true, project: scope });
   const projects = useProjects(false);
 
-  const [place, setPlace] = useState<Place>(() => placeFromTarget(sheetTarget));
-  // The palette or the Projects sheet can point the open sheet somewhere else, the same place
-  // again included (`sheetSeq`).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: sheetSeq is the trigger
-  useEffect(() => {
-    if (sheetTarget) setPlace(placeFromTarget(sheetTarget));
-  }, [sheetTarget, sheetSeq]);
-  const [query, setQuery] = useState("");
+  // The ids as a set that only changes when its members do (a caller's new array is no change).
+  const idKey = ids ? ids.join("\n") : null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: idKey stands for the ids' contents
+  const idSet = useMemo(() => (ids ? new Set(ids) : null), [idKey]);
+  const inScope = useMemo(
+    () => (m: MemoryListRow) =>
+      (aboutMe ? m.projectId === null : m.projectId === project) &&
+      (idSet === null || idSet.has(m.id)),
+    [aboutMe, project, idSet],
+  );
+
+  const [place, setPlaceNow] = useState<Place>({ type: "all" });
+  // Once a view is chosen (by hand or by key), nothing moves the person to another.
+  const placeChosen = useRef(false);
+  const setPlace = (next: Place) => {
+    placeChosen.current = true;
+    setPlaceNow(next);
+  };
+  const [query, setQuery] = useProjectValue(project, "records.query", "");
   const [chosen, setChosen] = useState<string | null>(null);
   const [sortChoice, setSortChoice] = useState<SortKey | null>(null);
   const [source, setSource] = useState<MemoryListRow["source"] | "">("");
@@ -198,8 +219,18 @@ export function MemoryBrowser() {
         ? `${navW}px minmax(0, 1fr)`
         : "minmax(0, 1fr)";
 
-  const rows = active.data ?? [];
+  const rows = useMemo(() => (active.data ?? []).filter(inScope), [active.data, inScope]);
+  const archivedRows = useMemo(
+    () => (archived.data ?? []).filter(inScope),
+    [archived.data, inScope],
+  );
   const projectList = projects.data ?? [];
+
+  // A section made only of archived memories opens on them, not on an empty "All records".
+  const archivedOnly = idSet !== null && rows.length === 0 && archivedRows.length > 0;
+  useEffect(() => {
+    if (archivedOnly && !placeChosen.current) setPlaceNow({ type: "archived" });
+  }, [archivedOnly]);
   const projectById = useMemo(
     () =>
       new Map<string, ReaderProject>(
@@ -222,27 +253,10 @@ export function MemoryBrowser() {
           },
           {
             place: { type: "all" },
-            label: "All memories",
+            label: "All records",
             count: rows.length,
             icon: <MemoryIcon />,
           },
-        ],
-      },
-      {
-        heading: "Projects",
-        items: [
-          {
-            place: { type: "about" },
-            label: "About me",
-            count: count((m) => m.projectId === null),
-            icon: <ProjectIcon project={null} />,
-          },
-          ...projectList.map((p) => ({
-            place: { type: "project", id: p.id } as Place,
-            label: p.name,
-            count: count((m) => m.projectId === p.id),
-            icon: <ProjectIcon project={p} />,
-          })),
         ],
       },
       {
@@ -260,23 +274,19 @@ export function MemoryBrowser() {
           {
             place: { type: "archived" },
             label: "Archived",
-            count: archived.data?.length ?? 0,
+            count: archivedRows.length,
             icon: <ArchiveIcon />,
           },
         ],
       },
     ];
     return navGroups;
-  }, [rows, projectList, archived.data]);
+  }, [rows, archivedRows]);
   const navItems = groups.flatMap((g) => g.items);
   // A place that is no longer in the list (its kind emptied, its project archived) keeps a name.
   const placeLabel =
     navItems.find((i) => placeKey(i.place) === placeKey(place))?.label ??
-    (place.type === "kind"
-      ? KIND[place.kind]
-      : place.type === "project"
-        ? "This project"
-        : "Memories");
+    (place.type === "kind" ? KIND[place.kind] : "Records");
 
   const searching = query.trim() !== "";
   // Keyword and meaning search, the same as Ctrl+K, over memories only (documents and sessions
@@ -284,7 +294,13 @@ export function MemoryBrowser() {
   // in. In Archived the word match is the search: the host's ranks would favour active memories,
   // which that place doesn't show (UI-12, UI-13).
   const archivedPlace = place.type === "archived";
-  const hits = useSearch(archivedPlace ? "" : query, { limit: SEARCH_LIMIT, kinds: KINDS });
+  const hits = useSearch(archivedPlace ? "" : query, {
+    limit: SEARCH_LIMIT,
+    section: section ?? "all",
+    include_superseded: true,
+    kinds: KINDS,
+    ...(aboutMe ? {} : { project }),
+  });
   const ranks = useMemo(
     () => (searching && hits.data && !hits.stale ? rankHits(hits.data) : null),
     [searching, hits.data, hits.stale],
@@ -298,7 +314,7 @@ export function MemoryBrowser() {
       ? sortChoice
       : "changed";
   const shown = useMemo(() => {
-    const pool = (place.type === "archived" ? (archived.data ?? []) : rows).filter(
+    const pool = (place.type === "archived" ? archivedRows : rows).filter(
       (m) => (source === "" || sameAgent(m.source, source)) && (!pinnedOnly || m.pinned),
     );
     if (searching) {
@@ -318,10 +334,6 @@ export function MemoryBrowser() {
       switch (place.type) {
         case "briefing":
           return m.pinned;
-        case "about":
-          return m.projectId === null;
-        case "project":
-          return m.projectId === place.id;
         case "kind":
           return m.kind === place.kind;
         default:
@@ -329,30 +341,38 @@ export function MemoryBrowser() {
       }
     });
     return sortMemories(inPlace, sort);
-  }, [place, rows, archived.data, query, searching, ranks, sort, source, pinnedOnly]);
+  }, [place, rows, archivedRows, query, searching, ranks, sort, source, pinnedOnly]);
 
-  // In a place, memories are grouped by kind; everywhere else, by place.
-  const byKind = !searching && (place.type === "project" || place.type === "about");
-  const sections = useMemo(() => {
-    const order: string[] = byKind ? KINDS : ["about", ...projectList.map((p) => p.id)];
-    const map = new Map<string, { label: string; icon?: ReactNode; rows: MemoryListRow[] }>();
+  // Records are grouped by kind; a search is one list, so its best match stays first.
+  const groupsByKind = useMemo(() => {
+    if (searching) {
+      return shown.length ? [{ key: "matches", label: "Matches", rows: shown }] : [];
+    }
+    const map = new Map<string, { label: string; rows: MemoryListRow[] }>();
     for (const m of shown) {
-      const key = byKind ? m.kind : (m.projectId ?? "about");
-      if (!map.has(key)) {
-        const project = m.projectId ? projectById.get(m.projectId) : undefined;
-        map.set(key, {
-          label: byKind ? KIND[m.kind] : (project?.name ?? "About me"),
-          icon: byKind ? undefined : <ProjectIcon project={project ?? null} />,
-          rows: [],
-        });
-      }
-      map.get(key)?.rows.push(m);
+      if (!map.has(m.kind)) map.set(m.kind, { label: KIND[m.kind], rows: [] });
+      map.get(m.kind)?.rows.push(m);
     }
     return [...map.entries()]
-      .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
+      .sort(([a], [b]) => KINDS.indexOf(a as Kind) - KINDS.indexOf(b as Kind))
       .map(([key, s]) => ({ key, ...s }));
-  }, [shown, byKind, projectList, projectById]);
-  const ordered = sections.flatMap((s) => s.rows);
+  }, [shown, searching]);
+  const pageKey = JSON.stringify([section, placeKey(place), query, source, pinnedOnly, sort]);
+  const [cursor, setCursor] = useState({ key: pageKey, page: 0 });
+  const pages = Math.ceil(shown.length / PAGE_SIZE);
+  const page = cursor.key === pageKey ? Math.max(0, Math.min(pages - 1, cursor.page)) : 0;
+  const start = page * PAGE_SIZE;
+  const sections = useMemo(() => {
+    let at = 0;
+    return groupsByKind.flatMap((g) => {
+      const from = at;
+      at += g.rows.length;
+      return at <= start || from >= start + PAGE_SIZE
+        ? []
+        : [{ ...g, rows: g.rows.slice(Math.max(0, start - from), start + PAGE_SIZE - from) }];
+    });
+  }, [groupsByKind, start]);
+  const ordered = useMemo(() => sections.flatMap((s) => s.rows), [sections]);
 
   // ---- Ticking several ----
   // Only what is shown can be acted on: a memory filtered out is never changed by accident.
@@ -373,7 +393,7 @@ export function MemoryBrowser() {
     setTicked(new Set([...ticked, ...rangeIds(ordered, from, id)]));
   };
   // Another place is another list: what was ticked there is let go.
-  const placeKeyNow = placeKey(place);
+  const placeKeyNow = JSON.stringify([placeKey(place), section, page]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the place is what says it is a different list
   useEffect(() => {
     anchor.current = null;
@@ -426,9 +446,6 @@ export function MemoryBrowser() {
   };
 
   useEffect(() => {
-    listBox.current?.focus({ preventScroll: true });
-  }, []);
-  useEffect(() => {
     if (!chosen) return;
     const rowEl = [...(listPane.current?.querySelectorAll<HTMLElement>("[data-id]") ?? [])].find(
       (el) => el.dataset.id === chosen,
@@ -436,13 +453,24 @@ export function MemoryBrowser() {
     rowEl?.scrollIntoView?.({ block: "nearest" });
   }, [chosen]);
 
+  const turnPage = (delta: number) => {
+    const next = page + delta;
+    if (next < 0 || next >= pages) return;
+    clearTicks();
+    setCursor({ key: pageKey, page: next });
+    if (listPane.current) listPane.current.scrollTop = 0;
+    moveTo("list");
+  };
   const onKeyDown = (e: React.KeyboardEvent) => {
-    // While the sheet folds away it is still on screen for a moment: its keys are no longer live.
-    if (sheet !== "list") return;
     // A dialog or a control inside the panes keeps its own keys.
     const target = e.target as HTMLElement;
     if (target.closest("select, button:not([role='option']), [role='dialog']")) return;
     if (focusPane === "list" && document.activeElement !== search.current) {
+      if (pages > 1 && (e.key === "PageDown" || e.key === "PageUp")) {
+        e.preventDefault();
+        turnPage(e.key === "PageDown" ? 1 : -1);
+        return;
+      }
       const row = ordered.find((m) => m.id === chosen);
       if (e.key === "Escape" && tickedRows.length > 0) {
         e.preventDefault();
@@ -517,47 +545,42 @@ export function MemoryBrowser() {
   };
 
   return (
-    <SheetFrame
-      title="Memories"
-      wide
-      actions={
-        <>
-          <label className={styles.search}>
-            <SearchIcon />
-            <input
-              ref={search}
-              type="search"
-              placeholder="Search memories"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowDown" || e.key === "Enter") {
-                  e.preventDefault();
-                  moveTo("list");
-                  return;
-                }
-                // Esc clears the field first; with it empty, Esc is the window's again.
-                if (e.key === "Escape" && query !== "") {
-                  e.stopPropagation();
-                  setQuery("");
-                }
-              }}
-              aria-label="Search memories"
-            />
-            {!searching && <kbd>/</kbd>}
-          </label>
-          <PaneToggle
-            name="Memory places"
-            side="left"
-            open={places}
-            toggle={(next) => {
-              setPlaces(next);
-              if (!next) setFocusPane("list");
+    <section className={styles.records} aria-label="Records">
+      <div className={styles.toolbar}>
+        <PaneToggle
+          name="Record views"
+          side="left"
+          open={places}
+          toggle={(next) => {
+            setPlaces(next);
+            if (!next) setFocusPane("list");
+          }}
+        />
+        <label className={styles.search}>
+          <SearchIcon />
+          <input
+            ref={search}
+            type="search"
+            placeholder="Search records"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown" || e.key === "Enter") {
+                e.preventDefault();
+                moveTo("list");
+                return;
+              }
+              // Esc clears the field first; with it empty, Esc is the window's again.
+              if (e.key === "Escape" && query !== "") {
+                e.stopPropagation();
+                setQuery("");
+              }
             }}
+            aria-label="Search records"
           />
-        </>
-      }
-    >
+          {!searching && <kbd>/</kbd>}
+        </label>
+      </div>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys move between the three panes, each of which is focusable */}
       <div
         ref={setBrowser}
@@ -581,7 +604,7 @@ export function MemoryBrowser() {
                 ref={navBox}
                 className={styles.box}
                 role="listbox"
-                aria-label="Places"
+                aria-label="Views"
                 aria-activedescendant={activePlace}
                 tabIndex={0}
                 onFocus={() => setFocusPane("nav")}
@@ -637,7 +660,7 @@ export function MemoryBrowser() {
               )}
               onChange={setNav}
               onReset={resetNav}
-              label="Resize the places"
+              label="Resize the views"
               className={styles.navSplitter}
             />
           </>
@@ -715,6 +738,29 @@ export function MemoryBrowser() {
                 )}
               </div>
             )}
+            {pages > 1 && (
+              <div className={styles.listTools}>
+                <button
+                  type="button"
+                  className={controls.button}
+                  disabled={page === 0}
+                  onClick={() => turnPage(-1)}
+                >
+                  Previous
+                </button>
+                <span className={styles.count} aria-live="polite">
+                  {start + 1}–{start + ordered.length} / {shown.length}
+                </span>
+                <button
+                  type="button"
+                  className={controls.button}
+                  disabled={page + 1 >= pages}
+                  onClick={() => turnPage(1)}
+                >
+                  Next
+                </button>
+              </div>
+            )}
             {work.note}
             {capped && (
               <p className={styles.capped}>
@@ -730,7 +776,7 @@ export function MemoryBrowser() {
                   ? "No match. Clear a filter."
                   : place.type === "briefing"
                     ? "Nothing pinned. Pin a memory to keep it in the briefing."
-                    : "No memories here yet."}
+                    : "No records here yet."}
             </p>
           )}
           <div
@@ -746,7 +792,6 @@ export function MemoryBrowser() {
               // biome-ignore lint/a11y/useSemanticElements: a listbox's groups are role=group; a fieldset would bring its own box
               <div key={s.key} className={styles.group} role="group" aria-label={s.label}>
                 <div className={styles.groupHeading} aria-hidden="true">
-                  {s.icon}
                   {s.label}
                   <span className={styles.count}>{s.rows.length}</span>
                 </div>
@@ -805,7 +850,7 @@ export function MemoryBrowser() {
                       <span className={styles.rowTitleText}>{m.title}</span>
                     </span>
                     <span className={styles.rowSnippet}>{m.snippet}</span>
-                    {!byKind && <span className={styles.tag}>{KIND[m.kind]}</span>}
+                    {searching && <span className={styles.tag}>{KIND[m.kind]}</span>}
                   </button>
                 ))}
               </div>
@@ -819,7 +864,7 @@ export function MemoryBrowser() {
           max={Math.min(LIST.max, width - READ_MIN - navW)}
           onChange={setList}
           onReset={resetList}
-          label="Resize the memory list"
+          label="Resize the record list"
           className={styles.listSplitter}
         />
         <MemoryPane
@@ -828,7 +873,6 @@ export function MemoryBrowser() {
           active={focusPane === "read"}
           onFocus={() => setFocusPane("read")}
           projectById={projectById}
-          rows={rows}
           onEdit={() => open(chosen, "edit")}
           archived={inArchived}
           busy={work.busy}
@@ -844,7 +888,7 @@ export function MemoryBrowser() {
         {tickedRows.length > 0 && work.bar}
       </div>
       {work.dialogs}
-    </SheetFrame>
+    </section>
   );
 }
 
@@ -854,7 +898,6 @@ function MemoryPane({
   active,
   onFocus,
   projectById,
-  rows,
   onEdit,
   archived,
   busy,
@@ -866,7 +909,6 @@ function MemoryPane({
   active: boolean;
   onFocus: () => void;
   projectById: Map<string, ReaderProject>;
-  rows: MemoryListRow[];
   onEdit: () => void;
   /** An archived memory is restored or deleted forever here, not edited. */
   archived: boolean;
@@ -879,24 +921,12 @@ function MemoryPane({
   useLayoutEffect(() => {
     if (ref.current && id) ref.current.scrollTop = 0;
   }, [ref, id]);
-  const [, dispatch] = useAppState();
   const detail = useMemory(id);
   const memory = detail.data?.memory;
   const project = memory?.projectId ? projectById.get(memory.projectId) : undefined;
   const links = detail.data?.links ?? [];
   const owner =
     project?.name ?? detail.data?.project?.name ?? (memory?.projectId ? "Project" : "About me");
-  const destinations = useMemo(() => {
-    const ids = new Set(detail.data?.links.filter((l) => l.type === "memory").map((l) => l.id));
-    return new Map(
-      ids.size ? rows.filter((row) => ids.has(row.id)).map((row) => [row.id, row]) : [],
-    );
-  }, [rows, detail.data]);
-  function openLink(link: LinkView) {
-    if (link.type === "memory") dispatch({ type: "selectMemory", id: link.id });
-    if (link.type === "session")
-      dispatch({ type: "openSheet", sheet: "sessions", target: link.id });
-  }
   return (
     <article
       ref={ref}
@@ -977,60 +1007,7 @@ function MemoryPane({
                 </div>
               )}
             </dl>
-            {links.length > 0 && (
-              <section className={styles.connections} aria-label="Links">
-                <h3>
-                  <LinkIcon /> Links <span className={styles.count}>{links.length}</span>
-                </h3>
-                <ul>
-                  {links.map((link) => {
-                    const row = link.type === "memory" ? destinations.get(link.id) : undefined;
-                    const target = row?.projectId ? projectById.get(row.projectId) : undefined;
-                    const location = row
-                      ? (target?.name ?? (row.projectId ? "Project" : "About me"))
-                      : null;
-                    const relation = linkLabel(link);
-                    const content = (
-                      <>
-                        {target ? (
-                          <ProjectIcon project={target} />
-                        ) : row?.projectId === null ? (
-                          <ProjectIcon project={null} />
-                        ) : link.type === "session" ? (
-                          <SessionsIcon />
-                        ) : link.type === "document" ? (
-                          <DocIcon />
-                        ) : (
-                          <MemoryIcon />
-                        )}
-                        <span className={styles.destination}>
-                          <span>{link.title}</span>
-                          {location && <small>{location}</small>}
-                        </span>
-                        <span className={styles.relation}>{relation}</span>
-                      </>
-                    );
-                    return (
-                      <li key={`${link.type}-${link.id}-${link.kind}-${link.direction}`}>
-                        {link.type === "document" ? (
-                          <div className={styles.connection}>{content}</div>
-                        ) : (
-                          <button
-                            type="button"
-                            className={styles.connection}
-                            aria-label={[link.title, location, relation].filter(Boolean).join(", ")}
-                            onClick={() => openLink(link)}
-                          >
-                            {content}
-                            <ChevronIcon />
-                          </button>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            )}
+            {links.length > 0 && <Connections links={links} projectById={projectById} />}
           </div>
         </>
       ) : (
@@ -1043,5 +1020,85 @@ function MemoryPane({
         </p>
       )}
     </article>
+  );
+}
+
+/**
+ * A memory's links. A linked memory may belong to another project than the one browsed, so where
+ * each one lives comes from all the memory rows, fetched only once there is a link to name.
+ */
+function Connections({
+  links,
+  projectById,
+}: {
+  links: LinkView[];
+  projectById: Map<string, ReaderProject>;
+}) {
+  const [, dispatch] = useAppState();
+  const everything = useMemories({});
+  const destinations = useMemo(() => {
+    const ids = new Set(links.filter((l) => l.type === "memory").map((l) => l.id));
+    return new Map(
+      ids.size
+        ? (everything.data ?? []).filter((row) => ids.has(row.id)).map((row) => [row.id, row])
+        : [],
+    );
+  }, [everything.data, links]);
+  function openLink(link: LinkView) {
+    if (link.type === "memory") dispatch({ type: "selectMemory", id: link.id });
+    if (link.type === "session")
+      dispatch({ type: "openSheet", sheet: "sessions", target: link.id });
+  }
+  return (
+    <section className={styles.connections} aria-label="Links">
+      <h3>
+        <LinkIcon /> Links <span className={styles.count}>{links.length}</span>
+      </h3>
+      <ul>
+        {links.map((link) => {
+          const row = link.type === "memory" ? destinations.get(link.id) : undefined;
+          const target = row?.projectId ? projectById.get(row.projectId) : undefined;
+          const location = row ? (target?.name ?? (row.projectId ? "Project" : "About me")) : null;
+          const relation = linkLabel(link);
+          const content = (
+            <>
+              {target ? (
+                <ProjectIcon project={target} />
+              ) : row?.projectId === null ? (
+                <ProjectIcon project={null} />
+              ) : link.type === "session" ? (
+                <SessionsIcon />
+              ) : link.type === "document" ? (
+                <DocIcon />
+              ) : (
+                <MemoryIcon />
+              )}
+              <span className={styles.destination}>
+                <span>{link.title}</span>
+                {location && <small>{location}</small>}
+              </span>
+              <span className={styles.relation}>{relation}</span>
+            </>
+          );
+          return (
+            <li key={`${link.type}-${link.id}-${link.kind}-${link.direction}`}>
+              {link.type === "document" ? (
+                <div className={styles.connection}>{content}</div>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.connection}
+                  aria-label={[link.title, location, relation].filter(Boolean).join(", ")}
+                  onClick={() => openLink(link)}
+                >
+                  {content}
+                  <ChevronIcon />
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

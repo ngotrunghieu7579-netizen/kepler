@@ -20,6 +20,8 @@ export interface CallScope {
   toolUseId: string | null;
   /** Whether this connection may read a local path for that project (its grants). */
   localAccess: (projectId: string | null, path: string) => boolean;
+  /** Resolved from this connection, never from tool input. Absent means no handoffs. */
+  handoffAccess?: (projectId: string | null) => boolean;
 }
 
 interface Frame {

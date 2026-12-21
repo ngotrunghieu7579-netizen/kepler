@@ -14,7 +14,7 @@ import css from "./ConflictReview.module.css";
 type Page = NonNullable<HostResult<"reviewPage">>;
 type Decision = HostParams<"reviewConflict">;
 
-export function ConflictReview({ close }: { close: () => void }) {
+export function ConflictReview({ close, id }: { close: () => void; id?: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const el = dialog.current;
@@ -24,17 +24,18 @@ export function ConflictReview({ close }: { close: () => void }) {
   const refresh = () => {
     void cache.invalidateQueries({ queryKey: ["conflicts"] });
     void cache.invalidateQueries({ queryKey: ["memory"] });
+    void cache.invalidateQueries({ queryKey: ["knowledge"] });
   };
   // Keep the user's exact snapshot while they write. The back end rejects stale decisions.
   const [editing, setEditing] = useState<Page | null>(null);
   const counts = useReviewCounts();
-  const total = counts.data?.total ?? 0;
+  const total = id ? 1 : (counts.data?.total ?? 0);
   const [position, setPosition] = useState(0);
   const offset = Math.min(position, Math.max(0, total - 1));
   const [message, setMessage] = useState("");
   const page = useQuery({
-    queryKey: ["conflicts", "review", offset],
-    queryFn: () => rpc.call("reviewPage", { offset }),
+    queryKey: ["conflicts", "review", offset, ...(id ? [id] : [])],
+    queryFn: () => rpc.call("reviewPage", { offset, ...(id ? { id } : {}) }),
     enabled: total > 0,
     refetchInterval: 5000,
   });
@@ -60,7 +61,9 @@ export function ConflictReview({ close }: { close: () => void }) {
         </button>
       </header>
       <ErrorText error={counts.error ?? page.error} />
-      {!shown && !counts.isPending && !total && <p className={styles.text}>No open conflicts.</p>}
+      {!shown && !counts.isPending && (!total || (id && page.data === null)) && (
+        <p className={styles.text}>No open conflicts.</p>
+      )}
       {total > 0 && !shown && page.isPending && <p className={styles.text}>Loading memories…</p>}
       <Result>{message}</Result>
       {shown && (
@@ -113,6 +116,7 @@ export function ConflictReview({ close }: { close: () => void }) {
             onEdit={(dirty) => setEditing(dirty ? shown : null)}
             onDone={(text) => {
               setEditing(null);
+              if (id) close();
               setMessage(text);
               refresh();
             }}
@@ -164,8 +168,15 @@ function Review({
   return (
     <>
       <p className={styles.text}>
-        {page.project}. {row.model === "small" ? "DeBERTa" : "mDeBERTa"} flagged these related
-        memories. The model score of {row.score.toFixed(2)} cannot tell you which claim is correct.
+        {page.project}.{" "}
+        {row.model === "checkout" ? (
+          "These memories point to different working folders. Check the original instructions before deciding."
+        ) : (
+          <>
+            {row.model === "small" ? "DeBERTa" : "mDeBERTa"} flagged these related memories. The
+            model score of {row.score.toFixed(2)} cannot tell you which claim is correct.
+          </>
+        )}
       </p>
       <Claim side={first} label="A" />
       <Claim side={second} label="B" />

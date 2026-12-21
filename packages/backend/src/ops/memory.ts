@@ -3,6 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { checkCheckoutClaims } from "../db/checkout-reviews.js";
 import type { Db } from "../db/connection.js";
 import { oneLine } from "../db/fold.js";
 import { getMemory, listVersions, recentMemories, writeVersion } from "../db/memory-rows.js";
@@ -69,6 +70,14 @@ function assertNotSummaryKind(kind: MemoryKind | undefined): void {
 }
 
 export const saveMemoryInput = z.object({
+  section_id: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe(
+      "Exact section id from knowledge_get, instead of a topic name hint. Refuses a stale or out-of-project selection.",
+    ),
   topic: z
     .string()
     .trim()
@@ -279,6 +288,20 @@ export async function saveMemory(
             };
           }
         }
+        let topicHint = input.topic;
+        if (input.section_id) {
+          if (topicHint)
+            throw new KeplerError("invalid", "Choose a section_id or a topic hint, not both.");
+          topicHint = store.db
+            .prepare("select name from topic where project_id is ? and id=?")
+            .pluck()
+            .get(projectId, input.section_id) as string | undefined;
+          if (!topicHint)
+            throw new KeplerError(
+              "changed_elsewhere",
+              "That section is no longer available. Choose a section in this project.",
+            );
+        }
         const memory = saveMemoryRow(store.db, caller, {
           title: input.title,
           body: input.body,
@@ -295,12 +318,13 @@ export async function saveMemory(
             placeMemory(store.db, {
               projectId,
               memoryId: memory.id,
-              hint: input.topic,
+              hint: topicHint,
               vector,
               caller,
             }),
           )();
         } catch (error) {
+          if (input.section_id) throw error;
           appendLog(store.dataDir, "topics.log", `placing ${memory.id} failed: ${String(error)}`);
           topic = unassigned("failed");
         }
@@ -326,6 +350,7 @@ export async function saveMemory(
           insertLink(store.db, caller, memory.id, link.to, link.kind);
         }
         applyReferences(store.db, caller, memory.id, prepared, input.reason ?? null);
+        checkCheckoutClaims(store.db, { ...memory, project_id: projectId });
         return {
           status: "saved",
           memory,
@@ -482,6 +507,7 @@ export function applyMemoryUpdate(
     now: new Date().toISOString(),
   });
   writeVersion(db, id, caller, reason, change);
+  if (!next.archived) checkCheckoutClaims(db, { id, ...next, project_id: next.projectId });
   if (textChanged || next.archived !== current.archived)
     enqueue(db, "embed_memory", { memoryId: id });
   return requireMemory(db, id);

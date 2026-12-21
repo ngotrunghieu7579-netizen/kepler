@@ -1,12 +1,6 @@
-import type {
-  HandoffResults,
-  MemoryListRow,
-  ProjectOverview,
-  SessionRowView,
-} from "@kepler/backend/protocol";
-import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import { ActionMenu, choices, groupByChoice } from "../../components/ActionMenu";
+import type { HandoffResults, ProjectOverview, SessionRowView } from "@kepler/backend/protocol";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { ActionMenu, choices } from "../../components/ActionMenu";
 import {
   ActivityIcon,
   ChevronIcon,
@@ -18,138 +12,36 @@ import {
   DocIcon,
   FilterIcon,
   HistoryIcon,
-  ListIcon,
-  MemoryIcon,
-  memoryGlyphs,
-  PinIcon,
   PlusIcon,
   SkillsIcon,
-  ViewsIcon,
 } from "../../components/icons";
-import { AGENT_INFO, agentKey, agentName, sameAgent } from "../../data/agents";
-import { useDoc, useMemory, useSkill } from "../../data/queries";
-import { rpc } from "../../host";
-import { Connections, SupersedesNotice } from "../../panel/Connections";
-import { History } from "../../panel/History";
-import { BY, formatMoment, KIND, WHO } from "../../panel/labels";
-import { FromSession } from "../../panel/ReadingPanel";
+import { AGENT_INFO, agentKey, agentName } from "../../data/agents";
+import { useDoc, useSkill } from "../../data/queries";
+import { formatMoment } from "../../panel/labels";
 import { useAppState } from "../../state/app-state";
 import { MemoryBody } from "../docs/MemoryBody";
 import { labels, relativeTime, useHandoff } from "../handoffs/api";
 import { Branch, Check, OpenTask, PullLink, Status } from "../handoffs/Marks";
 import { SessionPage } from "../SessionPage";
 import { AgentGlyph } from "../sessions/AgentGlyph";
+import { Disclosure } from "../sessions/Disclosure";
+import {
+  families,
+  matchingSessions,
+  modelName,
+  revealSession,
+  subagentLabel,
+  walk,
+} from "../sessions/families";
+import { Digest } from "./knowledge/Understanding";
 import ov from "./Overview.module.css";
 import { type Entry, ProjectBrowser, Search, useProjectValue } from "./ProjectBrowser";
 import s from "./Workspace.module.css";
 
 type Project = string | null;
-type SourceSession = (id: string) => boolean;
 type Sessions = { project: Project; sessions: SessionRowView[] };
 type Work = HandoffResults["list"]["items"];
 const age = (date: string) => relativeTime(date, Date.now(), "compact");
-function Kind({ row }: { row: MemoryListRow }) {
-  const Glyph = row.pinned ? PinIcon : (memoryGlyphs[row.kind] ?? MemoryIcon);
-  return <Glyph />;
-}
-function MemoryPreview({
-  row,
-  also = [],
-  topic,
-  related = [],
-  sourceSession,
-}: {
-  row: MemoryListRow;
-  also?: string[];
-  topic?: (name: string) => void;
-  related?: MemoryListRow[];
-  sourceSession: SourceSession;
-}) {
-  const { data, error } = useMemory(row.id);
-  const [{ selectedMemoryId }, dispatch] = useAppState();
-  const [history, setHistory] = useState(false);
-  const memory = data?.memory;
-  return (
-    <article className={s.read}>
-      <div className={s.kicker}>
-        <Kind row={row} />
-        {KIND[row.kind]}
-        {row.pinned && " (pinned)"}
-        <span className={s.spacer} />
-        <button type="button" aria-pressed={history} onClick={() => setHistory(!history)}>
-          <HistoryIcon />
-          History
-        </button>
-        <button
-          type="button"
-          onClick={() => dispatch({ type: "selectMemory", id: row.id, intent: "edit" })}
-        >
-          Edit
-        </button>
-      </div>
-      <h2>{row.title}</h2>
-      {!memory || !data ? (
-        <p role="status">{error ? "Couldn’t load the full memory." : "Opening memory…"}</p>
-      ) : history ? (
-        <History memory={memory} />
-      ) : (
-        <>
-          <SupersedesNotice links={data.links} />
-          <MemoryBody body={memory.body} className={s.prose} />
-          <dl className={s.props}>
-            {row.topic && (
-              <>
-                <dt>Topic</dt>
-                <dd>
-                  {topic ? (
-                    <button type="button" onClick={() => topic(row.topic ?? "")}>
-                      {row.topic}
-                    </button>
-                  ) : (
-                    row.topic
-                  )}
-                </dd>
-              </>
-            )}
-            {!!also.length && (
-              <>
-                <dt>Also in</dt>
-                <dd>
-                  {also.map((name) => (
-                    <button type="button" key={name} onClick={() => topic?.(name)}>
-                      {name}
-                    </button>
-                  ))}
-                </dd>
-              </>
-            )}
-            <dt>Saved by</dt>
-            <dd>{BY[row.source]}</dd>
-            <dt>Updated</dt>
-            <dd>{formatMoment(row.updatedAt)}</dd>
-          </dl>
-          <FromSession detail={data} openSession={sourceSession} />
-          {selectedMemoryId !== row.id && <Connections detail={data} />}
-          {!!related.length && (
-            <section className={s.related}>
-              <h3>More in {row.topic}</h3>
-              {related.map((m) => (
-                <button
-                  type="button"
-                  key={m.id}
-                  onClick={() => dispatch({ type: "selectMemory", id: m.id })}
-                >
-                  <Kind row={m} />
-                  {m.title}
-                </button>
-              ))}
-            </section>
-          )}
-        </>
-      )}
-    </article>
-  );
-}
 function WorkPreview({ id }: { id: string }) {
   const { data: d, error } = useHandoff(id);
   if (!d)
@@ -201,21 +93,19 @@ export function Overview({
   inspector,
   project,
   sessions,
-  rows,
+  hasMemories,
   work,
   workStatus,
   docs,
   summary,
-  sourceSession,
   go,
 }: Sessions & {
   inspector: boolean;
-  rows: MemoryListRow[];
+  hasMemories: boolean;
   work: Work;
   workStatus: string;
   docs: ProjectOverview["documents"];
   summary: ReactNode;
-  sourceSession: SourceSession;
   go: (tab: "sessions" | "knowledge" | "handoffs" | "docs", id?: string) => void;
 }) {
   const [, dispatch] = useAppState();
@@ -232,7 +122,9 @@ export function Overview({
       open: () => go("handoffs", h.id),
       detail: <WorkPreview id={h.id} />,
     });
-  for (const r of sessions.slice(0, 4))
+  for (const r of families(sessions)
+    .slice(0, 4)
+    .map((root) => root.session))
     entries.push({
       id: `s${r.id}`,
       group: "Recent sessions",
@@ -243,24 +135,6 @@ export function Overview({
       action: "Open session",
       open: () => go("sessions", r.id),
       detail: <SessionPage id={r.id} embedded onBack={() => go("sessions")} />,
-    });
-  const facts = rows.filter((r) => r.kind !== "session_summary");
-  const ordered = [...facts].sort(
-    (a, b) =>
-      Number(b.pinned) - Number(a.pinned) ||
-      Number(b.updatedAt !== b.createdAt) - Number(a.updatedAt !== a.createdAt),
-  );
-  for (const m of ordered.slice(0, 6))
-    entries.push({
-      id: `m${m.id}`,
-      group: "Project knowledge",
-      icon: <Kind row={m} />,
-      title: m.title,
-      subtitle: m.topic ?? KIND[m.kind],
-      meta: m.pinned ? "Pinned" : age(m.updatedAt),
-      open: () => go("knowledge", m.id),
-      action: "Open in Knowledge",
-      detail: <MemoryPreview row={m} sourceSession={sourceSession} />,
     });
   for (const d of docs.filter((d) => !d.recycled).slice(0, 4))
     if (project)
@@ -277,7 +151,6 @@ export function Overview({
   const links: Record<string, ["sessions" | "knowledge" | "handoffs" | "docs", string]> = {
     "Open work": ["handoffs", "All handoffs"],
     "Recent sessions": ["sessions", "All sessions"],
-    "Project knowledge": ["knowledge", "All knowledge"],
     "Recent documents": ["docs", "All documents"],
   };
   const [expanded, choose] = useProjectValue<string | null>(project, "overview.expanded", null);
@@ -301,7 +174,7 @@ export function Overview({
         <div className={ov.page}>
           {summary}
           {workStatus === "error" && <p role="alert">Open work unavailable</p>}
-          {!entries.length && (
+          {!entries.length && !hasMemories && (
             <div className={ov.empty}>
               <p>
                 {workStatus === "pending"
@@ -311,7 +184,7 @@ export function Overview({
               <button
                 type="button"
                 className={ov.action}
-                onClick={() => dispatch({ type: "newMemory" })}
+                onClick={() => dispatch({ type: "newMemory", projectId: project })}
               >
                 <PlusIcon />
                 New memory
@@ -321,6 +194,7 @@ export function Overview({
           {renderSections(false)}
         </div>
         <aside aria-label="Project resources" className={ov.resources}>
+          <Digest project={project} open={() => go("knowledge")} />
           {renderSections(true)}
         </aside>
       </div>
@@ -329,7 +203,7 @@ export function Overview({
 
   function renderSections(resources: boolean) {
     return Object.entries(links).map(([name, [tab, link]]) => {
-      if (resources !== (tab === "knowledge" || tab === "docs")) return null;
+      if (resources !== (tab === "docs")) return null;
       const items = entries.filter((entry) => entry.group === name);
       if (!items.length) return null;
       const closed = collapsed.includes(name);
@@ -349,17 +223,6 @@ export function Overview({
                 <ChevronIcon />
               </button>
             </h3>
-            {tab === "knowledge" && (
-              <button
-                type="button"
-                className={ov.action}
-                title="New memory"
-                aria-label="New memory"
-                onClick={() => dispatch({ type: "newMemory" })}
-              >
-                <PlusIcon />
-              </button>
-            )}
             <button type="button" className={ov.action} onClick={() => go(tab)}>
               {link}
               <ChevronIcon />
@@ -419,285 +282,72 @@ export function Overview({
   }
 }
 
-export function Knowledge({
-  project,
-  rows,
-  sourceSession,
-}: {
-  project: Project;
-  rows: MemoryListRow[];
-  sourceSession: SourceSession;
-}) {
-  const [, dispatch] = useAppState();
-  const [query, search] = useProjectValue(project, "knowledge.query", "");
-  const [author, by] = useProjectValue(project, "knowledge.author", "");
-  const [ordering, setOrdering] = useProjectValue(project, "knowledge.ordering", "updated");
-  const [grouping, setGrouping] = useProjectValue(project, "knowledge.grouping", "topic");
-  const [kind, filter] = useProjectValue(project, "knowledge.kind", "");
-  const [topic, pick] = useProjectValue(project, "knowledge.topic", "");
-  const [hide, toggle] = useProjectValue(project, "knowledge.hide", true);
-  const topics = useQuery({
-    queryKey: ["memories", "topics", project],
-    queryFn: () => rpc.call("listTopics", project ? { project } : {}),
-    retry: false,
-  });
-  const names = new Map(topics.data?.topics.map((t) => [t.id, t.name]));
-  const secondary = new Map(
-    topics.data?.memories.map((m) => [m.id, m.also.flatMap((id) => names.get(id) ?? [])]),
-  );
-  const counts = new Map<string, number>();
-  const needle = query.trim().toLowerCase();
-  const entries: Entry[] = [];
-  const groups = new Map<string, MemoryListRow[]>();
-  const memberships = (r: MemoryListRow) => [r.topic ?? "Unsorted", ...(secondary.get(r.id) ?? [])];
-  for (const m of rows) {
-    const all = memberships(m);
-    for (const name of all) counts.set(name, (counts.get(name) ?? 0) + 1);
-    if (
-      (topic && !all.includes(topic)) ||
-      (author && !sameAgent(author, m.source)) ||
-      (kind &&
-        !(kind === "pinned"
-          ? m.pinned
-          : kind === "changed"
-            ? m.updatedAt !== m.createdAt
-            : m.kind === kind)) ||
-      ![m.title, m.snippet, ...all].join(" ").toLowerCase().includes(needle)
-    )
-      continue;
-    const group =
-      grouping === "type"
-        ? KIND[m.kind]
-        : grouping === "author"
-          ? WHO[m.source]
-          : grouping === "none"
-            ? "All knowledge"
-            : topic || all[0] || "Unsorted";
-    const items = groups.get(group) ?? [];
-    items.push(m);
-    groups.set(group, items);
-  }
-  for (const [group, items] of Array.from(groups).sort(
-    ([a], [b]) => Number(a === "Unsorted") - Number(b === "Unsorted") || a.localeCompare(b),
-  ))
-    for (const m of items.sort((a, b) =>
-      ordering === "title"
-        ? a.title.localeCompare(b.title)
-        : ordering === "created"
-          ? b.createdAt.localeCompare(a.createdAt)
-          : b.updatedAt.localeCompare(a.updatedAt),
-    ))
-      entries.push({
-        id: m.id,
-        group,
-        title: m.title,
-        subtitle: m.snippet || KIND[m.kind],
-        icon: <Kind row={m} />,
-        meta: age(m.updatedAt),
-        action: "Open memory",
-        open: () => dispatch({ type: "selectMemory", id: m.id }),
-        detail: (
-          <MemoryPreview
-            row={m}
-            sourceSession={sourceSession}
-            also={secondary.get(m.id)}
-            topic={pick}
-            related={
-              m.topic
-                ? items
-                    .slice(0, 4)
-                    .filter((other) => other.id !== m.id && other.topic === m.topic)
-                    .slice(0, 3)
-                : []
-            }
-          />
-        ),
-      });
-  const options = [
-    ["", rows.length] as const,
-    ...Array.from(counts).sort(([a], [b]) => a.localeCompare(b)),
-  ];
-  const clear = () => {
-    search("");
-    by("");
-    filter("");
-    pick("");
-  };
-  const typeOptions = [
-    { value: "", label: "All types", icon: <ViewsIcon /> },
-    { value: "pinned", label: "Pinned", icon: <PinIcon /> },
-    { value: "changed", label: "Changed", icon: <HistoryIcon /> },
-    ...Array.from(new Set(rows.map((m) => m.kind)), (k) => {
-      const Glyph = memoryGlyphs[k];
-      return { value: k, label: KIND[k], icon: <Glyph /> };
-    }),
-  ];
-  const authorOptions = [
-    { value: "", label: "Everyone" },
-    ...Array.from(new Set(rows.map((m) => agentKey(m.source))), (a) => ({
-      value: a,
-      label: WHO[a],
-    })),
-  ];
-  const topicOptions = options.map(([name, n]) => ({
-    value: name,
-    label: name || "All topics",
-    hint: String(n),
-  }));
-  const filtered = !!(topic || kind || author);
-  return (
-    <ProjectBrowser
-      name="knowledge"
-      project={project}
-      entries={entries}
-      tools={
-        <>
-          <Search name="Search knowledge" value={query} change={search} />
-          {topic && (
-            <button
-              type="button"
-              data-filter=""
-              aria-label="Remove topic filter"
-              onClick={() => pick("")}
-            >
-              {topic}
-              <ClearIcon />
-            </button>
-          )}
-          {kind && (
-            <button
-              type="button"
-              data-filter=""
-              aria-label="Remove type filter"
-              onClick={() => filter("")}
-            >
-              {typeOptions.find((k) => k.value === kind)?.label}
-              <ClearIcon />
-            </button>
-          )}
-          {author && (
-            <button
-              type="button"
-              data-filter=""
-              aria-label="Remove author filter"
-              onClick={() => by("")}
-            >
-              {WHO[author as keyof typeof WHO]}
-              <ClearIcon />
-            </button>
-          )}
-        </>
-      }
-      actions={
-        <>
-          <button
-            type="button"
-            title="New memory"
-            aria-label="New memory"
-            onClick={() => dispatch({ type: "newMemory" })}
-          >
-            <PlusIcon />
-          </button>
-          <ActionMenu
-            name="Knowledge filters"
-            search="Add filter"
-            icon={<FilterIcon />}
-            active={filtered}
-            entries={[
-              groupByChoice("Type", <MemoryIcon />, kind, filter, typeOptions),
-              groupByChoice("Topic", <ListIcon />, topic, pick, topicOptions),
-              groupByChoice("Saved by", <ConnectIcon />, author, by, authorOptions),
-              ...(filtered
-                ? [{ label: "Clear filters", icon: <ClearIcon />, separator: true, run: clear }]
-                : []),
-            ]}
-          />
-          <ActionMenu
-            name="Display knowledge"
-            icon={<DisplayIcon />}
-            entries={[
-              groupByChoice("Grouping", <ViewsIcon />, grouping, setGrouping, [
-                { value: "topic", label: "Topic" },
-                { value: "type", label: "Type" },
-                { value: "author", label: "Saved by" },
-                { value: "none", label: "None" },
-              ]),
-              groupByChoice("Ordering", <ListIcon />, ordering, setOrdering, [
-                { value: "updated", label: "Last changed" },
-                { value: "created", label: "Newest" },
-                { value: "title", label: "Title" },
-              ]),
-              {
-                label: "Show topic sidebar",
-                checked: !hide,
-                icon: <ListIcon />,
-                run: () => toggle(!hide),
-                separator: true,
-              },
-            ]}
-          />
-        </>
-      }
-      explorer={
-        !hide && (
-          <nav aria-label="Knowledge topics" className={s.topics}>
-            <h3>Topics</h3>
-            {options.map(([t, n]) => (
-              <button type="button" key={t} aria-pressed={topic === t} onClick={() => pick(t)}>
-                <span>{t || "All knowledge"}</span>
-                <small>{n}</small>
-              </button>
-            ))}
-          </nav>
-        )
-      }
-      empty={
-        rows.length ? (
-          <>
-            No matching memories.
-            <button type="button" onClick={clear}>
-              Clear filters
-            </button>
-          </>
-        ) : (
-          "No knowledge saved yet."
-        )
-      }
-    />
-  );
-}
-
 export function SessionsView({ project, sessions }: Sessions) {
   const [query, search] = useProjectValue(project, "sessions.query", "");
   const [dateOrder, orderSessions] = useProjectValue(project, "sessions.order", "recent");
   const [agent, setAgent] = useProjectValue(project, "sessions.agent", "");
-  const entries = sessions
-    .filter(
-      (r) =>
-        (!agent || sameAgent(agent, r.client)) &&
-        [r.title, r.gist, r.cwd].join(" ").toLowerCase().includes(query.trim().toLowerCase()),
-    )
-    .sort((a, b) =>
-      dateOrder === "recent"
-        ? b.startedAt.localeCompare(a.startedAt)
-        : a.startedAt.localeCompare(b.startedAt),
-    )
-    .map((r) => ({
-      id: r.id,
-      group: new Date(r.startedAt).toLocaleDateString(undefined, {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
+  const [expanded, setExpanded] = useProjectValue(project, "sessions.expanded", new Set<string>());
+  const [selected, select] = useProjectValue(project, "sessions.selected", "");
+  const filtered = matchingSessions(sessions, agent, query, true).sort((a, b) =>
+    dateOrder === "recent"
+      ? b.startedAt.localeCompare(a.startedAt)
+      : a.startedAt.localeCompare(b.startedAt),
+  );
+  const revealed = revealSession(filtered, selected, expanded);
+  const entries = families(filtered).flatMap((root) =>
+    Array.from(walk(root, revealed))
+      .filter((row) => row.visible)
+      .map(({ node, depth, open }) => {
+        const r = node.session;
+        return {
+          id: r.id,
+          depth,
+          leading: (
+            <Disclosure
+              count={node.children.length}
+              open={open}
+              toggle={() => {
+                if (
+                  open &&
+                  Array.from(walk(node, revealed)).some((row) => row.node.session.id === selected)
+                )
+                  select(r.id);
+                const next = new Set(revealed);
+                if (open) next.delete(r.id);
+                else next.add(r.id);
+                setExpanded(next);
+              }}
+            />
+          ),
+          group: new Date(root.session.startedAt).toLocaleDateString(undefined, {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          }),
+          icon: <AgentGlyph client={r.client} />,
+          title: r.title || "Untitled session",
+          subtitle: r.model ? (
+            <>
+              {modelName(r.model)}
+              {!!node.children.length && (
+                <span aria-hidden="true"> · {subagentLabel(node.children.length)}</span>
+              )}
+            </>
+          ) : node.children.length ? (
+            <span aria-hidden="true">{subagentLabel(node.children.length)}</span>
+          ) : (
+            r.gist || (AGENT_INFO[r.client] ? agentName(r.client) : undefined)
+          ),
+          meta: age(r.startedAt),
+          detail: <SessionPage id={r.id} embedded onBack={() => search("")} />,
+        };
       }),
-      icon: <AgentGlyph client={r.client} />,
-      title: r.title || "Untitled session",
-      subtitle: r.gist || (AGENT_INFO[r.client] ? agentName(r.client) : undefined),
-      meta: age(r.startedAt),
-      detail: <SessionPage id={r.id} embedded onBack={() => search("")} />,
-    }));
+  );
   return (
     <ProjectBrowser
       name="sessions"
+      selected={selected}
+      onSelect={select}
       project={project}
       entries={entries}
       tools={

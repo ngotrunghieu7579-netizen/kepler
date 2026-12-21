@@ -28,22 +28,11 @@ export const COMMANDS: Command[] = [
     run: (dispatch) => dispatch({ type: "openSheet", sheet: "projects" }),
   },
   {
-    id: "browse-memories",
-    title: "All memories",
-    keywords: "library",
-    run: (dispatch) => dispatch({ type: "openSheet", sheet: "list" }),
-  },
-  {
     id: "browse-sessions",
     title: "All sessions",
     run: (dispatch) => dispatch({ type: "openSheet", sheet: "sessions" }),
   },
   { id: "new-memory", title: "New memory", run: (dispatch) => dispatch({ type: "newMemory" }) },
-  {
-    id: "show-archived",
-    title: "Show archived memories",
-    run: (dispatch) => dispatch({ type: "openSheet", sheet: "list", target: "archived" }),
-  },
   {
     id: "open-settings",
     title: "Open settings",

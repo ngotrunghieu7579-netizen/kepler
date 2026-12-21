@@ -28,6 +28,14 @@ import { resolveProject } from "./projects.js";
 export const searchMemoryInput = z.object({
   query: z.string().trim().min(1).max(500).describe("Words or a question, in any language"),
   project: z.string().trim().min(1).optional().describe("Project name or id to search within"),
+  section: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe(
+      "Search memories in one section id and its descendants, unfiled, or all for just this project. Without project these search only personal memories.",
+    ),
   kinds: z
     .array(z.enum(MEMORY_KINDS))
     .optional()
@@ -78,10 +86,11 @@ export async function searchMemory(
     includeSuperseded: input.include_superseded,
     projectId,
     kinds: input.kinds,
+    section: input.section,
   };
   const run = (match: string) => ({
     memories: ftsMemories(store.db, match, filter),
-    chunks: input.kinds ? [] : ftsChunks(store.db, match, filter),
+    chunks: input.kinds || input.section ? [] : ftsChunks(store.db, match, filter),
   });
   let found: { memories: MemoryCandidate[]; chunks: ChunkCandidate[] } = {
     memories: [],
@@ -103,9 +112,10 @@ export async function searchMemory(
       short,
       new Set(found.memories.map((m) => m.id)),
     );
-    const chunks = input.kinds
-      ? []
-      : likeChunks(store.db, terms, filter, short, new Set(found.chunks.map((c) => c.docId)));
+    const chunks =
+      input.kinds || input.section
+        ? []
+        : likeChunks(store.db, terms, filter, short, new Set(found.chunks.map((c) => c.docId)));
     found = {
       memories: [...found.memories, ...memories],
       chunks: [...found.chunks, ...chunks],
@@ -114,7 +124,7 @@ export async function searchMemory(
   const near = queryVec
     ? {
         memories: vectorMemories(store.db, queryVec, filter),
-        chunks: input.kinds ? [] : vectorChunks(store.db, queryVec, filter),
+        chunks: input.kinds || input.section ? [] : vectorChunks(store.db, queryVec, filter),
       }
     : { memories: [], chunks: [] };
 

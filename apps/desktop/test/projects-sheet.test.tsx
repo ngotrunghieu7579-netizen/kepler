@@ -96,6 +96,44 @@ function serve(
 ) {
   const byId = new Map(projects.map((p) => [p.id, p]));
   host.handlers = {
+    knowledge: (p) => {
+      const memories = p.project ? ["c", "e"] : ["a", "b"];
+      const empty = { items: [], total: 0, nextOffset: null };
+      return {
+        current: 2,
+        active: 2,
+        unfiled: 2,
+        sections: [],
+        related: [],
+        subject: null,
+        briefs: empty,
+        suggestedSections: [],
+        linkSuggestions: empty,
+        disputes: empty,
+        scan: { partial: false, evolutions: 0, replacements: 0 },
+        suggestions: [],
+        previous: empty,
+        records: empty,
+        lastChanged: null,
+        timeline: { items: [], total: 0 },
+        history: empty,
+        connections: empty,
+        impacts: empty,
+        review: empty,
+        facets: [
+          {
+            type: "implementation",
+            total: 2,
+            nextOffset: null,
+            statements: memories.map((id) => ({
+              text: "Evidence " + id,
+              sources: [{ id, title: "Memory " + id, version: 1 }],
+              support: 1,
+            })),
+          },
+        ],
+      };
+    },
     listProjects: (p) => projects.filter((x) => p.include_archived || !x.archived),
     // Both honour `project`, as the host does.
     listMemoryRows: (p) =>
@@ -140,7 +178,7 @@ function serve(
       };
     },
     createProject: (p) =>
-      project("new", { name: p.name as string, color: (p.color as never) ?? "mauve" }),
+      project("created", { name: p.name as string, color: (p.color as never) ?? "mauve" }),
     updateProject: (p) => ({ ...THESIS, ...p }),
     archiveProject: () => ({ ...THESIS, archived: true }),
     restoreProject: () => ({ ...OLD, archived: false }),
@@ -395,7 +433,7 @@ describe("New project", () => {
     );
     // The new project's page opens.
     expect(await screen.findByRole("button", { name: "Edit name" })).toBeTruthy();
-    expect(called("getProject").map((c) => c.params.project)).toContain("new");
+    expect(called("getProject").map((c) => c.params.project)).toContain("created");
   });
 
   it("sends the ramp when one is picked, and says why a name is refused", async () => {
@@ -670,6 +708,37 @@ describe("a project's page", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Couldn't unpin it.");
   });
 
+  it("expands a project's subagents in place and opens their session", async () => {
+    const user = userEvent.setup();
+    const common = {
+      client: "codex",
+      projectId: "thesis",
+      summaryState: "summarized",
+      archived: false,
+      endedAt: null,
+    };
+    host.handlers.listSessionRows = () => [
+      {
+        ...common,
+        id: "worker",
+        parentSessionId: "main",
+        title: "Review citations",
+        startedAt: iso(1),
+      },
+      { ...common, id: "main", title: "Outline chapters", startedAt: iso(9) },
+    ];
+    renderSheet();
+    await openThesis(user, "Sessions");
+    const toggle = await screen.findByRole("button", { name: "1 subagent" });
+    expect(screen.queryByText("Review citations")).toBeNull();
+    await user.click(toggle);
+    const child = screen.getByRole("button", { name: /Review citations/ });
+    await user.click(child);
+    expect(child.getAttribute("aria-pressed")).toBe("true");
+    await user.click(toggle);
+    expect(screen.queryByText("Review citations")).toBeNull();
+  });
+
   it("Sessions lists the project's sessions by day, newest first, and none from other projects", async () => {
     const user = userEvent.setup();
     renderSheet();
@@ -690,7 +759,7 @@ describe("a project's page", () => {
     ).toBe("true");
   });
 
-  it("presents all seven destinations and links overview facts to the reader", async () => {
+  it("presents seven destinations and links the consolidated overview to its sources", async () => {
     const user = userEvent.setup();
     renderSheet();
     await openThesis(user);
@@ -704,12 +773,11 @@ describe("a project's page", () => {
       "Docs",
     ]);
     expect(await screen.findByRole("heading", { name: /Project knowledge/ })).toBeTruthy();
-    const [fact] = await screen.findAllByRole("button", { name: /Memory c/ });
-    if (!fact) throw Error("Missing overview fact");
-    await user.click(fact);
-    await user.click(screen.getByRole("button", { name: "Open in Knowledge" }));
+    expect(await screen.findByText("Evidence c")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /All knowledge/ }));
     expect(screen.getByRole("tab", { name: "Knowledge", selected: true })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Open memory" }));
+    await user.click(await screen.findByRole("button", { name: "Source 1: Memory c" }));
+    await user.click(screen.getByRole("button", { name: "Open memory", hidden: true }));
     expect(shown().selectedMemoryId).toBe("c");
   });
   it("lets people open the session feed without the former chart filters", async () => {
@@ -720,20 +788,20 @@ describe("a project's page", () => {
     expect(screen.getByRole("tab", { name: "Sessions", selected: true })).toBeTruthy();
     expect(await screen.findByText("Outline the chapters")).toBeTruthy();
   });
-  it("Memories searches and opens a memory in the reading panel", async () => {
+  it("searches original records inside Knowledge and opens them in the reading panel", async () => {
     const user = userEvent.setup();
     renderSheet();
     await openThesis(user, "Memories");
-    expect(await screen.findByRole("button", { name: /Memory e/ })).toBeTruthy();
-    await user.type(screen.getByRole("searchbox"), "memory c");
-    expect(screen.queryByRole("button", { name: /Memory e/ })).toBeNull();
-    await user.click(screen.getByRole("button", { name: /Memory c/ }));
-    expect(shown().selectedMemoryId).toBeNull();
+    await user.click(await screen.findByRole("button", { name: "More" }));
+    await user.click(screen.getByRole("menuitem", { name: "All memories" }));
+    expect(await screen.findByRole("option", { name: /Memory e/ })).toBeTruthy();
+    await user.type(screen.getByRole("searchbox", { name: "Search records" }), "memory c");
+    expect(screen.queryByRole("option", { name: /Memory e/ })).toBeNull();
+    await user.dblClick(screen.getByRole("option", { name: /Memory c/ }));
+    expect(shown().selectedMemoryId).toBe("c");
     await user.click(screen.getByRole("tab", { name: "Code" }));
     await user.click(screen.getByRole("tab", { name: "Knowledge" }));
-    expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("memory c");
-    await user.click(screen.getByRole("button", { name: "Open memory" }));
-    expect(shown()).toMatchObject({ selectedMemoryId: "c" });
+    expect(await screen.findByRole("searchbox", { name: "Search records" })).toBeTruthy();
   });
 
   it("traces recorded commits and skills back to the right project session", async () => {

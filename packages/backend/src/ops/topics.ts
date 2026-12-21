@@ -1,8 +1,10 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { readConfig } from "../config.js";
 import { foldProjectName, oneLine } from "../db/fold.js";
 import { type Store, writeTx } from "../db/open.js";
+import { topicSignature as signature } from "../db/topic-signature.js";
+import { checkParent, checkTree, MAX_TOPIC_DEPTH, setParent, topicTree } from "../db/topic-tree.js";
 import {
   addRef,
   claimTopicName,
@@ -10,10 +12,9 @@ import {
   insertTopic,
   MAX_SECONDARY,
   matchTopicName,
+  newTopicPlacement,
   setAliases,
-  storedVector,
   type Topic,
-  topicJudge,
   topicRows,
 } from "../db/topics.js";
 import { KeplerError } from "../errors.js";
@@ -34,15 +35,31 @@ export const listTopicsInput = scope.extend({
 });
 export const editTopicInput = scope.extend({
   action: z
-    .enum(["new", "rename", "move", "merge", "undo", "add_secondary", "remove_secondary"])
+    .enum([
+      "new",
+      "rename",
+      "move",
+      "merge",
+      "undo",
+      "add_secondary",
+      "remove_secondary",
+      "reparent",
+      "remove",
+    ])
     .describe(
-      "new creates a topic or splits off memories. move without destination releases to the asteroid belt. add_secondary lists memories in another topic too, without moving them; remove_secondary undoes that.",
+      `new creates a topic or splits off memories, at the top or under parentId. move without destination releases to the asteroid belt. add_secondary lists memories in another topic too, without moving them; remove_secondary undoes that. reparent puts topic id under parentId (null: the top level). remove deletes topic id as a section without deleting memories: its memories and subtopics go to its parent topic, or its memories to the asteroid belt and its subtopics to the top level. Topics nest at most ${MAX_TOPIC_DEPTH} levels.`,
     ),
   id: ref
     .nullable()
     .optional()
     .describe(
-      "Source topic id for rename or merge. For moves, optional expected source, null for the belt.",
+      "Source topic id for rename, merge, reparent or remove. For moves, optional expected source, null for the belt.",
+    ),
+  parentId: ref
+    .nullable()
+    .optional()
+    .describe(
+      "For new and reparent: the topic id to put it under, in the same project. null or left out for new: the top level. reparent needs it (null: the top level).",
     ),
   name: ref.max(80).optional().describe("New or replacement topic name"),
   destination: ref
@@ -50,24 +67,26 @@ export const editTopicInput = scope.extend({
     .optional()
     .describe("Target topic id for move or merge, or the secondary topic for add_secondary"),
   ids: z.array(ref).max(10000).optional().describe("Memory ids to move or split off"),
+  expectedStructure: ref
+    .optional()
+    .describe(
+      "Structure token from knowledge_get. If supplied, reject edits when sections or filing have changed.",
+    ),
+  expectedVersions: z
+    .array(
+      z.object({
+        id: ref.describe("Memory id in the suggestion"),
+        version: z.int().positive().describe("Version of this memory in the suggestion"),
+      }),
+    )
+    .max(10000)
+    .optional()
+    .describe("Memory versions used to prepare a suggestion. Reject if a source changed."),
   undoId: ref.optional().describe("Token from a previous edit, required for undo"),
 });
 export type EditTopicInput = z.input<typeof editTopicInput>;
 export type TopicResult = { topicId: string | null; undoId: string | null };
 type State = ReturnType<typeof topicRows>;
-// A topic with no old names hashes as it did before migration 0010, and a scope with no
-// secondary topics as it did before 0012, so undo tokens issued before an upgrade keep working.
-const signature = ({ refs, ...state }: State) =>
-  createHash("sha256")
-    .update(
-      JSON.stringify({
-        ...state,
-        topics: state.topics.map(({ aliases, ...t }) => (aliases?.length ? { ...t, aliases } : t)),
-        ...(refs?.length ? { refs } : {}),
-      }),
-    )
-    .digest("hex");
-
 function owner(store: Store, ref?: string) {
   if (!ref) return null;
   const project = resolveProject(store, ref);
@@ -151,6 +170,16 @@ export function editTopic(store: Store, caller: Caller, raw: EditTopicInput): To
         "The topics changed. Refresh the project before trying again.",
       );
     };
+    if (input.expectedStructure && input.expectedStructure !== signature(before)) return changed();
+    if (input.expectedVersions?.length) {
+      const version = db
+        .prepare(
+          "select max(v.version) from memory_version v join memory m on m.id=v.memory_id where m.id=? and m.project_id is ? and m.archived=0",
+        )
+        .pluck();
+      for (const check of input.expectedVersions)
+        if (version.get(check.id, projectId) !== check.version) return changed();
+    }
     const local = (id?: string | null) =>
       before.topics.find((t) => t.id === id) ?? invalid("Select a topic in this project.");
     const member = db.prepare(
@@ -189,19 +218,23 @@ export function editTopic(store: Store, caller: Caller, raw: EditTopicInput): To
           "Only the user names topics. Suggest the name to the user and ask them to create or rename the topic in Memento, or to allow agents to name topics in Settings; don't change Memento's settings yourself. Until then, use an existing topic or leave memories loose.",
         );
     }
-    function guardAgentTopic(name: string, ids: Set<string>, sources: Map<string, string>) {
+    function guardAgentTopic(
+      name: string,
+      ids: Set<string>,
+      sources: Map<string, string>,
+      parentId: string | null,
+    ) {
       requirePermission();
       if (!ids.size) return invalid("Pass the ids of the memories that start the topic.");
       refuseSynonym(before.topics, name);
       // A memory that clearly belongs to another existing topic belongs there, not in a new one.
       // Each is judged without its own topic, so moving memories somewhere first and then
       // splitting them off doesn't get around this.
-      const judge = topicJudge(db, projectId);
+      const existing = newTopicPlacement(db, projectId, before.topics);
       for (const id of ids) {
-        const vector = storedVector(db, id);
-        const placed = vector ? judge(vector, sources.get(id)) : null;
-        if (!placed?.topicId) continue;
-        const match = local(placed.topicId);
+        const matched = existing(id, sources.get(id), parentId);
+        if (!matched) continue;
+        const match = local(matched);
         throw new KeplerError(
           "conflict",
           `Memory ${id} matches the existing topic "${match.name}" (${match.id}). Move it there with topic_edit move instead of starting a new topic with it.`,
@@ -223,14 +256,67 @@ export function editTopic(store: Store, caller: Caller, raw: EditTopicInput): To
       if (![...saved.members, ...refs].every((m) => eligible(m.memoryId, true))) return changed();
       db.prepare("delete from topic where project_id is ?").run(projectId);
       for (const t of saved.topics) insertTopic(db, projectId, t.name, t.creator, t);
+      // After every topic exists: a parent can come later in slot order. A snapshot from before
+      // migration 0023 has none, so its tree is all top level, as it was.
+      for (const t of saved.topics) if (t.parentId) setParent(db, t.id, t.parentId);
       for (const m of saved.members) assign.run(m.memoryId, m.topicId, m.actor);
       // After the homes: the 0012 triggers skip a secondary topic whose memory has no home.
       for (const r of refs) addRef(db, r.memoryId, r.topicId, r.actor);
       db.prepare("delete from topic_undo where id=?").run(input.undoId);
       return { topicId: null, undoId: null };
     }
+    if (input.parentId !== undefined && input.action !== "new" && input.action !== "reparent")
+      return invalid("parentId works only with new or reparent.");
     let topicId: string | null = null;
-    if (input.action === "rename") {
+    if (
+      agent &&
+      ["merge", "reparent", "remove"].includes(input.action) &&
+      !readConfig(store.dataDir).topics.agentsMayCreate
+    )
+      throw new KeplerError(
+        "denied",
+        "Only the user can reorganize sections unless they allow agents to manage topics in Settings.",
+      );
+    if (input.action === "reparent") {
+      // Structural changes use the project organization permission.
+      const source = local(input.id);
+      if (input.parentId === undefined)
+        return invalid("Pass parentId: a topic id, or null for the top level.");
+      if (input.ids?.length || input.destination !== undefined || input.name !== undefined)
+        return invalid("reparent takes only id and parentId.");
+      if (input.parentId !== null) local(input.parentId);
+      checkParent(before.topics, source.id, input.parentId);
+      setParent(db, source.id, input.parentId);
+      topicId = source.id;
+    } else if (input.action === "remove") {
+      // A section goes, its memories don't: they move up to the parent topic with its subtopics,
+      // and its names lead there. At the top, its memories go to the asteroid belt (and their
+      // secondary topics with their home, rule 1 of 0012), and its subtopics to the top level.
+      const source = local(input.id);
+      if (input.ids?.length || input.destination !== undefined || input.name !== undefined)
+        return invalid("remove takes only id.");
+      const parent = source.parentId ? local(source.parentId) : null;
+      if (parent) {
+        db.prepare("update topic_member set topic_id=?,actor=? where topic_id=?").run(
+          parent.id,
+          caller,
+          source.id,
+        );
+        db.prepare("update or ignore topic_ref set topic_id=?,actor=? where topic_id=?").run(
+          parent.id,
+          caller,
+          source.id,
+        );
+      } else db.prepare("delete from topic_member where topic_id=?").run(source.id);
+      db.prepare("update topic set parent_id=? where parent_id=?").run(
+        parent?.id ?? null,
+        source.id,
+      );
+      db.prepare("delete from topic where id=?").run(source.id);
+      if (parent) setAliases(db, parent, [...parent.aliases, source.name, ...source.aliases]);
+      checkTree(topicRows(db, projectId).topics);
+      topicId = parent?.id ?? null;
+    } else if (input.action === "rename") {
       const source = local(input.id),
         name = oneLine(input.name ?? "");
       if (!name) return invalid("Choose a name for the topic.");
@@ -269,9 +355,15 @@ export function editTopic(store: Store, caller: Caller, raw: EditTopicInput): To
         caller,
         source.id,
       );
+      // Subtopics of the source go under the destination. A destination inside the source's own
+      // subtree first takes the source's place, so the merge can't make a loop.
+      if (topicTree(before.topics).descendants(source.id).includes(topicId))
+        setParent(db, topicId, source.parentId ?? null);
+      db.prepare("update topic set parent_id=? where parent_id=?").run(topicId, source.id);
       db.prepare("delete from topic where id=?").run(source.id);
       const destination = local(topicId);
       setAliases(db, destination, [...destination.aliases, source.name, ...source.aliases]);
+      checkTree(topicRows(db, projectId).topics);
     } else if (input.action === "add_secondary" || input.action === "remove_secondary") {
       // Secondary topics (issue #29): navigation only, so any caller may add one to an existing
       // topic, like a move. The memory keeps its home; the 0012 triggers keep the rest.
@@ -308,9 +400,13 @@ export function editTopic(store: Store, caller: Caller, raw: EditTopicInput): To
       if (input.action === "move" && !ids.size) return invalid("Choose memories to move.");
       const sources = new Map(before.members.map((m) => [m.memoryId, m.topicId]));
       if (input.action === "new") {
-        if (agent) guardAgentTopic(input.name ?? "", ids, sources);
+        const parentId = input.parentId ?? null;
+        if (parentId !== null) local(parentId);
+        checkParent(before.topics, null, parentId);
+        if (agent) guardAgentTopic(input.name ?? "", ids, sources, parentId);
         topicId = insertTopic(db, projectId, input.name ?? "", caller);
         claimTopicName(db, projectId, topicId, input.name ?? "");
+        if (parentId) setParent(db, topicId, parentId);
       } else if (input.destination) topicId = local(input.destination).id;
       const drop = db.prepare("delete from topic_member where memory_id=?");
       // A placement made here, even to the belt, is final: no later look by meaning.

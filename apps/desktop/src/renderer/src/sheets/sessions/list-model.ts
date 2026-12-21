@@ -3,17 +3,27 @@
 // Every line has a fixed height by its type, so the list can be windowed (virtual.ts).
 import type { SessionRowView, SessionView } from "@kepler/backend/protocol";
 import { groupByPeriod } from "../timeline";
+import { families, walk } from "./families";
 
 /** How tall each kind of line is drawn, in px. The CSS draws them at these heights. */
-export const GROUP_HEIGHT = 40;
-export const ROW_HEIGHT = 62;
+export const GROUP_HEIGHT = 34;
+export const ROW_HEIGHT = 54;
 
 /** A session under this long, never summarized, is a throwaway: a run of them with one title folds. */
 const SHORT_MS = 5 * 60_000;
 
 /** A line that can be shown in the reading pane: a session, or a fold of short ones. */
 export type Row =
-  | { type: "session"; key: string; session: SessionRowView; group: string; nested: boolean }
+  | {
+      type: "session";
+      key: string;
+      session: SessionRowView;
+      group: string;
+      nested: boolean;
+      depth?: number;
+      childCount?: number;
+      open?: boolean;
+    }
   | {
       type: "fold";
       key: string;
@@ -37,6 +47,7 @@ function foldRuns(
   sessions: readonly SessionRowView[],
   group: string,
   openFolds: ReadonlySet<string>,
+  parents: ReadonlySet<string>,
 ): Row[] {
   const out: Row[] = [];
   let run: SessionRowView[] = [];
@@ -56,10 +67,10 @@ function foldRuns(
     run = [];
   };
   for (const s of sessions) {
-    if (isShortThrowaway(s) && run[0]?.title === s.title) run.push(s);
+    if (!parents.has(s.id) && isShortThrowaway(s) && run[0]?.title === s.title) run.push(s);
     else {
       flush();
-      if (isShortThrowaway(s)) run = [s];
+      if (!parents.has(s.id) && isShortThrowaway(s)) run = [s];
       else out.push({ type: "session", key: s.id, session: s, group, nested: false });
     }
   }
@@ -82,7 +93,13 @@ export function buildList(
 ): ListModel {
   const items: Item[] = [];
   const rows = new Map<string, Row>();
-  for (const g of groupByPeriod(sessions, now)) {
+  const roots = families(sessions);
+  const parents = new Map(roots.filter((r) => r.children.length).map((r) => [r.session.id, r]));
+  const parentIds = new Set(parents.keys());
+  for (const g of groupByPeriod(
+    roots.map((r) => r.session),
+    now,
+  )) {
     const open = !closedGroups.has(g.key);
     items.push({
       type: "group",
@@ -91,8 +108,27 @@ export function buildList(
       count: g.sessions.length,
       open,
     });
-    const groupRows = foldRuns(g.sessions, g.key, openFolds);
+    const groupRows = foldRuns(g.sessions, g.key, openFolds, parentIds);
     for (const row of groupRows) {
+      const root = row.type === "session" ? parents.get(row.key) : undefined;
+      if (root) {
+        for (const { node, depth, visible, open: expanded } of walk(root, openFolds)) {
+          const branch: Row = {
+            type: "session",
+            key: node.session.id,
+            session: node.session,
+            group: g.key,
+            nested: depth > 0,
+            depth,
+            childCount: node.children.length,
+            ...(node.children.length ? { open: expanded } : {}),
+          };
+          rows.set(branch.key, branch);
+          if (open && visible) items.push(branch);
+        }
+        continue;
+      }
+      if (open) items.push(row);
       rows.set(row.key, row);
       if (row.type === "fold") {
         for (const s of row.sessions) {
@@ -102,7 +138,6 @@ export function buildList(
         }
       }
     }
-    if (open) items.push(...groupRows);
   }
   return { items, rows };
 }

@@ -70,12 +70,12 @@ describe("useRefocusOnOpen", () => {
     expect(r.result.current.state.focus).toEqual({ kind: "planet", projectId: "B" });
   });
 
-  it("keeps the List open when a memory of another planet is opened from it", () => {
+  it("keeps a sheet open when a memory of another planet is opened from it", () => {
     const r = setup();
     send(r, { type: "focusProject", id: "A" });
-    send(r, { type: "openSheet", sheet: "list" });
+    send(r, { type: "openSheet", sheet: "sessions" });
     send(r, { type: "selectMemory", id: "b1" });
-    expect(r.result.current.state.sheet).toBe("list");
+    expect(r.result.current.state.sheet).toBe("sessions");
     expect(r.result.current.state.focus).toEqual({ kind: "planet", projectId: "B" });
   });
 

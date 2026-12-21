@@ -14,10 +14,12 @@ import { useProjects } from "../data/queries";
 import { clearDraft, type Draft, loadDraft, saveDraft } from "../panel/drafts";
 import { CHOOSABLE_KINDS, KIND, quoted } from "../panel/labels";
 import { MemoryPicker } from "../panel/MemoryPicker";
-import { focusedProjectId, useAppState } from "../state/app-state";
+import { type AppState, focusedProjectId, NEW_PROJECT, useAppState } from "../state/app-state";
+import { ABOUT_ME } from "./BulkBar";
 import { Markdown } from "./docs/Markdown";
 import styles from "./NewMemoryPage.module.css";
 
+import { outline, useKnowledge } from "./project/knowledge/api";
 import { SheetFrame } from "./SheetFrame";
 
 type Kind = (typeof CHOOSABLE_KINDS)[number];
@@ -50,12 +52,34 @@ interface PendingLink {
   kind: LinkView["kind"];
 }
 
-type NewDraft = Draft & { links?: PendingLink[] };
+type NewDraft = Draft & { sectionId?: string; links?: PendingLink[] };
 
 const TITLE_MAX = 200;
 const BODY_MAX = 20_000;
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/**
+ * Where a new memory goes unless chosen: the project whose page (or whose sessions) it was started
+ * from, About me for the personal page, else the focused planet. A project that is not in the
+ * list yet (it is still loading) is trusted; one that is there but gone from it (archived) is not.
+ */
+export function defaultProject(
+  state: Pick<AppState, "sheet" | "sheetTarget" | "sessionParent" | "focus">,
+  projects: readonly { id: string }[] | undefined,
+): string | null {
+  const from =
+    state.sheet === "projects"
+      ? state.sheetTarget
+      : state.sheet === "sessions"
+        ? state.sessionParent
+        : undefined;
+  if (from === ABOUT_ME) return null;
+  if (from && from !== NEW_PROJECT && (!projects || projects.some((p) => p.id === from))) {
+    return from;
+  }
+  return focusedProjectId(state);
+}
 
 /**
  * A new memory, on its own wide page (2026-12-11, replacing the reading panel's small form). The
@@ -76,12 +100,16 @@ export function NewMemoryPage() {
         body: "",
         kind: "note",
         project:
-          projects.data?.find((p) => state.sheet === "projects" && p.id === state.sheetTarget)
-            ?.id ?? focusedProjectId(state),
+          state.newProjectId !== undefined
+            ? state.newProjectId
+            : defaultProject(state, projects.data),
+        sectionId: state.newSectionId,
         pinned: false,
         links: [],
       },
   );
+  const knowledge = useKnowledge(draft.project ?? null);
+  const sections = outline(knowledge.data?.sections ?? []);
   const [mode, setMode] = useState<"write" | "preview">("write");
   const [picking, setPicking] = useState(false);
   const [linkKind, setLinkKind] = useState<LinkView["kind"]>("related");
@@ -135,6 +163,7 @@ export function NewMemoryPage() {
         body: draft.body.trim(),
         kind: draft.kind ?? "note",
         project: draft.project ?? undefined,
+        ...(draft.sectionId ? { section_id: draft.sectionId } : {}),
         pinned: draft.pinned ?? false,
         ...(force ? { force: true } : {}),
       });
@@ -277,7 +306,7 @@ export function NewMemoryPage() {
                 name="About me"
                 project={null}
                 on={(draft.project ?? null) === null}
-                onPick={() => change({ project: null })}
+                onPick={() => change({ project: null, sectionId: undefined })}
               />
               {projects.data
                 ?.filter((p) => !p.archived)
@@ -287,12 +316,34 @@ export function NewMemoryPage() {
                     name={p.name}
                     project={p}
                     on={draft.project === p.id}
-                    onPick={() => change({ project: p.id })}
+                    onPick={() => change({ project: p.id, sectionId: undefined })}
                   />
                 ))}
             </div>
           </fieldset>
 
+          {(sections.length > 0 || draft.sectionId) && (
+            <label className={styles.group}>
+              <span className={styles.groupTitle}>Knowledge section</span>
+              <select
+                className={controls.field}
+                value={draft.sectionId ?? ""}
+                onChange={(e) => change({ sectionId: e.target.value || undefined })}
+              >
+                <option value="">Automatic placement</option>
+                {draft.sectionId && !sections.some((t) => t.node.id === draft.sectionId) && (
+                  <option value={draft.sectionId} disabled>
+                    {knowledge.isPending ? "Loading section…" : "Section unavailable"}
+                  </option>
+                )}
+                {sections.map(({ node, path }) => (
+                  <option key={node.id} value={node.id}>
+                    {[...path, node].map((t) => t.name).join(" / ")}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className={styles.group}>
             <label className={styles.pin}>
               <input

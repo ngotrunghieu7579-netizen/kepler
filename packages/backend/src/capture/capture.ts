@@ -3,6 +3,7 @@
 import {
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -17,18 +18,29 @@ import { getMeta } from "../db/meta.js";
 import { type Store, writeTx } from "../db/open.js";
 import { isValidSessionId, resolveInside, resolveInsideDataDir } from "../db/safe-ids.js";
 import { recordSessionCommits } from "../db/session-commits.js";
+import { isSubsession, recordParent } from "../db/session-parent.js";
 import { recordSessionSkills } from "../db/session-skills.js";
 import { upsertCapturedSession } from "../db/session-writes.js";
 import { enqueue } from "../jobs/queue.js";
 import type { JobHandler } from "../jobs/worker.js";
 import { appendLog } from "../logs.js";
 import { confirmAutomaticSessions } from "../provenance/confirm.js";
+import { codexMetaOf, isCodexImport } from "../transcripts/codex.js";
 import { type SessionCommit, sessionCommits } from "../transcripts/commits.js";
-import { readTranscriptFile, readTranscriptMeta, scanEntries } from "../transcripts/read.js";
+import {
+  readTranscriptFile,
+  readTranscriptMeta,
+  scanEntries,
+  scanLines,
+} from "../transcripts/read.js";
 import { type SkillCall, skillCalls } from "../transcripts/skills.js";
 import { toolUseIds } from "../transcripts/tool-calls.js";
+import { captureClaudeChildren } from "./claude-subagents.js";
+import { applyDelegation, readDelegations } from "./delegations.js";
 
 export interface CaptureOptions {
+  /** Explicit metadata source for an isolated integration test. */
+  delegationDb?: string;
   /** Where Claude Code keeps its transcripts. Defaults to `<claude home>/projects`. */
   projectsDir?: string;
   /** Where Codex keeps its rollouts. Defaults to `<codex home>/sessions`. */
@@ -98,6 +110,57 @@ export function findCodexRollout(sessionsDir: string, sessionId: string): string
   return null;
 }
 
+function findArchivedChild(sessionsDir: string, id: string) {
+  const archive = join(dirname(sessionsDir), "archived_sessions");
+  try {
+    if (!lstatSync(archive).isDirectory()) return null;
+    const entry = readdirSync(archive, { withFileTypes: true }).find(
+      (e) => e.isFile() && e.name.startsWith("rollout-") && e.name.endsWith(`-${id}.jsonl`),
+    );
+    return entry ? join(archive, entry.name) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Bind existing rows, or queue only missing provider transcripts named in a delegation. */
+export function syncDelegations(store: Store, options: CaptureOptions = {}) {
+  if (store.readOnly) return 0;
+  const links = readDelegations(store, options.delegationDb);
+  if (!links.length) return 0;
+  const sessions = options.codexSessionsDir ?? codexSessionsDir();
+  const projects = options.projectsDir ?? claudeProjectsDir();
+  const known = store.db.prepare("select client from session where id=?").pluck();
+  const missing = new Map<string, "codex" | "claude-code">();
+  for (const link of links) {
+    for (const endpoint of [link.parent, link.child]) {
+      const { id, client } = endpoint;
+      if (known.get(id) || missing.has(id)) continue;
+      const path =
+        client === "codex"
+          ? (findCodexRollout(sessions, id) ??
+            (endpoint === link.child ? findArchivedChild(sessions, id) : null))
+          : findTranscript(projects, id);
+      if (path) missing.set(id, client);
+    }
+  }
+  return writeTx(store, () => {
+    for (const link of links) applyDelegation(store.db, link);
+    let queued = 0;
+    for (const [sessionId, client] of missing) {
+      if (
+        enqueue(
+          store.db,
+          "capture_session",
+          client === "codex" ? { sessionId, client } : { sessionId },
+        )
+      )
+        queued++;
+    }
+    return queued;
+  });
+}
+
 /** Copies through a temporary file and a rename, so a reader never sees half a copy. */
 function copyTranscript(source: string, dest: string): void {
   const temp = `${dest}.${process.pid}.tmp`;
@@ -141,16 +204,40 @@ export function captureSession(
         ended_at: string | null;
       }
     | undefined;
+  // Only the dedicated sidechain reader can refresh a synthetic child. A
+  // generic capture would overwrite its isolated copy with raw sidechain data.
+  if (
+    known?.client === "claude-code" &&
+    sessionId.startsWith("cc-agent-") &&
+    isSubsession(db, sessionId)
+  )
+    return;
   const codex = (known?.client ?? client) === "codex";
   // A recorded path is untrusted: only a .jsonl file inside Claude's projects folder (or Codex's
   // sessions folder, for a Codex session) is copied.
   const sourceDir = codex
     ? (options.codexSessionsDir ?? codexSessionsDir())
     : (options.projectsDir ?? claudeProjectsDir());
+  const links = readDelegations(store, options.delegationDb).filter(
+    (l) => l.child.id === sessionId || l.parent.id === sessionId,
+  );
+  const delegated = links.some(
+    (l) => l.child.id === sessionId && l.child.client === (codex ? "codex" : "claude-code"),
+  );
   const claimed = known?.source_path ?? null;
   const claimedOk = claimed !== null && isTranscriptFileIn(sourceDir, claimed) ? claimed : null;
   let source = claimedOk && existsSync(claimedOk) ? claimedOk : null;
   source ??= codex ? findCodexRollout(sourceDir, sessionId) : findTranscript(sourceDir, sessionId);
+  // The application can archive a delegated Codex rollout before Kepler's first scan.
+  // Only open the exact native ID named by a verified delegation.
+  if (!source && codex && delegated) {
+    source = findArchivedChild(sourceDir, sessionId);
+    if (source) {
+      const entries = scanLines(readTranscriptFile(source)).entries;
+      if (!entries[0] || codexMetaOf(entries[0])?.id !== sessionId || isCodexImport(entries))
+        return;
+    }
+  }
   // A recorded path outside the projects folder, and no transcript of that id inside it: nothing to copy.
   if (!source && claimed !== null && claimedOk === null) return;
   if (!source) {
@@ -178,15 +265,17 @@ export function captureSession(
 
   // Claude Code only (Codex skills are phase 2), and only when the copy changed: the skills used,
   // and the tool calls made, read from Kepler's own copy; subagents' calls live in their own files
-  // next to the source, which Kepler doesn't copy.
+  // next to the source. Their own session copies never replace parent attribution.
   // Codex sessions get their commits and PRs only: skills and attribution stay off until Codex
   // shows a deterministic marker (docs/decisions.md, 2026-12-16).
   const scan = !copyIsCurrent;
+  let parentId: string | undefined;
   let skills: SkillCall[] = [];
   let commits: SessionCommit[] = [];
   let callIds = new Set<string>();
   if (scan) {
-    const entries = scanEntries(readTranscriptFile(dest)).entries;
+    const { entries, codex: thread } = scanEntries(readTranscriptFile(dest));
+    if (codex && thread?.id === sessionId) parentId = thread.parentSessionId;
     commits = sessionCommits(entries);
     if (!codex) {
       skills = skillCalls(entries);
@@ -219,6 +308,13 @@ export function captureSession(
       endedAt: idle ? lastActivity : null,
       now,
     });
+    if (parentId) recordParent(store.db, sessionId, parentId);
+    for (const link of links) applyDelegation(db, link);
+    if (!known && delegated)
+      db.prepare(`update session set project_id=(select parent.project_id from session_parent sp join session parent on parent.id=sp.parent_session_id where sp.id=session.id)
+      where id=? and project_id is null and exists(select 1 from session_parent where id=session.id)`).run(
+        sessionId,
+      );
     if (scan) recordSessionCommits(db, sessionId, commits);
     if (scan && !codex) {
       recordSessionSkills(db, sessionId, skills);
@@ -227,7 +323,8 @@ export function captureSession(
       );
     }
 
-    if (session.endedAt === null) return;
+    // Discovering spawned threads must not schedule a separate paid summary for each one.
+    if (session.endedAt === null || delegated || isSubsession(db, sessionId)) return;
     if (session.transcriptBytes <= session.summarizedBytes) return;
     const since = getMeta(db, "auto_summarize_since");
     const recent =
@@ -237,6 +334,7 @@ export function captureSession(
     }
   });
   for (const line of corrected) appendLog(store.dataDir, "sessions.log", line);
+  if (!codex) captureClaudeChildren(store, sourceDir, sessionId, options.now ?? new Date());
 }
 
 /**
@@ -301,10 +399,12 @@ export function scanStoredSession(store: Store, sessionId: string): void {
     return;
   const copy = resolveInsideDataDir(store.dataDir, row.transcript_path);
   if (!copy || !existsSync(copy)) return;
-  const entries = scanEntries(readTranscriptFile(copy)).entries;
+  const { entries, codex } = scanEntries(readTranscriptFile(copy));
   const skills = row.client === "claude-code" ? skillCalls(entries) : [];
   const commits = sessionCommits(entries);
   writeTx(store, () => {
+    if (row.client === "codex" && codex?.id === sessionId && codex.parentSessionId)
+      recordParent(store.db, sessionId, codex.parentSessionId);
     recordSessionSkills(store.db, sessionId, skills);
     recordSessionCommits(store.db, sessionId, commits);
   });
@@ -322,10 +422,19 @@ export const scanSessionHandler: JobHandler = async (store, payload) => {
 /** The job handler the worker registers. */
 export function captureHandler(options: CaptureOptions = {}): JobHandler {
   return async (store, payload) => {
-    const p = payload as { sessionId?: unknown; client?: unknown } | null;
+    const p = payload as { sessionId?: unknown; client?: unknown; childrenOnly?: unknown } | null;
     const sessionId = p?.sessionId;
     if (typeof sessionId !== "string" || sessionId === "") {
       throw new Error("capture_session job has no sessionId.");
+    }
+    if (p?.childrenOnly === true) {
+      captureClaudeChildren(
+        store,
+        options.projectsDir ?? claudeProjectsDir(),
+        sessionId,
+        options.now ?? new Date(),
+      );
+      return "done";
     }
     captureSession(
       store,

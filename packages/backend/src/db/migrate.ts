@@ -1,3 +1,4 @@
+import { checkCheckoutClaims } from "./checkout-reviews.js";
 import type { Db } from "./connection.js";
 import m0001 from "./migrations/0001_init.sql";
 import m0002 from "./migrations/0002_core.sql";
@@ -21,9 +22,25 @@ import m0019 from "./migrations/0019_session_briefings.sql";
 import m0020 from "./migrations/0020_codex_commits.sql";
 import m0021 from "./migrations/0021_session_parent.sql";
 import m0022 from "./migrations/0022_session_model.sql";
+import m0023 from "./migrations/0023_topic_hierarchy.sql";
+import m0024 from "./migrations/0024_checkout_reviews.sql";
+import m0025 from "./migrations/0025_impact_dismissals.sql";
+
+/** A step is SQL, or code for a step that must look at the schema first. */
+type Migration = string | ((db: Db) => void);
+
+const PARENT_COLUMN = /^\s*alter table topic add column parent_id[^;]*;/im;
+/**
+ * 0023 adds topic.parent_id. A restored file or an earlier preview may have the column already, and
+ * alter table add column is not re-runnable, so it is skipped then; the rest of 0023 is idempotent.
+ */
+function topicHierarchy(db: Db) {
+  const columns = db.prepare("select name from pragma_table_info('topic')").pluck().all();
+  db.exec(columns.includes("parent_id") ? m0023.replace(PARENT_COLUMN, "") : m0023);
+}
 
 /** Numbered migrations, in order. Index + 1 is the schema version it brings the database to. */
-const MIGRATIONS: readonly string[] = [
+const MIGRATIONS: readonly Migration[] = [
   m0001,
   m0002,
   m0003,
@@ -49,6 +66,9 @@ const MIGRATIONS: readonly string[] = [
   m0020,
   m0021,
   m0022,
+  topicHierarchy,
+  m0024,
+  m0025,
 ];
 
 /** The schema version this code was written for. */
@@ -75,9 +95,16 @@ export function migrate(db: Db): number {
     db.prepare("select count(*) from sqlite_master").pluck().get();
     found = schemaVersion(db);
     for (let v = found; v < SCHEMA_VERSION; v++) {
-      db.exec(MIGRATIONS[v] as string);
+      const step = MIGRATIONS[v] as Migration;
+      if (typeof step === "string") db.exec(step);
+      else step(db);
     }
-    if (found < SCHEMA_VERSION) db.pragma(`user_version = ${SCHEMA_VERSION}`);
+    if (found >= SCHEMA_VERSION) return;
+    db.pragma(`user_version = ${SCHEMA_VERSION}`);
+    // Run application queries only after *all* numbered steps. The marker, reviews and
+    // schema change commit together, so failed upgrades are safe to retry on open or restore.
+    if (db.prepare("delete from meta where key='checkout_reviews_pending'").run().changes)
+      checkCheckoutClaims(db);
   }).exclusive();
   return found;
 }

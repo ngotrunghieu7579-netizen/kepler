@@ -73,7 +73,6 @@ describe("rail", () => {
     expect(current("Space")).toBe("page");
 
     for (const [name, sheet] of [
-      ["List", "list"],
       ["Sessions", "sessions"],
       ["Projects", "projects"],
       ["Settings", "settings"],
@@ -109,13 +108,13 @@ describe("rail", () => {
 
   it("marks New memory, and no place, while a new memory is being written", async () => {
     const user = userEvent.setup();
-    renderIn(<Rail />, { ...initialState(true, true), sheet: "list" });
-    expect(current("List")).toBe("page");
+    renderIn(<Rail />, { ...initialState(true, true), sheet: "sessions" });
+    expect(current("Sessions")).toBe("page");
     expect(current("New memory")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "New memory" }));
     expect(current("New memory")).toBe("page");
-    for (const name of ["Space", "List", "Sessions", "Projects", "Settings"]) {
+    for (const name of ["Space", "Sessions", "Projects", "Settings"]) {
       expect(current(name)).toBeNull();
     }
   });
@@ -123,25 +122,28 @@ describe("rail", () => {
 
 describe("rail counts", () => {
   it("names what each sheet holds and shows the number quietly", () => {
-    renderIn(<Rail counts={{ list: 128, sessions: 1, projects: 0 }} />);
-    expect(screen.getByRole("button", { name: "List, 128 memories" }).textContent).toContain("128");
-    expect(screen.getByRole("button", { name: "Sessions, 1 session" })).toBeTruthy();
+    renderIn(<Rail counts={{ sessions: 128, projects: 0 }} />);
+    expect(screen.getByRole("button", { name: "Sessions, 128 sessions" }).textContent).toContain(
+      "128",
+    );
+    // The rail has no global list of memories.
+    expect(screen.queryByRole("button", { name: /^(List|Memories)/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Projects, 0 projects" })).toBeTruthy();
     // Settings counts nothing.
     expect(screen.getByRole("button", { name: "Settings" })).toBeTruthy();
   });
 
   it("shows the exact number, past any list limit", () => {
-    renderIn(<Rail counts={{ list: 5_000 }} />);
+    renderIn(<Rail counts={{ sessions: 5_000 }} />);
     const shown = (5_000).toLocaleString(); // "5,000" in English
-    const button = screen.getByRole("button", { name: `List, ${shown} memories` });
+    const button = screen.getByRole("button", { name: `Sessions, ${shown} sessions` });
     expect(button.textContent).toContain(shown);
     expect(button.textContent).not.toContain("+");
   });
 
   it("shows no number until there is one", () => {
     renderIn(<Rail counts={{}} />);
-    expect(screen.getByRole("button", { name: "List" }).textContent).toBe("List");
+    expect(screen.getByRole("button", { name: "Sessions" }).textContent).toBe("Sessions");
   });
 });
 
@@ -175,13 +177,15 @@ describe("shell", () => {
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(await screen.findByText(/128 memories saved/)).toBeTruthy();
     expect(within(nav).queryByText(/^(More|Kepler)$/)).toBeNull();
-    for (const label of ["Memories", "Sessions", "Handoffs", "New memory", "Search everything"]) {
+    for (const label of ["Sessions", "Handoffs", "New memory", "Search everything"]) {
       expect(within(nav).getByRole("button", { name: label })).toBeTruthy();
     }
+    // Memories are read inside a project (Knowledge), never on a global page.
+    expect(within(nav).queryByRole("button", { name: "Memories" })).toBeNull();
     expect(callsTo("countAll")).toBe(1);
   });
 
-  it("with the List sheet closed, a memory change refetches the counts and no list", async () => {
+  it("on All projects, a memory change refetches the counts and no list", async () => {
     call.mockImplementation(async (method: string) => answer(method));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderIn(<Shell />, initialState(true, true), client);
@@ -193,30 +197,17 @@ describe("shell", () => {
     expect(callsTo("listMemories")).toBe(0);
   });
 
-  it("the open List sheet shows the slim rows", async () => {
-    call.mockImplementation(async (method: string) => answer(method));
-    renderIn(<Shell />, initialState(false, false));
-    expect(await screen.findByRole("option", { name: /All memories/ })).toBeTruthy();
-    // The active rows and the archived ones (for the Archived count), both slim.
-    expect(callsTo("listMemoryRows")).toBe(2);
-    expect(callsTo("listMemories")).toBe(0);
-  });
-
-  it("listens for the shortcuts: Esc closes the sheet and Ctrl+K opens the palette", async () => {
+  it("listens for the shortcuts: Ctrl+K opens the palette and Esc closes it", async () => {
     call.mockImplementation(async (method: string) => answer(method));
     const user = userEvent.setup();
-    // With WebGL, before milestone 4: opens on the List, and Esc shows the space under it.
+    // The window opens on All projects: no global Memories page is under it.
     renderIn(<Shell />, initialState(true, false));
-    expect(screen.getByRole("main", { name: "Memories" })).toBeTruthy();
+    expect(screen.queryByRole("main", { name: "Memories" })).toBeNull();
 
     await user.keyboard("{Control>}k{/Control}");
     expect(shown().paletteOpen).toBe(true);
     await user.keyboard("{Escape}");
     expect(shown().paletteOpen).toBe(false);
-    expect(screen.getByRole("main", { name: "Memories" })).toBeTruthy();
-
-    await user.keyboard("{Escape}");
-    expect(screen.queryByRole("main", { name: "Memories" })).toBeNull();
     expect(shown().sheet).toBeNull();
   });
 });
@@ -345,15 +336,15 @@ describe("shortcuts", () => {
         <input aria-label="field" onKeyDown={(e) => e.key === "Escape" && e.stopPropagation()} />
         <button type="button">elsewhere</button>
       </>,
-      { ...initialState(true, true), paletteOpen: true, sheet: "list" },
+      { ...initialState(true, true), paletteOpen: true, sheet: "sessions" },
     );
     await user.click(screen.getByRole("textbox", { name: "field" }));
     await user.keyboard("{Escape}");
-    expect(shown()).toMatchObject({ paletteOpen: true, sheet: "list" });
+    expect(shown()).toMatchObject({ paletteOpen: true, sheet: "sessions" });
 
     await user.click(screen.getByRole("button", { name: "elsewhere" }));
     await user.keyboard("{Escape}");
-    expect(shown()).toMatchObject({ paletteOpen: false, sheet: "list" });
+    expect(shown()).toMatchObject({ paletteOpen: false, sheet: "sessions" });
     await user.keyboard("{Escape}");
     expect(shown().sheet).toBeNull();
   });
@@ -474,7 +465,7 @@ describe("the space's keys", () => {
 
   it("are the space's only while it has the keys: not under a sheet, in a field or a dialog", async () => {
     const user = userEvent.setup();
-    const { unmount } = renderIn(<Shortcuts />, { ...withPlanets, sheet: "list" });
+    const { unmount } = renderIn(<Shortcuts />, { ...withPlanets, sheet: "sessions" });
     await user.keyboard("]{Home}");
     expect(shown().focus).toEqual({ kind: "system" });
     expect(shown().nav.seq).toBe(0);

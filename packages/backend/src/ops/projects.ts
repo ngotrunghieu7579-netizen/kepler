@@ -9,6 +9,13 @@ import { findProject, getProjectRow, projectNameSuggestions } from "../db/projec
 import { withWarnings } from "../db/reviews.js";
 import { RESERVED } from "../docs/paths.js";
 import { KeplerError } from "../errors.js";
+import {
+  applyBlueprint,
+  assertMayCreateTopics,
+  blueprintSchema,
+  type CreatedTopic,
+  checkBlueprint,
+} from "../knowledge/project-blueprint.js";
 import { type Caller, type DocEntry, type Memory, PROJECT_RAMPS, type Project } from "../types.js";
 
 export type ProjectSummary = Project & { paths: string[]; memoryCount: number };
@@ -46,6 +53,7 @@ export const createProjectInput = z.object({
   color: colorSchema.optional(),
   surface: surfaceSchema.optional(),
   brief_with: briefWithSchema.optional(),
+  blueprint: blueprintSchema.optional(),
 });
 export type CreateProjectInput = z.input<typeof createProjectInput>;
 
@@ -129,11 +137,25 @@ function assertNameFree(store: Store, name: string, exceptId?: string): void {
   }
 }
 
-export function createProject(store: Store, caller: Caller, raw: CreateProjectInput): Project {
+/** A new project, with the topics its blueprint created (only when one was given). */
+export type CreatedProject = Project & { topics?: CreatedTopic[] };
+
+export function createProject(
+  store: Store,
+  caller: Caller,
+  raw: CreateProjectInput,
+): CreatedProject {
   const input = createProjectInput.parse(raw);
   input.name = oneLine(input.name).normalize("NFC");
   const id = randomUUID();
   const now = new Date().toISOString();
+  // No blueprint, or an empty one, is a project with no topics, as before: no permission check.
+  const blueprint = input.blueprint ?? [];
+  if (blueprint.length) {
+    checkBlueprint(blueprint);
+    assertMayCreateTopics(store, caller);
+  }
+  let topics: CreatedTopic[] | undefined;
 
   writeTx(store, () => {
     assertNameFree(store, input.name);
@@ -175,9 +197,11 @@ export function createProject(store: Store, caller: Caller, raw: CreateProjectIn
         caller,
         now,
       });
+    if (blueprint.length) topics = applyBlueprint(store, caller, id, blueprint);
   });
 
-  return getProjectRow(store.db, id) as Project;
+  const project = getProjectRow(store.db, id) as Project;
+  return topics ? { ...project, topics } : project;
 }
 
 function pathsOf(store: Store, projectId: string): string[] {

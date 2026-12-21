@@ -16,7 +16,14 @@ import { parseDocTarget } from "./docs/tree-model";
 import { ProjectPage } from "./ProjectPage";
 import styles from "./ProjectsSheet.module.css";
 import { dailyAdded, STRIP_DAYS } from "./projects/activity";
+import { toBlueprint } from "./projects/blueprint";
 import { PersonalRow, ProjectHeader, ProjectRow } from "./projects/ProjectRow";
+import {
+  chosenTopics,
+  initialStart,
+  StartingTopics,
+  startProblem,
+} from "./projects/StartingTopics";
 
 import {
   firstUnusedRamp,
@@ -65,7 +72,24 @@ function ProjectRoute() {
   // NEW_PROJECT opens the sheet on the New project form (the sidebar's + and All projects' button).
   const target = sheetTarget === NEW_PROJECT ? undefined : sheetTarget;
   const asked = target ? parseDocTarget(target) : null;
-  const [pageId, setPageId] = useState<string | null>(asked?.projectId ?? target ?? null);
+  // A direct project route should never subscribe to the entire library for index statistics.
+  const page = asked?.projectId ?? target;
+  if (page)
+    return (
+      <SheetFrame title="Projects" bare wide>
+        <ProjectPage
+          key={page}
+          id={page}
+          onBack={() => dispatch({ type: "closeSheet" })}
+          initialDoc={asked}
+        />
+      </SheetFrame>
+    );
+  return <ProjectIndex />;
+}
+function ProjectIndex() {
+  const [{ sheetTarget }, dispatch] = useAppState();
+  const [pageId, setPageId] = useState<string | null>(null);
   const [creating, setCreating] = useState(sheetTarget === NEW_PROJECT);
   const [view, setView] = useState<View>("active");
   const [query, setQuery] = useState("");
@@ -80,12 +104,15 @@ function ProjectRoute() {
     [memories.data, sessions.data],
   );
   const series = useMemo(() => dailyAdded(memories.data ?? []), [memories.data]);
+  // A new project opens on its page at Knowledge, where its starting topics are (or will be).
+  const openCreated = (id: string) =>
+    dispatch({ type: "openSheet", sheet: "projects", target: id, projectTab: "knowledge" });
 
   if (creating && sheetTarget === NEW_PROJECT) {
     return (
       <NewProject
         projects={projects.data ?? []}
-        onCreated={(id) => dispatch({ type: "focusProject", id })}
+        onCreated={openCreated}
         onCancel={() => dispatch({ type: "closeSheet" })}
       />
     );
@@ -93,13 +120,7 @@ function ProjectRoute() {
   if (pageId !== null) {
     return (
       <SheetFrame title="Projects" bare wide>
-        <ProjectPage
-          key={pageId}
-          id={pageId}
-          // Opened from All projects, the sidebar or the palette: Back goes home (redesign).
-          onBack={() => (target ? dispatch({ type: "closeSheet" }) : setPageId(null))}
-          initialDoc={asked}
-        />
+        <ProjectPage key={pageId} id={pageId} onBack={() => setPageId(null)} />
       </SheetFrame>
     );
   }
@@ -213,7 +234,7 @@ function ProjectRoute() {
                 onCancel={() => setCreating(false)}
                 onCreated={(id) => {
                   setCreating(false);
-                  setPageId(id);
+                  openCreated(id);
                 }}
               />
             )}
@@ -352,15 +373,20 @@ function NewProject({
   const [icon, setIcon] = useState("folder");
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const draft = { name: name || "New project", surface: icon, color: ramp, id: "" };
+  // Starting topics: blank by default, so a plain project is created exactly as before.
+  const [start, setStart] = useState(initialStart);
+  const topics = chosenTopics(start);
+  const problem = startProblem(start);
 
   const submit = () => {
-    if (name.trim() === "" || create.isPending) return;
+    if (name.trim() === "" || create.isPending || problem) return;
     create.mutate(
       {
         name: name.trim(),
         ...(description.trim() !== "" ? { description: description.trim() } : {}),
         color: ramp,
         surface: icon,
+        ...(topics.length ? { blueprint: toBlueprint(topics) } : {}),
       },
       {
         onSuccess: (project) => {
@@ -458,7 +484,18 @@ function NewProject({
               onChange={(event) => setDescription(event.target.value)}
             />
           </div>
+          <StartingTopics
+            state={start}
+            onChange={setStart}
+            project={{ name, description }}
+            disabled={create.isPending}
+          />
           <div className={styles.formFoot}>
+            {problem && topics.length === 0 && (
+              <p className={styles.formNote} role="status">
+                {problem}
+              </p>
+            )}
             <div className={styles.formActions}>
               <button
                 type="button"
@@ -471,7 +508,7 @@ function NewProject({
               <button
                 type="submit"
                 className={controls.primary}
-                disabled={create.isPending || name.trim() === ""}
+                disabled={create.isPending || name.trim() === "" || problem !== null}
               >
                 Create project
               </button>

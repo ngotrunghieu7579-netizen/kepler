@@ -41,9 +41,9 @@ describe("groupResults", () => {
   });
 
   it("commands and settings match case- and accent-insensitively on their English titles", () => {
-    for (const query of ["ARCHIVED", "archivéd", "Archived"]) {
+    for (const query of ["MANAGE", "manágé", "Manage"]) {
       const commands = groupResults({ ...base, query }).find((g) => g.group === "Commands");
-      expect(commands?.items.map((i) => i.title)).toContain("Show archived memories");
+      expect(commands?.items.map((i) => i.title)).toContain("Manage projects");
     }
     const settings = groupResults({ ...base, query: "IGNORÉD" }).find(
       (g) => g.group === "Settings",

@@ -306,6 +306,43 @@ describe("the sessions list", () => {
     expect(screen.getByRole("region", { name: "Session b" })).toBeTruthy();
   });
 
+  it("keeps a delegated Claude model under Astra when filtering to Codex", async () => {
+    const parent = { ...session("main", { client: "codex" }), model: "gpt-6.3-astra" };
+    const child = {
+      ...session("worker"),
+      model: "claude-opus-5-5",
+      parentSessionId: parent.id,
+      delegated: true,
+    };
+    serve([child, parent, session("unrelated")]);
+    const user = userEvent.setup();
+    renderSheet();
+    await user.click(await screen.findByRole("radio", { name: /^Codex/ }));
+    expect(rowsOf()).toHaveLength(1);
+    expect(rowsOf()[0]?.textContent).toContain("GPT-6.3 Astra");
+    await user.type(screen.getByLabelText("Search sessions"), "Astra");
+    await user.click(screen.getByRole("button", { name: "1 subagent" }));
+    expect(rowsOf()[1]?.textContent).toContain("Claude Opus 5.5");
+    expect(rowsOf()[1]?.getAttribute("aria-level")).toBe("3");
+  });
+
+  it("opens the parent, navigates its children and keeps child-only matches accessible", async () => {
+    const child = { ...session("worker"), parentSessionId: "main" };
+    serve([child, session("main")]);
+    const user = userEvent.setup();
+    renderSheet();
+    const toggle = await screen.findByRole("button", { name: "1 subagent" });
+    expect(rowsOf()).toHaveLength(1);
+    await user.click(toggle);
+    expect(rowsOf()[1]?.getAttribute("aria-level")).toBe("3");
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("region", { name: "Session worker" })).toBeTruthy();
+    await user.keyboard("{ArrowLeft}{ArrowLeft}");
+    expect(rowsOf()).toHaveLength(1);
+    await user.type(screen.getByLabelText("Search sessions"), "worker");
+    expect(rowsOf()[0]?.textContent).toContain("worker");
+  });
+
   it("Esc in the search clears the field first, then closes the sheet (UI-38)", async () => {
     serve([session("a")]);
     const user = userEvent.setup();

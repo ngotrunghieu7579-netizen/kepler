@@ -13,7 +13,7 @@ export type ProjectTab =
   | "settings";
 /** Keep sidebar shortcuts in sync with the current project page. */
 export const ReportProjectTab = createContext<(tab: ProjectTab | null) => void>(() => {});
-export type Sheet = "list" | "sessions" | "projects" | "skills" | "handoffs" | "settings";
+export type Sheet = "sessions" | "projects" | "skills" | "handoffs" | "settings";
 
 /** The Projects sheet target that opens its New project form. */
 export const NEW_PROJECT = "new";
@@ -49,10 +49,7 @@ export interface FirstRunState {
 }
 
 export interface AppState {
-  /**
-   * The space can be drawn. Without WebGL the List sheet is the base layer: nothing closes it
-   * into an empty void (space spec §11).
-   */
+  /** The space can be drawn. Without it the app behaves the same: All projects is the floor. */
   webgl: boolean;
   /**
    * The space's WebGL context was lost after a good start (sleep, a driver reset): the app runs
@@ -79,6 +76,8 @@ export interface AppState {
   selectedMemoryId: string | null;
   /** "new" is the reading panel on an empty memory; it has no selected id. */
   editing: "none" | "existing" | "new";
+  newSectionId?: string;
+  newProjectId?: string | null;
   focus: SpaceFocus;
   nav: Nav;
   /** The planets by size, largest first: what `[` and `]` step through. The scene sets it. */
@@ -115,7 +114,7 @@ export const TOUR_STOPS = 5;
 /** The actions that close a new memory's draft, so they ask first when it has text. */
 type DiscardingAction =
   | { type: "selectMemory"; id: string | null; intent?: MemoryIntent }
-  | { type: "newMemory" }
+  | { type: "newMemory"; sectionId?: string; projectId?: string | null }
   | { type: "closeSheet" }
   | { type: "openSheet"; sheet: Sheet; target?: string; projectTab?: ProjectTab };
 
@@ -136,7 +135,7 @@ export type Action =
   | { type: "closeMoonMenu" }
   /** The panel opened its Links picker for a "Link to…". */
   | { type: "linkPickerShown" }
-  | { type: "newMemory" }
+  | { type: "newMemory"; sectionId?: string; projectId?: string | null }
   /** The reading panel's memory goes into edit mode (E, or a click on its text). */
   | { type: "editMemory" }
   /** Cancel or Esc in the editor: leaves edit mode, asking first if the text changed. */
@@ -169,8 +168,8 @@ export type Action =
   /** Back to the step before. On the first step this does nothing. */
   | { type: "firstRunBack" }
   /**
-   * Setup is over (Done, Skip setup, or closed after a failed save): the space shows (without WebGL
-   * the List, at All memories), and the title bar's search takes focus.
+   * Setup is over (Done, Skip setup, or closed after a failed save): All projects shows, and the
+   * title bar's search takes focus.
    */
   | { type: "endFirstRun" }
   /**
@@ -180,7 +179,7 @@ export type Action =
   | { type: "webglLost" }
   /** The space's WebGL context was lost: as without WebGL until it is back. */
   | { type: "spaceStopped" }
-  /** The context is back, or the person asked for the space (`show`: the List gives way to it). */
+  /** The context is back, or the person asked for the space. */
   | { type: "spaceRestored"; show: boolean }
   /**
    * Show me around: closes the palette, the sheet, Activity and the panel (a draft with text keeps
@@ -193,17 +192,16 @@ export type Action =
   | { type: "endTour" };
 
 /**
- * The window opens on All projects (no sheet). Before milestone 4 it opened on the List sheet.
+ * The window opens on All projects (no sheet). The second argument is what an earlier build used
+ * to open on a global Memories page; it is kept so callers don't change, and ignored.
  */
-export function initialState(webgl: boolean, milestone4: boolean): AppState {
+export function initialState(webgl: boolean, _milestone4 = true): AppState {
   return {
     webgl,
     sheet:
       import.meta.env.VITE_KEPLER_BRIDGE && globalThis.location?.hash === "#handoffs"
         ? "handoffs"
-        : milestone4
-          ? null
-          : "list",
+        : null,
     paletteOpen: false,
     activityOpen: false,
     selectedMemoryId: null,
@@ -447,6 +445,8 @@ export function appReducer(state: AppState, action: Action): AppState {
         ...state,
         selectedMemoryId: null,
         editing: "new",
+        newSectionId: action.sectionId,
+        newProjectId: action.projectId,
         paletteOpen: false,
         activityOpen: false,
         draftDirty: false,
@@ -555,7 +555,7 @@ export function appReducer(state: AppState, action: Action): AppState {
       };
     case "webglLost":
     case "spaceStopped": {
-      // Nothing of the scene stays behind over the List: no focus, no lit search, no moon menu.
+      // Nothing of the scene stays behind: no focus, no lit search, no moon menu.
       const flat: AppState = {
         ...state,
         webgl: false,
@@ -590,12 +590,7 @@ export function appReducer(state: AppState, action: Action): AppState {
       return tourOpen(state) ? { ...state, tour: null } : state;
     case "spaceRestored":
       if (!state.spaceStopped) return state;
-      return {
-        ...state,
-        webgl: true,
-        spaceStopped: false,
-        ...(action.show && state.sheet === "list" ? { sheet: null, sheetTarget: undefined } : {}),
-      };
+      return { ...state, webgl: true, spaceStopped: false };
   }
 }
 

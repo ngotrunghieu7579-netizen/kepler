@@ -3,7 +3,6 @@
 import type { ReactNode } from "react";
 import {
   ActivityIcon,
-  ArchiveIcon,
   BackupIcon,
   ComposeIcon,
   ConnectIcon,
@@ -22,7 +21,6 @@ import {
   SummariesIcon,
   TourIcon,
   UpdateIcon,
-  ViewsIcon,
 } from "./icons";
 
 const SECTION_ICONS: Record<string, () => ReactNode> = {
@@ -46,9 +44,7 @@ const SECTION_ICONS: Record<string, () => ReactNode> = {
 const COMMAND_ICONS: Record<string, () => ReactNode> = {
   "new-memory": ComposeIcon,
   "manage-projects": ProjectsIcon,
-  "browse-memories": ViewsIcon,
   "browse-sessions": SessionsIcon,
-  "show-archived": ArchiveIcon,
   "open-settings": SettingsIcon,
   "connect-agents": ConnectIcon,
   tour: TourIcon,

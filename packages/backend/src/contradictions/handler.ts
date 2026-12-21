@@ -85,6 +85,9 @@ export async function compareMemory(store: Store, memoryId: string, model: Detec
         Number(evidence.strong),
         new Date().toISOString(),
       );
+      db.prepare(
+        "insert into change_log(tbl,row_id,op) values ('memory',?,'update'),('memory',?,'update')",
+      ).run(a.id, b.id);
     });
   }
 }

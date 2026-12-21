@@ -109,6 +109,10 @@ describe("palette", () => {
     open();
     await waitFor(() => expect(document.activeElement).toBe(box()));
     expect(screen.getByRole("option", { name: /New memory/ })).toBeTruthy();
+    // Memories are found by search; there is no command for a global Memories page.
+    expect(
+      screen.queryByRole("option", { name: /All memories|Show archived memories/ }),
+    ).toBeNull();
     expect(screen.getByText("Commands")).toBeTruthy();
   });
 
@@ -137,7 +141,7 @@ describe("palette", () => {
   });
 
   it("arrow keys move across groups; Enter runs; Esc closes", async () => {
-    hits = [hit("m1", "Archived notes")];
+    hits = [hit("m1", "Manage notes")];
     const user = userEvent.setup();
     // Esc is the window's shortcut, so the palette is shown inside the Shell.
     call.mockImplementation(async (method: string) =>
@@ -152,15 +156,12 @@ describe("palette", () => {
               : [],
     );
     open(<Shell />);
-    await user.type(box(), "archived");
+    await user.type(box(), "manage");
     await screen.findByRole("group", { name: "Memories" });
 
     const options = await screen.findAllByRole("option");
     // Memories first, then the command.
-    expect(options.map((o) => o.textContent)).toEqual([
-      "Archived notesQuán",
-      "Show archived memories",
-    ]);
+    expect(options.map((o) => o.textContent)).toEqual(["Manage notesQuán", "Manage projects"]);
     expect(box().getAttribute("aria-activedescendant")).toBe(options[0]?.id);
 
     await user.keyboard("{ArrowDown}");
@@ -170,7 +171,7 @@ describe("palette", () => {
     expect(box().getAttribute("aria-activedescendant")).toBe(options[1]?.id);
 
     await user.keyboard("{Enter}");
-    await waitFor(() => expect(shown()).toMatchObject({ sheet: "list", sheetTarget: "archived" }));
+    await waitFor(() => expect(shown()).toMatchObject({ sheet: "projects" }));
     expect(shown().paletteOpen).toBe(false);
     expect(screen.queryByRole("combobox", { name: "Search everything" })).toBeNull();
   });
@@ -262,7 +263,7 @@ describe("palette", () => {
     );
   });
 
-  it("the connect and archived commands open their sheets", async () => {
+  it("the connect and manage-projects commands open their sheets", async () => {
     const user = userEvent.setup();
     const { unmount } = open();
     await user.type(box(), "connect your agents");
@@ -273,9 +274,9 @@ describe("palette", () => {
     unmount();
 
     open();
-    await user.type(box(), "archived");
+    await user.type(box(), "manage projects");
     await user.keyboard("{Enter}");
-    await waitFor(() => expect(shown()).toMatchObject({ sheet: "list", sheetTarget: "archived" }));
+    await waitFor(() => expect(shown()).toMatchObject({ sheet: "projects" }));
   });
 
   it("lights the matching memories in the space, and keeps them lit after Enter", async () => {

@@ -12,8 +12,9 @@ export interface CodexSessionMeta {
   /** This thread's id (`session_meta.id`). On a subagent thread `session_id` is its root's id. */
   id?: string;
   cwd?: string;
-  /** A thread another Codex thread spawned. Like Claude Code's sidechains, it is not a session. */
+  /** A thread another Codex thread spawned. */
   subagent: boolean;
+  parentSessionId?: string;
 }
 
 const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
@@ -39,6 +40,13 @@ export function codexMetaOf(e: Entry): CodexSessionMeta | undefined {
   const meta: CodexSessionMeta = { subagent: "subagent" in obj(p.source) };
   const id = str(p.id) ?? str(p.session_id);
   if (id) meta.id = id;
+  const spawn = obj(obj(obj(p.source).subagent).thread_spawn);
+  const parent =
+    str(spawn.parent_thread_id) ??
+    str(p.parent_thread_id) ??
+    (meta.subagent ? str(p.session_id) : undefined);
+  if (parent && parent !== id && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(parent))
+    meta.parentSessionId = parent;
   const cwd = str(p.cwd);
   if (cwd) meta.cwd = cwd;
   return meta;

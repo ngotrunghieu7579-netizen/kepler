@@ -19,6 +19,7 @@ import { RpcError } from "../rpc";
 import { useBackStep } from "../shell/back-steps";
 import { useAppState } from "../state/app-state";
 import styles from "./SessionPage.module.css";
+import { modelName } from "./sessions/families";
 import { Transcript } from "./Transcript";
 import { formatLength, type SessionStatus, sessionStatus } from "./timeline";
 
@@ -83,7 +84,7 @@ export function SessionPage({
       </div>
       <div className={styles.scroller} ref={setScroller} data-session-scroller="">
         <div className={styles.column}>
-          <Heading detail={detail} />
+          <Heading detail={detail} model={modelName(output?.model)} />
           {session.archived && (
             <p className={styles.notice}>Archived. Hidden from the timeline and briefings.</p>
           )}
@@ -175,14 +176,14 @@ function BackButton({ onBack }: { onBack(): void }) {
 }
 
 /** The title, who and when, and the project picker. */
-function Heading({ detail }: { detail: SessionDetailView }) {
+function Heading({ detail, model }: { detail: SessionDetailView; model: string }) {
   const { session } = detail;
   const length = formatLength(session.startedAt, session.endedAt);
   return (
     <header className={styles.heading}>
       <h2 className={styles.title}>{session.title}</h2>
       <div className={styles.facts}>
-        <span>{WHO[session.client]}</span>
+        <span>{model || WHO[session.client]}</span>
         <time dateTime={session.startedAt}>{formatMoment(session.startedAt)}</time>
         {length && <span>{length}</span>}
         <ProjectPicker session={session} />

@@ -98,7 +98,6 @@ export function Sidebar({ activeTab }: { activeTab?: ProjectTab | null }) {
       <div className={styles.scroll}>
         {place(null, "All projects", <ProjectsIcon />)}
 
-        {place("list", "Memories", <ViewsIcon />)}
         {place("sessions", "Sessions", <SessionsIcon />)}
         {place("handoffs", "Handoffs", <HandoffIcon />)}
         {place("skills", "Skills", <SkillsIcon />, skills)}

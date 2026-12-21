@@ -21,7 +21,7 @@ export const revision = (m: string) =>
 // Hiding a project pauses alerts. It must never give an agent permission to edit a disputed claim.
 const unresolved = `from conflict_review r join memory x on x.id=r.a join memory y on y.id=r.b
  where x.project_id is y.project_id and ${activeClaim("x")} and ${activeClaim("y")}
- and (r.state='confirmed' or (r.state='possible' and r.model=(select value from meta where key='conflict_model')))`;
+ and (r.state='confirmed' or (r.state='possible' and (r.model='checkout' or r.model=(select value from meta where key='conflict_model'))))`;
 export const openReviews = `${unresolved} and ${visibleProject("x")}`;
 export type OpenReview = {
   id: string;

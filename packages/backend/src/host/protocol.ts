@@ -46,6 +46,7 @@ import type {
   LinkPathInput,
   LinkPathResult,
 } from "../ops/folders.js";
+import type { knowledge } from "../ops/knowledge.js";
 import type { LinkMemoriesInput, MergeMemoriesInput, UnlinkMemoriesInput } from "../ops/links.js";
 import type {
   ForgetMemoryInput,
@@ -113,6 +114,7 @@ import type {
 } from "../ops-app-only/connect.js";
 import type { DocListEntry, DocProjectInput, DocView } from "../ops-app-only/docs.js";
 import type { ExportInput } from "../ops-app-only/export.js";
+import type { ConfirmImpactInput } from "../ops-app-only/impacts.js";
 import type { ImportStatus, OutboundEntry, OutboundLogInput } from "../ops-app-only/import.js";
 import type { JobStatus, SessionJobInput } from "../ops-app-only/jobs.js";
 import type { DeleteMemoryForeverInput } from "../ops-app-only/memory.js";
@@ -302,7 +304,7 @@ export interface HostApi {
   restoreLinks(params: RestoreLinksInput): { restored: number };
   mergeMemories(params: MergeMemoriesInput): Memory;
   reviewCounts(params: NoParams): ReturnType<typeof reviewCounts>;
-  reviewPage(params: { offset: number }): ReturnType<typeof reviewPage>;
+  reviewPage(params: { offset: number; id?: string }): ReturnType<typeof reviewPage>;
   reviewConflict(params: ReviewInput): ReturnType<typeof reviewConflict>;
   detectorStatus(params: NoParams): ReturnType<typeof detectorStatus>;
   selectDetector(params: { model: ModelChoice }): Promise<void>;
@@ -468,6 +470,9 @@ export interface HostApi {
    */
   spaceScene(params: NoParams): SpaceScene;
   listTopics(params: Parameters<typeof listTopics>[2]): ReturnType<typeof listTopics>;
+  knowledge(params: Parameters<typeof knowledge>[2]): ReturnType<typeof knowledge>;
+  /** "Still true" for an item under "Possibly out of date", at the versions shown. App only. */
+  confirmImpact(params: ConfirmImpactInput): { confirmed: true };
   editTopic(params: EditTopicInput): TopicResult;
   /** What the scene can light around a memory: explicit links both ways, and up to 6 similar in meaning. Reads only. */
   memoryNeighbours(params: MemoryIdInput): MemoryNeighbours;

@@ -32,7 +32,7 @@ export const TOUR: readonly TourStop[] = [
   {
     id: "rail",
     title: "The sidebar",
-    text: "Open a project for its handoffs and knowledge. Find your personal notes in You & General, and the full library under Memories in the sidebar.",
+    text: "Open a project for its knowledge and handoffs. Find original memories under Knowledge → More → All memories and personal notes in You & General.",
   },
   {
     id: "status",

@@ -52,7 +52,7 @@ describe("callerFor", () => {
 });
 
 describe("MCP server", () => {
-  it("lists exactly the 61 tools", async () => {
+  it("lists exactly the 62 tools", async () => {
     const client = await connect(openStore({ dataDir: freshDataDir() }), "claude-code");
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
@@ -74,6 +74,7 @@ describe("MCP server", () => {
         "memory_restore_version",
         "topic_list",
         "topic_edit",
+        "knowledge_get",
         "memory_link",
         "memory_unlink",
         "project_list",
@@ -127,6 +128,32 @@ describe("MCP server", () => {
     expect(client.getInstructions()).toBe(INSTRUCTIONS);
     expect(INSTRUCTIONS).toContain("memory_briefing");
   });
+
+  it.each(["cursor", "copilot", "gemini-cli", "antigravity", "zed"])(
+    "accepts an explicit parent through the %s MCP connection",
+    async (agent) => {
+      const store = openStore({ dataDir: freshDataDir() });
+      const client = await connect(store, "editor", { KEPLER_CLIENT: agent });
+      try {
+        const save = async (title: string, parent_session_id?: string) => {
+          const response = await client.callTool({
+            name: "session_save_summary",
+            arguments: { title, summary: `Saved by ${agent}`, parent_session_id },
+          });
+          expect(response.isError).toBeFalsy();
+          return JSON.parse(text(response)).session.id;
+        };
+        const root = await save("Parent");
+        const child = await save("Review", root);
+        expect(
+          store.db.prepare("select parent_session_id from session_parent where id=?").get(child),
+        ).toEqual({ parent_session_id: root });
+      } finally {
+        await client.close();
+        store.close();
+      }
+    },
+  );
 
   it("memory_save saves with the client as the source", async () => {
     const store = openStore({ dataDir: freshDataDir() });
