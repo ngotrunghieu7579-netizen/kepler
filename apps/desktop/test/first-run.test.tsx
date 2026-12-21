@@ -534,12 +534,12 @@ describe("when setup can't be recorded (CF-23)", () => {
 });
 
 describe("Connect your AI apps", () => {
-  it("leads with one line, then the agents list: Connect all N connects every agent found", async () => {
+  it("leads with one line, then the agents list: Connect Claude connects both Claude apps", async () => {
     const user = userEvent.setup();
     renderApp();
     const step = await goTo(user, CONNECT);
     expect(step.getByText("Choose which apps can share your local memory.")).toBeTruthy();
-    await user.click(await step.findByRole("button", { name: /^Connect all \d/ }));
+    await user.click(await step.findByRole("button", { name: "Connect Claude" }));
     expect(called("connectAll").map((c) => c.params)).toEqual([
       { clients: ["claude-code", "claude-desktop"] },
     ]);
@@ -584,7 +584,7 @@ describe("Connect your AI apps", () => {
     const user = userEvent.setup();
     renderApp();
     const step = await goTo(user, CONNECT);
-    await user.click(await step.findByRole("button", { name: /^Connect all \d/ }));
+    await user.click(await step.findByRole("button", { name: "Connect Claude" }));
     await user.keyboard("{Escape}{Escape}");
     expect(await title()).toBe(CONNECT);
     status = { ...status, claudeCode: "connected", claudeDesktop: "connected" };
