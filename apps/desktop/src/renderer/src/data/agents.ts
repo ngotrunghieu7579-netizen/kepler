@@ -15,6 +15,8 @@ import {
 export type { ConfigAgent, ConnectClient };
 
 export interface AgentInfo {
+  /** The app's own name: what to install, connect, restart or locate ("Claude Desktop"). Lists,
+   * filters, charts and "saved by" use agentName() instead, where both Claude apps are Claude. */
   name: string;
   /** The mark's path data (components/brand), or null for a letter monogram. */
   mark: string | null;
@@ -105,3 +107,36 @@ export function isConfigAgent(client: ConnectClient): client is ConfigAgent {
 
 /** The Claude apps: the default one tap, Restart Claude Desktop, Locate claude.exe. */
 export const CLAUDE_APPS: readonly ConnectClient[] = ["claude-code", "claude-desktop"];
+
+// ---- One Claude (Agreed 2026-12-21) ----
+// Claude Code and Claude Desktop are one agent, Claude, wherever a person reads who did something
+// or filters by agent. The stored ids stay apart: Code has hooks and transcripts, Desktop saves
+// summaries when asked, and each has its own config file. Group them here, never in the data.
+
+/** The one name both Claude apps share as an agent. */
+export const CLAUDE_AGENT = "Claude";
+
+/** The id that stands for an agent's group: Claude Desktop counts in Claude Code's group. */
+export function agentKey<T extends string>(id: T): T | "claude-code" {
+  return id === "claude-desktop" ? "claude-code" : id;
+}
+
+/** Whether two ids are the same agent to a person (Claude Code and Claude Desktop are). */
+export function sameAgent(a: string, b: string): boolean {
+  return agentKey(a) === agentKey(b);
+}
+
+/** An agent's name in lists, filters, charts and "saved by": "Claude" for both Claude apps. */
+export function agentName(client: ConnectClient): string {
+  return agentKey(client) === "claude-code" ? CLAUDE_AGENT : AGENT_INFO[client].name;
+}
+
+/** The agents as a person sees them, one id each, in the table's order. */
+export const DISPLAY_CLIENTS: readonly ConnectClient[] = CONNECT_CLIENTS.filter(
+  (c) => agentKey(c) === c,
+);
+
+/** The ids in an agent's group: both Claude apps for Claude, else the one id. */
+export function agentGroup(client: ConnectClient): readonly ConnectClient[] {
+  return agentKey(client) === "claude-code" ? CLAUDE_APPS : [client];
+}

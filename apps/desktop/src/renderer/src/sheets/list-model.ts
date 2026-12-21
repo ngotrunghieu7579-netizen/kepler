@@ -1,6 +1,7 @@
 // The List sheet's logic without the screen: sorting, filtering, search ranks and selection
 // ranges. Rows are the slim rows the host sends (a snippet, no body), not full memories.
 import type { MemoryListRow, SearchHit } from "@kepler/backend/protocol";
+import { sameAgent } from "../data/agents";
 
 export type MemoryRow = MemoryListRow;
 export type SortKey = "changed" | "created" | "title" | "relevance";
@@ -56,7 +57,7 @@ export function filterMemories(rows: readonly MemoryRow[], filter: MemoryFilter)
     (row) =>
       (project === undefined || row.projectId === project) &&
       (kind === undefined || row.kind === kind) &&
-      (source === undefined || row.source === source) &&
+      (source === undefined || sameAgent(row.source, source)) &&
       (!pinned || row.pinned) &&
       (archived === undefined || row.archived === archived),
   );

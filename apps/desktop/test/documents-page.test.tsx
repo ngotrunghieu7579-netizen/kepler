@@ -225,7 +225,7 @@ describe("the Documents view", () => {
     expect(within(pane).getByText("it").tagName).toBe("STRONG");
     expect(within(pane).getAllByRole("checkbox")).toHaveLength(2);
     expect(pane.querySelector("script")).toBeNull();
-    expect(within(pane).getByText(/Last edited by Claude Code/)).toBeTruthy();
+    expect(within(pane).getByText(/Last edited by Claude/)).toBeTruthy();
   });
 
   it("opens at the document it was asked for, with its folders open", async () => {
@@ -554,7 +554,7 @@ describe("editing a document", () => {
     await user.click(screen.getByRole("button", { name: "Done" }));
 
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toMatch(/Claude Desktop changed this document/);
+    expect(alert.textContent).toMatch(/Claude changed this document/);
     expect(live("a.md")?.versions.at(-1)?.content).toBe("theirs");
     expect(field.value).toBe("mine");
     // Typing on does not save over it either.

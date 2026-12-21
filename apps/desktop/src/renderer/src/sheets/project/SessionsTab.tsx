@@ -1,9 +1,9 @@
 import type { MemoryListRow, SessionRowView } from "@kepler/backend/protocol";
 import { useMemo, useState } from "react";
 import { ChevronIcon } from "../../components/icons";
-import { CONNECT_CLIENTS } from "../../data/agents";
+import { agentName, DISPLAY_CLIENTS, sameAgent } from "../../data/agents";
 import { useAppState } from "../../state/app-state";
-import { AGENT_NAME, type Agent } from "../project-stats";
+import type { Agent } from "../project-stats";
 import { memoriesNoun } from "../projects-model";
 import { formatLength, groupByDay, STATUS_LABEL, sessionStatus } from "../timeline";
 import { AgentMark } from "./AgentMark";
@@ -38,11 +38,15 @@ export function SessionsTab({
   }, [memories]);
 
   const clients = useMemo(
-    () => CONNECT_CLIENTS.filter((c) => sessions.some((s) => s.client === c)),
+    () => DISPLAY_CLIENTS.filter((c) => sessions.some((s) => sameAgent(s.client, c))),
     [sessions],
   );
   const days = useMemo(
-    () => groupByDay(agent === null ? sessions : sessions.filter((s) => s.client === agent), now),
+    () =>
+      groupByDay(
+        agent === null ? sessions : sessions.filter((s) => sameAgent(s.client, agent)),
+        now,
+      ),
     [sessions, agent, now],
   );
   const waiting = sessions.filter((s) => sessionStatus(s) !== "summarized").length;
@@ -60,7 +64,7 @@ export function SessionsTab({
             <legend className={styles.srOnly}>Agent</legend>
             <Chip label="Everyone" on={agent === null} onPick={() => setAgent(null)} />
             {clients.map((c) => (
-              <Chip key={c} label={AGENT_NAME[c]} on={agent === c} onPick={() => setAgent(c)} />
+              <Chip key={c} label={agentName(c)} on={agent === c} onPick={() => setAgent(c)} />
             ))}
           </fieldset>
         )}

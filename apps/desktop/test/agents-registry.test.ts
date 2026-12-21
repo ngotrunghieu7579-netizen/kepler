@@ -4,6 +4,7 @@ import type { ClientStatus, ConnectionStatus } from "@kepler/backend/protocol";
 import { describe, expect, it } from "vitest";
 import {
   AGENT_INFO,
+  agentName,
   CONFIG_AGENTS,
   CONNECT_CLIENTS,
   isConfigAgent,
@@ -69,9 +70,9 @@ describe("the agent table", () => {
 
   it("every agent has a name in history lines, sentences and the project page", () => {
     for (const client of CONNECT_CLIENTS) {
-      expect(WHO[client]).toBe(AGENT_INFO[client].name);
-      expect(BY[client]).toBe(AGENT_INFO[client].name);
-      expect(AGENT_NAME[client]).toBe(AGENT_INFO[client].name);
+      expect(WHO[client]).toBe(agentName(client));
+      expect(BY[client]).toBe(agentName(client));
+      expect(AGENT_NAME[client]).toBe(agentName(client));
     }
   });
 

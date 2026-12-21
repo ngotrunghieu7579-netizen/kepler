@@ -1,26 +1,38 @@
 // What the project page's Overview works out from rows it already has: who saved each memory,
 // how many were added per day or week, and the shares by agent and kind. No drawing here.
 import type { MemoryListRow, SessionView } from "@kepler/backend/protocol";
-import { AGENT_INFO, CONNECT_CLIENTS, type ConnectClient, isConfigAgent } from "../data/agents";
+import {
+  AGENT_INFO,
+  agentKey,
+  CLAUDE_AGENT,
+  CONNECT_CLIENTS,
+  type ConnectClient,
+  isConfigAgent,
+} from "../data/agents";
 
 /** The agents the page names. The summarizer counts as the agent whose session it summarized. */
 export type Agent = ConnectClient | "you";
 
 export const AGENTS: readonly Agent[] = [...CONNECT_CLIENTS, "you"];
 
-/** Bottom of the stack first. Configuration-only clients share the Other agents band. */
-export const CHART_AGENTS = ["claude-code", "claude-desktop", "codex", "other", "you"] as const;
+/**
+ * Bottom of the stack first. Claude Code and Claude Desktop are one band, Claude (kept under the
+ * id "claude-code"). Configuration-only clients share the Other agents band.
+ */
+export const CHART_AGENTS = ["claude-code", "codex", "other", "you"] as const;
 export type ChartAgent = (typeof CHART_AGENTS)[number];
 
 /** The chart band an agent's memories are counted in. */
 export function chartBand(agent: ConnectClient): ChartAgent {
-  return isConfigAgent(agent) ? "other" : agent;
+  return isConfigAgent(agent) ? "other" : (agentKey(agent) as ChartAgent);
 }
 
 export const AGENT_NAME: Record<Agent | "other", string> = {
   ...(Object.fromEntries(
     Object.entries(AGENT_INFO).map(([client, info]) => [client, info.name]),
   ) as Record<ConnectClient, string>),
+  "claude-code": CLAUDE_AGENT,
+  "claude-desktop": CLAUDE_AGENT,
   you: "You",
   other: "Other agents",
 };
@@ -30,15 +42,18 @@ export type Range = 7 | 30 | 90;
 type Row = Pick<MemoryListRow, "source" | "sessionId" | "createdAt">;
 type SessionRow = Pick<SessionView, "id" | "client">;
 
-/** Who saved a memory. A summary written by the summarizer belongs to its session's client. */
+/**
+ * Who saved a memory. A summary written by the summarizer belongs to its session's client.
+ * Claude Desktop counts as Claude Code: they are one agent, Claude, to a person.
+ */
 export function agentOf(row: Row, clientOf: ReadonlyMap<string, SessionRow["client"]>): Agent {
   switch (row.source) {
     case "user":
       return "you";
     case "summarizer":
-      return (row.sessionId ? clientOf.get(row.sessionId) : undefined) ?? "claude-code";
+      return agentKey((row.sessionId ? clientOf.get(row.sessionId) : undefined) ?? "claude-code");
     default:
-      return row.source;
+      return agentKey(row.source);
   }
 }
 
@@ -69,7 +84,6 @@ export interface Bucket {
 
 const empty = (): Record<ChartAgent, number> => ({
   "claude-code": 0,
-  "claude-desktop": 0,
   codex: 0,
   other: 0,
   you: 0,
@@ -182,7 +196,7 @@ export function agentStats(
     touch(entry, row.updatedAt);
   }
   for (const s of sessions) {
-    const entry = of(s.client);
+    const entry = of(agentKey(s.client));
     entry.sessions += 1;
     touch(entry, s.endedAt ?? s.startedAt);
   }

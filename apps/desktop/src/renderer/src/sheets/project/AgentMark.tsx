@@ -9,7 +9,7 @@ import styles from "./tabs.module.css";
  */
 export const AGENT_COLOR: Record<Agent | "other", string> = {
   "claude-code": "var(--agent-claude-code)",
-  "claude-desktop": "var(--agent-claude-desktop)",
+  "claude-desktop": "var(--agent-claude-code)",
   codex: "var(--agent-codex)",
   ...(Object.fromEntries(CONFIG_AGENTS.map((a) => [a, "var(--tertiary)"])) as Record<
     ConfigAgent,

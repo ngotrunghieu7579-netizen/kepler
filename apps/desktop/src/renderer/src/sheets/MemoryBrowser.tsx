@@ -35,6 +35,7 @@ import { PaneSplitter } from "../components/ResizeHandle";
 import { clampSize, fitSize, useElementWidth, useStoredSize } from "../components/sizes";
 import { useContentChange } from "../components/useContentChange";
 import { SortMenu } from "../components/ViewOptions";
+import { agentKey, sameAgent } from "../data/agents";
 import { useMemories, useMemory, useProjects, useSearch } from "../data/queries";
 import { BY, formatDay, KIND, linkLabel, WHO } from "../panel/labels";
 import { projectStarIndex } from "../space/galaxy/stellar";
@@ -70,7 +71,8 @@ type Place =
 type PaneName = "nav" | "list" | "read";
 
 const KINDS: Kind[] = ["preference", "decision", "fact", "event", "note", "session_summary"];
-const SOURCES = Object.keys(WHO) as MemoryListRow["source"][];
+// Claude Code and Claude Desktop are one source, Claude (kept under "claude-code").
+const SOURCES = (Object.keys(WHO) as MemoryListRow["source"][]).filter((s) => agentKey(s) === s);
 const SORTS: { value: SortKey; label: string }[] = [
   { value: "changed", label: "Last changed" },
   { value: "created", label: "Created" },
@@ -297,7 +299,7 @@ export function MemoryBrowser() {
       : "changed";
   const shown = useMemo(() => {
     const pool = (place.type === "archived" ? (archived.data ?? []) : rows).filter(
-      (m) => (source === "" || m.source === source) && (!pinnedOnly || m.pinned),
+      (m) => (source === "" || sameAgent(m.source, source)) && (!pinnedOnly || m.pinned),
     );
     if (searching) {
       if (ranks)

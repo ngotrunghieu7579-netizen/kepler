@@ -1,6 +1,7 @@
 // What the Sessions sheet decides about its rows, apart from drawing them: which day a session
 // belongs to, what to call its status, which ones a filter keeps, how long it ran.
 import type { SessionView, SummaryState } from "@kepler/backend/protocol";
+import { sameAgent } from "../data/agents";
 
 /** What a session's summary is doing, in the five ways the app speaks of it. */
 export type SessionStatus =
@@ -230,7 +231,7 @@ export function filterSessions(
 ): SessionView[] {
   return sessions.filter(
     (s) =>
-      (filter.client === undefined || s.client === filter.client) &&
+      (filter.client === undefined || sameAgent(s.client, filter.client)) &&
       (filter.project === undefined || s.projectId === filter.project) &&
       (filter.archived === undefined || s.archived === filter.archived),
   );

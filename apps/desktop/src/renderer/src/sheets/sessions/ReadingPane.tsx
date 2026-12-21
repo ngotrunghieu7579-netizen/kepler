@@ -11,7 +11,7 @@ import {
 } from "react";
 import controls from "../../components/controls.module.css";
 import { ProjectIcon } from "../../components/ProjectIcon";
-import { AGENT_INFO } from "../../data/agents";
+import { agentName } from "../../data/agents";
 import { useBulk } from "../../data/bulk";
 import { useArchiveSession, useRestoreSession } from "../../data/mutations";
 import { useSession } from "../../data/queries";
@@ -163,7 +163,7 @@ export function ReadingPane({
           <div className={styles.facts}>
             <span className={styles.fact}>
               <AgentGlyph client={s.client} />
-              {AGENT_INFO[s.client].name}
+              {agentName(s.client)}
             </span>
             <span className={styles.fact}>
               <ProjectIcon

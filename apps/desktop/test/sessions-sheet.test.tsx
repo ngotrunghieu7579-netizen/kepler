@@ -218,7 +218,7 @@ describe("the sessions list", () => {
     expect(rows[0]?.getAttribute("aria-selected")).toBe("true");
     const pane = screen.getByRole("region", { name: "Plan the thesis" });
     expect(within(pane).getByText("Thesis")).toBeTruthy();
-    expect(within(pane).getByText("Claude Desktop")).toBeTruthy();
+    expect(within(pane).getByText("Claude")).toBeTruthy();
   });
 
   it("the pane of a project's session doesn't say About me while the projects load (UI-36)", async () => {
@@ -423,8 +423,7 @@ describe("the sessions list", () => {
     const chips = within(screen.getByRole("radiogroup", { name: "Agent" })).getAllByRole("radio");
     expect(chips.map((c) => c.textContent?.replace(/\d+$/, ""))).toEqual([
       "All",
-      "Claude Code",
-      "Claude Desktop",
+      "Claude",
       "Cursor",
       "Zed",
     ]);
