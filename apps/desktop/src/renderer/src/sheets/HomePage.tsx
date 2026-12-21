@@ -22,7 +22,7 @@ import {
 } from "../components/icons";
 import { ProjectIcon } from "../components/ProjectIcon";
 import { SelectionGlide } from "../components/SelectionGlide";
-import { AGENT_INFO } from "../data/agents";
+import { AGENT_INFO, agentKey, agentName, sameAgent } from "../data/agents";
 import { useDockCounts, useProjects, useReviewCounts, useSessions } from "../data/queries";
 import { ConflictReview } from "../shell/ConflictReview";
 import { NEW_PROJECT, useAppState } from "../state/app-state";
@@ -106,9 +106,9 @@ export function HomePage() {
   const [sessionsClosed, foldSessions] = useState(false);
   const [hideDetails, toggleDetails] = useState(false);
   const [symbol, setSymbol] = useState("");
-  const agents = Array.from(new Set(sessions.map((r) => r.client)));
+  const agents = Array.from(new Set(sessions.map((r) => agentKey(r.client))));
   const agentProjects = new Set(
-    sessions.filter((row) => row.client === symbol).map((row) => row.projectId),
+    sessions.filter((row) => sameAgent(row.client, symbol)).map((row) => row.projectId),
   );
   const scopes = [
     { value: "all", label: "All projects", icon: <ProjectsIcon /> },
@@ -194,7 +194,7 @@ export function HomePage() {
               { value: "", label: "All agents" },
               ...agents.map((a) => ({
                 value: a,
-                label: AGENT_INFO[a]?.name ?? a,
+                label: AGENT_INFO[a] ? agentName(a) : a,
                 icon: <AgentGlyph client={a} />,
               })),
             ]),
@@ -241,7 +241,10 @@ export function HomePage() {
               onClick={() => setSymbol("")}
             >
               <AgentGlyph client={symbol as keyof typeof AGENT_INFO} />
-              {AGENT_INFO[symbol as keyof typeof AGENT_INFO]?.name ?? symbol} <ClearIcon />
+              {AGENT_INFO[symbol as keyof typeof AGENT_INFO]
+                ? agentName(symbol as keyof typeof AGENT_INFO)
+                : symbol}{" "}
+              <ClearIcon />
             </button>
           )}
           {projects.length === 0 ? (

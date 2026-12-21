@@ -8,6 +8,10 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ## Unreleased
 
+### Changed
+
+- **Claude is one agent.** Claude Code and Claude Desktop now show as Claude in Settings, session and memory lists, filters, charts, Skills and "Saved by" lines. In Connected agents, each Claude app keeps its own row under Claude, so you still connect, restart or disconnect each one separately. Claude counts as connected when either app is. Your saved memories and sessions are unchanged.
+
 ## 0.1.0-beta-2 (2026-12-20)
 
 **Skill Sync, models that install themselves, and fewer ways for a background task to go wrong.** Beta 1 cannot offer this update by itself, so install this installer over your existing Memento. Your library stays in place.

@@ -648,3 +648,51 @@
     max-width: 125px;
   }
 }
+
+/* Claude: one agent with a row under it for each Claude app (Agreed 2026-12-21). The head is the
+   agent; the apps sit indented under its name, with dividers that start at the name, not the edge. */
+.group {
+  display: block;
+  min-height: 0;
+  padding: 0;
+}
+
+.groupHead {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  padding: 10px 16px 2px;
+}
+
+/* 30px mark + 12px gap past the head's padding: each app's name lines up under "Claude". */
+.group > .rows {
+  margin-left: 58px;
+}
+
+.row[data-nested] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 48px;
+  padding: 8px 16px 8px 0;
+}
+
+.row[data-nested] .name {
+  font-size: 13px;
+}
+
+.row[data-nested] .extras {
+  grid-column: 1 / -1;
+}
+
+@container (max-width: 410px) {
+  .groupHead {
+    column-gap: 8px;
+    padding: 12px 12px 2px;
+  }
+  .group > .rows {
+    margin-left: 50px;
+  }
+  .row[data-nested] {
+    padding: 8px 12px 8px 0;
+  }
+}

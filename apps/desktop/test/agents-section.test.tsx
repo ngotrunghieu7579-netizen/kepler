@@ -159,15 +159,15 @@ const row = async (id: string) => {
   });
   return found as unknown as HTMLElement;
 };
-const connectAll = (name: RegExp | string = /^Connect all \d|^Connecting/) =>
+const CONNECT_BUTTON = /^Connect all \d|^Connect Claude$|^Connecting/;
+const connectAll = (name: RegExp | string = CONNECT_BUTTON) =>
   within(section()).findByRole("button", { name });
-const queryConnectAll = () =>
-  within(section()).queryByRole("button", { name: /^Connect all \d|^Connecting/ });
-/** The rows' ids, top to bottom. */
+const queryConnectAll = () => within(section()).queryByRole("button", { name: CONNECT_BUTTON });
+/** The rows' ids, top to bottom (the Claude apps are nested in one Claude row, in order). */
 const order = () =>
-  within(within(section()).getByRole("list", { name: "Agents" }))
-    .getAllByRole("listitem")
-    .map((li) => li.getAttribute("data-client"));
+  Array.from(
+    within(section()).getByRole("list", { name: "Agents" }).querySelectorAll("[data-client]"),
+  ).map((li) => li.getAttribute("data-client"));
 /** Opens an agent's ⋯ menu with the mouse. */
 async function openMenu(user: ReturnType<typeof userEvent.setup>, name: string) {
   const more = within(section()).getByRole("button", { name: `More for ${name}` });
@@ -200,14 +200,14 @@ afterEach(() => {
 });
 
 describe("before the status is known (CF-5, CF-21)", () => {
-  it("shows no button until the status read answers, then Connect all 2", async () => {
+  it("shows no button until the status read answers, then Connect Claude", async () => {
     let answer: (s: ConnectionStatus) => void = () => {};
     host.handlers.connectionStatus = () => new Promise((resolve) => (answer = resolve));
     renderSection();
     expect(await within(section()).findByText("Checking your agents…")).toBeTruthy();
     expect(within(section()).queryByRole("button")).toBeNull();
     await act(async () => answer(status()));
-    expect(await connectAll("Connect all 2")).toBeTruthy();
+    expect(await connectAll("Connect Claude")).toBeTruthy();
     expect(within(section()).queryByText("Checking your agents…")).toBeNull();
   });
 
@@ -221,7 +221,7 @@ describe("before the status is known (CF-5, CF-21)", () => {
     expect(queryConnectAll()).toBeNull();
     host.handlers.connectionStatus = () => status();
     await user.click(within(section()).getByRole("button", { name: "Try again" }));
-    expect(await connectAll("Connect all 2")).toBeTruthy();
+    expect(await connectAll("Connect Claude")).toBeTruthy();
     expect(called("connectionStatus")).toHaveLength(2);
   });
 });
@@ -231,12 +231,12 @@ describe("the head and the list", () => {
     host.handlers.connectionStatus = () =>
       status({ claudeDesktop: { ...status().claudeDesktop, ...connected } });
     renderSection();
-    expect(await within(section()).findByText("2 on this PC, 1 connected")).toBeTruthy();
+    expect(await within(section()).findByText("1 on this PC, 1 connected")).toBeTruthy();
   });
 
   it("says only how many are here while none is connected", async () => {
     renderSection();
-    expect(await within(section()).findByText("2 on this PC")).toBeTruthy();
+    expect(await within(section()).findByText("1 on this PC")).toBeTruthy();
   });
 
   it("offers Connect all N only when two or more can be connected, and counts them", async () => {
@@ -250,11 +250,11 @@ describe("the head and the list", () => {
       within(await row("claude-code")).getByRole("button", { name: "Connect Claude Code" }),
     ).toBeTruthy();
     first.unmount();
-    // Two: Connect all 2. Three: Connect all 3.
+    // Claude and Codex: Connect all 2 (the two Claude apps count once).
     resetConnectStore();
     host.handlers.connectionStatus = () => status({ codex: { ...CLIENT, present: true } });
     renderSection();
-    expect(await connectAll("Connect all 3")).toBeTruthy();
+    expect(await connectAll("Connect all 2")).toBeTruthy();
   });
 
   it("everything connected: no Connect button, a Connected mark and a ⋯ menu on each row", async () => {
@@ -297,7 +297,7 @@ describe("the head and the list", () => {
     renderSection();
     await row("claude-code");
     // Only the agents on this PC are rows; the rest are folded away.
-    expect(order()).toEqual(["codex", "claude-code", "cursor", "claude-desktop", "zed"]);
+    expect(order()).toEqual(["codex", "claude-code", "claude-desktop", "cursor", "zed"]);
   });
 
   it("a row that is going sorts after those to connect, and one that failed goes to the top", async () => {
@@ -374,7 +374,7 @@ describe("the head and the list", () => {
     host.handlers.connectAll = () => run();
     const user = userEvent.setup();
     renderSection();
-    await user.click(await connectAll("Connect all 4"));
+    await user.click(await connectAll("Connect all 3"));
     // In the list's order; Copilot is connected and Zed isn't on this PC, so neither is named.
     expect(called("connectAll")[0]?.params).toEqual({
       clients: ["claude-code", "claude-desktop", "codex", "cursor"],
@@ -447,6 +447,67 @@ describe("the agents that aren't on this PC", () => {
     expect(fold.getAttribute("aria-expanded")).toBe("false");
   });
 
+  const others = {
+    cursor: { ...CLIENT, present: true },
+    copilot: { ...CLIENT, present: true },
+    "gemini-cli": { ...CLIENT, present: true },
+    antigravity: { ...CLIENT, present: true },
+    zed: { ...CLIENT, present: true },
+  };
+
+  it("names a missing Claude app by its own name, and opens it inside the Claude row", async () => {
+    const user = userEvent.setup();
+    host.handlers.connectionStatus = () =>
+      status({
+        claudeDesktop: { ...CLIENT, present: false, needsFirstStart: false, running: false },
+        codex: { ...CLIENT, present: true },
+        agents: others,
+      });
+    renderSection();
+    await row("claude-code");
+    const fold = within(section()).getByRole("button", { name: "Claude Desktop isn't on this PC" });
+    expect(fold.textContent).toBe("1 not on this PC");
+    expect(section().querySelector('[data-client="claude-desktop"]')).toBeNull();
+    await user.click(fold);
+    const desktop = await row("claude-desktop");
+    const group = section().querySelector('li[data-agent="claude"]');
+    expect(group).not.toBeNull();
+    expect(group?.contains(desktop)).toBe(true);
+    expect(desktop.getAttribute("data-nested")).toBe("true");
+    expect(within(desktop).getByRole("link", { name: /^Get Claude Desktop/ })).toBeTruthy();
+    // One Claude row holds both apps; there is no top-level claude-desktop row.
+    const topLevel = Array.from(
+      within(section()).getByRole("list", { name: "Agents" }).children,
+    ).filter((li) => li.getAttribute("data-client") === "claude-desktop");
+    expect(topLevel).toHaveLength(0);
+    expect(order().slice(0, 2)).toEqual(["claude-code", "claude-desktop"]);
+  });
+
+  it("counts both missing Claude apps as one Claude, with one mark", async () => {
+    const user = userEvent.setup();
+    host.handlers.connectionStatus = () =>
+      status({
+        claudeCode: { ...CLIENT, present: false, claudePath: null, viaShim: false, gitBash: null },
+        claudeDesktop: { ...CLIENT, present: false, needsFirstStart: false, running: false },
+        codex: { ...CLIENT, present: false },
+        agents: others,
+      });
+    renderSection();
+    const fold = await within(section()).findByRole("button", {
+      name: "Claude and Codex aren't on this PC",
+    });
+    expect(fold.textContent).toBe("2 not on this PC");
+    expect(fold.getAttribute("title")).not.toMatch(/Claude Code|Claude Desktop/);
+    // One mark for Claude and one for Codex.
+    expect(fold.firstElementChild?.children).toHaveLength(2);
+    await user.click(fold);
+    const group = section().querySelector('li[data-agent="claude"]') as HTMLElement;
+    expect(group).not.toBeNull();
+    expect(within(group).getByRole("link", { name: /^Get Claude Code/ })).toBeTruthy();
+    expect(within(group).getByRole("link", { name: /^Get Claude Desktop/ })).toBeTruthy();
+    expect(group.querySelectorAll("li[data-client]")).toHaveLength(2);
+  });
+
   it("names one agent in the singular", async () => {
     host.handlers.connectionStatus = () =>
       status({
@@ -470,7 +531,7 @@ describe("one tap (CF-3, CF-16, CF-27)", () => {
     host.handlers.connectRun = () => run();
     const user = userEvent.setup();
     renderSection();
-    const button = await connectAll("Connect all 2");
+    const button = await connectAll("Connect Claude");
     await user.click(button);
     const working = await connectAll("Connecting…");
     expect(working).toBe(button);
@@ -508,7 +569,7 @@ describe("one tap (CF-3, CF-16, CF-27)", () => {
     const user = userEvent.setup();
     renderSection();
     const before = (await row("claude-desktop")).querySelectorAll("div").length;
-    await user.click(await connectAll("Connect all 2"));
+    await user.click(await connectAll("Connect Claude"));
     const desktop = await row("claude-desktop");
     await within(desktop).findByRole("status");
     // Only its step line is new (a quiet row has no line): the right column is still there.
@@ -521,7 +582,7 @@ describe("the success banner", () => {
     host.handlers.connectAll = () => run();
     const user = userEvent.setup();
     renderSection();
-    await user.click(await connectAll("Connect all 2"));
+    await user.click(await connectAll("Connect Claude"));
     host.handlers.connectionStatus = desktopOpen;
     await emit(
       done([
@@ -596,7 +657,7 @@ describe("the success banner", () => {
     host.handlers.connectAll = () => run({ id: 1 });
     const user = userEvent.setup();
     renderSection();
-    await user.click(await connectAll("Connect all 2"));
+    await user.click(await connectAll("Connect Claude"));
     host.handlers.connectionStatus = allConnected;
     await emit(
       done([
@@ -618,7 +679,7 @@ describe("the success banner", () => {
     host.handlers.connectAll = () => run();
     const user = userEvent.setup();
     renderSection();
-    await user.click(await connectAll("Connect all 2"));
+    await user.click(await connectAll("Connect Claude"));
     // The status disagrees (a later Disconnect would): only what it confirms counts.
     host.handlers.connectionStatus = () =>
       status({ claudeCode: { ...status().claudeCode, ...connected } });
@@ -636,7 +697,7 @@ describe("the success banner", () => {
     host.handlers.connectAll = () => run();
     const user = userEvent.setup();
     const first = renderSection();
-    await user.click(await connectAll("Connect all 2"));
+    await user.click(await connectAll("Connect Claude"));
     first.unmount();
     host.handlers.connectionStatus = allConnected;
     await emit(
@@ -664,7 +725,7 @@ describe("the success banner", () => {
     host.handlers.connectAll = () => run();
     const user = userEvent.setup();
     const view = renderSection();
-    await user.click(await connectAll("Connect all 2"));
+    await user.click(await connectAll("Connect Claude"));
     host.handlers.connectionStatus = allConnected;
     await emit(
       done([
@@ -689,7 +750,7 @@ describe("the success banner", () => {
     host.handlers.connectAll = () => run();
     const user = userEvent.setup();
     renderSection();
-    await user.click(await connectAll("Connect all 2"));
+    await user.click(await connectAll("Connect Claude"));
     host.handlers.connectionStatus = allConnected;
     await emit(
       done([
@@ -738,7 +799,7 @@ describe("a row that failed", () => {
     host.handlers.connectAll = () => run();
     const user = userEvent.setup();
     renderSection();
-    await user.click(await connectAll("Connect all 2"));
+    await user.click(await connectAll("Connect Claude"));
     const path = String.raw`C:\Users\me\AppData\Roaming\Claude\claude_desktop_config.json`;
     host.handlers.connectionStatus = () =>
       status({ claudeCode: { ...status().claudeCode, ...connected } });
@@ -774,7 +835,7 @@ describe("a row that failed", () => {
     host.handlers.connectAll = () => run();
     const user = userEvent.setup();
     renderSection();
-    await user.click(await connectAll("Connect all 2"));
+    await user.click(await connectAll("Connect Claude"));
     await emit(
       done([
         runClient("claude-code", { state: "connected", next: "new_session" }),
@@ -785,7 +846,10 @@ describe("a row that failed", () => {
       ]),
     );
     const desktop = await row("claude-desktop");
-    expect(desktop.querySelector("i")).not.toBeNull();
+    // The red dot is on the Claude row's mark; the apps under it have no mark of their own.
+    expect(desktop.querySelector("i")).toBeNull();
+    const group = section().querySelector<HTMLElement>('[data-agent="claude"]');
+    expect(group?.querySelector(":scope > div i")).not.toBeNull();
     expect(within(desktop).getByText("Settings locked").getAttribute("title")).toMatch(
       /in use or protected/,
     );
@@ -797,7 +861,7 @@ describe("a row that failed", () => {
     host.handlers.connectAll = () => run();
     const user = userEvent.setup();
     renderSection();
-    await user.click(await connectAll("Connect all 2"));
+    await user.click(await connectAll("Connect Claude"));
     await emit(
       done([
         runClient("claude-code", {
@@ -830,7 +894,7 @@ describe("a row that failed", () => {
     host.handlers.setClaudePath = () => undefined;
     const user = userEvent.setup();
     renderSection();
-    await user.click(await connectAll("Connect all 2"));
+    await user.click(await connectAll("Connect Claude"));
     await emit(
       done([
         runClient("claude-code", {
@@ -856,7 +920,7 @@ describe("a row that failed", () => {
     host.handlers.connectAll = () => run();
     const user = userEvent.setup();
     renderSection();
-    await user.click(await connectAll("Connect all 2"));
+    await user.click(await connectAll("Connect Claude"));
     await emit(
       done([
         runClient("claude-code", {
@@ -885,7 +949,7 @@ describe("a row that failed", () => {
     };
     const user = userEvent.setup();
     renderSection();
-    await user.click(await connectAll("Connect all 2"));
+    await user.click(await connectAll("Connect Claude"));
     expect(
       await within(section()).findByText(
         "This development copy of Memento can't connect your agents.",
@@ -928,7 +992,7 @@ describe("a row that failed", () => {
     const settings = String.raw`C:\Users\me\.claude\settings.json`;
     const user = userEvent.setup();
     renderSection();
-    await user.click(await connectAll("Connect all 2"));
+    await user.click(await connectAll("Connect Claude"));
     // The status read after the run agrees with it, as the back end's would.
     host.handlers.connectionStatus = allConnected;
     await emit(
@@ -1038,6 +1102,76 @@ describe("the ⋯ menu", () => {
     expect(within(desktop).getByRole("button", { name: "Connect Claude Desktop" })).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(line.closest("[data-result-line]")));
     expect(section().contains(document.activeElement)).toBe(true);
+  });
+
+  it("draws the Claude apps nested under one Claude row with its summary, each with its own control", async () => {
+    host.handlers.connectionStatus = () =>
+      status({
+        claudeDesktop: { ...status().claudeDesktop, ...connected },
+        codex: { ...CLIENT, present: true },
+      });
+    renderSection();
+    const code = await row("claude-code");
+    const desktop = await row("claude-desktop");
+    // One Claude row, with no data-client of its own, holding both apps.
+    const groups = section().querySelectorAll<HTMLElement>('[data-agent="claude"]');
+    expect(groups).toHaveLength(1);
+    const group = groups[0] as HTMLElement;
+    expect(group.hasAttribute("data-client")).toBe(false);
+    expect(within(group).getByText("Claude", { selector: "div" })).toBeTruthy();
+    expect(group.querySelector("[data-claude-summary]")?.textContent).toBe(
+      "Connected in Claude Desktop only",
+    );
+    const apps = within(group).getByRole("list", { name: "Claude apps" });
+    expect(Array.from(apps.querySelectorAll("[data-client]"))).toEqual([code, desktop]);
+    // The apps are nested rows with their own names and no mark; Codex stays a plain row.
+    for (const app of [code, desktop]) {
+      expect(app.hasAttribute("data-nested")).toBe(true);
+      expect(app.firstElementChild?.querySelector("svg, img")).toBeNull();
+    }
+    expect(within(code).getByText("Claude Code")).toBeTruthy();
+    expect(within(desktop).getByText("Claude Desktop")).toBeTruthy();
+    const codex = await row("codex");
+    expect(group.contains(codex)).toBe(false);
+    expect(codex.hasAttribute("data-nested")).toBe(false);
+    // Each app keeps its own control.
+    expect(within(code).getByRole("button", { name: "Connect Claude Code" })).toBeTruthy();
+    expect(within(desktop).getByRole("button", { name: "More for Claude Desktop" })).toBeTruthy();
+    expect(within(desktop).queryByRole("button", { name: /^Connect/ })).toBeNull();
+    // The head counts agents (Claude, Codex), not apps.
+    expect(within(section()).getByText("2 on this PC, 1 connected")).toBeTruthy();
+  });
+
+  it("after Disconnect on Claude Desktop, focus is still inside the claude-desktop row", async () => {
+    host.handlers.connectionStatus = allConnected;
+    host.handlers.planConnection = () => ({ ...PLAN, token: "out-1" });
+    host.handlers.applyConnection = () => {
+      host.handlers.connectionStatus = () =>
+        status({ claudeCode: { ...status().claudeCode, ...connected } });
+      return { written: [], backups: [], backupFolders: [], manual: [] };
+    };
+    const user = userEvent.setup();
+    renderSection();
+    await row("claude-desktop");
+    expect(section().querySelector("[data-claude-summary]")?.textContent).toBe(
+      "Connected in both Claude apps",
+    );
+    const { more, menu } = await openMenu(user, "Claude Desktop");
+    expect(more.closest("[data-client]")?.getAttribute("data-client")).toBe("claude-desktop");
+    await user.click(within(menu).getByRole("menuitem", { name: "Disconnect" }));
+    const desktop = await row("claude-desktop");
+    await within(desktop).findByText(/Claude Desktop is disconnected/);
+    await waitFor(() =>
+      expect(within(desktop).getByRole("button", { name: /^Connect/ })).toBeTruthy(),
+    );
+    // Its ⋯ button went away, and focus landed on its own row's result, not on the body or on
+    // Claude Code's row.
+    await waitFor(() => expect(desktop.contains(document.activeElement)).toBe(true));
+    expect((await row("claude-code")).contains(document.activeElement)).toBe(false);
+    // The Claude row's summary follows the rows.
+    expect(section().querySelector("[data-claude-summary]")?.textContent).toBe(
+      "Connected in Claude Code only",
+    );
   });
 
   it("never says disconnected while Claude Code still has the plugin; offers Locate claude.exe…", async () => {
@@ -1384,7 +1518,7 @@ describe("Git for Windows (the user's decision, 2026-12-08)", () => {
     host.handlers.connectAll = () => run();
     const user = userEvent.setup();
     renderSection();
-    await user.click(await connectAll("Connect all 2"));
+    await user.click(await connectAll("Connect Claude"));
     host.handlers.connectionStatus = () =>
       status({ claudeCode: { ...status().claudeCode, ...connected, gitBash: false } });
     await emit(
@@ -1431,7 +1565,7 @@ describe("no Claude app found (CF-39)", () => {
     await waitFor(() =>
       expect(called("setClaudePath")[0]?.params).toEqual({ path: String.raw`D:\tools\claude.exe` }),
     );
-    expect(await connectAll("Connect all 2")).toBeTruthy();
+    expect(await connectAll("Connect Claude")).toBeTruthy();
     expect(within(section()).queryByText(/can't find Claude Code/)).toBeNull();
   });
 
@@ -1584,7 +1718,7 @@ describe("review round (task 2)", () => {
         <ClaudeStatusReader />
       </QueryClientProvider>,
     );
-    await user.click(await connectAll("Connect all 2"));
+    await user.click(await connectAll("Connect Claude"));
     await waitFor(() => expect(called("claudeStatus").length).toBeGreaterThan(0));
     const before = called("claudeStatus").length;
     for (const step of ["install_plugin", "verify", "write_config"] as const) {
@@ -1606,7 +1740,7 @@ describe("review round (task 2)", () => {
     host.handlers.connectAll = () => run();
     const user = userEvent.setup();
     renderSection();
-    await user.click(await connectAll("Connect all 2"));
+    await user.click(await connectAll("Connect Claude"));
     host.handlers.connectionStatus = allConnected;
     await emit(
       done([
@@ -1652,7 +1786,7 @@ describe("review round (task 2)", () => {
     host.handlers.connectAll = () => run();
     const user = userEvent.setup();
     renderSection();
-    await user.click(await connectAll("Connect all 2"));
+    await user.click(await connectAll("Connect Claude"));
     let answer: (s: ConnectionStatus) => void = () => {};
     host.handlers.connectionStatus = () => new Promise((resolve) => (answer = resolve));
     await emit(
@@ -1770,7 +1904,7 @@ describe("letting agents name topics (topic governance)", () => {
 
   it("isn't in first-run setup", async () => {
     renderSection(true);
-    await within(screen.getByRole("region")).findByText("2 on this PC");
+    await within(screen.getByRole("region")).findByText("1 on this PC");
     expect(screen.queryByRole("checkbox", { name: "Let agents name topics" })).toBeNull();
   });
 });

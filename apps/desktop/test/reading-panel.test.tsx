@@ -381,7 +381,7 @@ describe("reading", () => {
     renderApp();
     const title = await screen.findByRole("heading", { name: "Cà phê sữa đá" });
     const body = screen.getByText("Uống mỗi sáng ☕");
-    const meta = screen.getByText(/^Saved by Claude Code, /);
+    const meta = screen.getByText(/^Saved by Claude, /);
 
     // jsdom's import.meta.url isn't a file URL; the tests run from apps/desktop.
     const css = readFileSync(resolve("src/renderer/src/panel/ReadingPanel.module.css"), "utf8");
@@ -570,7 +570,7 @@ describe("editing in place", () => {
     expect(shown().editing).toBe("none");
   });
 
-  it('a changed_elsewhere error keeps the draft and shows "Changed by Claude Code while you were editing" with Compare', async () => {
+  it('a changed_elsewhere error keeps the draft and shows "Changed by Claude while you were editing" with Compare', async () => {
     const store = seed();
     const host = store.start();
     const user = userEvent.setup();
@@ -584,7 +584,7 @@ describe("editing in place", () => {
     const claude = store.change("m1", { body: "Uống mỗi sáng 🍵" }, "claude-code", null, false);
     await user.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(await screen.findByText("Changed by Claude Code while you were editing")).toBeTruthy();
+    expect(await screen.findByText("Changed by Claude while you were editing")).toBeTruthy();
     expect(host.last("updateMemory")?.expected_updated_at).toBe(T0);
     expect(bodyBox()).toHaveProperty("value", "Uống mỗi tối");
     expect(loadDraft("m1")?.body).toBe("Uống mỗi tối");
@@ -620,9 +620,7 @@ describe("editing in place", () => {
     // This time the change arrives while editing: the notice shows before Save is pressed,
     // the fields keep the draft and the caret stays where it was.
     store.change("m1", { body: "Desktop's text" }, "claude-desktop");
-    expect(
-      await screen.findByText("Changed by Claude Desktop while you were editing"),
-    ).toBeTruthy();
+    expect(await screen.findByText("Changed by Claude while you were editing")).toBeTruthy();
     expect(bodyBox()).toHaveProperty("value", "Uống mỗi sáng ☕ nữa");
     expect(document.activeElement).toBe(title);
     expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", true);
@@ -998,9 +996,9 @@ describe("history", () => {
       "Version 2",
       "Version 1",
     ]);
-    expect(within(rows[0] as HTMLElement).getByText(/^Claude Desktop, /)).toBeTruthy();
+    expect(within(rows[0] as HTMLElement).getByText(/^Claude, /)).toBeTruthy();
     expect(within(rows[0] as HTMLElement).getByText("thêm bạn")).toBeTruthy();
-    expect(within(rows[1] as HTMLElement).getByText(/^Claude Code, /)).toBeTruthy();
+    expect(within(rows[1] as HTMLElement).getByText(/^Claude, /)).toBeTruthy();
 
     await user.click(within(rows[0] as HTMLElement).getByRole("button", { name: "Compare" }));
     expect([...(rows[0] as HTMLElement).querySelectorAll("del")].map((d) => d.textContent)).toEqual(

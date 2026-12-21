@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  AGENT_NAME,
   addedSeries,
   agentOf,
   agentStats,
+  CHART_AGENTS,
+  chartBand,
   chartTop,
   clientsById,
   kindCounts,
@@ -27,7 +30,9 @@ const row = (
 describe("agentOf", () => {
   const clients = clientsById([{ id: "s-codex", client: "codex" }]);
   it("names the agent that saved it, and You for the person", () => {
-    expect(agentOf(row(0, "claude-desktop"), clients)).toBe("claude-desktop");
+    // Claude Desktop is Claude Code's group: one agent, Claude.
+    expect(agentOf(row(0, "claude-desktop"), clients)).toBe("claude-code");
+    expect(agentOf(row(0, "claude-code"), clients)).toBe("claude-code");
     expect(agentOf(row(0, "user"), clients)).toBe("you");
   });
   it("gives a summary to its session's client, or Claude Code without a session", () => {
@@ -50,7 +55,6 @@ describe("addedSeries", () => {
     expect(series[6]?.total).toBe(2);
     expect(series[6]?.counts).toEqual({
       "claude-code": 1,
-      "claude-desktop": 0,
       codex: 1,
       other: 0,
       you: 0,
@@ -114,6 +118,23 @@ describe("agentStats and kindCounts", () => {
       ["you", 1, 0],
       ["codex", 0, 1],
     ]);
+  });
+  it("folds Claude Desktop into Claude, once, for memories and sessions", () => {
+    const stats = agentStats(
+      [row(0, "claude-code"), row(1, "claude-desktop"), row(2, "summarizer", "d1")],
+      [
+        { id: "c1", client: "claude-code", startedAt: at(3) },
+        { id: "d1", client: "claude-desktop", startedAt: at(2) },
+      ],
+    );
+    expect(stats.map((s) => [s.agent, s.memories, s.sessions])).toEqual([["claude-code", 3, 2]]);
+  });
+  it("names both Claude apps Claude, and draws them in one band", () => {
+    expect(AGENT_NAME["claude-code"]).toBe("Claude");
+    expect(AGENT_NAME["claude-desktop"]).toBe("Claude");
+    expect(CHART_AGENTS).not.toContain("claude-desktop");
+    expect(chartBand("claude-desktop")).toBe("claude-code");
+    expect(chartBand("zed")).toBe("other");
   });
   it("orders kinds by count", () => {
     expect(kindCounts([{ kind: "fact" }, { kind: "note" }, { kind: "fact" }])).toEqual([

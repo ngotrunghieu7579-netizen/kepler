@@ -72,6 +72,17 @@ describe("filterMemories", () => {
     row("d", { projectId: "p2", kind: "fact", source: "claude-code", archived: true }),
   ];
 
+  it("treats Claude Code and Claude Desktop as one source", () => {
+    const both = [
+      row("a", { source: "claude-code" }),
+      row("b", { source: "claude-desktop" }),
+      row("c", { source: "codex" }),
+    ];
+    expect(ids(filterMemories(both, { source: "claude-code" }))).toEqual(["a", "b"]);
+    expect(ids(filterMemories(both, { source: "claude-desktop" }))).toEqual(["a", "b"]);
+    expect(ids(filterMemories(both, { source: "codex" }))).toEqual(["c"]);
+  });
+
   it("filters combine", () => {
     expect(ids(filterMemories(rows, {}))).toEqual(["a", "b", "c", "d"]);
     expect(ids(filterMemories(rows, { project: "p1", kind: "fact" }))).toEqual(["a"]);

@@ -38,7 +38,7 @@ import {
 import { PaneToggle } from "../components/PaneToggle";
 import { ProjectIcon } from "../components/ProjectIcon";
 import { SelectionGlide } from "../components/SelectionGlide";
-import { AGENT_INFO } from "../data/agents";
+import { AGENT_INFO, agentKey, agentName } from "../data/agents";
 import {
   useArchiveProject,
   useLinkPath,
@@ -146,7 +146,7 @@ function Loaded({
     else if (tab === "overview") onBack();
     else setTab("overview");
   });
-  const agents = [...new Set(sessions.data?.map((row) => row.client) ?? [])];
+  const agents = [...new Set(sessions.data?.map((row) => agentKey(row.client)) ?? [])];
   const [, dispatch] = useAppState();
   const title = (
     <div className={styles.words}>
@@ -336,7 +336,7 @@ function Loaded({
                 {agents.map((a) => (
                   <span key={a}>
                     <AgentGlyph client={a} size={16} />
-                    {AGENT_INFO[a]?.name ?? a}
+                    {AGENT_INFO[a] ? agentName(a) : a}
                   </span>
                 ))}
               </div>

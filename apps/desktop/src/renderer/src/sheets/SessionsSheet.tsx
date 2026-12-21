@@ -22,7 +22,7 @@ import { ProjectIcon } from "../components/ProjectIcon";
 import { ResizeHandle } from "../components/ResizeHandle";
 import { useElementWidth, useStoredSize } from "../components/sizes";
 import { useContentChange } from "../components/useContentChange";
-import { CONNECT_CLIENTS } from "../data/agents";
+import { agentGroup, agentKey, DISPLAY_CLIENTS, sameAgent } from "../data/agents";
 import { clientStatus, getConnectStore } from "../data/connect";
 import { useProjects, useSessions } from "../data/queries";
 import { projectStarIndex } from "../space/galaxy/stellar";
@@ -154,25 +154,31 @@ function Browser({
     q === "" || `${s.title} ${s.gist ?? ""}`.toLocaleLowerCase().includes(q);
   const matchProject = (s: SessionRowView) =>
     project === "" || (project === ABOUT_ME ? s.projectId === null : s.projectId === project);
-  const matchClient = (s: SessionRowView) => client === "" || s.client === client;
+  const matchClient = (s: SessionRowView) => client === "" || sameAgent(s.client, client);
   const forAgents = base.filter((s) => matchProject(s) && matchQuery(s));
   const forProjects = base.filter((s) => matchClient(s) && matchQuery(s));
   const shown = forAgents.filter(matchClient);
 
   // ---- Agent chips: those with sessions here, most used first; "+N" for connected ones with none ----
   const totals = new Map<ConnectClient, number>();
-  for (const s of base) totals.set(s.client, (totals.get(s.client) ?? 0) + 1);
-  const ever = new Set(all.map((s) => s.client));
-  const chipAgents = CONNECT_CLIENTS.filter((c) => (totals.get(c) ?? 0) > 0 || c === client).sort(
-    (a, b) => (totals.get(b) ?? 0) - (totals.get(a) ?? 0),
-  );
+  for (const s of base) totals.set(agentKey(s.client), (totals.get(agentKey(s.client)) ?? 0) + 1);
+  const ever = new Set(all.map((s) => agentKey(s.client)));
+  const chipAgents = DISPLAY_CLIENTS.filter(
+    (c) => (totals.get(c) ?? 0) > 0 || sameAgent(c, client),
+  ).sort((a, b) => (totals.get(b) ?? 0) - (totals.get(a) ?? 0));
   const idle = status
-    ? CONNECT_CLIENTS.filter(
-        (c) => !ever.has(c) && c !== client && clientStatus(status, c).state !== "not_connected",
+    ? DISPLAY_CLIENTS.filter(
+        (c) =>
+          !ever.has(c) &&
+          !sameAgent(c, client) &&
+          agentGroup(c).some((g) => clientStatus(status, g).state !== "not_connected"),
       )
     : [];
   const agentCounts: Partial<Record<ConnectClient, number>> = {};
-  for (const s of forAgents) agentCounts[s.client] = (agentCounts[s.client] ?? 0) + 1;
+  for (const s of forAgents) {
+    const key = agentKey(s.client);
+    agentCounts[key] = (agentCounts[key] ?? 0) + 1;
+  }
 
   // ---- The projects rail ----
   const rail = useMemo<RailEntry[]>(() => {
@@ -190,7 +196,7 @@ function Browser({
         swatch,
         count: list.length,
         last: newest[0]?.startedAt ?? null,
-        agents: [...new Set(newest.map((s) => s.client))].slice(0, 4),
+        agents: [...new Set(newest.map((s) => agentKey(s.client)))].slice(0, 4),
         heading,
       };
     };

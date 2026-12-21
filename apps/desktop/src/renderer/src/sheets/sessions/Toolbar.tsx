@@ -10,7 +10,7 @@ import {
 } from "react";
 import { ArchiveIcon, ClearIcon, SearchIcon } from "../../components/icons";
 import { SelectionGlide } from "../../components/SelectionGlide";
-import { AGENT_INFO } from "../../data/agents";
+import { agentName, sameAgent } from "../../data/agents";
 import styles from "../SessionsSheet.module.css";
 import { AgentGlyph } from "./AgentGlyph";
 import { EscStep } from "./EscStep";
@@ -80,7 +80,7 @@ export function Toolbar({
       <div className={styles.agentRow}>
         <div className={styles.agents} role="radiogroup" aria-label="Agent">
           {options.map((value, i) => {
-            const on = client === value;
+            const on = value === "" ? client === "" : sameAgent(client, value);
             const n = value === "" ? total : (counts[value] ?? 0);
             return (
               // biome-ignore lint/a11y/useSemanticElements: chips that pick one, drawn as buttons with roving focus
@@ -98,7 +98,7 @@ export function Toolbar({
                 onKeyDown={(e) => onChipKey(e, i)}
               >
                 {value !== "" && <AgentGlyph client={value} />}
-                {value === "" ? "All" : AGENT_INFO[value].name}
+                {value === "" ? "All" : agentName(value)}
                 <span className={styles.num}>{count(n)}</span>
               </button>
             );
@@ -175,7 +175,7 @@ function IdleAgents({ idle }: { idle: ConnectClient[] }) {
           {idle.map((c) => (
             <li key={c}>
               <AgentGlyph client={c} />
-              <span>{AGENT_INFO[c].name}</span>
+              <span>{agentName(c)}</span>
             </li>
           ))}
         </ul>

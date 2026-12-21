@@ -123,7 +123,18 @@ describe("filterSessions", () => {
     at("c", new Date(2026, 11, 3), { archived: true }),
   ];
   it("filters by client, by project and by About me", () => {
-    expect(filterSessions(rows, { client: "claude-desktop" }).map((s) => s.id)).toEqual(["b"]);
+    // Claude Code and Claude Desktop are one agent: either id finds both.
+    expect(filterSessions(rows, { client: "claude-desktop" }).map((s) => s.id)).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
+    expect(filterSessions(rows, { client: "claude-code" }).map((s) => s.id)).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
+    expect(filterSessions(rows, { client: "codex" })).toEqual([]);
     expect(filterSessions(rows, { project: "p1" }).map((s) => s.id)).toEqual(["a"]);
     expect(filterSessions(rows, { project: null }).map((s) => s.id)).toEqual(["b", "c"]);
     expect(filterSessions(rows, {}).length).toBe(3);

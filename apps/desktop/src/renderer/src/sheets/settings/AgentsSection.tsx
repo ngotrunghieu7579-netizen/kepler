@@ -1,7 +1,7 @@
 import type { ConnectionStatus } from "@kepler/backend/protocol";
 import { type FocusEvent, useEffect, useId, useRef, useState } from "react";
 import controls from "../../components/controls.module.css";
-import { AGENT_INFO, CONNECT_CLIENTS } from "../../data/agents";
+import { AGENT_INFO, agentName, CLAUDE_AGENT, CONNECT_CLIENTS } from "../../data/agents";
 import {
   type ConnectStore,
   claudeCodeUnfound,
@@ -35,6 +35,13 @@ import {
 } from "./AgentList";
 import styles from "./AgentList.module.css";
 import {
+  agentCount,
+  claudeSummary,
+  connectedAgentCount,
+  listItems,
+  type Shown,
+} from "./claude-group";
+import {
   clientRow,
   clientStatus,
   failureNote,
@@ -57,9 +64,6 @@ import { TopicPermissionRow } from "./TopicPermissionRow";
 // "What does connecting change?" as a popover of plain sentences.
 // Nothing here ever shows a back-end message for a connect call: every failure is a code, and its
 // words are in data/connect-copy.ts.
-
-/** What a row says about its agent: its files' state, or that it isn't on this PC. */
-type Shown = "connected" | "out_of_date" | "not_connected" | "missing";
 
 function shownState(status: ConnectionStatus, client: ConnectClient): Shown {
   const s = clientStatus(status, client);
@@ -150,8 +154,9 @@ export function AgentsSection({ bare, firstRun }: { bare?: boolean; firstRun?: b
 
   const present = status ? CONNECT_CLIENTS.filter((c) => shownState(status, c) !== "missing") : [];
   const absent = status ? CONNECT_CLIENTS.filter((c) => shownState(status, c) === "missing") : [];
+  // Agents as a person sees them: both Claude apps are Claude, connected when either is.
   const connectedCount = status
-    ? present.filter((c) => shownState(status, c) === "connected").length
+    ? connectedAgentCount(present.map((client) => ({ client, shown: shownState(status, client) })))
     : 0;
 
   // The run just ended and no status read has answered since: its lines show as they are.
@@ -488,12 +493,18 @@ export function AgentsSection({ bare, firstRun }: { bare?: boolean; firstRun?: b
     return null;
   };
 
-  const row = (data: RowData) => (
-    <li key={data.client} className={styles.row} data-client={data.client} data-shown={data.shown}>
-      <MarkTile
-        client={data.client}
-        failed={data.lines.primary?.tone === "failed" || unfound(data)}
-      />
+  const failedRow = (data: RowData) => data.lines.primary?.tone === "failed" || unfound(data);
+
+  /** One agent's row; `nested` draws a Claude app under the Claude row, without a mark of its own. */
+  const row = (data: RowData, nested = false) => (
+    <li
+      key={data.client}
+      className={styles.row}
+      data-client={data.client}
+      data-shown={data.shown}
+      data-nested={nested || undefined}
+    >
+      {!nested && <MarkTile client={data.client} failed={failedRow(data)} />}
       <div className={styles.meta}>
         <div className={styles.name} title={gainText(data.client)}>
           {CLIENT_NAMES[data.client]}
@@ -511,6 +522,30 @@ export function AgentsSection({ bare, firstRun }: { bare?: boolean; firstRun?: b
       </div>
     </li>
   );
+
+  /**
+   * Claude: one agent, with a row under it for each Claude app on this PC. Each app keeps its own
+   * control, line and data-client (focus finds its row by it); the head says which are connected.
+   */
+  const claudeGroup = (apps: RowData[]) => {
+    const failed = apps.some(failedRow);
+    return (
+      <li key="claude" className={`${styles.row} ${styles.group}`} data-agent="claude">
+        <div className={styles.groupHead}>
+          <MarkTile client="claude-code" failed={failed} />
+          <div className={styles.meta}>
+            <div className={styles.name}>{CLAUDE_AGENT}</div>
+            <span className={styles.capability} data-claude-summary>
+              {claudeSummary(apps)}
+            </span>
+          </div>
+        </div>
+        <ul className={styles.rows} aria-label={`${CLAUDE_AGENT} apps`}>
+          {apps.map((data) => row(data, true))}
+        </ul>
+      </li>
+    );
+  };
 
   return (
     <Section
@@ -553,7 +588,7 @@ export function AgentsSection({ bare, firstRun }: { bare?: boolean; firstRun?: b
             <JoinedBanner clients={joinedNames} next={next} />
             <div className={styles.head}>
               <p className={styles.count}>
-                {SECTION_TEXT.onThisPc(present.length, connectedCount)}
+                {SECTION_TEXT.onThisPc(agentCount(present), connectedCount)}
               </p>
               {showPrimary && (
                 <button
@@ -564,7 +599,11 @@ export function AgentsSection({ bare, firstRun }: { bare?: boolean; firstRun?: b
                   aria-busy={allRunning || undefined}
                   onClick={tap}
                 >
-                  {allRunning ? CONNECT_LABELS.working : SECTION_TEXT.connectAll(toConnect.length)}
+                  {allRunning
+                    ? CONNECT_LABELS.working
+                    : agentCount(toConnect) === 1 && toConnect[0]
+                      ? `${SECTION_TEXT.connect} ${agentName(toConnect[0])}`
+                      : SECTION_TEXT.connectAll(agentCount(toConnect))}
                 </button>
               )}
             </div>
@@ -575,8 +614,9 @@ export function AgentsSection({ bare, firstRun }: { bare?: boolean; firstRun?: b
             )}
             <div className={styles.list}>
               <ul id={rowsId} className={styles.rows} aria-label={SECTION_TEXT.listLabel}>
-                {rows.map(row)}
-                {absentRows.map(row)}
+                {listItems(rows, absentRows).map((item) =>
+                  item.kind === "one" ? row(item.row) : claudeGroup(item.rows),
+                )}
               </ul>
               <AbsentFold
                 clients={absent}

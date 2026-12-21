@@ -53,8 +53,8 @@ Open **Settings → Appearance** to choose Light, Dark or System and adjust poin
 
 | Client | What the connection provides |
 | --- | --- |
-| Claude Code | Shared memory tools, a project briefing at session start and background summaries after capture |
-| Claude Desktop | Shared memory tools and chat summaries saved through MCP |
+| Claude (Claude Code) | Shared memory tools, a project briefing at session start and background summaries after capture |
+| Claude (Claude Desktop) | Shared memory tools and chat summaries saved through MCP |
 | Codex | Shared memory tools and session history with detected commits and pull requests |
 | Cursor, GitHub Copilot, Gemini CLI, Antigravity and Zed | Access to the shared memory tools through MCP |
 

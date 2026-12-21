@@ -1,6 +1,6 @@
 // How the panel names people, kinds and dates. Sentence case, no all-caps, no "A · B" strings.
 import type { LinkView, Memory, MemoryVersion } from "@kepler/backend/protocol";
-import { AGENT_INFO, CONFIG_AGENTS, type ConfigAgent } from "../data/agents";
+import { AGENT_INFO, CLAUDE_AGENT, CONFIG_AGENTS, type ConfigAgent } from "../data/agents";
 
 type Caller = MemoryVersion["changedBy"];
 
@@ -11,8 +11,8 @@ const AGENT_NAMES = Object.fromEntries(
 ) as Record<ConfigAgent, string>;
 
 export const WHO: Record<Caller, string> = {
-  "claude-code": "Claude Code",
-  "claude-desktop": "Claude Desktop",
+  "claude-code": CLAUDE_AGENT,
+  "claude-desktop": CLAUDE_AGENT,
   codex: "Codex",
   ...AGENT_NAMES,
   summarizer: "Summarizer",
@@ -21,8 +21,8 @@ export const WHO: Record<Caller, string> = {
 
 /** Who did something, inside a sentence: "Saved by you". */
 export const BY: Record<Caller, string> = {
-  "claude-code": "Claude Code",
-  "claude-desktop": "Claude Desktop",
+  "claude-code": CLAUDE_AGENT,
+  "claude-desktop": CLAUDE_AGENT,
   codex: "Codex",
   ...AGENT_NAMES,
   summarizer: "the summarizer",

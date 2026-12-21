@@ -25,6 +25,7 @@ import {
 import { platformWords } from "../../data/platform";
 import { AgentSymbol } from "../project/AgentMark";
 import styles from "./AgentList.module.css";
+import { absentAgents } from "./claude-group";
 import type { Note, NoteButton } from "./connect-notes";
 import { ErrorText } from "./Section";
 
@@ -486,8 +487,10 @@ export function AbsentFold({
   onToggle: () => void;
 }): ReactNode {
   if (clients.length === 0) return null;
-  const names = listNames(clients.map((c) => CLIENT_NAMES[c]));
-  const full = SECTION_TEXT.absentFold(names, clients.length > 1);
+  // Both Claude apps missing count as one Claude: one mark, one name, one in the count.
+  const agents = absentAgents(clients);
+  const names = listNames(agents.map((a) => a.name));
+  const full = SECTION_TEXT.absentFold(names, agents.length > 1);
   return (
     <button
       type="button"
@@ -499,12 +502,12 @@ export function AbsentFold({
       onClick={onToggle}
     >
       <span className={styles.stack}>
-        {clients.map((c) => (
-          <MarkTile key={c} client={c} size="small" />
+        {agents.map(({ client }) => (
+          <MarkTile key={client} client={client} size="small" />
         ))}
       </span>
       <span className={styles.foldText}>
-        <span className={styles.foldCount}>{clients.length}</span> not on {platformWords().machine}
+        <span className={styles.foldCount}>{agents.length}</span> not on {platformWords().machine}
       </span>
       <span className={styles.chevron} aria-hidden="true">
         <ChevronIcon />

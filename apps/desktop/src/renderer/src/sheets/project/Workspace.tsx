@@ -26,7 +26,7 @@ import {
   SkillsIcon,
   ViewsIcon,
 } from "../../components/icons";
-import { AGENT_INFO } from "../../data/agents";
+import { AGENT_INFO, agentKey, agentName, sameAgent } from "../../data/agents";
 import { useDoc, useMemory, useSkill } from "../../data/queries";
 import { rpc } from "../../host";
 import { Connections, SupersedesNotice } from "../../panel/Connections";
@@ -238,7 +238,7 @@ export function Overview({
       group: "Recent sessions",
       title: r.title || "Untitled session",
       icon: <AgentGlyph client={r.client} />,
-      subtitle: AGENT_INFO[r.client]?.name,
+      subtitle: AGENT_INFO[r.client] ? agentName(r.client) : undefined,
       meta: age(r.startedAt),
       action: "Open session",
       open: () => go("sessions", r.id),
@@ -455,7 +455,7 @@ export function Knowledge({
     for (const name of all) counts.set(name, (counts.get(name) ?? 0) + 1);
     if (
       (topic && !all.includes(topic)) ||
-      (author && author !== m.source) ||
+      (author && !sameAgent(author, m.source)) ||
       (kind &&
         !(kind === "pinned"
           ? m.pinned
@@ -534,7 +534,10 @@ export function Knowledge({
   ];
   const authorOptions = [
     { value: "", label: "Everyone" },
-    ...Array.from(new Set(rows.map((m) => m.source)), (a) => ({ value: a, label: WHO[a] })),
+    ...Array.from(new Set(rows.map((m) => agentKey(m.source))), (a) => ({
+      value: a,
+      label: WHO[a],
+    })),
   ];
   const topicOptions = options.map(([name, n]) => ({
     value: name,
@@ -671,7 +674,7 @@ export function SessionsView({ project, sessions }: Sessions) {
   const entries = sessions
     .filter(
       (r) =>
-        (!agent || agent === r.client) &&
+        (!agent || sameAgent(agent, r.client)) &&
         [r.title, r.gist, r.cwd].join(" ").toLowerCase().includes(query.trim().toLowerCase()),
     )
     .sort((a, b) =>
@@ -688,7 +691,7 @@ export function SessionsView({ project, sessions }: Sessions) {
       }),
       icon: <AgentGlyph client={r.client} />,
       title: r.title || "Untitled session",
-      subtitle: r.gist || AGENT_INFO[r.client]?.name,
+      subtitle: r.gist || (AGENT_INFO[r.client] ? agentName(r.client) : undefined),
       meta: age(r.startedAt),
       detail: <SessionPage id={r.id} embedded onBack={() => search("")} />,
     }));
@@ -707,7 +710,9 @@ export function SessionsView({ project, sessions }: Sessions) {
               aria-label="Remove agent filter"
               onClick={() => setAgent("")}
             >
-              {AGENT_INFO[agent as keyof typeof AGENT_INFO]?.name ?? agent}
+              {AGENT_INFO[agent as keyof typeof AGENT_INFO]
+                ? agentName(agent as keyof typeof AGENT_INFO)
+                : agent}
               <ClearIcon />
             </button>
           )}
@@ -721,9 +726,9 @@ export function SessionsView({ project, sessions }: Sessions) {
             active={!!agent}
             entries={choices(agent, setAgent, [
               { value: "", label: "All agents", icon: <ConnectIcon /> },
-              ...Array.from(new Set(sessions.map((r) => r.client)), (a) => ({
+              ...Array.from(new Set(sessions.map((r) => agentKey(r.client))), (a) => ({
                 value: a,
-                label: AGENT_INFO[a]?.name ?? a,
+                label: AGENT_INFO[a] ? agentName(a) : a,
                 icon: <AgentGlyph client={a} />,
               })),
             ])}

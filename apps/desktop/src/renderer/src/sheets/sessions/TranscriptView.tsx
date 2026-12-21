@@ -12,7 +12,7 @@ import {
 } from "react";
 import controls from "../../components/controls.module.css";
 import { ChevronIcon, SearchIcon } from "../../components/icons";
-import { AGENT_INFO } from "../../data/agents";
+import { agentName } from "../../data/agents";
 import { useSessionPages } from "../../data/queries";
 import { Markdown } from "../docs/Markdown";
 import { parseTranscript, type TranscriptBlock } from "../transcript-model";
@@ -272,7 +272,7 @@ export function TranscriptView({
   }
   if (!first.available) return <p className={styles.note}>{first.note}</p>;
 
-  const agentName = AGENT_INFO[client].name;
+  const agentLabel = agentName(client);
   const finding = query !== "";
 
   return (
@@ -380,7 +380,7 @@ export function TranscriptView({
               key={i}
               block={block}
               id={turnId(i)}
-              agentName={agentName}
+              agentName={agentLabel}
               client={client}
               clampable={!finding}
               expanded={expanded.has(i)}

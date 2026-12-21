@@ -175,7 +175,7 @@ describe("History as a timeline", () => {
     show();
     const versions = await screen.findByRole("list", { name: "Versions" });
     const evolved = items(versions)[0] as HTMLElement;
-    expect(within(evolved).getByText(/^Claude Code, /)).toBeTruthy();
+    expect(within(evolved).getByText(/^Claude, /)).toBeTruthy();
     expect(await within(evolved).findByRole("button", { name: "Planning auth" })).toBeTruthy();
     expect(evolved.textContent).toContain("From the session Planning auth");
     expect(within(evolved).getByText("2 references added")).toBeTruthy();
