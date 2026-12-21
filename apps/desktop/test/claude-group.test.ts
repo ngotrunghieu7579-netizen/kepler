@@ -1,14 +1,16 @@
 // Claude Code and Claude Desktop are one agent in Connected agents (sheets/settings/claude-group.ts):
 // how many agents a list holds, how many are connected, the one line on the Claude row, and where
 // the Claude row sits among the others.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ConnectClient } from "../src/renderer/src/data/agents";
 import {
+  absentAgents,
   agentCount,
   claudeSummary,
   connectedAgentCount,
   groupRows,
   inClaudeGroup,
+  listItems,
   type Shown,
 } from "../src/renderer/src/sheets/settings/claude-group";
 
@@ -32,12 +34,12 @@ describe("claudeSummary, over every Claude Code x Claude Desktop state", () => {
     ["out_of_date", "missing", `${CODE} needs reconnecting`],
     ["not_connected", "connected", `Connected in ${DESKTOP} only`],
     ["not_connected", "out_of_date", `${DESKTOP} needs reconnecting`],
-    ["not_connected", "not_connected", `${CODE} and ${DESKTOP} share one memory`],
+    ["not_connected", "not_connected", "Not connected"],
     ["not_connected", "missing", "Not connected"],
     ["missing", "connected", `Connected in ${DESKTOP}`],
     ["missing", "out_of_date", `${DESKTOP} needs reconnecting`],
     ["missing", "not_connected", "Not connected"],
-    ["missing", "missing", "Not connected"],
+    ["missing", "missing", "Not on this PC"],
   ];
 
   it.each(table)("Code %s, Desktop %s: %s", (code, desktop, line) => {
@@ -121,5 +123,75 @@ describe("groupRows", () => {
   it("makes no group when no Claude app is in the list", () => {
     expect(shape(["cursor", "codex"])).toEqual(["cursor", "codex"]);
     expect(groupRows([])).toEqual([]);
+  });
+});
+
+describe("claudeSummary on a Mac", () => {
+  it("says this Mac when no Claude app is here", () => {
+    vi.stubGlobal("window", { kepler: { platform: "darwin" } });
+    try {
+      expect(claudeSummary(apps("missing", "missing"))).toBe("Not on this Mac");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("listItems", () => {
+  const rows = (...clients: ConnectClient[]) => clients.map((client) => ({ client }));
+  const shape = (here: ConnectClient[], away: ConnectClient[]) =>
+    listItems(rows(...here), rows(...away)).map((item) =>
+      item.kind === "one" ? item.row.client : item.rows.map((r) => r.client),
+    );
+
+  it("adds a missing Claude app to the Claude group that is here, never as its own row", () => {
+    expect(shape(["claude-code", "codex"], ["claude-desktop"])).toEqual([
+      ["claude-code", "claude-desktop"],
+      "codex",
+    ]);
+    expect(shape(["claude-desktop"], ["claude-code", "zed"])).toEqual([
+      ["claude-desktop", "claude-code"],
+      "zed",
+    ]);
+  });
+
+  it("makes one Claude group after the present items when both Claude apps are missing", () => {
+    expect(shape(["codex"], ["cursor", "claude-code", "claude-desktop", "zed"])).toEqual([
+      "codex",
+      "cursor",
+      ["claude-code", "claude-desktop"],
+      "zed",
+    ]);
+  });
+
+  it("keeps absent agents that aren't Claude as single rows, after those here", () => {
+    expect(shape(["claude-code", "claude-desktop"], ["cursor", "zed"])).toEqual([
+      ["claude-code", "claude-desktop"],
+      "cursor",
+      "zed",
+    ]);
+    expect(shape(["codex"], ["zed"])).toEqual(["codex", "zed"]);
+    expect(shape([], [])).toEqual([]);
+  });
+});
+
+describe("absentAgents", () => {
+  it("counts both missing Claude apps once, as Claude", () => {
+    expect(absentAgents(["claude-code", "claude-desktop", "codex"])).toEqual([
+      { client: "claude-code", name: "Claude" },
+      { client: "codex", name: "Codex" },
+    ]);
+  });
+
+  it("names one missing Claude app by its own name", () => {
+    expect(absentAgents(["claude-desktop", "codex"])).toEqual([
+      { client: "claude-desktop", name: "Claude Desktop" },
+      { client: "codex", name: "Codex" },
+    ]);
+    expect(absentAgents(["claude-code"])).toEqual([{ client: "claude-code", name: "Claude Code" }]);
+  });
+
+  it("is empty when nothing is missing", () => {
+    expect(absentAgents([])).toEqual([]);
   });
 });

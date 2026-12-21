@@ -38,7 +38,7 @@ import {
   agentCount,
   claudeSummary,
   connectedAgentCount,
-  groupRows,
+  listItems,
   type Shown,
 } from "./claude-group";
 import {
@@ -614,10 +614,9 @@ export function AgentsSection({ bare, firstRun }: { bare?: boolean; firstRun?: b
             )}
             <div className={styles.list}>
               <ul id={rowsId} className={styles.rows} aria-label={SECTION_TEXT.listLabel}>
-                {groupRows(rows).map((item) =>
+                {listItems(rows, absentRows).map((item) =>
                   item.kind === "one" ? row(item.row) : claudeGroup(item.rows),
                 )}
-                {absentRows.map((data) => row(data))}
               </ul>
               <AbsentFold
                 clients={absent}

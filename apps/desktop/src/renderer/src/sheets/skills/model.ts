@@ -20,7 +20,7 @@ export const UNSORTED = "unsorted";
 /** The agents whose skill folders Kepler reads, in the order the places list them. */
 export const SKILL_AGENTS = ["claude-code", "codex", "shared"] as const;
 export const AGENT_NAME: Record<string, string> = {
-  // ~/.claude/skills is shared by both Claude apps.
+  // ~/.claude/skills: Claude Code reads it (and Claude Desktop's Code tab); shown as Claude, the one agent.
   "claude-code": "Claude",
   codex: "Codex",
   shared: "Shared folder",

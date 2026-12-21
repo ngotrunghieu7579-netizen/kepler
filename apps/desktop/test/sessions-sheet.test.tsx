@@ -447,6 +447,39 @@ describe("the sessions list", () => {
     expect(screen.getByText("1 found")).toBeTruthy();
   });
 
+  it("shows Claude Code and Claude Desktop sessions under one Claude chip", async () => {
+    serve([
+      session("a", { title: "Code one" }),
+      session("b", { title: "Chat one", client: "claude-desktop" }),
+      session("c", { title: "Codex one", client: "codex" }),
+    ]);
+    const user = userEvent.setup();
+    renderSheet();
+    await screen.findByRole("tree");
+    const group = screen.getByRole("radiogroup", { name: "Agent" });
+    const chips = within(group).getAllByRole("radio");
+    expect(chips.map((c) => c.textContent?.replace(/\d+$/, ""))).toEqual([
+      "All",
+      "Claude",
+      "Codex",
+    ]);
+    const claude = within(group).getAllByRole("radio", { name: /^Claude/ });
+    expect(claude).toHaveLength(1);
+    expect(claude[0]?.textContent).toMatch(/Claude\s*2$/);
+    await user.click(claude[0] as HTMLElement);
+    expect(rowsOf()).toHaveLength(2);
+    const tree = within(screen.getByRole("tree"));
+    expect(tree.getByText("Code one")).toBeTruthy();
+    expect(tree.getByText("Chat one")).toBeTruthy();
+    expect(tree.queryByText("Codex one")).toBeNull();
+    // The Codex chip is its own agent, unaffected.
+    const codex = within(group).getByRole("radio", { name: /^Codex/ });
+    expect(codex.textContent).toMatch(/Codex\s*1$/);
+    await user.click(codex);
+    expect(rowsOf()).toHaveLength(1);
+    expect(within(screen.getByRole("tree")).getByText("Codex one")).toBeTruthy();
+  });
+
   it("a search with no match says so, and the pane has nothing to read (review finding 19)", async () => {
     serve([session("a")]);
     const user = userEvent.setup();

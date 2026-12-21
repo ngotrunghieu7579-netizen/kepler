@@ -447,6 +447,67 @@ describe("the agents that aren't on this PC", () => {
     expect(fold.getAttribute("aria-expanded")).toBe("false");
   });
 
+  const others = {
+    cursor: { ...CLIENT, present: true },
+    copilot: { ...CLIENT, present: true },
+    "gemini-cli": { ...CLIENT, present: true },
+    antigravity: { ...CLIENT, present: true },
+    zed: { ...CLIENT, present: true },
+  };
+
+  it("names a missing Claude app by its own name, and opens it inside the Claude row", async () => {
+    const user = userEvent.setup();
+    host.handlers.connectionStatus = () =>
+      status({
+        claudeDesktop: { ...CLIENT, present: false, needsFirstStart: false, running: false },
+        codex: { ...CLIENT, present: true },
+        agents: others,
+      });
+    renderSection();
+    await row("claude-code");
+    const fold = within(section()).getByRole("button", { name: "Claude Desktop isn't on this PC" });
+    expect(fold.textContent).toBe("1 not on this PC");
+    expect(section().querySelector('[data-client="claude-desktop"]')).toBeNull();
+    await user.click(fold);
+    const desktop = await row("claude-desktop");
+    const group = section().querySelector('li[data-agent="claude"]');
+    expect(group).not.toBeNull();
+    expect(group?.contains(desktop)).toBe(true);
+    expect(desktop.getAttribute("data-nested")).toBe("true");
+    expect(within(desktop).getByRole("link", { name: /^Get Claude Desktop/ })).toBeTruthy();
+    // One Claude row holds both apps; there is no top-level claude-desktop row.
+    const topLevel = Array.from(
+      within(section()).getByRole("list", { name: "Agents" }).children,
+    ).filter((li) => li.getAttribute("data-client") === "claude-desktop");
+    expect(topLevel).toHaveLength(0);
+    expect(order().slice(0, 2)).toEqual(["claude-code", "claude-desktop"]);
+  });
+
+  it("counts both missing Claude apps as one Claude, with one mark", async () => {
+    const user = userEvent.setup();
+    host.handlers.connectionStatus = () =>
+      status({
+        claudeCode: { ...CLIENT, present: false, claudePath: null, viaShim: false, gitBash: null },
+        claudeDesktop: { ...CLIENT, present: false, needsFirstStart: false, running: false },
+        codex: { ...CLIENT, present: false },
+        agents: others,
+      });
+    renderSection();
+    const fold = await within(section()).findByRole("button", {
+      name: "Claude and Codex aren't on this PC",
+    });
+    expect(fold.textContent).toBe("2 not on this PC");
+    expect(fold.getAttribute("title")).not.toMatch(/Claude Code|Claude Desktop/);
+    // One mark for Claude and one for Codex.
+    expect(fold.firstElementChild?.children).toHaveLength(2);
+    await user.click(fold);
+    const group = section().querySelector('li[data-agent="claude"]') as HTMLElement;
+    expect(group).not.toBeNull();
+    expect(within(group).getByRole("link", { name: /^Get Claude Code/ })).toBeTruthy();
+    expect(within(group).getByRole("link", { name: /^Get Claude Desktop/ })).toBeTruthy();
+    expect(group.querySelectorAll("li[data-client]")).toHaveLength(2);
+  });
+
   it("names one agent in the singular", async () => {
     host.handlers.connectionStatus = () =>
       status({
