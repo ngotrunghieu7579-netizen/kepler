@@ -155,7 +155,9 @@ test("a local handoff survives restart and changes hands via MCP", async () => {
           await dialog.getByRole("button", { name: "Actual size" }).click();
           await dialog.getByRole("button", { name: "Fit to window" }).click();
         } else if (file.mimeType === "text/plain")
-          await expect(w.locator("pre")).toContainText(file.buffer.toString());
+          await expect(w.getByRole("dialog", { name: file.name }).locator("pre")).toContainText(
+            file.buffer.toString(),
+          );
         else {
           const media = w
             .getByRole("dialog", { name: file.name })
