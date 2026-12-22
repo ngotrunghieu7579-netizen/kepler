@@ -498,8 +498,8 @@
 }
 
 @media (hover: hover) {
-  .row:hover {
-    background: var(--raised);
+  .row:not([aria-selected="true"]):hover {
+    background: var(--tint-1);
   }
 }
 
@@ -841,7 +841,8 @@
 }
 
 .model {
-  min-width: 0;
+  flex: none;
+  max-width: 45%;
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--text-secondary);

@@ -16,7 +16,16 @@ import { assertWritable, writeTx } from "../db/open.js";
 import { KeplerError } from "../errors.js";
 import { canonicalFile } from "../references/canonical.js";
 import { isLocalGrantPath, pathGranted } from "./access.js";
-import { actor, type Context, check, get, invalid, missing, record } from "./core.js";
+import {
+  actor,
+  type Context,
+  editable as canEdit,
+  check,
+  get,
+  invalid,
+  missing,
+  record,
+} from "./core.js";
 import { edit, type Receipt, target } from "./schema.js";
 
 const uuid = z.uuid();
@@ -106,8 +115,7 @@ async function openRegular(path: string): Promise<FileHandle> {
 }
 function editable(c: Context, i: Write) {
   const d = check(c, i);
-  if (d.status !== "draft" && d.status !== "in_progress")
-    invalid("Attach to a draft or claim this handoff first.");
+  if (!canEdit(c, d)) invalid("Attach to a draft or claim this handoff first.");
   return d;
 }
 async function hashFile(file: FileHandle) {

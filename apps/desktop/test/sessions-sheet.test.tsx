@@ -306,6 +306,20 @@ describe("the sessions list", () => {
     expect(screen.getByRole("region", { name: "Session b" })).toBeTruthy();
   });
 
+  it("shows the project and the summary of a session with a recorded model", async () => {
+    serve([
+      {
+        ...session("a", { summarized: true, summaryState: "summarized" }),
+        ...{ model: "claude-opus-5-5", gist: "Shipped the installer" },
+      },
+    ]);
+    renderSheet();
+    await screen.findByRole("tree");
+    expect(rowsOf()[0]?.textContent).toContain("About me");
+    expect(rowsOf()[0]?.textContent).toContain("Shipped the installer");
+    expect(rowsOf()[0]?.textContent).not.toContain("Claude Opus 5.5");
+  });
+
   it("keeps a delegated Claude model under Astra when filtering to Codex", async () => {
     const parent = { ...session("main", { client: "codex" }), model: "gpt-6.3-astra" };
     const child = {
@@ -319,8 +333,10 @@ describe("the sessions list", () => {
     renderSheet();
     await user.click(await screen.findByRole("radio", { name: /^Codex/ }));
     expect(rowsOf()).toHaveLength(1);
-    expect(rowsOf()[0]?.textContent).toContain("GPT-6.3 Astra");
+    // The row says how the session ended, not which model ran it, until a search asks for one.
+    expect(rowsOf()[0]?.textContent).not.toContain("GPT-6.3 Astra");
     await user.type(screen.getByLabelText("Search sessions"), "Astra");
+    expect(rowsOf()[0]?.textContent).toContain("GPT-6.3 Astra");
     await user.click(screen.getByRole("button", { name: "1 subagent" }));
     expect(rowsOf()[1]?.textContent).toContain("Claude Opus 5.5");
     expect(rowsOf()[1]?.getAttribute("aria-level")).toBe("3");

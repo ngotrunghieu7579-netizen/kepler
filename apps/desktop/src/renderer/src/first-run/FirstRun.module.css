@@ -1,4 +1,4 @@
-/* First-run setup: the welcome over the live space, then one centred card over the dimmed window,
+/* First-run setup: one centred card over the dimmed window,
    the app talking, so all sans. It sits above the rail and the toast and below the tour, the
    palette and dialogs (--layer-setup). */
 .backdrop {
@@ -153,181 +153,30 @@
 
 /* ---- The welcome ---- */
 
-/* The whole window over the live space: the spotlight's veil is its dim. */
-.welcomeLayer {
-  position: absolute;
-  z-index: var(--layer-setup);
-  inset: 0;
-  display: flex;
-  align-items: center;
-  box-sizing: border-box;
-  padding: 72px clamp(24px, 6vw, 72px) 48px;
-  font-family: var(--font-sans);
-}
-
-.veil {
-  z-index: 0;
-}
-
-/* The text column, left of the system. It fades in, and out fast when Get started is pressed. */
-.welcome {
-  position: relative;
-  z-index: 1;
-  width: min(400px, 100%);
-  max-height: 100%;
-  overflow-y: auto;
-  opacity: 1;
-  transition: opacity var(--dur) var(--ease);
-}
-
-@starting-style {
-  .welcome {
-    opacity: 0;
-  }
-}
-
-.welcome[data-leave] {
-  opacity: 0;
-  transition-duration: var(--dur-fast);
-}
-
-.hero {
-  margin-top: 30px;
-  font-size: 28px;
-  font-weight: 600;
-  line-height: 1.12;
-  letter-spacing: -0.015em;
-}
-
-.sub {
-  margin: 12px 0 0;
-  color: var(--text-secondary);
-  font-size: 15px;
-}
-
 .beats {
   display: grid;
-  gap: 2px;
-  margin: 34px 0 36px;
-  padding: 0;
+  gap: 14px;
+  margin: 0 0 16px;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--divider);
   list-style: none;
 }
 
-/* One beat: a dot, its title, and its line, which opens only on the active beat. */
-.beat {
+.beats li {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 2px 12px;
-  box-sizing: border-box;
-  width: 100%;
-  padding: 10px 12px 10px 10px;
-  border: 0;
-  border-radius: var(--radius-well);
-  background: transparent;
-  color: var(--tertiary);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    color var(--dur) var(--ease),
-    background-color var(--dur) var(--ease),
-    box-shadow var(--dur) var(--ease),
-    transform var(--dur-fast) var(--ease);
+  gap: 2px;
 }
 
-.beat:hover {
-  background: var(--tint-2);
-  color: var(--text-secondary);
-}
-
-/* A beat answers a press: it gives a little under the pointer. */
-.beat:active {
-  transform: scale(var(--press-scale));
-}
-
-.beat:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-/* The beat showing: a raised chip with a full ring and a faint top light, as a chosen row is. */
-.beat[aria-current="step"] {
-  background: var(--raised);
-  box-shadow:
-    var(--rim-top),
-    inset 0 0 0 var(--line-width) var(--selected-ring),
-    var(--lift-1);
+.beats strong {
   color: var(--text);
+  font-size: 13.5px;
+  font-weight: 500;
 }
 
-.dot {
-  grid-row: span 2;
-  box-sizing: border-box;
-  width: 8px;
-  height: 8px;
-  margin-top: 6px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-}
-
-.beat[aria-current="step"] .dot {
-  background: currentColor;
-}
-
-.beatTitle {
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.beatText {
-  display: grid;
-  grid-template-rows: 0fr;
+.beats span {
+  color: var(--text-secondary);
   font-size: 13px;
   line-height: 1.5;
-  opacity: 0;
-  transition:
-    grid-template-rows var(--dur) var(--ease),
-    opacity var(--dur) var(--ease);
-}
-
-.beatText > span {
-  overflow: hidden;
-}
-
-.beat[aria-current="step"] .beatText {
-  grid-template-rows: 1fr;
-  color: var(--text-secondary);
-  opacity: 1;
-}
-
-/* The line that fills while the active beat shows (written from the code each frame). */
-.timer {
-  grid-column: 2;
-  height: 1px;
-  margin-top: 8px;
-  overflow: hidden;
-  background: var(--divider);
-}
-
-.fill {
-  display: block;
-  height: 100%;
-  background: var(--text-secondary);
-  transform: scaleX(0);
-  transform-origin: left;
-}
-
-.welcomeActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.large {
-  min-height: 36px;
-  padding: 7px 16px;
-  font-size: 14px;
 }
 
 /* ---- Connect ---- */
@@ -627,6 +476,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+  margin-left: auto;
 }
 
 .failure {
@@ -634,44 +484,31 @@
   padding: 14px 28px 22px;
 }
 
-.welcome .failure {
-  padding: 0;
-}
-
 .failure .actions {
   justify-content: flex-end;
 }
 
-.welcome .failure .actions {
-  justify-content: flex-start;
-}
-
 /* Waiting: aria-disabled keeps the button focusable (focus stays put); it looks and acts disabled.
    The switch keeps its own look (it says on or off). Ordered by specificity, hover last. */
-.welcome button[aria-disabled="true"],
 .card button[aria-disabled="true"]:not([role="switch"]) {
   background: transparent;
   color: var(--muted);
   cursor: default;
 }
 
-.welcome button[data-primary][aria-disabled="true"],
 .card button[data-primary][aria-disabled="true"] {
   background: var(--raised);
 }
 
-.welcome button[aria-disabled="true"]:active,
 .card button[aria-disabled="true"]:active {
   transform: none;
 }
 
-.welcome button[aria-disabled="true"]:hover,
 .card button[aria-disabled="true"]:not([role="switch"]):hover {
   background: transparent;
   color: var(--muted);
 }
 
-.welcome button[data-primary][aria-disabled="true"]:hover,
 .card button[data-primary][aria-disabled="true"]:hover {
   background: var(--raised);
 }
@@ -689,8 +526,8 @@
   border-radius: 2px;
 }
 
-/* Windows' contrast themes remove box-shadow: the card's edge and the active beat are drawn again
-   as outlines; the switch's knob and the ticks get system colours. */
+/* Windows' contrast themes remove box-shadow: the card's edge is drawn again
+   as an outline; the switch's knob and the ticks get system colours. */
 @media (forced-colors: active) {
   .card {
     outline: 1px solid CanvasText;
@@ -701,11 +538,6 @@
   .bar,
   .key {
     outline: 1px solid ButtonText;
-  }
-
-  .beat[aria-current="step"]:not(:focus-visible) {
-    outline: 2px solid Highlight;
-    outline-offset: -2px;
   }
 
   .switch::after {

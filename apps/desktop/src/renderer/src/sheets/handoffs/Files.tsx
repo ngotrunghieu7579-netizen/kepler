@@ -12,7 +12,7 @@ import {
   PlusIcon,
 } from "../../components/icons";
 import { AttachmentViewer, canPreview, Thumbnail } from "./AttachmentPreview";
-import { claims, date, message, request, useHandoffs } from "./api";
+import { date, message, request, useHandoffs } from "./api";
 import files from "./Files.module.css";
 import s from "./Handoffs.module.css";
 import { Clip } from "./Marks";
@@ -248,7 +248,7 @@ export function Files(props: Props) {
   const [kind, setKind] = useState<"url" | "local">("url"),
     [source, setSource] = useState("");
   const client = useQueryClient();
-  const current = { id: d.id, expected_version: d.revision, claim_token: claims.get(d.id) };
+  const current = { id: d.id, expected_version: d.revision };
   async function run(task: () => Promise<unknown>) {
     setProgress("Saving…");
     setError("");

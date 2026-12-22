@@ -6,15 +6,15 @@ import type { SetupStep } from "./steps";
 /** "this PC" or "this Mac", claude.exe or claude: read once, when the window loads. */
 const W = platformWords();
 
-/** The welcome, over the live space. */
+/** The welcome, on the first card. */
 export const WELCOME_COPY = {
   title: "One shared memory for your AI apps",
-  sub: `Everything stays on ${W.machine}.`,
+  sub: `Your library is stored on ${W.machine}. AI summaries send session transcripts to the provider you choose.`,
   beatsLabel: "How projects work",
   start: "Get started",
 } as const;
 
-/** The three beats the welcome steps through, each with a spotlight on the space. */
+/** The three things the welcome says about projects. */
 export const BEATS = [
   {
     id: "sun",

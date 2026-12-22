@@ -57,7 +57,7 @@ test("a local handoff survives restart and changes hands via MCP", async () => {
       expect(copiedId).toBeTruthy();
       expect(prompt).not.toContain("Research report");
       await expect(copy).toBeFocused();
-      await w.getByRole("button", { name: "Claim", exact: true }).click();
+      await expect(w.getByRole("button", { name: "Claim", exact: true })).toHaveCount(0);
       await w.getByRole("button", { name: "Tasks", exact: true }).click();
       await expect(w.getByText("Compare the quote to the interview recording.")).toBeVisible();
       await expect(
@@ -175,8 +175,8 @@ test("a local handoff survives restart and changes hands via MCP", async () => {
         }
         await w.getByRole("button", { name: "Close preview", exact: true }).click();
       }
-      await w.getByRole("button", { name: "Release", exact: true }).click();
-      await expect(w.getByRole("button", { name: "Claim", exact: true })).toBeVisible();
+      // Editing never took it: it still waits for an agent.
+      await expect(w.getByRole("button", { name: "Complete", exact: true })).toBeVisible();
     } finally {
       await app.close();
     }

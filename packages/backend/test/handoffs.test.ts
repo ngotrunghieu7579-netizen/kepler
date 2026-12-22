@@ -139,6 +139,25 @@ describe("handoffs", () => {
       vi.useRealTimers();
     }
   });
+  it("lets the app change open work without a claim, and agents only after one", () => {
+    const agent = context(),
+      app = { ...agent, connection: "desktop", desktop: true };
+    const { id } = create(agent, base);
+    const patch = { summary: "Edited in the app" };
+    expect(() => change(agent, "update", { id, expected_version: 1, patch })).toThrow(/claim/);
+    expect(() => change(agent, "complete", { id, expected_version: 1 })).toThrow(/Claim/);
+    expect(change(app, "update", { id, expected_version: 1, patch }).status).toBe("open");
+    // An agent that read the older revision is told, then claims the current one.
+    expect(() => change(agent, "claim", { id, expected_version: 1 })).toThrow();
+    change(agent, "claim", { id, expected_version: 2 });
+    expect(() => change(app, "update", { id, expected_version: 3, patch })).toThrow();
+    expect(() => change(app, "complete", { id, expected_version: 3 })).toThrow();
+    const second = create(agent, base);
+    const next = create(app, { ...base, parent_id: second.id, parent_expected_version: 1 });
+    expect(get(app, second)).toMatchObject({ status: "archived", successor_id: next.id });
+    const third = create(agent, base);
+    expect(change(app, "complete", { id: third.id, expected_version: 1 }).status).toBe("completed");
+  });
   it("persists draft succession without changing the parent until publish", () => {
     const c = context(),
       p = create(c, base);

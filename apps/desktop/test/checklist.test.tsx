@@ -46,6 +46,9 @@ vi.mock("../src/renderer/src/host", () => ({
           return { memories: host.memories, sessions: host.sessions.length, projects: 0 };
         case "listSessionRows":
           return host.sessions;
+        case "getProject":
+          // Still loading: the page itself is not under test.
+          return new Promise(() => {});
         case "spaceScene":
           return {
             sun: { radius: 1, band: null, memoryCount: 0, sessionCount: 0, lastActiveAt: null },
@@ -217,15 +220,21 @@ describe("Get started", () => {
     await waitFor(() => expect(ticked(/Open a project/)).toBe(true));
   });
 
-  it("hides under a sheet, and without WebGL", async () => {
+  it("shows without the 3D view, and ticks a project opened as a page", async () => {
     const user = userEvent.setup();
-    const { unmount } = renderApp();
+    renderApp(false);
+    await card();
+    await user.click(screen.getByRole("button", { name: "Focus p1" }));
+    await waitFor(() => expect(persistedTicks()).toContain("planet"));
+    expect(screen.queryByRole("region", { name: "Get started" })).toBeNull();
+  });
+
+  it("hides under a sheet", async () => {
+    const user = userEvent.setup();
+    renderApp();
     await card();
     await user.click(screen.getByRole("button", { name: "Open settings" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Get started" })).toBeNull());
-    unmount();
-    renderApp(false);
-    await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByRole("region", { name: "Get started" })).toBeNull();
   });
 
