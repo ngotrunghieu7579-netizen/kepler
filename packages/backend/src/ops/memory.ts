@@ -745,7 +745,7 @@ export type MemoryListRow = Omit<Memory, "body" | "scope"> & {
 };
 
 /** The body's first non-empty line, cut to SNIPPET_MAX characters with an ellipsis. */
-function snippetOf(head: string): string {
+export function snippetOf(head: string): string {
   const line = head.trimStart().split(/\r?\n/, 1)[0]?.trimEnd() ?? "";
   return line.length > SNIPPET_MAX ? `${line.slice(0, SNIPPET_MAX - 1)}…` : line;
 }

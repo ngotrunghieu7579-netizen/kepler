@@ -24,6 +24,7 @@ import type { SummaryCoverage } from "../summarize/coverage.js";
 
 export type { NotReady, Provider } from "../ai/types.js";
 export type { AiSettings, AiTest } from "../ops-app-only/ai.js";
+export type { AnswerUndo, HomeFeed } from "../ops-app-only/home.js";
 export type { SortBatch } from "../sorting/batches.js";
 export type { SummaryCoverage } from "../summarize/coverage.js";
 
@@ -127,6 +128,14 @@ import type {
 } from "../ops-app-only/connect.js";
 import type { DocListEntry, DocProjectInput, DocView } from "../ops-app-only/docs.js";
 import type { ExportInput } from "../ops-app-only/export.js";
+import type {
+  AnswerQuestionInput,
+  AnswerUndo,
+  HomeFeed,
+  HomeFeedInput,
+  HomeQuestionInput,
+  homeQuestion,
+} from "../ops-app-only/home.js";
 import type { ConfirmImpactInput } from "../ops-app-only/impacts.js";
 import type { ImportStatus, OutboundEntry, OutboundLogInput } from "../ops-app-only/import.js";
 import type { JobStatus, SessionJobInput } from "../ops-app-only/jobs.js";
@@ -311,6 +320,10 @@ export interface HostApi {
   reviewCounts(params: NoParams): ReturnType<typeof reviewCounts>;
   reviewPage(params: { offset: number; id?: string }): ReturnType<typeof reviewPage>;
   reviewConflict(params: ReviewInput): ReturnType<typeof reviewConflict>;
+  homeFeed(params: HomeFeedInput): HomeFeed;
+  homeQuestion(params: HomeQuestionInput): ReturnType<typeof homeQuestion>;
+  answerQuestion(params: AnswerQuestionInput): AnswerUndo;
+  undoAnswer(params: AnswerUndo): { id: string };
 
   // AI: one provider and model for every job. Each change answers with the settings as they are now.
   aiSettings(params: NoParams): AiSettings;

@@ -261,6 +261,26 @@ describe("host API: every screen's calls", () => {
         .run(left, right);
       return { id: "test", expected: "confirmed", action: "dismiss", reason: "different contexts" };
     },
+    homeFeed: () => ({ since: "2026-12-01T00:00:00.000Z" }),
+    homeQuestion: () => ({}),
+    answerQuestion: ({ store, a, b }) => {
+      const [left, right] = [a.id, b.id].sort();
+      store.db
+        .prepare(
+          "insert into conflict_review(id,a,b,av,bv,model,score,similarity,strong,state,created) values('ask',?,?,2,2,'checkout',1,1,1,'confirmed','2026')",
+        )
+        .run(left, right);
+      return { id: "ask", expected: "confirmed", keep: null };
+    },
+    undoAnswer: ({ store, a, b }) => {
+      const [left, right] = [a.id, b.id].sort();
+      store.db
+        .prepare(
+          "insert into conflict_review(id,a,b,av,bv,model,score,similarity,strong,state,created) values('undo',?,?,3,3,'checkout',1,1,1,'context','2026')",
+        )
+        .run(left, right);
+      return { id: "undo", archived: null, reviews: [{ id: "undo", state: "possible" }] };
+    },
     listMemories: () => ({}),
     listMemoryRows: () => ({}),
     countAll: () => ({}),

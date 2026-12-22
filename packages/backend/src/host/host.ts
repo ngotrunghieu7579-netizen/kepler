@@ -118,6 +118,7 @@ import {
 } from "../ops-app-only/docs.js";
 import { exportEverything } from "../ops-app-only/export.js";
 import { handoff } from "../ops-app-only/handoffs.js";
+import { answerQuestion, homeFeed, homeQuestion, undoAnswer } from "../ops-app-only/home.js";
 import { confirmImpact } from "../ops-app-only/impacts.js";
 import { importBacklog, importStatus, outboundLog, scanNow } from "../ops-app-only/import.js";
 import {
@@ -470,6 +471,10 @@ const methods: MethodTable = {
   reviewCounts: ({ store }) => reviewCounts(store),
   reviewPage: ({ store }, p) => store.db.transaction(() => reviewPage(store, p))(),
   reviewConflict: queuesJobs(({ store }, p) => reviewConflict(store, CALLER, p)),
+  homeFeed: ({ store }, p) => homeFeed(store, p),
+  homeQuestion: ({ store }, p) => store.db.transaction(() => homeQuestion(store, p))(),
+  answerQuestion: queuesJobs(({ store }, p) => answerQuestion(store, p)),
+  undoAnswer: queuesJobs(({ store }, p) => undoAnswer(store, p)),
   mergeMemories: queuesJobs(({ store }, p) => mergeMemories(store, CALLER, p)),
   deleteMemoryForever: ({ store }, p) => deleteMemoryForever(store, p),
 
