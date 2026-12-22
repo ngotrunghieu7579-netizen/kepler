@@ -32,11 +32,15 @@ An agent can spend a session on an approach an earlier session already ruled out
 
 **No automatic saves.** The summarizer's `memory_save` does not accept `failed`, and `memory_update_many` does not either.
 
-**Merge.** The kept memory takes the other's marker if it has none and the other is not archived.
+**Merge.** The kept memory takes the other's marker if it has none and the other is not archived. A reviewed merge joins opposing claims, and a decision is what was chosen instead, so neither takes it.
+
+**Other claims lists.** Conflicts, possible contradictions and replacements name a failure as one. Links and traces mark it, and say when it is archived. Contradiction detection does not compare a failure with what was decided because of it. Handoff pickup names only decisions of its own project or general ones.
 
 **Agent guidance.** Server instructions and the save guidance say: search before trying an alternative, mark an approach only when it was tried and ruled out for a reason that should still hold (not a routine error), and archive it with a reason when it no longer applies. The `memory_search` description is at its length limit, so it is not changed.
 
 ## Not in this change
+
+- Marking an existing memory as failed does not flag the decisions that rely on it.
 
 - An editor for the marker in the desktop app. Desktop edits leave it untouched.
 - Badges in the space view and hover cards.

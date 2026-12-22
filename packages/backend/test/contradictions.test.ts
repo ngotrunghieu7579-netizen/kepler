@@ -550,3 +550,22 @@ it("keeps confirmed links while a project is hidden and invalidates both history
     other.close();
   }
 });
+
+it("does not compare a failed approach with what was decided because of it", async () => {
+  const { store, a, b } = await pair();
+  updateMemory(store, "user", { id: b.id, failed: { why: "The keys leaked." } });
+  await drain({ store, handlers: { embed_memory: embedMemory } });
+  linkMemories(store, "user", { from: a.id, to: b.id, kind: "supports" });
+  const score = vi.fn(high);
+  await compareMemory(store, a.id, "multi", score);
+  expect(score).not.toHaveBeenCalled();
+  expect(reviewCounts(store).total).toBe(0);
+});
+
+it("names a failed approach as one among possible contradictions", async () => {
+  const { store, a, b } = await pair();
+  updateMemory(store, "user", { id: b.id, failed: { why: "The keys leaked." } });
+  await drain({ store, handlers: { embed_memory: embedMemory } });
+  await compareMemory(store, a.id, "multi", high);
+  expect(getBriefing(store, "codex", {})).toContain("Failed approach: Backups are not encrypted.");
+});
