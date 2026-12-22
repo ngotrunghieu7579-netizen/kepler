@@ -14,7 +14,7 @@ Do not save chit-chat, temporary details, or anything already in the repo.
 
 Before you try an alternative, search for it: a hit with failedApproach was already ruled out, and says why. When that reason no longer applies, archive it with memory_forget and a reason.
 
-Before you save, search first with memory_search. If claims could conflict, preserve both, show them to the user and ask before relying on either or making changes. Only update with memory_update for a correction the user requested. For true duplicates use memory_merge: it keeps one and archives the other.
+Before you save, search first with memory_search. If claims could conflict, preserve both, show them to the user and ask before relying on or changing either. Meanwhile, keep going with work that doesn't depend on them. Only update with memory_update for a correction the user requested. For true duplicates use memory_merge: it keeps one and archives the other.
 
 Keep one idea per memory. Write it so it makes sense on its own later, without this conversation.`;
 
