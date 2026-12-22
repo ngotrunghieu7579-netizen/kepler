@@ -4,7 +4,13 @@
 import type { Db } from "../db/connection.js";
 import { notSuperseded } from "../db/supersedes.js";
 import type { MemoryKind } from "../types.js";
-import { CANDIDATES, type ChunkCandidate, type MemoryCandidate, type SearchFilter } from "./fts.js";
+import {
+  CANDIDATES,
+  type ChunkCandidate,
+  type MemoryCandidate,
+  memoryScope,
+  type SearchFilter,
+} from "./fts.js";
 
 /**
  * A new memory this close (cosine similarity) to an existing one in the same scope is a duplicate.
@@ -72,10 +78,7 @@ export function vectorMemories(
     where.push("m.archived = 0", "coalesce(p.archived, 0) = 0", "coalesce(s.archived, 0) = 0");
   }
   if (!f.includeSuperseded) where.push(notSuperseded("m"));
-  if (f.projectId !== undefined) {
-    where.push("(m.project_id = ? or m.project_id is null)");
-    args.push(f.projectId);
-  }
+  memoryScope(f, where, args);
   if (f.kinds) {
     where.push(`m.kind in (${f.kinds.map(() => "?").join(", ")})`);
     args.push(...f.kinds);

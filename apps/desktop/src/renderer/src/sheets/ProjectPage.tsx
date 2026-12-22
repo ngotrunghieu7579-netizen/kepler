@@ -62,8 +62,9 @@ import { DocumentsPage } from "./docs/DocumentsPage";
 import { useWorkSummary } from "./handoffs/api";
 import { HandoffsSheet } from "./handoffs/HandoffsSheet";
 import styles from "./ProjectPage.module.css";
+import { Knowledge } from "./project/knowledge/Knowledge";
 import { ToolSlot, useProjectJump, useProjectValue } from "./project/ProjectBrowser";
-import { Code, Knowledge, Overview, ProjectSkills, SessionsView } from "./project/Workspace";
+import { Code, Overview, ProjectSkills, SessionsView } from "./project/Workspace";
 import { sessionsLabel } from "./projects-model";
 import { AgentGlyph } from "./sessions/AgentGlyph";
 
@@ -248,7 +249,7 @@ function Loaded({
               label: "New memory",
               separator: true,
               icon: <ComposeIcon />,
-              run: () => dispatch({ type: "newMemory" }),
+              run: () => dispatch({ type: "newMemory", projectId: project.id }),
             },
             { label: "New handoff", icon: <HandoffIcon />, run: createWork },
             {
@@ -545,17 +546,11 @@ function ProjectTabs({
       onOpenDoc?.(id ?? null);
       return;
     }
-    if (id) jump(next, id);
+    if (next === "knowledge") jump(next, id ?? "");
+    else if (id) jump(next, id);
     setTab(next);
   };
   const session = (id: string) => go("sessions", id);
-  const sourceSession = (id: string) => {
-    if (sessions.data?.some((row) => row.id === id)) {
-      session(id);
-      return true;
-    }
-    return false;
-  };
   /** Arrow keys move along the tabs, Home and End go to the ends. */
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!(event.target instanceof HTMLButtonElement)) return;
@@ -654,18 +649,17 @@ function ProjectTabs({
           ) : tab === "overview" ? (
             <Overview
               inspector={inspector}
+              hasMemories={rows.length > 0}
               project={project}
               sessions={sessionRows}
-              rows={rows}
               work={handoffs.data?.items ?? []}
               workStatus={handoffs.status}
               docs={documents ?? []}
-              sourceSession={sourceSession}
               summary={summary}
               go={go}
             />
           ) : tab === "knowledge" ? (
-            <Knowledge rows={rows} project={project} sourceSession={sourceSession} />
+            <Knowledge rows={rows} project={project} go={go} />
           ) : tab === "sessions" ? (
             <SessionsView project={project} sessions={sessionRows} />
           ) : tab === "code" ? (

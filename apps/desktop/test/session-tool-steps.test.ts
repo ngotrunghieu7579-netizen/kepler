@@ -77,6 +77,7 @@ describe("the resume command", () => {
   it("is not offered when the id is Kepler's own or the agent has no resume", () => {
     // Saved through Kepler's tools: no folder, and the id is one Kepler made.
     expect(resumeCommand(row({ cwd: null }))).toBeNull();
+    expect(resumeCommand(row({ parentSessionId: "root" }))).toBeNull();
     expect(resumeCommand(row({ client: "claude-desktop" }))).toBeNull();
     expect(resumeCommand(row({ client: "cursor" }))).toBeNull();
   });
@@ -99,6 +100,20 @@ describe("the list's lines", () => {
     }) as SessionRowView;
   const now = new Date(2026, 11, 3, 12, 0);
   const sessions = [s("a", new Date(2026, 11, 3, 9, 0)), s("b", new Date(2026, 11, 2, 9, 0))];
+
+  it("keeps nested agents under the parent date and recovers from cycles", () => {
+    const root = s("root", new Date(2026, 11, 2));
+    const child = { ...s("child", now), parentSessionId: "root" };
+    const leaf = { ...s("leaf", now), parentSessionId: "child" };
+    const build = (list: SessionRowView[]) =>
+      buildList(list, now, new Set(), new Set(["root", "child", "leaf"])).items.map((i) => i.key);
+    expect(build([leaf, child, root])).toEqual(["group-yesterday", "root", "child", "leaf"]);
+    expect(build([leaf, { ...child, parentSessionId: "leaf" }]).sort()).toEqual([
+      "child",
+      "group-today",
+      "leaf",
+    ]);
+  });
 
   it("puts a heading before each group, and leaves a closed group's rows out", () => {
     const open = buildList(sessions, now, new Set(), new Set());

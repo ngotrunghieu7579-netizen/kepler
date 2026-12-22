@@ -738,6 +738,7 @@ const REQUIRED: Record<string, string> = {
   memory_review: "action,expected,id,reason",
   memory_merge: "keep,other",
   topic_list: "",
+  knowledge_get: "",
   topic_edit: "action",
   memory_link: "from,kind,to",
   memory_unlink: "from,to",

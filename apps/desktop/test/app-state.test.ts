@@ -32,9 +32,9 @@ const everythingOpen: AppState = {
 const run = (state: AppState, ...actions: Action[]) => actions.reduce(appReducer, state);
 
 describe("initialState", () => {
-  it("opens on All projects once the app is ready, with or without WebGL, and on the List before", () => {
-    expect(initialState(false, false).sheet).toBe("list");
-    expect(initialState(true, false).sheet).toBe("list");
+  it("opens on All projects, with or without WebGL; there is no global memories page", () => {
+    expect(initialState(false, false).sheet).toBeNull();
+    expect(initialState(true, false).sheet).toBeNull();
     expect(initialState(false, true).sheet).toBeNull();
     expect(initialState(true, true).sheet).toBeNull();
   });
@@ -79,12 +79,12 @@ describe("without WebGL All projects is the base layer", () => {
       sheet: null,
       sheetTarget: undefined,
     });
-    const list = run(noWebGL, { type: "openSheet", sheet: "list" });
-    expect(run(list, { type: "escape" }).sheet).toBeNull();
-    expect(run(list, { type: "closeSheet" }).sheet).toBeNull();
+    const sessions = run(noWebGL, { type: "openSheet", sheet: "sessions" });
+    expect(run(sessions, { type: "escape" }).sheet).toBeNull();
+    expect(run(sessions, { type: "closeSheet" }).sheet).toBeNull();
   });
 
-  it("with WebGL, closing the List shows the space", () => {
+  it("with WebGL, All projects is the same floor", () => {
     const withWebGL = initialState(true, false);
     expect(run(withWebGL, { type: "escape" }).sheet).toBeNull();
     expect(run(withWebGL, { type: "closeSheet" }).sheet).toBeNull();
@@ -110,7 +110,7 @@ describe("spaceDimmed", () => {
   it("dims the space under a sheet, the palette or a dialog, not beside the reading panel", () => {
     const space = initialState(true, true);
     expect(spaceDimmed(space)).toBe(false);
-    expect(spaceDimmed({ ...space, sheet: "list" })).toBe(true);
+    expect(spaceDimmed({ ...space, sheet: "sessions" })).toBe(true);
     expect(spaceDimmed({ ...space, paletteOpen: true })).toBe(true);
     expect(spaceDimmed({ ...space, confirmDiscard: true })).toBe(true);
     expect(spaceDimmed({ ...space, selectedMemoryId: "m1" })).toBe(false);
@@ -350,7 +350,7 @@ describe("other actions", () => {
       { type: "openPalette" },
       {
         type: "openSheet",
-        sheet: "list",
+        sheet: "sessions",
       },
     );
     expect(state.paletteOpen).toBe(false);
@@ -388,9 +388,9 @@ describe("other actions", () => {
 describe("first-run setup", () => {
   const started = run(initialState(true, false), { type: "startFirstRun", importStep: true });
 
-  it("starts on the welcome, which still takes the input, and the List stays under it", () => {
+  it("starts on the welcome, which still takes the input, over All projects", () => {
     expect(started.firstRun).toEqual({ step: "welcome", importStep: true });
-    expect(started.sheet).toBe("list");
+    expect(started.sheet).toBeNull();
     // The shortcuts and the Get started card still count the space as covered…
     expect(spaceDimmed(started)).toBe(true);
     // …but the canvas is told it is the welcome, so the scene keeps moving under it.
@@ -489,7 +489,7 @@ describe("the moon menu", () => {
 
   it("closes when anything else opens", () => {
     for (const action of [
-      { type: "openSheet", sheet: "list" },
+      { type: "openSheet", sheet: "sessions" },
       { type: "openPalette" },
       { type: "selectMemory", id: "m9" },
       { type: "newMemory" },
@@ -751,6 +751,6 @@ describe("the tour", () => {
 
   it("an old state without the field reads as no tour", () => {
     expect(tourOpen(everythingOpen)).toBe(false);
-    expect(run(everythingOpen, { type: "openSheet", sheet: "list" }).sheet).toBe("list");
+    expect(run(everythingOpen, { type: "openSheet", sheet: "sessions" }).sheet).toBe("sessions");
   });
 });

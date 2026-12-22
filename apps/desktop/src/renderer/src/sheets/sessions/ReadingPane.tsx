@@ -22,6 +22,7 @@ import { useAppState } from "../../state/app-state";
 
 import { formatLength, STATUS_LABEL, sessionStatus, shortDay } from "../timeline";
 import { AgentGlyph } from "./AgentGlyph";
+import { modelName } from "./families";
 import styles from "./ReadingPane.module.css";
 import { TranscriptView } from "./TranscriptView";
 
@@ -42,8 +43,10 @@ const TRANSCRIPT_CLIENTS = new Set<SessionRowView["client"]>(["claude-code", "co
  * from the agent's own files (it has a working folder): its id is then the agent's session id. A
  * session saved through Kepler's tools has an id of Kepler's own, which the agent wouldn't know.
  */
-export function resumeCommand(s: Pick<SessionRowView, "id" | "client" | "cwd">): string | null {
-  if (!s.cwd) return null;
+export function resumeCommand(
+  s: Pick<SessionRowView, "id" | "client" | "cwd" | "parentSessionId" | "delegated">,
+): string | null {
+  if (!s.cwd || (s.client === "claude-code" && s.parentSessionId && !s.delegated)) return null;
   if (s.client === "claude-code") return `claude --resume ${s.id}`;
   if (s.client === "codex") return `codex resume ${s.id}`;
   return null;
@@ -53,7 +56,7 @@ export function resumeCommand(s: Pick<SessionRowView, "id" | "client" | "cwd">):
 const PENDING_TEXT: Partial<Record<ReturnType<typeof sessionStatus>, string>> = {
   failed: "Open the session to retry.",
   waiting_for_claude: "Starts when Claude is available.",
-  not_summarized: "Open the session to summarize it.",
+  not_summarized: "Open the session for summary options.",
 };
 
 export interface PaneProject {
@@ -163,7 +166,7 @@ export function ReadingPane({
           <div className={styles.facts}>
             <span className={styles.fact}>
               <AgentGlyph client={s.client} />
-              {agentName(s.client)}
+              {modelName(s.model) || agentName(s.client)}
             </span>
             <span className={styles.fact}>
               <ProjectIcon

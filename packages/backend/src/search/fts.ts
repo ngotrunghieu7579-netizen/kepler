@@ -20,7 +20,33 @@ export interface SearchFilter {
   includeSuperseded?: boolean;
   /** Set: memories of this project or general, documents of this project only. */
   projectId?: string;
+  section?: string;
   kinds?: readonly MemoryKind[];
+}
+
+/** Scope before ranking so unrelated projects or sections cannot crowd out a body match. */
+export function memoryScope(f: SearchFilter, where: string[], args: (string | number | Buffer)[]) {
+  if (f.section) {
+    if (f.projectId === undefined) where.push("m.project_id is null");
+    else {
+      where.push("m.project_id=?");
+      args.push(f.projectId);
+    }
+    if (f.section === "unfiled")
+      where.push(
+        "m.kind!='session_summary' and not exists(select 1 from topic_member tm where tm.memory_id=m.id)",
+      );
+    else if (f.section !== "all") {
+      where.push(`m.id in (with recursive included(id) as (
+       select id from topic where id=? union select t.id from topic t join included i on t.parent_id=i.id
+     ) select memory_id from topic_member where topic_id in included
+       union select memory_id from topic_ref where topic_id in included)`);
+      args.push(f.section);
+    }
+  } else if (f.projectId !== undefined) {
+    where.push("(m.project_id = ? or m.project_id is null)");
+    args.push(f.projectId);
+  }
 }
 
 export interface MemoryCandidate {
@@ -53,10 +79,7 @@ export function ftsMemories(db: Db, match: string, f: SearchFilter): MemoryCandi
     where.push("m.archived = 0", "coalesce(p.archived, 0) = 0", "coalesce(s.archived, 0) = 0");
   }
   if (!f.includeSuperseded) where.push(notSuperseded("m"));
-  if (f.projectId !== undefined) {
-    where.push("(m.project_id = ? or m.project_id is null)");
-    args.push(f.projectId);
-  }
+  memoryScope(f, where, args);
   if (f.kinds) {
     where.push(`m.kind in (${f.kinds.map(() => "?").join(", ")})`);
     args.push(...f.kinds);
@@ -143,10 +166,7 @@ export function likeMemories(
     where.push("m.archived = 0", "coalesce(p.archived, 0) = 0", "coalesce(s.archived, 0) = 0");
   }
   if (!f.includeSuperseded) where.push(notSuperseded("m"));
-  if (f.projectId !== undefined) {
-    where.push("(m.project_id = ? or m.project_id is null)");
-    args.push(f.projectId);
-  }
+  memoryScope(f, where, args);
   if (f.kinds) {
     where.push(`m.kind in (${f.kinds.map(() => "?").join(", ")})`);
     args.push(...f.kinds);

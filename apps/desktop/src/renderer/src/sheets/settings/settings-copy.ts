@@ -63,8 +63,8 @@ export const DATA_FOLDER_COPY = {
 };
 
 export const TOPIC_COPY = {
-  title: "Let agents name topics",
-  hint: "When on, connected agents can create and rename topics. Saving a memory never creates one, and an agent still can't give a subject a second name.",
+  title: "Let agents manage topics",
+  hint: "Connected agents can create, rename, move, merge and remove knowledge sections. Original memories and their versions are preserved.",
   off: "Off: agents file memories into your topics or leave them loose.",
 };
 

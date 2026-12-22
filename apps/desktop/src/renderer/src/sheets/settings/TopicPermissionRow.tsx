@@ -25,7 +25,7 @@ export function TopicPermissionRow() {
             hint={TOPIC_COPY.hint}
             help={
               settings.data.agentsMayCreate
-                ? "Connected agents can create and rename topics."
+                ? "Connected agents can organize sections and apply project blueprints."
                 : TOPIC_COPY.off
             }
           >

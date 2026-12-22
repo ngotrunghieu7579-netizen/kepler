@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import os from "node:os";
-import { captureHandler, scanSessionHandler } from "../capture/capture.js";
+import { captureHandler, scanSessionHandler, syncDelegations } from "../capture/capture.js";
 import { sweepIfDue } from "../capture/sweep.js";
 import { checkConflicts } from "../contradictions/handler.js";
 import { paused as detectorPaused } from "../contradictions/settings.js";
@@ -370,6 +370,7 @@ export async function runWorkerCli(options: { keplerScript: string }): Promise<D
     }
     try {
       sweepIfDue(store);
+      syncDelegations(store);
     } catch (error) {
       appendLog(store.dataDir, "worker.log", `sweep failed: ${String(error)}`);
     }

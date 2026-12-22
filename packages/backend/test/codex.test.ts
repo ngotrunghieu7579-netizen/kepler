@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { captureSession } from "../src/capture/capture.js";
+import { captureSession, scanStoredSession } from "../src/capture/capture.js";
 import { sweep } from "../src/capture/sweep.js";
 import {
   codexKeplerScript,
@@ -12,7 +12,9 @@ import {
   planCodexDisconnect,
 } from "../src/connect/codex.js";
 import { codexState } from "../src/connect/status.js";
+import { withGists, withSummaryStates } from "../src/jobs/summary-state.js";
 import { callerFor } from "../src/mcp/server.js";
+import { listSessionRows } from "../src/ops/sessions.js";
 import { codexEntryToClaude } from "../src/transcripts/codex.js";
 import { sessionCommits } from "../src/transcripts/commits.js";
 import { condense } from "../src/transcripts/condense.js";
@@ -76,7 +78,28 @@ describe("reading a Codex rollout", () => {
 });
 
 describe("sweeping and capturing Codex sessions", () => {
-  it("captures a native session as a Codex session, and skips subagent threads and imports", () => {
+  it("links spawned threads on capture and restores the link from a stored copy", () => {
+    const store = freshStore();
+    const dir = freshDataDir();
+    const child = "01b00000-0000-7000-8000-000000000002";
+    placeRollout(dir, ID);
+    const file = placeRollout(dir, child, { subagent: true });
+    writeFileSync(
+      file,
+      readFileSync(file, "utf8").replace('"parent_thread_id":"x"', `"parent_thread_id":"${ID}"`),
+    );
+    expect(sweep(store, { projectsDir: freshDataDir(), codexSessionsDir: dir }).queued).toBe(2);
+    captureSession(store, { sessionId: child, client: "codex" }, { codexSessionsDir: dir });
+    const link = store.db.prepare("select parent_session_id from session_parent where id = ?");
+    expect(link.get(child)).toEqual({ parent_session_id: ID });
+    store.db.exec("delete from session_parent");
+    scanStoredSession(store, child);
+    const rows = withGists(store.db, withSummaryStates(store.db, listSessionRows(store, "user")));
+    expect(rows).toMatchObject([{ id: child, parentSessionId: ID }]);
+    expect(link.get(child)).toEqual({ parent_session_id: ID });
+  });
+
+  it("captures a native session as a Codex session, and skips unlinked subagent threads and imports", () => {
     const store = freshStore();
     const sessionsDir = join(freshDataDir(), "codex-sessions");
     const projectsDir = join(freshDataDir(), "claude-projects");

@@ -121,7 +121,7 @@ const AFFECTED: Record<string, { byId: string[]; always: string[] }> = {
     always: ["project", "search", "docs", "doc", "docHistory", "memoryTrace"],
   },
   // Links between projects draw arcs in the space.
-  topic: { byId: [], always: ["spaceScene", "memories"] },
+  topic: { byId: [], always: ["spaceScene", "memories", "search"] },
   link: { byId: [], always: ["memory", "spaceScene", "memoryTrace"] },
   // A skill's text, category or state, and where it is installed (agents, removal).
   skill: { byId: ["skill"], always: ["skills", "skillStats", "skillSearch", "memoryTrace"] },
@@ -133,6 +133,21 @@ export function queryKeysFor(changes: Change[]): QueryKey[] {
   const found = new Map<string, QueryKey>();
   const add = (key: QueryKey) => found.set(JSON.stringify(key), key);
   for (const { tbl, rowId } of changes) {
+    if (
+      [
+        "memory",
+        "link",
+        "topic",
+        "impact_dismissal",
+        "document",
+        "project",
+        "handoff",
+        "session",
+        "skill",
+        "skill_install",
+      ].includes(tbl)
+    )
+      add(["knowledge"]);
     const affected = AFFECTED[tbl];
     if (!affected) continue;
     for (const family of affected.byId) add(rowId === "*" ? [family] : [family, rowId]);

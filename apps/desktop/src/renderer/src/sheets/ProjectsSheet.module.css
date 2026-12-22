@@ -208,7 +208,7 @@
 }
 .descriptionField {
   font: 14px / 1.55 var(--font-sans);
-  min-height: clamp(106px, 22vh, 220px);
+  min-height: clamp(60px, 10vh, 102px);
   margin-top: 8px;
 }
 .nameField::placeholder,
@@ -220,12 +220,33 @@
   outline: none;
   box-shadow: var(--recess-focus);
 }
+/* Stays at the dialog's foot while starting topics scroll, so Create is reachable at any height. */
 .formFoot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: 12px;
   margin: 18px -26px 0;
   padding: 13px 18px;
   border-top: 1px solid var(--divider);
+  background: var(--sheet);
+}
+.formNote {
+  margin: 0 auto 0 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+/* A short window: the description gives up height before the topics and actions do. */
+@media (max-height: 640px) {
+  .descriptionField {
+    min-height: 56px;
+  }
+  .formWords > button {
+    margin-bottom: 4px;
+  }
 }
 .formActions {
   display: flex;

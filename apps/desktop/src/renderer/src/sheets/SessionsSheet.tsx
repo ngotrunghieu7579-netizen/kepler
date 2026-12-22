@@ -31,7 +31,15 @@ import { SessionPage } from "./SessionPage";
 import styles from "./SessionsSheet.module.css";
 import { SheetFrame } from "./SheetFrame";
 import { AgentGlyph } from "./sessions/AgentGlyph";
+import { Disclosure } from "./sessions/Disclosure";
 import { EscStep } from "./sessions/EscStep";
+import {
+  matchingSessions,
+  modelName,
+  revealSession,
+  sessionInset,
+  subagentLabel,
+} from "./sessions/families";
 import { sessionLayout } from "./sessions/layout";
 import { buildList, groupIndexOf, heightOf, type Item, type Row } from "./sessions/list-model";
 import { ProjectRail, type RailEntry } from "./sessions/ProjectRail";
@@ -150,14 +158,12 @@ function Browser({
   // ---- The filters, each count leaving its own filter out ----
   const q = query.trim().toLocaleLowerCase();
   const base = useMemo(() => all.filter((s) => s.archived === archived), [all, archived]);
-  const matchQuery = (s: SessionRowView) =>
-    q === "" || `${s.title} ${s.gist ?? ""}`.toLocaleLowerCase().includes(q);
   const matchProject = (s: SessionRowView) =>
     project === "" || (project === ABOUT_ME ? s.projectId === null : s.projectId === project);
-  const matchClient = (s: SessionRowView) => client === "" || sameAgent(s.client, client);
-  const forAgents = base.filter((s) => matchProject(s) && matchQuery(s));
-  const forProjects = base.filter((s) => matchClient(s) && matchQuery(s));
-  const shown = forAgents.filter(matchClient);
+  const scoped = base.filter(matchProject);
+  const forAgents = matchingSessions(scoped, "", q);
+  const forProjects = matchingSessions(base, client, q);
+  const shown = project === "" ? forProjects : matchingSessions(scoped, client, q);
 
   // ---- Agent chips: those with sessions here, most used first; "+N" for connected ones with none ----
   const totals = new Map<ConnectClient, number>();
@@ -236,8 +242,8 @@ function Browser({
 
   // ---- The list ----
   const { items, rows } = useMemo(
-    () => buildList(shown, now, closedGroups, openFolds),
-    [shown, now, closedGroups, openFolds],
+    () => buildList(shown, now, closedGroups, revealSession(shown, picked, openFolds)),
+    [shown, now, closedGroups, openFolds, picked],
   );
   const sizes = useMemo(() => items.map(heightOf), [items]);
   const list = useRef<HTMLDivElement>(null);
@@ -294,7 +300,8 @@ function Browser({
     const group = key.slice("group-".length);
     update({ closedGroups: toggled(closedGroups, group) });
   };
-  const toggleFold = (key: string) => update({ openFolds: toggled(openFolds, key) });
+  const toggleFold = (key: string) =>
+    update({ openFolds: toggled(revealSession(shown, picked, openFolds), key) });
   const openPage = (id: string) => dispatch({ type: "openSheet", sheet: "sessions", target: id });
   const focusList = () => list.current?.focus({ preventScroll: true });
 
@@ -343,9 +350,10 @@ function Browser({
         if (item.type === "group") toggleGroup(item.key);
         else if (item.type === "fold") toggleFold(item.key);
         else if (event.key === "Enter") openPage(item.session.id);
+        else if (item.childCount) toggleFold(item.key);
         return;
       case "ArrowRight":
-        if (!item || item.type === "session") return;
+        if (!item || (item.type === "session" && !item.childCount)) return;
         event.preventDefault();
         if (!item.open) {
           if (item.type === "group") toggleGroup(item.key);
@@ -355,14 +363,15 @@ function Browser({
       case "ArrowLeft": {
         if (!item) return;
         event.preventDefault();
-        if (item.type !== "session" && item.open) {
+        if (item.open) {
           if (item.type === "group") toggleGroup(item.key);
           else toggleFold(item.key);
           return;
         }
         if (item.type === "session" && item.nested) {
           for (let i = index - 1; i >= 0; i--) {
-            if (items[i]?.type === "fold") return goTo(i);
+            if (items[i]?.type === "fold" || items[i]?.key === item.session.parentSessionId)
+              return goTo(i);
           }
         }
         if (item.type !== "group") goTo(groupIndexOf(items, index));
@@ -594,6 +603,11 @@ function Browser({
                           else if (item.type === "fold") toggleFold(item.key);
                           focusList();
                         }}
+                        onToggle={() => {
+                          goTo(at);
+                          toggleFold(item.key);
+                          focusList();
+                        }}
                         onOpen={() => item.type === "session" && openPage(item.session.id)}
                       />
                     );
@@ -667,6 +681,7 @@ function Line({
   query,
   onClick,
   onOpen,
+  onToggle,
 }: {
   id: string;
   item: Item;
@@ -678,6 +693,7 @@ function Line({
   query: string;
   onClick(): void;
   onOpen(): void;
+  onToggle(): void;
 }) {
   if (item.type === "group") {
     return (
@@ -735,18 +751,22 @@ function Line({
     <div
       id={id}
       role="treeitem"
-      aria-level={item.nested ? 3 : 2}
+      aria-level={2 + (item.depth ?? (item.nested ? 1 : 0))}
+      aria-expanded={item.open}
       aria-selected={selected}
       className={styles.row}
       data-nested={item.nested || undefined}
-      style={{ top }}
+      data-session=""
+      data-child={!!item.depth || undefined}
+      style={{ top, paddingLeft: sessionInset(item.depth ?? (item.nested ? 1 : 0)) }}
       onClick={onClick}
       onDoubleClick={onOpen}
     >
+      <Disclosure tree count={item.childCount ?? 0} open={!!item.open} toggle={onToggle} />
       <span className={styles.rowAgent}>
         <AgentGlyph client={s.client} />
       </span>
-      <span className={styles.rowTitle}>
+      <span className={styles.rowTitle} title={s.title}>
         <Highlighted text={s.title} query={query} />
       </span>
       <span className={styles.rowMeta}>
@@ -755,19 +775,31 @@ function Line({
         </time>
       </span>
       <span className={styles.rowLine}>
-        {showProject && (
-          <span className={styles.rowProject}>
-            <ProjectIcon project={p ?? null} />
-            {p === null ? "About me" : (p?.name ?? "")}
+        {s.model && (
+          <span className={styles.model} title={modelName(s.model)}>
+            <Highlighted text={modelName(s.model)} query={query} />
           </span>
         )}
-        {status === "summarized" ? (
+        {showProject && !s.model && (
+          <span className={styles.rowProject}>
+            <ProjectIcon project={p ?? null} />
+            <span>{p === null ? "About me" : (p?.name ?? "")}</span>
+          </span>
+        )}
+        {!!item.childCount && (
+          <span className={styles.count}>{subagentLabel(item.childCount)}</span>
+        )}
+        {s.model ? null : status === "summarized" ? (
           <span className={styles.gist}>
             <Highlighted text={s.gist ?? ""} query={query} />
           </span>
         ) : (
-          <span className={styles.state} data-status={status}>
-            {STATUS_LABEL[status]}
+          <span
+            className={styles.state}
+            data-status={status}
+            hidden={!!item.childCount && status === "not_summarized"}
+          >
+            <span>{STATUS_LABEL[status]}</span>
           </span>
         )}
       </span>

@@ -45,7 +45,7 @@ export const projectTools: ToolDef[] = [
     name: "project_create",
     title: "Create a project",
     description:
-      "Create a project to group memories, sessions and documents when the user starts something that will run over several sessions. Check project_list first so you do not make a second one. The color is a ramp name (slate-blue, sage, mauve, steel-teal, dusty-rose, iris, deep-ocean, plum, moss, glacier); leave it out to get the next unused one.",
+      "Check project_list before creating a project for related memories, sessions and documents. The color is a ramp name (slate-blue, sage, mauve, steel-teal, dusty-rose, iris, deep-ocean, plum, moss, glacier); leave it out to get the next unused one. Pass a blueprint of starting sections as [{ name, children? }] if the user allows agents to name topics. Otherwise propose a tree the user can paste into New project, From your agent. Use knowledge_get to read the workspace.",
     input: createProjectInput,
     op: createProject,
     writes: true,

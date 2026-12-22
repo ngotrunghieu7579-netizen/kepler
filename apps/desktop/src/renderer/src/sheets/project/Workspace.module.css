@@ -643,3 +643,34 @@
     max-width: 22%;
   }
 }
+
+.line[data-session] {
+  gap: 4px;
+  border-radius: 6px;
+}
+.line[data-session]:hover {
+  background: var(--tint-1);
+}
+.line[data-session]:has([aria-pressed="true"]) {
+  background: var(--raised);
+}
+.line[data-session] .row:is(:hover, [aria-pressed]) {
+  background: transparent;
+  padding: 6px 9px 6px 2px;
+  gap: 7px;
+}
+.line[data-session] .symbol {
+  width: 16px;
+  justify-content: center;
+}
+.line[data-child] .words strong {
+  font-weight: 400;
+}
+.line[data-session] > :first-child {
+  align-self: flex-start;
+  margin-top: 5px;
+}
+.line[data-session] .row small {
+  align-self: flex-end;
+  font-family: var(--font-sans);
+}

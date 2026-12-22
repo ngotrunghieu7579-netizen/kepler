@@ -55,9 +55,9 @@
   align-items: center;
   gap: 7px;
   height: var(--view-height);
-  padding: 0 12px;
+  padding: 0 9px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: 6px;
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-sans);
@@ -449,7 +449,7 @@
 
 .group {
   display: flex;
-  height: 40px;
+  height: 32px;
   align-items: center;
   gap: 8px;
   color: var(--text-secondary);
@@ -485,7 +485,7 @@
 
 .row {
   display: grid;
-  height: 60px;
+  height: 52px;
   grid-template-columns: 16px minmax(0, 1fr) auto;
   grid-template-rows: auto auto;
   align-content: center;
@@ -750,4 +750,99 @@
     box-sizing: border-box;
     border: 1.5px solid CanvasText;
   }
+}
+
+.row[data-session] {
+  grid-template-columns: 20px 16px minmax(0, 1fr) auto;
+  grid-template-rows: 20px 16px;
+  align-items: center;
+  column-gap: 6px;
+  row-gap: 2px;
+  border-radius: 6px;
+}
+.row[data-session] .rowLine {
+  container-type: inline-size;
+  grid-column: 3 / 4;
+  grid-row: 2;
+  gap: 7px;
+  font-size: 11.5px;
+}
+.row[data-session] .rowTitle {
+  grid-column: 3 / 5;
+  font: 500 13px / 20px var(--font-sans);
+  letter-spacing: -0.01em;
+}
+.row[data-session] .rowMeta {
+  grid-column: 4;
+  grid-row: 2;
+}
+.row[data-session] .num {
+  font-family: var(--font-sans);
+}
+.row[data-child] .rowTitle {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+.row[data-child][aria-selected="true"] .rowTitle {
+  color: var(--text);
+}
+.row[data-session][aria-selected="true"] {
+  box-shadow: none;
+}
+.count {
+  flex: none;
+  color: var(--text-secondary);
+}
+.state[hidden] {
+  display: none;
+}
+
+.rowProject > span,
+.state > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rowProject:only-child,
+.rowProject:has(+ .state[data-status="not_summarized"]) {
+  max-width: 100%;
+}
+.state {
+  min-width: 0;
+}
+.count::before {
+  content: "·";
+  margin-right: 7px;
+  color: var(--tertiary);
+}
+.count:first-child::before {
+  display: none;
+}
+@container (width < 205px) {
+  .rowProject + .state[data-status="not_summarized"] {
+    display: none;
+  }
+  .rowProject:has(+ .count) {
+    max-width: calc(100% - 88px);
+  }
+}
+@container (width < 255px) {
+  .rowProject + .count + .gist {
+    display: none;
+  }
+}
+@container (width < 149px) {
+  .rowProject:has(+ .count) {
+    display: none;
+  }
+  .rowProject + .count::before {
+    display: none;
+  }
+}
+
+.model {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-secondary);
 }

@@ -12,6 +12,8 @@ import { enqueue } from "../jobs/queue.js";
 import { codexMetaOf, isCodexImport } from "../transcripts/codex.js";
 import { readTranscriptFile, readTranscriptMeta, scanLines } from "../transcripts/read.js";
 
+import { hasChangedChildren } from "./claude-subagents.js";
+
 export interface SweepOptions {
   now?: Date;
   projectsDir?: string;
@@ -92,7 +94,7 @@ function listCodexRollouts(sessionsDir: string): string[] {
 }
 
 /**
- * The Codex rollouts as sessions: id from their `session_meta` line. Subagent threads and Codex's
+ * The Codex rollouts as sessions: id from their `session_meta` line. Unlinked subagent threads and Codex's
  * imports of other agents' sessions are left out, and so is anything that cannot be read.
  */
 function listCodexSessions(sessionsDir: string): { id: string; file: string; cwd?: string }[] {
@@ -101,7 +103,7 @@ function listCodexSessions(sessionsDir: string): { id: string; file: string; cwd
     try {
       const { entries } = scanLines(readTranscriptFile(file));
       const meta = entries[0] ? codexMetaOf(entries[0]) : undefined;
-      if (!meta?.id || meta.subagent || isCodexImport(entries)) continue;
+      if (!meta?.id || (meta.subagent && !meta.parentSessionId) || isCodexImport(entries)) continue;
       found.push({ id: meta.id, file, ...(meta.cwd ? { cwd: meta.cwd } : {}) });
     } catch {
       // Missing, empty or being written: the next sweep tries again.
@@ -121,7 +123,8 @@ export function sweep(store: Store, options: SweepOptions = {}): { queued: numbe
   );
 
   const toCapture: { id: string; file: string; recordSource: boolean; codex?: true }[] = [];
-  const claude = listTranscripts(options.projectsDir ?? claudeProjectsDir());
+  const projects = options.projectsDir ?? claudeProjectsDir();
+  const claude = listTranscripts(projects);
   const codex = listCodexSessions(options.codexSessionsDir ?? codexSessionsDir()).map((c) => ({
     ...c,
     codex: true as const,
@@ -164,7 +167,10 @@ export function sweep(store: Store, options: SweepOptions = {}): { queued: numbe
       });
   }
 
+  const childrenOnly = changedClaudeRoots(store, projects, new Set(toCapture.map((c) => c.id)));
   writeTx(store, () => {
+    for (const r of childrenOnly)
+      enqueue(db, "capture_session", { sessionId: r.id, childrenOnly: true });
     for (const c of toCapture) {
       if (c.recordSource) {
         db.prepare("update session set source_path = ? where id = ? and source_path is null").run(
@@ -180,7 +186,49 @@ export function sweep(store: Store, options: SweepOptions = {}): { queued: numbe
     }
     setMeta(db, "last_sweep_at", now.toISOString());
   });
-  return { queued: toCapture.length };
+  return { queued: toCapture.length + childrenOnly.length };
+}
+
+function changedClaudeRoots(store: Store, projects: string, scheduled: ReadonlySet<string>) {
+  // A hook may already know the root even after Claude removed its top-level
+  // transcript. Always use that recorded source, never a second project's copy.
+  const { db } = store;
+  const roots = db
+    .prepare(
+      "select id,source_path,cwd from session where client='claude-code' and source_path is not null and id not like 'cc-agent-%'",
+    )
+    .all() as { id: string; source_path: string; cwd: string | null }[];
+  // A user may have worked in the data directory. The Claude startup hook
+  // never briefs Kepler's own summarizer. Require that proof for these roots
+  // and always exclude the summarizer workspace itself.
+  const hook = db.prepare(
+    "select 1 from session_briefing where session_id=? and source='hook' limit 1",
+  );
+  return roots.filter((r) => {
+    if (scheduled.has(r.id)) return false;
+    const cwd = r.cwd ?? undefined;
+    if (
+      insideDataDir(cwd, store.dataDir) &&
+      (insideDataDir(cwd, join(store.dataDir, "summarizer")) || !hook.get(r.id))
+    )
+      return false;
+    return hasChangedChildren(store, projects, r.id, r.source_path);
+  });
+}
+
+// An upgrade may have no pending jobs to start a worker. Check only known
+// Claude roots so an idle install discovers older subagents on its first launch.
+export function queueClaudeChildren(store: Store, projects = claudeProjectsDir()) {
+  if (store.readOnly) return 0;
+  const roots = changedClaudeRoots(store, projects, new Set());
+  if (!roots.length) return 0;
+  return writeTx(
+    store,
+    () =>
+      roots.filter((r) =>
+        enqueue(store.db, "capture_session", { sessionId: r.id, childrenOnly: true }),
+      ).length,
+  );
 }
 
 /** Runs the sweep unless one ran in the last 15 minutes. Returns null when it did not run. */

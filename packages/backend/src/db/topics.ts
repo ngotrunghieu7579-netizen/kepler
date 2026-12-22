@@ -4,6 +4,7 @@ import { decide, scoreTopics, unit } from "../search/topic-score.js";
 import type { Caller } from "../types.js";
 import type { Db } from "./connection.js";
 import { foldProjectName, oneLine } from "./fold.js";
+import { topicTree } from "./topic-tree.js";
 
 export interface Topic {
   id: string;
@@ -13,6 +14,11 @@ export interface Topic {
   creator: string;
   /** Names the topic had before a rename or a merge. They still lead here. */
   aliases: string[];
+  /**
+   * The topic this one sits under, in the same scope (migration 0023). Left out for a top-level
+   * topic, so a state read before 0023 (an undo snapshot) is the same top-level tree.
+   */
+  parentId?: string | null;
 }
 export interface Membership {
   memoryId: string;
@@ -68,12 +74,18 @@ export function topicRows(db: Db, projectId?: string | null) {
   const topics = (
     db
       .prepare(
-        "select t.id,t.project_id as projectId,t.name,t.slot,t.creator from topic t" +
+        "select t.id,t.project_id as projectId,t.name,t.slot,t.creator,t.parent_id as parentId from topic t" +
           clause +
           " order by t.project_id,t.slot",
       )
-      .all(...args) as Omit<Topic, "aliases">[]
-  ).map((t) => ({ ...t, aliases: aliases.get(t.id) ?? [] }));
+      .all(...args) as (Omit<Topic, "aliases" | "parentId"> & { parentId: string | null })[]
+  ).map(
+    ({ parentId, ...t }): Topic => ({
+      ...t,
+      aliases: aliases.get(t.id) ?? [],
+      ...(parentId ? { parentId } : {}),
+    }),
+  );
   const members = db
     .prepare(
       "select memory_id as memoryId,topic_id as topicId,actor from topic_member join topic t on t.id=topic_id" +
@@ -234,17 +246,39 @@ export function topicJudge(db: Db, projectId: string | null) {
   };
 }
 
+// Both the proposal preview and the agent's write must reach the same placement decision.
+// Reuse this snapshot's judge and score each source at most once across overlapping offers.
+export function newTopicPlacement(db: Db, projectId: string | null, topics: readonly Topic[]) {
+  const tree = topicTree(topics);
+  const results = new Map<string, string | null>();
+  let judge: ReturnType<typeof topicJudge> | undefined;
+  return (id: string, home: string | undefined, parentId: string | null) => {
+    if (!topics.length) return null;
+    if (!results.has(id)) {
+      const vector = storedVector(db, id);
+      if (vector) judge ??= topicJudge(db, projectId);
+      const placed = vector && judge ? judge(vector, home) : null;
+      results.set(id, placed?.topicId ?? null);
+    }
+    const match = results.get(id);
+    return match && match !== parentId && !(parentId && tree.ancestors(parentId).includes(match))
+      ? match
+      : null;
+  };
+}
+
 /** The scope's topics with their old names, without reading memberships. */
 function scopeTopics(db: Db, projectId: string | null): Topic[] {
   const topics = db
     .prepare(
-      "select id,project_id as projectId,name,slot,creator from topic where project_id is ? order by slot",
+      "select id,project_id as projectId,name,slot,creator,parent_id as parentId from topic where project_id is ? order by slot",
     )
-    .all(projectId) as Omit<Topic, "aliases">[];
+    .all(projectId) as (Omit<Topic, "aliases" | "parentId"> & { parentId: string | null })[];
   const aliases = db.prepare("select name from topic_alias where topic_id=? order by rowid");
-  return topics.map((t) => ({
+  return topics.map(({ parentId, ...t }) => ({
     ...t,
     aliases: (aliases.all(t.id) as { name: string }[]).map((a) => a.name),
+    ...(parentId ? { parentId } : {}),
   }));
 }
 

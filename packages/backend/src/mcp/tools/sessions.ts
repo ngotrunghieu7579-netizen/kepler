@@ -44,7 +44,7 @@ export const sessionTools: ToolDef[] = [
     name: "session_save_summary",
     title: "Save a session summary",
     description:
-      "In Claude Desktop, call this before a long chat ends to record what was discussed, decided and left open, so Claude Code and later chats can pick it up. Call once per chat; it creates a new session record. To revise it later, call session_update with the returned id. Claude Code and Codex sessions are summarized automatically; do not call it there.",
+      "In Claude Desktop or a connected editor, call this before a long chat ends to record what was discussed, decided and left open, so Claude Code and later chats can pick it up. Call once per chat; it creates a new session record. To revise it later, call session_update with the returned id. For supported editors, pass parent_session_id only for a subagent of a known Memento session. Claude Code and Codex sessions are captured automatically. Do not call it there.",
     input: saveSessionSummaryInput,
     op: saveSessionSummary,
     writes: true,
@@ -63,7 +63,7 @@ export const sessionTools: ToolDef[] = [
     name: "session_get",
     title: "Read a session",
     description:
-      "Read one session with its summary and the memories saved during it. A session with no summary returns its condensed transcript, 20,000 characters a page (page 1 unless you pass page; a page past the end gives the last page), and a summary is then written in the background, so open it again later. For a session that has a summary, pass include_transcript: true to read the transcript too. Use it when a summary from the briefing or a search is not enough and you need the detail. Claude Desktop chats have no transcript.",
+      "Read one session with its summary and the memories saved during it. A session with no summary returns its condensed transcript, 20,000 characters a page (page 1 unless you pass page; a page past the end gives the last page), and a summary is then written in the background for finished top-level sessions, so open it again later. For a session that has a summary, pass include_transcript: true to read the transcript too. Use it when a summary from the briefing or a search is not enough and you need the detail. Claude Desktop chats have no transcript.",
     input: getSessionInput,
     op: getSession,
     // Opening an unsummarized session queues its summary, so the worker is kicked after.

@@ -1,0 +1,444 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: separate tree, article, toolbar and modal surfaces */
+.workspace,
+.body,
+.tree,
+.article {
+  min-width: 0;
+  min-height: 0;
+}
+.workspace,
+.body {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+  container-type: inline-size;
+}
+.workspace {
+  container-name: workspace;
+  color: var(--body);
+  font: 13px / 1.5 var(--font-sans);
+}
+.body {
+  flex-direction: column;
+}
+.tree {
+  width: clamp(174px, 20cqi, 248px);
+  padding: 12px 8px;
+  overflow: auto;
+  scrollbar-width: thin;
+  border-right: 1px solid var(--subtle-line);
+}
+.tree header,
+.toolbar,
+.branch,
+.dialog footer,
+.digest header,
+.add {
+  display: flex;
+  align-items: center;
+}
+.tree header {
+  justify-content: space-between;
+  padding: 0 6px 6px 10px;
+  color: var(--tertiary);
+  font-weight: 500;
+  font-size: 12px;
+}
+.tree button,
+.link,
+.path button,
+.add,
+.source,
+.attention,
+.back {
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-row);
+  font: inherit;
+  text-align: left;
+  color: var(--text-secondary);
+}
+.tree button {
+  display: flex;
+  align-items: center;
+  min-height: 29px;
+  gap: 6px;
+  flex: 1;
+  padding: 3px 8px;
+  min-width: 0;
+}
+.tree header button,
+.disclose,
+.spacer {
+  flex: none;
+  justify-content: center;
+  width: 22px;
+  padding: 2px;
+}
+.tree header button,
+.tree .disclose {
+  flex: none;
+  padding: 2px;
+}
+.tree button span,
+.path > * {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tree > button {
+  width: 100%;
+  margin-block: 4px;
+}
+.tree small {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--tertiary);
+}
+.tree svg,
+.add svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.tree .disclose[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.branch {
+  border-radius: var(--radius-row);
+}
+.branch button:not(.disclose) {
+  padding-left: 0;
+}
+.tree > button:hover,
+.tree header button:hover,
+.branch:hover,
+.link:hover,
+.path button:hover,
+.source:hover,
+.add:hover,
+.back:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+.tree > button[aria-current],
+.branch[data-picked] {
+  background: var(--selected);
+  box-shadow: inset 0 0 0 var(--line-width) var(--selected-ring);
+}
+.tree button[aria-current] {
+  color: var(--text);
+  font-weight: 500;
+}
+.toolbar {
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 14px 0;
+}
+.path {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+}
+.path button {
+  color: var(--tertiary);
+  padding: 3px;
+}
+.back {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 8px 4px 4px;
+}
+.back svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.back span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.view {
+  flex: 1 0 auto;
+  color: var(--text);
+  font-weight: 500;
+}
+.compact {
+  display: none;
+  min-width: 0;
+  flex: 1;
+  background: var(--sheet);
+  color: var(--text);
+  font: inherit;
+  border: 0;
+}
+.add,
+.link,
+.attention {
+  padding: 4px 7px;
+  gap: 4px;
+  font-size: 12px;
+}
+.warning,
+.attention {
+  color: var(--warn);
+}
+.attention {
+  padding-inline: 0;
+  margin-top: 8px;
+}
+.article {
+  overflow: auto;
+  flex: 1;
+  padding: clamp(18px, 4cqi, 40px) max(16px, calc((100% - 760px) / 2)) 64px;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  font-size: 14px;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+.article h2,
+.dialog h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.article h3,
+.digest h3 {
+  font-weight: 600;
+  margin: 0 0 8px;
+  color: var(--text);
+  font-size: 14px;
+}
+.article section {
+  margin: 24px 0;
+}
+.article p,
+.dialog p,
+.digest p {
+  margin: 4px 0;
+}
+.article section > p,
+.dialog p,
+.digest small,
+.item > span,
+.dialog small {
+  color: var(--tertiary);
+  font-size: 12.5px;
+}
+.source {
+  padding: 2px 0;
+  max-width: 100%;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.source small,
+.link small {
+  font-size: 11px;
+  color: var(--tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.source:hover,
+.link:hover,
+.attention:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.item {
+  font-size: 13px;
+  border-bottom: 1px solid var(--subtle-line);
+  padding: 10px 0;
+}
+.warning {
+  font-size: 12px;
+}
+.article .link,
+.digest .link {
+  color: var(--accent);
+  margin-left: -6px;
+}
+.article .item .link {
+  margin-left: 4px;
+}
+.article .link:disabled {
+  color: var(--muted);
+  text-decoration: none;
+}
+.article footer,
+.dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.digest {
+  padding: 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  margin: 8px 0 14px;
+}
+.digest header {
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.digest h3 {
+  margin: 0;
+  font-size: 13px;
+}
+.digest .source,
+.support {
+  font-size: 12px;
+  color: var(--tertiary);
+}
+.digest .source {
+  margin-bottom: 10px;
+}
+.support .source {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.digest p {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 2px 0 0;
+}
+.dialog {
+  width: min(440px, 92vw);
+  max-height: 90vh;
+  padding: 20px;
+  overflow: auto;
+  background: var(--popover);
+  color: var(--body);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-card);
+  font: 13px / 1.45 var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.dialog::backdrop {
+  background: var(--veil-strong);
+}
+.dialog form,
+.dialog label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+.dialog form {
+  gap: 14px;
+}
+.dialog h2 {
+  font-size: 16px;
+}
+.dialog select {
+  min-width: 0;
+}
+.dialog footer small {
+  margin-right: auto;
+}
+.choices {
+  max-height: 32vh;
+  overflow: auto;
+}
+.choices label {
+  display: flex;
+  align-items: center;
+  padding: 5px 4px;
+  border-radius: var(--radius-row);
+}
+.choices label:hover {
+  background: var(--raised);
+}
+.choices small {
+  display: block;
+}
+@container workspace (max-width: 760px) {
+  .tree,
+  .path {
+    display: none;
+  }
+  .compact:not([hidden]) {
+    display: block;
+  }
+}
+@container (max-width: 450px) {
+  .add span {
+    display: none;
+  }
+  .toolbar {
+    padding-inline: 6px;
+  }
+}
+@container (max-width: 380px) {
+  .article h2 {
+    font-size: 16px;
+  }
+  .article {
+    padding: 12px;
+  }
+}
+@media (forced-colors: active) {
+  .tree > button[aria-current],
+  .branch[data-picked],
+  .workspace button[aria-current] {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+}
+
+.paging {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-block: 12px;
+}
+.paging input {
+  flex: 1;
+  min-width: 120px;
+}
+.proposal {
+  border-bottom: 1px solid var(--subtle-line);
+  padding-block: 6px;
+  font-size: 13px;
+}
+.proposal summary {
+  cursor: pointer;
+  color: var(--text);
+  padding: 4px 0;
+}
+.proposal summary:hover {
+  color: var(--accent);
+}
+.proposal small,
+.scan,
+.proposal p {
+  color: var(--tertiary);
+  font-size: 12px;
+}
+.scan strong {
+  color: var(--warn);
+}
+.dialog .paging {
+  margin: 0;
+}
+
+.filed {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--subtle-line);
+  font-size: 12px;
+}
+.filed button {
+  color: var(--accent);
+}

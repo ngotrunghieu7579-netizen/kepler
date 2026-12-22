@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { codexEntryToClaude, codexMetaOf, isCodexRollout } from "./codex.js";
+import { type CodexSessionMeta, codexEntryToClaude, codexMetaOf, isCodexRollout } from "./codex.js";
 
 /**
  * A defensive reader for Claude Code's session transcripts (`<sessionId>.jsonl`).
@@ -25,6 +25,7 @@ export interface TranscriptMeta {
 }
 
 export interface Scan {
+  codex?: CodexSessionMeta;
   entries: Entry[];
   /** Non-blank lines that were not a JSON object. */
   brokenLines: number;
@@ -94,7 +95,9 @@ export function scanEntries(buf: Buffer, fromByte = 0): Scan {
   const scan = scanLines(buf, fromByte);
   if (!isCodexRollout(buf)) return scan;
   // The session's folder is on the first line; from the start, every entry carries it.
-  const cwd = fromByte === 0 && scan.entries[0] ? codexMetaOf(scan.entries[0])?.cwd : undefined;
+  const codex = fromByte === 0 && scan.entries[0] ? codexMetaOf(scan.entries[0]) : undefined;
+  const cwd = codex?.cwd;
+  if (codex) scan.codex = codex;
   const entries: Entry[] = [];
   for (const e of scan.entries) {
     const mapped = codexEntryToClaude(e, cwd);

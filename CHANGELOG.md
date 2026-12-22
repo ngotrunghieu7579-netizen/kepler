@@ -8,6 +8,15 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ## Unreleased
 
+### New
+
+- **Project knowledge.** Start blank, edit a developer blueprint or review a proposal from your own agent. Organize nested sections and follow a local summary back to the exact memory versions that support it. Review emerging subjects, disputed claims and the impact of changed evidence. Connected agents can read the same view with `knowledge_get`.
+- **Safer workspace updates.** Checkout comparisons preserve spaces in folder names. When another client changes the project, refresh the organization dialog in place and review your selections before saving.
+- **Subject summaries and evidence review.** Focus a digest on a phrase across filed and unfiled memories, compare conflicting checkout instructions, and confirm suggested links. Review every proposed filing and see which items overlap. Changes to evidence appear before possible text matches, with a warning when a scan is incomplete.
+- **A page for each section.** Knowledge opens as one page to read, without tabs. Numbers after each sentence preview the memory it came from. A dated timeline shows how the section got here. Under Possibly out of date, compare an item with what changed, then choose Still true to clear it. Review, Connections, History and All memories are in the More menu.
+- **Every memory in its workspace.** Open Knowledge, then More → All memories in a project or You & General to search, edit, bulk-organize and restore individual memories. This replaces the global Memories page. Ctrl+K still searches across projects.
+- **Subagents under their session.** Expand a session to read the subagents it started, including work delegated between Codex and Claude Code.
+
 ### Changed
 
 - **Claude is one agent.** Claude Code and Claude Desktop now show as Claude in Settings, session and memory lists, filters, charts, Skills and "Saved by" lines. In Connected agents, each Claude app keeps its own row under Claude, so you still connect, restart or disconnect each one separately. Claude counts as connected when either app is. Your saved memories and sessions are unchanged.

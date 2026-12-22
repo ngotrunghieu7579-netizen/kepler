@@ -187,7 +187,7 @@ async function expectAgentLogos(page: import("@playwright/test").Page) {
   ).toBeVisible();
   await Promise.all([
     expect(marks).toHaveCount(3, { timeout: 1800 }),
-    ...["Codex", "Claude Code", "Shared folder"].map((agent) =>
+    ...["Codex", "Claude", "Shared folder"].map((agent) =>
       expect(
         page
           .getByRole("article", { name: "Skill" })

@@ -49,7 +49,16 @@ const moment = new Intl.DateTimeFormat(undefined, {
   minute: "2-digit",
 });
 
-export const formatDay = (iso: string) => day.format(new Date(iso));
+const dayAndYear = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
+/** A day, with its year when that is not this one. */
+export function formatDay(iso: string) {
+  const at = new Date(iso);
+  return (at.getFullYear() === new Date().getFullYear() ? day : dayAndYear).format(at);
+}
 export const formatMoment = (iso: string) => moment.format(new Date(iso));
 
 export const quoted = (title: string) => `“${title}”`;

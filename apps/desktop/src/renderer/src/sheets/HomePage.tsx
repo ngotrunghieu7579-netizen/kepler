@@ -30,6 +30,7 @@ import styles from "./HomePage.module.css";
 import { relativeTime, useWorkSummary } from "./handoffs/api";
 import { Status } from "./handoffs/Marks";
 import { AgentGlyph } from "./sessions/AgentGlyph";
+import { families } from "./sessions/families";
 
 const DAY = 86_400_000;
 const DAYS = 7;
@@ -396,44 +397,46 @@ export function HomePage() {
               </button>
             </div>
             <ul className={styles.sessions} hidden={sessionsClosed}>
-              {sessions.slice(0, LATEST).map((s) => {
-                const project = s.projectId ? names.get(s.projectId) : undefined;
-                return (
-                  <li key={s.id}>
-                    <button
-                      type="button"
-                      className={styles.session}
-                      onClick={() =>
-                        dispatch({ type: "openSheet", sheet: "sessions", target: s.id })
-                      }
-                    >
-                      {AGENT_INFO[s.client] && <AgentGlyph client={s.client} />}
-                      <span className={styles.sessionTitle}>
-                        {s.title || "Untitled session"}
-                        {!hideDetails && s.gist && (
-                          <span className={styles.gist}>
-                            <ChevronIcon />
-                            {s.gist}
-                          </span>
-                        )}
-                      </span>
-                      <span className={styles.sessionProject}>
-                        {project ? (
-                          <>
-                            <ProjectIcon project={project} size="sm" />
-                            <span>{project.name}</span>
-                          </>
-                        ) : (
-                          "General"
-                        )}
-                      </span>
-                      <time className={styles.when} dateTime={s.startedAt}>
-                        {relativeTime(s.startedAt, now)}
-                      </time>
-                    </button>
-                  </li>
-                );
-              })}
+              {families(sessions)
+                .slice(0, LATEST)
+                .map(({ session: s }) => {
+                  const project = s.projectId ? names.get(s.projectId) : undefined;
+                  return (
+                    <li key={s.id}>
+                      <button
+                        type="button"
+                        className={styles.session}
+                        onClick={() =>
+                          dispatch({ type: "openSheet", sheet: "sessions", target: s.id })
+                        }
+                      >
+                        {AGENT_INFO[s.client] && <AgentGlyph client={s.client} />}
+                        <span className={styles.sessionTitle}>
+                          {s.title || "Untitled session"}
+                          {!hideDetails && s.gist && (
+                            <span className={styles.gist}>
+                              <ChevronIcon />
+                              {s.gist}
+                            </span>
+                          )}
+                        </span>
+                        <span className={styles.sessionProject}>
+                          {project ? (
+                            <>
+                              <ProjectIcon project={project} size="sm" />
+                              <span>{project.name}</span>
+                            </>
+                          ) : (
+                            "General"
+                          )}
+                        </span>
+                        <time className={styles.when} dateTime={s.startedAt}>
+                          {relativeTime(s.startedAt, now)}
+                        </time>
+                      </button>
+                    </li>
+                  );
+                })}
             </ul>
           </section>
         )}

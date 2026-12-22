@@ -1,0 +1,234 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: each part of the page is its own surface */
+.header h2 {
+  width: fit-content;
+  font-size: 22px;
+  line-height: 1.25;
+}
+.header p {
+  margin: 5px 0 0;
+  color: var(--tertiary);
+  font-size: 12.5px;
+}
+/* The label lines up with the text above it, not the button's edge. */
+.header ~ button,
+.header ~ section > button {
+  margin-left: -12px;
+}
+p.lead {
+  max-width: 64ch;
+  margin: 18px 0 0;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.62;
+  text-wrap: pretty;
+}
+.ask {
+  margin-top: 20px;
+  padding: 14px 16px 10px;
+  border-radius: var(--radius-card);
+  background: var(--group);
+}
+.ask strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.ask strong::before {
+  content: "";
+  box-sizing: border-box;
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border: 2px solid var(--warn);
+  border-radius: 50%;
+  vertical-align: -0.5px;
+}
+.ask p {
+  max-width: 64ch;
+}
+.ask > button {
+  margin-left: -12px;
+}
+.facts,
+.rows,
+.checks,
+.timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.facts li {
+  padding: 7px 0;
+  border-top: 1px solid var(--subtle-line);
+}
+.facts li:first-child {
+  border-top: 0;
+}
+.facts li > small,
+.timeline div > small,
+.partial {
+  color: var(--tertiary);
+  font-size: 12px;
+}
+/* One date column for the whole list: a date in another year is wider. */
+.timeline {
+  display: grid;
+  grid-template-columns: minmax(52px, max-content) 7px minmax(0, 1fr);
+  gap: 0 12px;
+}
+.timeline li {
+  position: relative;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  padding-bottom: 12px;
+  color: var(--text);
+}
+.timeline time {
+  grid-column: 1;
+  grid-row: 1;
+  color: var(--tertiary);
+  font: 400 11px / 22px var(--font-mono);
+}
+.timeline li::before {
+  content: "";
+  grid-column: 2;
+  grid-row: 1;
+  width: 7px;
+  height: 7px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: var(--text);
+}
+.timeline li > div {
+  grid-column: 3;
+  grid-row: 1;
+}
+.timeline li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  grid-column: 2;
+  grid-row: 1;
+  left: 3px;
+  top: 19px;
+  bottom: -17px;
+  width: 1px;
+  background: var(--hairline);
+}
+.timeline li[data-replaced] {
+  color: var(--text-secondary);
+}
+.timeline li[data-replaced]::before {
+  background: var(--line-strong);
+}
+.checks li + li {
+  border-top: 1px solid var(--subtle-line);
+}
+.check {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 8px 0;
+}
+.check > :first-child {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.beside {
+  flex: 1 0 100%;
+}
+.check p {
+  margin: 0;
+}
+.check small,
+.compare small {
+  color: var(--tertiary);
+  font-size: 12px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px 20px;
+  margin-bottom: 12px;
+  padding: 12px 14px 8px;
+  border-radius: var(--radius-card);
+  background: var(--group);
+  font-size: 13px;
+}
+.compare p {
+  margin: 2px 0 0;
+}
+.compare .actions {
+  grid-column: 1 / -1;
+  margin-left: -12px;
+}
+.rows button {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: calc(100% + 16px);
+  margin-inline: -8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+.rows button:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+.rows span {
+  flex: 1;
+  min-width: 0;
+}
+.rows small {
+  flex: none;
+  color: var(--tertiary);
+  font-size: 12px;
+}
+.rows i {
+  flex: none;
+  width: 18px;
+  color: var(--tertiary);
+  font: 400 11px / 20px var(--font-mono);
+}
+.sources {
+  margin-top: 28px;
+  padding-top: 10px;
+  border-top: 1px solid var(--subtle-line);
+}
+.sources summary {
+  width: fit-content;
+  padding: 4px 0;
+  color: var(--text-secondary);
+}
+.sources summary:hover {
+  color: var(--text);
+}
+.sources > button {
+  margin-left: -12px;
+}
+.partial {
+  margin-left: 6px;
+}
+@media (forced-colors: active) {
+  .ask,
+  .compare {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+  .timeline li::before {
+    background: CanvasText;
+  }
+}

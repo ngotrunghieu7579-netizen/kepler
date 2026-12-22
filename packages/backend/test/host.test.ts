@@ -23,7 +23,9 @@ import type {
 import { enqueue, hasRunnableJobs } from "../src/jobs/queue.js";
 import { markClaudeNotReady } from "../src/jobs/state.js";
 import { ignorePath } from "../src/ops/folders.js";
-import { forgetMemory, saveMemory } from "../src/ops/memory.js";
+import { knowledge } from "../src/ops/knowledge.js";
+import { linkMemories } from "../src/ops/links.js";
+import { forgetMemory, saveMemory, updateMemory } from "../src/ops/memory.js";
 import { createProject } from "../src/ops/projects.js";
 import { saveSessionSummary } from "../src/ops/sessions.js";
 import { listBackups } from "../src/ops-app-only/backup.js";
@@ -358,6 +360,19 @@ describe("host API: every screen's calls", () => {
     scanNow: () => ({}),
     outboundLog: () => ({ limit: 5 }),
     listTopics: () => ({ suggest: true }),
+    knowledge: () => ({}),
+    confirmImpact: (f) => {
+      // Alpha depends on Beta, whose answer then changed.
+      linkMemories(f.store, "user", { from: f.a.id, to: f.b.id, kind: "depends_on" });
+      updateMemory(f.store, "user", {
+        id: f.b.id,
+        body: "Beta changed",
+        change: "evolution",
+        reason: "New answer",
+      });
+      const edge = knowledge(f.store, "user", { limit: 100 }).impacts.items.find((e) => e.confirm);
+      return { ...edge, project: undefined };
+    },
     editTopic: () => ({ action: "new", name: "Storage" }),
     spaceScene: () => ({}),
     memoryNeighbours: (f) => ({ id: f.a.id }),

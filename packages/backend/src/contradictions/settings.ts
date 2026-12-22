@@ -39,7 +39,11 @@ export function configureDetector(store: Store, model: ModelChoice) {
     db.exec(
       "delete from meta where key='conflict_error'; delete from job where kind='check_conflicts' and status='queued'",
     );
-    if (prior !== model) db.exec("delete from conflict_review where state='possible'");
+    if (prior !== model) {
+      db.exec(
+        "delete from conflict_review where state='possible' and model!='checkout'; insert into change_log(tbl,row_id,op) values ('memory','*','update')",
+      );
+    }
     if (model !== "off") {
       // One durable, low priority unit per memory. One statement rather than an enqueue scan per row.
       const now = new Date().toISOString();

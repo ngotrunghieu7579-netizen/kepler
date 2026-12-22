@@ -1,5 +1,5 @@
 // The MCP server: Claude Code and Claude Desktop reach Kepler through these tools.
-// Every tool calls a function from ops/, the same one the app calls (blueprint §2.1).
+// Every tool calls a function from ops/, the same one the app calls (blueprint `2.1).
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { DESKTOP_GUIDANCE, SAVE_GUIDANCE } from "../briefing/guidance.js";
 import type { Store } from "../db/open.js";
@@ -9,6 +9,7 @@ import { resolverFor, type SessionResolver } from "../provenance/resolver.js";
 import { type Caller, CONNECT_CLIENTS } from "../types.js";
 import { docTools } from "./tools/docs.js";
 import { HANDOFF_GUIDANCE, handoffTools } from "./tools/handoffs.js";
+import { knowledgeTool } from "./tools/knowledge.js";
 import { linkTools } from "./tools/links.js";
 import { memoryTools } from "./tools/memory.js";
 import { projectTools } from "./tools/projects.js";
@@ -20,7 +21,7 @@ import { registerTools, type ToolDef } from "./tools.js";
 
 type Env = Record<string, string | undefined>;
 
-/** Client names as sent at connect, measured 2026-12-03 (blueprint §2.1). Unknown names, such as Desktop agent mode's `local-agent-mode-kepler`, fall through to claude-desktop. */
+/** Client names as sent at connect, measured 2026-12-03 (blueprint `2.1). Unknown names, such as Desktop agent mode's `local-agent-mode-kepler`, fall through to claude-desktop. */
 const KNOWN_CLIENTS: Record<string, Caller> = {
   "claude-code": "claude-code",
   "claude-ai": "claude-desktop",
@@ -58,6 +59,7 @@ const sharedTools: ToolDef[] = [
   ...memoryTools,
   ...linkTools,
   ...topicTools,
+  knowledgeTool,
   ...projectTools,
   ...sessionTools,
   ...docTools,
@@ -137,7 +139,18 @@ export function createMcpServer({
   };
   const scope = () => {
     resolver ??= resolverFor(server.server.getClientVersion()?.name, env, store.dataDir);
-    return { automaticSession: resolver.resolve(), localAccess: localAccess ?? grantedLocal() };
+    return {
+      automaticSession: resolver.resolve(),
+      localAccess: localAccess ?? grantedLocal(),
+      handoffAccess: (id: string | null) => {
+        try {
+          const access = accessFor(store.dataDir, env);
+          return access.all || (id === null ? access.general : access.projects.includes(id));
+        } catch {
+          return false;
+        }
+      },
+    };
   };
 
   registerTools(

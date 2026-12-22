@@ -38,7 +38,7 @@ Kept out of Claude's reach, on purpose *(Proposed)*:
 | 4 | Galaxy, topic organization, links, focus and zoom. |
 | 5 | Project documents in the app: folder tree, editor, re-index on outside edits. |
 
-Memento opens on All projects. The earlier milestones above describe the original implementation.
+Memento opens on All projects. See [Project knowledge](project-knowledge.md) for workspace navigation and agent access.
 
 ---
 
@@ -53,12 +53,13 @@ All tools land in milestone 1. The list is long because of the main rule; **Buil
 | Tool | What it does | Status |
 |---|---|---|
 | `memory_briefing(project?, path?)` | Returns the briefing (§2.1). Claude Desktop and Codex are told to call it at the start of a chat. With `path` (the folder Codex works in) it finds the project as Claude Code's start hook does: the linked folder, nothing for an ignored one, else a guess the user confirms. | Proposed, done (`path`: 2026-12-08) |
-| `memory_search(query, project?, kinds?, include_archived?, include_superseded?, limit?)` | Search across memories, session summaries and documents (§4). Returns snippets and ids. Memories replaced through a `supersedes` link are left out unless `include_superseded`; a replaced one that is shown carries `replacedBy` ([superseded memories](superseded-memories.md)). A hit in an unresolved `conflicts_with` conflict carries `conflictsWith` with the other memory's title and first line ([conflicting memories](conflicting-memories.md)). | Proposed, done (`include_superseded`: 2026-12-12) |
+| `knowledge_get(project?, section?, offset?, limit?)` | Section tree, cited statements, related sections, records, revision history, review signals and suggestions. | Built |
+| `memory_search(query, project?, section?, kinds?, include_archived?, include_superseded?, limit?)` | Search across memories, session summaries and documents (§4). Returns snippets and ids. Memories replaced through a `supersedes` link are left out unless `include_superseded`; a replaced one that is shown carries `replacedBy` ([superseded memories](superseded-memories.md)). A hit in an unresolved `conflicts_with` conflict carries `conflictsWith` with the other memory's title and first line ([conflicting memories](conflicting-memories.md)). | Proposed, done (`include_superseded`: 2026-12-12) |
 | `memory_list(project?, general?, kinds?, pinned?, source?, archived?, changed_since?, changed_before?, ids?, sort?, offset?, limit?, include_body?)` | Lists memories page by page without a query (newest change first, created or title), with a total and the next offset. Snippets by default, full bodies on request (50 a page), or several memories by id. Session summaries are left out unless asked for. Answers "list all my memories". | Proposed 2026-12-08, done |
 | `memory_stats()` | Counts what Memento holds: memories by kind and source, pinned, archived and general; sessions by client, unsummarized and unfiled; each project's memories, sessions and documents. | Proposed 2026-12-08, done |
 | `memory_get(id)` | One memory in full: body, kind, project, pinned, source, links, the session it came from. When there is more to trace (evolutions, references, a changed dependency) it adds one `note` line pointing to `memory_trace`; a plain memory answers as before. | Proposed, done (`note`: 2026-12-16) |
 | `memory_trace(id, at_version?, include?)` | How a memory came to be: its evolutions with reasons and the references that arrived with each, the references it rests on with their state when recorded and now, and the sessions behind its versions with their skills, commits, PRs and briefings. `at_version` rebuilds what it said and cited then. | Agreed 2026-12-16, built |
-| `memory_save(title, body, kind, project?, pinned?, links?, topic?, also_topics?, session_id?, references?)` | Saves a memory. Optional `references` attach evidence (memories, documents, sessions, skills, handoffs, files, links, PRs, commits); optional `session_id` names the session when Memento can't tell it itself. Checks for near-duplicates first; if one exists it returns it and suggests `memory_update` instead. `topic` is only a hint: the result's `topic` says where the memory was filed or why it stayed in the asteroid belt (see Topics). `also_topics` names existing topics the memory also belongs to; the result's `also` says which it was listed in (see Secondary topics). | Proposed, done |
+| `memory_save(title, body, kind, project?, pinned?, links?, topic?, section_id?, also_topics?, session_id?, references?)` | Saves a memory. Optional `references` attach evidence (memories, documents, sessions, skills, handoffs, files, links, PRs, commits); optional `session_id` names the session when Memento can't tell it itself. Checks for near-duplicates first; if one exists it returns it and suggests `memory_update` instead. `topic` is only a hint: the result's `topic` says where the memory was filed or why it stayed in the asteroid belt (see Topics). `also_topics` names existing topics the memory also belongs to; the result's `also` says which it was listed in (see Secondary topics). | Proposed, done |
 | `memory_update(id, title?, body?, kind?, project?, pinned?, reason?, change?, session_id?, references?)` | Edits a memory, including pinning it and moving it to another project. The old version goes into its history. `change` says whether this is a revision (better wording, the default) or an evolution (the answer changed; needs a reason). | Proposed, done (`change`, `session_id`, `references`: built 2026-12-16) |
 | `memory_update_many(ids, project?, pinned?, kind?, archived?, reason?)` | The app's bulk actions: one change to up to 200 memories in one transaction, a history version for each. A wrong id changes nothing; a session summary moves only with its session. | Proposed 2026-12-08, done |
 | `memory_review(id, expected, action, reason, keep?, body?)` | Apply the user's explicit decision to a [tracked conflict](conflicting-memories.md). Obtain the review ID and state with `memory_get`. Both revisions and the reason stay in history. | Agreed, done |
@@ -78,7 +79,7 @@ Use `topic_list` to inspect assignments, aliases and suggestions. Use `topic_edi
 3. A memory saved without a vector (every save in the app, which never loads the model, and any save before the model is installed) is marked and judged by the same rule once, when it is embedded, unless it was placed by hand or moved to another project first.
 4. Anything else stays loose in the asteroid belt, fully searchable, with a reason: `no_topics`, `pending`, `no_match`, `ambiguous`, `too_few_members` or `failed`. A placement error never loses the memory.
 
-Saving never creates a topic for an agent. Agents may name topics (`topic_edit new` and `rename`) only when the user allows it in **Settings → Agents → Let agents name topics** (stored as `topics.agentsMayCreate` in `config.json`, off by default; no agent tool can change it). Even then an agent must pass the memories that start a new topic, and the call is refused for a name an existing topic has or had, and when any of those memories clearly belongs to another existing topic. A rename or merge keeps the old name as an alias (migration 0010), and undo restores aliases. Find similar and `topic_list(suggest)` are unchanged.
+Saving never creates a topic for an agent. Agents may create, rename, reparent, merge and remove sections only when the user allows it in **Settings → Agents → Let agents manage topics** (stored as `topics.agentsMayCreate` in `config.json`, off by default; no agent tool can change it). Even then an agent must pass the memories that start a new topic, and the call is refused for a name an existing topic has or had, and when any of those memories clearly belongs to another existing topic. A rename or merge keeps the old name as an alias (migration 0010), and undo restores aliases. Find similar and `topic_list(suggest)` are unchanged.
 
 **Secondary topics** (issue #29, [spec](../specs/2026-12-15-topic-secondary-references-design.md)). A memory has one **home** topic: it is the evidence when Memento files by meaning, and a move changes it. A memory with a home can also be listed in up to 3 **secondary** topics (migration 0012, `topic_ref`), for navigation only: the memory is never copied, and search and `topic_list` return the same memory id under every topic.
 
@@ -99,7 +100,7 @@ Saving never creates a topic for an agent. Agents may name topics (`topic_edit n
 | Tool | What it does | Status |
 |---|---|---|
 | `project_list(include_archived?)` / `project_get(project)` | All projects, or one project's overview: description, color, linked folders, pinned memories, document folder tree. | Proposed, done |
-| `project_create(name, description?, color?)` | Creates a project. Without a color it gets the next free one. From milestone 3, `color` is one of the eight ramps and `surface?` (texture override) is accepted too. | Proposed, done (ramps: milestone 3) |
+| `project_create(name, description?, color?, surface?, brief_with?, blueprint?)` | Creates a project with an optional editable tree of starting sections. A nonempty blueprint requires permission to manage topics. | Proposed, done (ramps: milestone 3) |
 | `project_update(project, name?, description?, color?, surface?)` | Updates the project metadata and appearance settings. | Built |
 | `project_archive(project)` / `project_restore(project)` | Hides a project and its memories from the workspace and briefings, or brings it back. Its folders stop matching while archived. | Agreed, done |
 | `project_link_path(project, path)` | Links a folder on disk to a project. If the folder is linked to another project, the link **moves**; a folder never belongs to two projects. Earlier unfiled sessions from that folder get filed under this project. | Proposed, done |
@@ -318,7 +319,9 @@ Opens the reading panel in edit mode.
 | **Save** | Saves it with source "you". Checks for near-duplicates first and offers to update the existing one instead. | 3, done |
 | **Cancel** | Discards it. | 3, done |
 
-### 6.6 Memories list
+### 6.6 Knowledge → More → All memories
+
+The project or You & General sets the scope. Choose a section to include its descendants, or All knowledge for the entire workspace.
 
 | Control | What it does | Status | M |
 |---|---|---|---|
@@ -337,7 +340,7 @@ Opens the reading panel in edit mode.
 | Control | What it does | Status | M |
 |---|---|---|---|
 | Project list | Select About me or a project to see its details. | Built | 3 |
-| **New project** | Name, description, ramp (surface automatic). | Proposed, done | 3 |
+| **New project** | Name, description, icon, colour and optional editable blueprint. | Proposed, done | 3 |
 | **Show archived** | Archived projects, each with Restore. | Agreed, done | 3 |
 
 ### 7.2 Project page
@@ -348,6 +351,7 @@ Opens the reading panel in edit mode.
 | Ramp | Choose a project color. | Built | 3 |
 | Briefing scope | Which projects a session in this project is briefed on (milestone 2 follow-up). | Proposed, done | 3 |
 | **Linked folders** | The folders on disk linked to the project, each with **Open in Explorer** and **Unlink**. **Link a folder…** opens a folder picker. | Proposed, done | 3 |
+| **Knowledge** | Read a local digest, review sources and organize the project’s hierarchy. | Built | 4 |
 | Pinned memories | What goes into the briefing for this project. Unpin from here. | Proposed, done | 3 |
 | Recent sessions | The last few sessions in the project. | Proposed, done | 3 |
 | **Documents** | The most recently changed documents, and **Open documents**: the folder tree and editor, §7.5. | Proposed, done | 5 |
@@ -495,8 +499,7 @@ A check that nothing is missing. "Claude" means Claude Code or Claude Desktop th
 ### 11.3 Accessibility
 
 - Every control is reachable by keyboard, with a visible focus ring in both modes. *(Proposed: spec §7.4)*
-- Memories provides a keyboard route to individual records. The organizer lists topics and memories independently of their visibility in the scene.
-- When WebGL isn't available, the app opens on the List sheet and says why in Settings. *(Proposed, done)*
+- Knowledge → More → All memories provides a keyboard route to individual memories. All projects and project workspaces work without WebGL.
 - Reduced motion is respected everywhere. *(Agreed)*
 
 ---

@@ -1892,7 +1892,9 @@ describe("letting agents name topics (topic governance)", () => {
   it("is off by default, and the checkbox writes the setting through the app", async () => {
     const user = userEvent.setup();
     renderSection();
-    const box = await within(section()).findByRole("checkbox", { name: "Let agents name topics" });
+    const box = await within(section()).findByRole("checkbox", {
+      name: "Let agents manage topics",
+    });
     expect((box as HTMLInputElement).checked).toBe(false);
     host.handlers.getTopicSettings = () => ({ agentsMayCreate: true });
     await user.click(box);
@@ -1905,6 +1907,6 @@ describe("letting agents name topics (topic governance)", () => {
   it("isn't in first-run setup", async () => {
     renderSection(true);
     await within(screen.getByRole("region")).findByText("1 on this PC");
-    expect(screen.queryByRole("checkbox", { name: "Let agents name topics" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Let agents manage topics" })).toBeNull();
   });
 });

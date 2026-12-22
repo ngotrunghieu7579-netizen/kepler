@@ -8,7 +8,6 @@ import {
   SessionsIcon,
   SettingsIcon,
   SkillsIcon,
-  ViewsIcon,
 } from "../components/icons";
 import { useAppState } from "../state/app-state";
 import styles from "./SheetFrame.module.css";
@@ -43,13 +42,10 @@ export function SheetFrame({
   actions?: ReactNode;
   bare?: boolean;
 }) {
-  const [state, dispatch] = useAppState();
+  const [, dispatch] = useAppState();
   const setWide = useContext(SheetSizeContext);
-  // Without WebGL the List is the base layer: there is nothing to close it to.
-  const closable = state.webgl || state.sheet !== "list";
   const symbols: Record<string, ReactNode> = {
     Handoffs: <HandoffIcon />,
-    Memories: <ViewsIcon />,
     Sessions: <SessionsIcon />,
     Settings: <SettingsIcon />,
     Skills: <SkillsIcon />,
@@ -92,16 +88,14 @@ export function SheetFrame({
             {title}
           </h1>
           {actions && <div className={styles.actions}>{actions}</div>}
-          {closable && (
-            <button
-              type="button"
-              className={controls.icon}
-              aria-label={`Close ${title}`}
-              onClick={() => dispatch({ type: "closeSheet" })}
-            >
-              <ClearIcon />
-            </button>
-          )}
+          <button
+            type="button"
+            className={controls.icon}
+            aria-label={`Close ${title}`}
+            onClick={() => dispatch({ type: "closeSheet" })}
+          >
+            <ClearIcon />
+          </button>
         </header>
       )}
       {children}
