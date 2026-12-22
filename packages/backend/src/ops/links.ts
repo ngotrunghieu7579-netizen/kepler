@@ -274,8 +274,12 @@ export function mergeMemories(
     if (keepMemory.archived)
       throw new KeplerError("invalid", "Cannot merge into an archived memory.");
 
-    if (body !== undefined) {
-      applyMemoryUpdate(db, caller, keep, { body }, reason ?? `merged ${other}`, reviewed);
+    // A live failed approach stays marked through the merge; an archived one no longer applies.
+    const failedWhy =
+      keepMemory.failedWhy || otherMemory.archived ? undefined : otherMemory.failedWhy;
+    if (body !== undefined || failedWhy) {
+      const changes = { body, failedWhy };
+      applyMemoryUpdate(db, caller, keep, changes, reason ?? `merged ${other}`, reviewed);
     }
 
     // Do not transfer a confirmed dispute to a different claim during a reviewed merge.

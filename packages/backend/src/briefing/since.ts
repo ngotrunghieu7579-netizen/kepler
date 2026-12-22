@@ -3,7 +3,7 @@
 import { type BriefedMemory, memoriesIn } from "../db/briefing-record.js";
 import { memoriesSince, summariesSince } from "../db/briefing-rows.js";
 import type { Store } from "../db/open.js";
-import { nameText, safeLine } from "./briefing.js";
+import { memoryLabel, memoryText, nameText, safeLine } from "./briefing.js";
 
 const LIMIT = 8;
 const MAX_TITLE = 160;
@@ -45,7 +45,7 @@ export function buildSinceNote(store: Store, { projectId, since }: SinceOptions)
     out.push("New memories:");
     for (const m of memories.slice(0, LIMIT)) {
       out.push(
-        `- ${nameText(m.title, MAX_TITLE)} (id ${m.id}): ${clip(lines(m.body)[0] ?? "", MAX_LINE)}`,
+        `- ${memoryLabel(m, MAX_TITLE)} (id ${m.id}): ${clip(m.failedWhy ? memoryText(m) : (lines(m.body)[0] ?? ""), MAX_LINE)}`,
       );
     }
     if (memories.length > LIMIT) out.push(MORE_LINE);

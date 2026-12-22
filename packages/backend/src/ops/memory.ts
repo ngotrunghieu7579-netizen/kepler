@@ -5,8 +5,15 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { checkCheckoutClaims } from "../db/checkout-reviews.js";
 import type { Db } from "../db/connection.js";
+import { failedApproaches, isLiveDecision } from "../db/failures.js";
 import { oneLine } from "../db/fold.js";
-import { getMemory, listVersions, recentMemories, writeVersion } from "../db/memory-rows.js";
+import {
+  embeddedText,
+  getMemory,
+  listVersions,
+  recentMemories,
+  writeVersion,
+} from "../db/memory-rows.js";
 import { type Store, writeTx } from "../db/open.js";
 import {
   instruction,
@@ -59,6 +66,44 @@ const BODY_TEXT = "The memory itself, written to make sense later on its own";
 const MEMORY_ID_TEXT = "The memory's id, from a search, list or briefing";
 const SESSION_ID_TEXT =
   "The session this comes from, if your client knows its id; Memento checks it exists. Claude Code sessions are found automatically";
+
+const failedSchema = z.object({
+  why: z
+    .string()
+    .trim()
+    .min(1)
+    .max(2000)
+    .describe("Why it failed, with the exact error text if there was one; search looks here too"),
+  decision: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe(
+      "The id of the live decision this failure led to. Memento links that decision to this memory with supports",
+    ),
+});
+const FAILED_TEXT =
+  "Marks this as a failed approach: something that was tried and ruled out for a reason that should still hold, never a routine error. The title and body say what was tried, with the evidence";
+
+/** Links the decision to the failure it rests on. One direction only, so a caller can't reverse it. */
+function linkDecision(
+  db: Db,
+  caller: Caller,
+  id: string,
+  decision: string | undefined,
+  reason: string | null,
+): void {
+  if (!decision) return;
+  if (decision === id)
+    throw new KeplerError("invalid", "failed.decision can't be the failed approach itself.");
+  if (!isLiveDecision(db, decision))
+    throw new KeplerError(
+      "invalid",
+      `failed.decision must be the id of a live decision memory; ${decision} is not one.`,
+    );
+  insertLink(db, caller, decision, id, "supports", false, { reason, restamp: true });
+}
 
 function assertNotSummaryKind(kind: MemoryKind | undefined): void {
   if (kind === "session_summary") {
@@ -127,6 +172,7 @@ export const saveMemoryInput = z.object({
   force: z.boolean().optional().describe("Save even when a near-duplicate exists"),
   session_id: z.string().trim().min(1).max(200).optional().describe(SESSION_ID_TEXT),
   references: referencesSchema,
+  failed: failedSchema.optional().describe(FAILED_TEXT),
 });
 export type SaveMemoryInput = z.input<typeof saveMemoryInput>;
 
@@ -181,6 +227,7 @@ export interface MemoryRowFields {
   projectId: string | null;
   reason?: string | null;
   sessionId?: string | null;
+  failedWhy?: string | null;
 }
 
 /**
@@ -191,8 +238,8 @@ export function saveMemoryRow(db: Db, caller: Caller, f: MemoryRowFields): Memor
   const id = randomUUID();
   const now = new Date().toISOString();
   db.prepare(
-    `insert into memory (id, title, body, kind, scope, project_id, source, session_id, pinned, created_at, updated_at)
-     values (:id, :title, :body, :kind, :scope, :projectId, :source, :sessionId, :pinned, :now, :now)`,
+    `insert into memory (id, title, body, kind, scope, project_id, source, session_id, pinned, failed_why, created_at, updated_at)
+     values (:id, :title, :body, :kind, :scope, :projectId, :source, :sessionId, :pinned, :failedWhy, :now, :now)`,
   ).run({
     id,
     title: f.title,
@@ -203,6 +250,7 @@ export function saveMemoryRow(db: Db, caller: Caller, f: MemoryRowFields): Memor
     source: caller,
     sessionId: f.sessionId ?? null,
     pinned: f.pinned ? 1 : 0,
+    failedWhy: f.failedWhy ?? null,
     now,
   });
   writeVersion(db, id, caller, f.reason ?? null);
@@ -240,7 +288,7 @@ export async function saveMemory(
   let vector: Float32Array | null = null;
   if (vectorCheck && embedderAvailable(store.dataDir)) {
     try {
-      const text = [input.title, input.body].join("\n"); // as embedMemory builds it
+      const text = embeddedText({ ...input, failedWhy: input.failed?.why });
       vector = (await embed(store.dataDir, [text], "passage"))[0] ?? null;
     } catch {
       vector = null; // no model right now: the title check still runs, topics match by name only
@@ -310,6 +358,7 @@ export async function saveMemory(
           projectId,
           reason: input.reason,
           sessionId: boundSessionId,
+          failedWhy: input.failed?.why,
         });
         // A savepoint: if placement fails, only it is undone and the memory stays saved, loose.
         let topic: TopicPlacement;
@@ -349,6 +398,7 @@ export async function saveMemory(
         for (const link of input.links ?? []) {
           insertLink(store.db, caller, memory.id, link.to, link.kind);
         }
+        linkDecision(store.db, caller, memory.id, input.failed?.decision, input.reason ?? null);
         applyReferences(store.db, caller, memory.id, prepared, input.reason ?? null);
         checkCheckoutClaims(store.db, { ...memory, project_id: projectId });
         return {
@@ -393,11 +443,13 @@ export function getMemoryDetail(store: Store, _caller: Caller, raw: MemoryIdInpu
     : null;
   const reviews = reviewWarnings(store.db, [id]);
   const history = reviewHistory(store.db, id);
+  const failedApproach = failedApproaches(store.db, [id]).get(id);
   return {
     memory,
     project,
     session,
     links: listLinks(store.db, memory.id),
+    ...(failedApproach ? { failedApproach } : {}),
     ...(reviews.length ? { reviews, instruction } : {}),
     ...(history.length ? { reviewHistory: history } : {}),
   };
@@ -430,6 +482,12 @@ export const updateMemoryInput = idInput.extend({
     .describe(
       "revision (the default): better wording, same answer. evolution: the answer itself changed (decision, product or knowledge moved on); needs reason",
     ),
+  failed: failedSchema
+    .nullable()
+    .optional()
+    .describe(
+      `${FAILED_TEXT}. Pass it again to change why or to link a later decision; null removes the mark`,
+    ),
   expected_updated_at: z
     .string()
     .optional()
@@ -447,6 +505,8 @@ export interface MemoryChanges {
   projectId?: string | null;
   pinned?: boolean;
   archived?: boolean;
+  /** undefined = unchanged, null = not a failed approach. */
+  failedWhy?: string | null;
 }
 
 /**
@@ -471,8 +531,12 @@ export function applyMemoryUpdate(
     projectId: changes.projectId === undefined ? current.projectId : changes.projectId,
     pinned: changes.pinned ?? current.pinned,
     archived: changes.archived ?? current.archived,
+    failedWhy: changes.failedWhy === undefined ? (current.failedWhy ?? null) : changes.failedWhy,
   };
-  const textChanged = next.title !== current.title || next.body !== current.body;
+  const textChanged =
+    next.title !== current.title ||
+    next.body !== current.body ||
+    next.failedWhy !== (current.failedWhy ?? null);
   const changed =
     textChanged ||
     next.kind !== current.kind ||
@@ -493,7 +557,7 @@ export function applyMemoryUpdate(
 
   db.prepare(
     `update memory set title = :title, body = :body, kind = :kind, scope = :scope,
-       project_id = :projectId, pinned = :pinned, archived = :archived, updated_at = :now
+       project_id = :projectId, pinned = :pinned, archived = :archived, failed_why = :failedWhy, updated_at = :now
      where id = :id`,
   ).run({
     id,
@@ -504,6 +568,7 @@ export function applyMemoryUpdate(
     projectId: next.projectId,
     pinned: next.pinned ? 1 : 0,
     archived: next.archived ? 1 : 0,
+    failedWhy: next.failedWhy,
     now: new Date().toISOString(),
   });
   writeVersion(db, id, caller, reason, change);
@@ -531,6 +596,12 @@ function assertSummaryStays(current: Memory, changes: MemoryChanges): void {
       `${current.id} is a session summary: move it with its session through session_update.`,
     );
   }
+  if (changes.failedWhy) {
+    throw new KeplerError(
+      "invalid",
+      `${current.id} is a session summary, so it can't be marked as a failed approach. Save the approach as its own memory.`,
+    );
+  }
 }
 
 export function updateMemory(
@@ -538,8 +609,17 @@ export function updateMemory(
   caller: Caller,
   raw: UpdateMemoryInput,
 ): Memory & { warning?: string } {
-  const { id, project, reason, change, expected_updated_at, session_id, references, ...rest } =
-    updateMemoryInput.parse(raw);
+  const {
+    id,
+    project,
+    reason,
+    change,
+    expected_updated_at,
+    session_id,
+    references,
+    failed,
+    ...rest
+  } = updateMemoryInput.parse(raw);
   if (rest.title !== undefined) rest.title = oneLine(rest.title);
   assertNotSummaryKind(rest.kind);
   if (change === "evolution" && !reason) {
@@ -598,7 +678,10 @@ export function updateMemory(
             );
           }
         }
-        const changes: MemoryChanges = { ...rest };
+        const changes: MemoryChanges = {
+          ...rest,
+          failedWhy: failed === undefined ? undefined : (failed?.why ?? null),
+        };
         if (project !== undefined) {
           changes.projectId = project === null ? null : resolveProject(store, project).id;
         }
@@ -623,6 +706,7 @@ export function updateMemory(
           false,
           change,
         );
+        linkDecision(store.db, caller, id, failed?.decision, reason ?? null);
         applyReferences(store.db, caller, id, prepared, reason ?? null);
         return saved;
       }),
@@ -680,8 +764,8 @@ export const restoreVersionInput = idInput.extend({
 export type RestoreMemoryVersionInput = z.input<typeof restoreVersionInput>;
 
 /**
- * Writes a new version carrying an old version's text, kind, project and pin (a session summary's
- * text and pin only). Nothing is lost.
+ * Writes a new version carrying an old version's text, kind, project, pin and failed-approach mark
+ * (a session summary's text and pin only). Nothing is lost.
  */
 export function restoreMemoryVersion(
   store: Store,
@@ -706,6 +790,7 @@ export function restoreMemoryVersion(
         kind: summary ? current.kind : old.kind,
         projectId: summary ? current.projectId : old.projectId,
         pinned: old.pinned,
+        failedWhy: old.failedWhy ?? null,
       },
       reason ?? `restored version ${version}`,
     );
@@ -776,7 +861,7 @@ export function listMemoryRows(
   const rows = store.db
     .prepare(
       `select id, title, (select t.name from topic_member tm join topic t on t.id=tm.topic_id where tm.memory_id=memory.id) as topic, substr(body, 1, 400) as head, kind, project_id, source, session_id,
-              pinned, archived, created_at, updated_at
+              pinned, archived, failed_why, created_at, updated_at
        from memory where ${where.join(" and ")}
        order by updated_at desc, rowid desc limit :limit`,
     )
@@ -791,6 +876,7 @@ export function listMemoryRows(
     session_id: string | null;
     pinned: 0 | 1;
     archived: 0 | 1;
+    failed_why: string | null;
     created_at: string;
     updated_at: string;
   }[];
@@ -805,6 +891,7 @@ export function listMemoryRows(
     sessionId: r.session_id,
     pinned: r.pinned === 1,
     archived: r.archived === 1,
+    ...(r.failed_why ? { failedWhy: r.failed_why } : {}),
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   }));
@@ -963,7 +1050,7 @@ export function browseMemories(
     .prepare(
       `select m.id, m.title, ${input.include_body ? "m.body" : "substr(m.body, 1, 400)"} as body,
               m.kind, m.project_id, p.name as project_name, m.source, m.session_id, m.pinned,
-              m.archived, m.created_at, m.updated_at
+              m.archived, m.failed_why, m.created_at, m.updated_at
        from memory m left join project p on p.id = m.project_id
        where ${filter} order by ${order} limit :limit offset :offset`,
     )
@@ -978,6 +1065,7 @@ export function browseMemories(
     session_id: string | null;
     pinned: 0 | 1;
     archived: 0 | 1;
+    failed_why: string | null;
     created_at: string;
     updated_at: string;
   }[];
@@ -994,6 +1082,7 @@ export function browseMemories(
       sessionId: r.session_id,
       pinned: r.pinned === 1,
       archived: r.archived === 1,
+      ...(r.failed_why ? { failedWhy: r.failed_why } : {}),
       createdAt: r.created_at,
       updatedAt: r.updated_at,
     };

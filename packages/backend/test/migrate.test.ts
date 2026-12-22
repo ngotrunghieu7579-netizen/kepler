@@ -83,10 +83,12 @@ describe("migrations", () => {
         ["memory", "memory_version", "skill", "skill_version"].map((table) =>
           conn
             .prepare(
-              // 0014 adds provenance columns to memory_version; compare only the columns that existed before it.
-              table === "memory_version"
-                ? "select rowid,memory_id,version,title,body,kind,scope,project_id,pinned,archived,changed_by,reason,created_at from memory_version"
-                : `select rowid,* from ${table}`,
+              // 0014 and 0026 add columns to these two; compare only the columns that existed before.
+              table === "memory"
+                ? "select rowid,id,title,body,kind,scope,project_id,source,session_id,pinned,archived,created_at,updated_at from memory"
+                : table === "memory_version"
+                  ? "select rowid,memory_id,version,title,body,kind,scope,project_id,pinned,archived,changed_by,reason,created_at from memory_version"
+                  : `select rowid,* from ${table}`,
             )
             .all(),
         );
@@ -212,7 +214,7 @@ describe("migrations", () => {
         "topic_ref",
       ]),
     );
-    expect(SCHEMA_VERSION).toBe(25);
+    expect(SCHEMA_VERSION).toBe(26);
   });
 
   it("migrates a scaffold (version 1) database and keeps its memories searchable", () => {
@@ -390,6 +392,61 @@ describe("migrations", () => {
     expect(hits("beta")).toBe(0);
     store.close();
   });
+
+  it.each([false, true])(
+    "0026 upgrades a version 25 library, keeps it searchable and may run again (rerun: %s)",
+    (rerun) => {
+      const dir = freshDataDir();
+      const before = openStore({ dataDir: dir });
+      before.db.exec(insertMemory.replace("'T', 'B'", "'Alpha', 'Bravo'"));
+      before.db.exec(`insert into memory_version(memory_id,version,title,body,kind,scope,pinned,archived,changed_by,created_at)
+        values ('m1',1,'Alpha','Bravo','note','general',0,0,'user','2026-12-01')`);
+      if (rerun) before.db.exec("update memory set failed_why = 'Kept reason' where id = 'm1'");
+      // As version 25 left it: no column, and an index over the title and body only.
+      else
+        before.db.exec(`
+          drop trigger memory_fts_insert; drop trigger memory_fts_delete; drop trigger memory_fts_update;
+          drop table memory_fts;
+          alter table memory drop column failed_why;
+          alter table memory_version drop column failed_why;
+          create virtual table memory_fts using fts5 (title, body, content = 'memory',
+            content_rowid = 'rowid', tokenize = 'unicode61 remove_diacritics 2');
+          create trigger memory_fts_insert after insert on memory begin
+            insert into memory_fts (rowid, title, body) values (new.rowid, new.title, new.body);
+          end;
+          create trigger memory_fts_delete after delete on memory begin
+            insert into memory_fts (memory_fts, rowid, title, body) values ('delete', old.rowid, old.title, old.body);
+          end;
+          create trigger memory_fts_update after update on memory begin
+            insert into memory_fts (memory_fts, rowid, title, body) values ('delete', old.rowid, old.title, old.body);
+            insert into memory_fts (rowid, title, body) values (new.rowid, new.title, new.body);
+          end;
+          insert into memory_fts (memory_fts) values ('rebuild');`);
+      before.close();
+      setUserVersion(dir, 25);
+
+      const store = openStore({ dataDir: dir });
+      const hits = (word: string) =>
+        store.db.prepare("select rowid from memory_fts where memory_fts match ?").all(word).length;
+      expect(store.db.pragma("user_version", { simple: true })).toBe(SCHEMA_VERSION);
+      expect(store.db.prepare("select title, body, failed_why from memory").all()).toEqual([
+        { title: "Alpha", body: "Bravo", failed_why: rerun ? "Kept reason" : null },
+      ]);
+      expect(store.db.prepare("select title, failed_why from memory_version").all()).toEqual([
+        { title: "Alpha", failed_why: null },
+      ]);
+      expect([hits("alpha"), hits("bravo"), hits("kept")]).toEqual([1, 1, rerun ? 1 : 0]);
+      store.db.exec("update memory set failed_why = 'EBUSY' where id = 'm1'");
+      expect([hits("ebusy"), hits("kept"), hits("alpha")]).toEqual([1, 0, 1]);
+      store.db.exec("update memory set failed_why = null where id = 'm1'");
+      expect(hits("ebusy")).toBe(0);
+      // Compares the index with the memory table, column by column.
+      store.db.exec("insert into memory_fts (memory_fts, rank) values ('integrity-check', 1)");
+      store.db.exec("delete from memory where id = 'm1'");
+      expect(hits("alpha")).toBe(0);
+      store.close();
+    },
+  );
 
   it("logs project, session, document, project_path and link changes", () => {
     const store = openStore({ dataDir: freshDataDir() });

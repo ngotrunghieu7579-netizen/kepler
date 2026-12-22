@@ -8,12 +8,13 @@ import { searchMemory, searchMemoryInput } from "../../ops/search.js";
 import { writeSessionSummary, writeSessionSummaryInput } from "../../ops/sessions.js";
 import { defineTool, type ToolDef } from "../tools.js";
 
-/** What the model sees for memory_save: no session (it is bound), no pinning, no forcing past a duplicate. */
+/** What the model sees for memory_save: no session (it is bound), no pinning, no forcing past a duplicate, no failed approaches (issue #60: never recorded automatically). */
 const boundSaveInput = saveMemoryInput.omit({
   pinned: true,
   force: true,
   session_id: true,
   references: true,
+  failed: true,
 });
 
 const summaryInput = writeSessionSummaryInput.omit({ sessionId: true });
@@ -50,11 +51,17 @@ export function summarizerTools(sessionId: string): ToolDef[] {
         "Save one lasting fact about the user, a preference, or a decision with its reason. One idea per call. Do not save passing details, task steps or things only true for this chat. Search first. On a duplicate, compare the claims. Skip identical content. Preserve a conflicting claim under a distinct title and never decide which wins. Kinds: fact, preference, decision, event, note. A decision belongs to the session's project unless you pass project.",
       input: boundSaveInput,
       op: guarded((store, caller, input) =>
-        // Whatever arrives, the summarizer never pins and never forces past a duplicate.
+        // Whatever arrives, the summarizer never pins, never forces past a duplicate and never
+        // marks a failed approach.
         saveMemory(
           store,
           caller,
-          { ...(input as z.input<typeof boundSaveInput>), pinned: false, force: false },
+          {
+            ...(input as z.input<typeof boundSaveInput>),
+            pinned: false,
+            force: false,
+            failed: undefined,
+          },
           { boundSessionId: sessionId },
         ),
       ),

@@ -25,6 +25,7 @@ import m0022 from "./migrations/0022_session_model.sql";
 import m0023 from "./migrations/0023_topic_hierarchy.sql";
 import m0024 from "./migrations/0024_checkout_reviews.sql";
 import m0025 from "./migrations/0025_impact_dismissals.sql";
+import m0026 from "./migrations/0026_failed_approaches.sql";
 
 /** A step is SQL, or code for a step that must look at the schema first. */
 type Migration = string | ((db: Db) => void);
@@ -37,6 +38,17 @@ const PARENT_COLUMN = /^\s*alter table topic add column parent_id[^;]*;/im;
 function topicHierarchy(db: Db) {
   const columns = db.prepare("select name from pragma_table_info('topic')").pluck().all();
   db.exec(columns.includes("parent_id") ? m0023.replace(PARENT_COLUMN, "") : m0023);
+}
+
+/** 0026 adds failed_why to two tables. As in topicHierarchy, a column that is there is skipped. */
+function failedApproaches(db: Db) {
+  let sql = m0026;
+  for (const table of ["memory", "memory_version"]) {
+    const columns = db.prepare("select name from pragma_table_info(?)").pluck().all(table);
+    if (columns.includes("failed_why"))
+      sql = sql.replace(`alter table ${table} add column failed_why text;`, "");
+  }
+  db.exec(sql);
 }
 
 /** Numbered migrations, in order. Index + 1 is the schema version it brings the database to. */
@@ -69,6 +81,7 @@ const MIGRATIONS: readonly Migration[] = [
   topicHierarchy,
   m0024,
   m0025,
+  failedApproaches,
 ];
 
 /** The schema version this code was written for. */

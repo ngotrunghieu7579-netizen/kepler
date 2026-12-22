@@ -43,10 +43,11 @@ interface MemoryVecRow {
   distance: number;
 }
 
-const MEMORY_SELECT = `
+/** `among` narrows the rows KNN looks at, for a filter its overfetch could otherwise miss. */
+const memorySelect = (among = "") => `
   select m.id, m.title, m.body, m.kind, m.project_id, p.name as project_name, s.id as session_id,
          m.pinned, m.updated_at, v.distance
-  from (select rowid, distance from memory_vec where embedding match ? and k = ?) v
+  from (select rowid, distance from memory_vec where embedding match ? and k = ?${among}) v
   join memory m on m.rowid = v.rowid
   left join project p on p.id = m.project_id
   left join session s on s.summary_memory_id = m.id`;
@@ -71,9 +72,16 @@ export function vectorMemories(
   queryVec: Float32Array,
   f: SearchFilter,
   k = CANDIDATES,
+  minSimilarity = MIN_SIMILARITY,
 ): MemoryCandidate[] {
-  const where = [`v.distance <= ${1 - MIN_SIMILARITY}`];
-  const args: (string | number | Buffer)[] = [vec(queryVec), k * OVERFETCH];
+  const where = [`v.distance <= ${1 - minSimilarity}`];
+  const args: (string | number | Buffer | null)[] = [vec(queryVec), k * OVERFETCH];
+  // Failed approaches are few: every closer memory would be ahead of them in the overfetch.
+  const among =
+    f.failedIn === undefined
+      ? ""
+      : " and rowid in (select rowid from memory where failed_why is not null and project_id is ?)";
+  if (f.failedIn !== undefined) args.push(f.failedIn);
   if (!f.includeArchived) {
     where.push("m.archived = 0", "coalesce(p.archived, 0) = 0", "coalesce(s.archived, 0) = 0");
   }
@@ -84,7 +92,7 @@ export function vectorMemories(
     args.push(...f.kinds);
   }
   const rows = db
-    .prepare(`${MEMORY_SELECT} where ${where.join(" and ")} order by v.distance limit ${k}`)
+    .prepare(`${memorySelect(among)} where ${where.join(" and ")} order by v.distance limit ${k}`)
     .all(...args) as MemoryVecRow[];
   return rows.map(toCandidate);
 }

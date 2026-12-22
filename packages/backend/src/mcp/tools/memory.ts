@@ -141,7 +141,7 @@ export const memoryTools: ToolDef[] = [
     name: "memory_forget",
     title: "Archive a memory",
     description:
-      "Archive a memory the user says is wrong, obsolete or should be forgotten. It leaves searches and briefings but can be restored; permanent deletion is only possible in the app.",
+      "Archive a memory the user says is wrong, obsolete or should be forgotten, or a failed approach whose reason no longer applies, for example after an upgrade fixed it: pass that as the reason. It leaves searches and briefings but can be restored; permanent deletion is only possible in the app.",
     input: forgetInput,
     op: forgetMemory,
     writes: true,

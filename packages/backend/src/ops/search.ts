@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { liveConflicts } from "../db/conflicts.js";
 import { dependencyChanged } from "../db/dependencies.js";
+import { failedApproaches } from "../db/failures.js";
 import type { Store } from "../db/open.js";
 import { instruction, reviewWarnings } from "../db/reviews.js";
 import { liveReplacers } from "../db/supersedes.js";
@@ -159,6 +160,7 @@ export async function searchMemory(
   const pending = reviewWarnings(store.db, shown);
   const disputed = new Set(pending.flatMap((r) => [r.a, r.b]));
   const changed = dependencyChanged(store.db, shown);
+  const failures = failedApproaches(store.db, shown);
   const notified = new Set<string>();
   // Secondary topics (issue #29): a memory hit names its home topic and the others it is in.
   const labels = topicLabels(
@@ -173,6 +175,8 @@ export async function searchMemory(
     }
     if (h.type === "document") continue;
     const memoryId = memoryIdOf.get(h.id) ?? h.id;
+    const failure = failures.get(memoryId);
+    if (failure) h.failedApproach = failure;
     if (disputed.has(memoryId)) Object.assign(h, { disputed: true });
     if (changed.has(memoryId)) Object.assign(h, { dependencyChanged: true });
     const reviews = pending
