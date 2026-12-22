@@ -37,7 +37,7 @@ export type OpenReview = {
   created: string;
 };
 export const instruction =
-  "Read disputed claims with memory_get. Show both claims to the user before relying on either. Ask what to do. Only use memory_review with their explicit decision and reason.";
+  "Read disputed claims with memory_get. Show both claims to the user before relying on either. Ask what to do, and keep going with work that doesn't depend on the answer. Only use memory_review with their explicit decision and reason.";
 export function reviewWarnings(db: Db, ids: string[]) {
   if (!ids.length) return [];
   const marks = ids.map(() => "?").join(",");
