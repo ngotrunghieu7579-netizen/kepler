@@ -107,6 +107,19 @@ test("Home answers a question, archives with Undo and fits every size", async ()
       await expect(home.getByRole("heading", { name: "How do summaries run?" })).toBeVisible();
       await shot("dark");
 
+      // A note named in the opening lines works from the keyboard, with a ring to see.
+      const named = home
+        .getByText(/^Memento learned/)
+        .getByRole("button")
+        .first();
+      await page.keyboard.press("Tab");
+      await named.focus();
+      expect(await named.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
+      await shot("focus");
+      await page.keyboard.press("Enter");
+      await expect(home.getByText(/Saved by/)).toBeVisible();
+      await home.getByRole("button", { expanded: true }).click();
+
       // The question: the other note is archived, and Undo brings it back.
       await home.getByRole("button", { name: /^Summaries run on the subscription/ }).click();
       await expect(home.getByRole("heading", { name: /^Agents will use/ })).toBeFocused();
@@ -140,6 +153,12 @@ test("Home answers a question, archives with Undo and fits every size", async ()
       await list.getByRole("button", { name: "Undo" }).click();
       await expect(list.getByText("Archived")).toHaveCount(0);
       expect(active(id(title))).toBe(true);
+
+      await page
+        .getByRole("button", { name: "Dismiss" })
+        .first()
+        .click({ timeout: 2000 })
+        .catch(() => {});
 
       // Nothing runs past the side at any width, zoom or theme.
       const fits = async (name: string) => {
@@ -204,18 +223,33 @@ test("the Get started card never hides the end of Home", async () => {
         .getByRole("main", { name: "Home" })
         .getByRole("button", { name: /^Open / })
         .last();
-      await last.hover({ trial: true });
+      const clears = () =>
+        expect
+          .poll(async () => {
+            await last.evaluate((el) => {
+              let box = el.parentElement;
+              while (box && getComputedStyle(box).overflowY !== "auto") box = box.parentElement;
+              if (box) box.scrollTop = box.scrollHeight;
+            });
+            const [a, b] = [await last.boundingBox(), await card.boundingBox()];
+            return !!a && !!b && a.y + a.height <= b.y;
+          })
+          .toBe(true);
+      await clears();
+      const window = await app.browserWindow(page);
       await expect
         .poll(async () => {
-          await last.evaluate((el) => {
-            let box = el.parentElement;
-            while (box && getComputedStyle(box).overflowY !== "auto") box = box.parentElement;
-            if (box) box.scrollTop = box.scrollHeight;
+          await window.evaluate((w) => {
+            w.unmaximize();
+            w.setSize(820, 560);
           });
-          const [a, b] = [await last.boundingBox(), await card.boundingBox()];
-          return !!a && !!b && a.y + a.height <= b.y;
+          return page.evaluate(() => globalThis.innerWidth);
         })
-        .toBe(true);
+        .toBeLessThan(840);
+      await clears();
+      if (SHOTS) await page.screenshot({ path: join(SHOTS, "get-started-small.png") });
+      await card.getByRole("button", { expanded: true }).click();
+      await clears();
     } finally {
       await app.close();
     }
