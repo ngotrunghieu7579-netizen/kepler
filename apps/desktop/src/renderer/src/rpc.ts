@@ -63,7 +63,8 @@ const LONG_CALLS: ReadonlySet<HostMethod> = new Set<HostMethod>([
   "skillSharing",
   "resyncSkills",
   "downloadModel",
-  "selectDetector",
+  "testAi",
+  "summarizeAll",
   "repairConnections",
   "restartClaudeDesktop",
 ]);

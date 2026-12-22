@@ -16,10 +16,23 @@ those headings into coloured tags. A tag with no section here makes no release.
 - **A page for each section.** Knowledge opens as one page to read, without tabs. Numbers after each sentence preview the memory it came from. A dated timeline shows how the section got here. Under Possibly out of date, compare an item with what changed, then choose Still true to clear it. Review, Connections, History and All memories are in the More menu.
 - **Every memory in its workspace.** Open Knowledge, then More → All memories in a project or You & General to search, edit, bulk-organize and restore individual memories. This replaces the global Memories page. Ctrl+K still searches across projects.
 - **Subagents under their session.** Expand a session to read the subagents it started, including work delegated between Codex and Claude Code.
+- **Choose your AI.** **Settings → AI** holds one provider and one model for every AI job: Claude Code on your subscription (the default), or Anthropic, OpenAI or Google with your own API key. Keys are kept only in the operating system's credential store. If a provider fails, the work waits and nothing is sent to another company. A daily limit (200 calls unless you change it) covers conflict checks, sorting and skill checks.
+- **AI conflict and outdated-fact checks.** Turn on **Check for conflicts and sort memories** to have your provider compare saved memories. It is off until you turn it on, because saved memories leave your computer. What it finds is a suggestion that only you can confirm. Until then nothing is marked disputed and agents are not told.
+- **AI sorting.** With the same switch, memories that local sorting left unsorted are filed into your existing sections when the model is sure. **Undo** takes a sort back.
+- **Summarize all.** **Settings → Summaries** shows how many finished sessions have a summary and can queue the rest, whatever their age.
 
 ### Changed
 
 - **Claude is one agent.** Claude Code and Claude Desktop now show as Claude in Settings, session and memory lists, filters, charts, Skills and "Saved by" lines. In Connected agents, each Claude app keeps its own row under Claude, so you still connect, restart or disconnect each one separately. Claude counts as connected when either app is. Your saved memories and sessions are unchanged.
+- **Summaries and skill checks use the model you choose.** The model returns the summary and memories, and Memento saves them itself. It no longer gets Memento's tools.
+
+### Fixed
+
+- **Sessions that were never summarized.** A session whose Codex file was archived before it closed is now closed from Memento's own copy. Only Memento's own AI runs are skipped, not every session inside the data folder. A session with no messages is no longer counted as missing a summary.
+
+### Removed
+
+- **The local conflict-detection model.** It is no longer downloaded or run. In testing it found none of 31 known pairs. Its unconfirmed suggestions are cleared. Confirmed conflicts stay.
 
 ## 0.1.0-beta-2 (2026-12-20)
 

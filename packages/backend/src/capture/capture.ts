@@ -37,6 +37,7 @@ import { type SkillCall, skillCalls } from "../transcripts/skills.js";
 import { toolUseIds } from "../transcripts/tool-calls.js";
 import { captureClaudeChildren } from "./claude-subagents.js";
 import { applyDelegation, readDelegations } from "./delegations.js";
+import { isOwnRun } from "./own-runs.js";
 
 export interface CaptureOptions {
   /** Explicit metadata source for an isolated integration test. */
@@ -57,6 +58,16 @@ const HOUR_MS = 3_600_000;
  * a message (or ran with `--no-session-persistence`): retrying can't find what was never written.
  */
 const NO_TRANSCRIPT_GRACE_MS = 5 * 60_000;
+
+/** An ended session's file is not there yet: worth one more look, but it is no failure. */
+export class TranscriptNotYet extends Error {
+  constructor(
+    sessionId: string,
+    readonly retryAt: Date,
+  ) {
+    super(`Transcript not found for session ${sessionId}.`);
+  }
+}
 
 /** A `.jsonl` path strictly inside Claude's projects folder (the hook's transcript_path is untrusted). */
 function isTranscriptFileIn(projectsDir: string, file: string): boolean {
@@ -184,7 +195,11 @@ function copyTranscript(source: string, dest: string): void {
  */
 export function captureSession(
   store: Store,
-  { sessionId, client }: { sessionId: string; client?: "claude-code" | "codex" },
+  {
+    sessionId,
+    client,
+    lastLook,
+  }: { sessionId: string; client?: "claude-code" | "codex"; lastLook?: boolean },
   options: CaptureOptions = {},
 ): void {
   const { db } = store;
@@ -193,17 +208,21 @@ export function captureSession(
   // 1. Find the transcript.
   const known = db
     .prepare(
-      "select client, source_path, transcript_bytes, last_activity_at, ended_at from session where id = ?",
+      `select client, cwd, source_path, transcript_path, transcript_bytes, last_activity_at, ended_at
+       from session where id = ?`,
     )
     .get(sessionId) as
     | {
         client: string;
+        cwd: string | null;
         source_path: string | null;
+        transcript_path: string | null;
         transcript_bytes: number;
         last_activity_at: string | null;
         ended_at: string | null;
       }
     | undefined;
+  if (isOwnRun(known?.cwd, store.dataDir)) return;
   // Only the dedicated sidechain reader can refresh a synthetic child. A
   // generic capture would overwrite its isolated copy with raw sidechain data.
   if (
@@ -238,42 +257,56 @@ export function captureSession(
         return;
     }
   }
+  const relative = join("transcripts", `${sessionId}.jsonl`);
+  const dest = resolveInsideDataDir(store.dataDir, relative);
+  if (!dest) return;
+  // The source was moved or deleted (Codex archives them): carry on from Memento's own copy.
+  const fromCopy = !source && !!known?.transcript_path && existsSync(dest);
   // A recorded path outside the projects folder, and no transcript of that id inside it: nothing to copy.
-  if (!source && claimed !== null && claimedOk === null) return;
-  if (!source) {
-    // A session that ended a while ago and never had a transcript won't get one: nothing to copy.
-    const endedAt = known?.ended_at ? Date.parse(known.ended_at) : Number.NaN;
-    const now = options.now ?? new Date();
-    if (known?.transcript_bytes === 0 && now.getTime() - endedAt >= NO_TRANSCRIPT_GRACE_MS) return;
+  if (!source && !fromCopy && claimed !== null && claimedOk === null) return;
+  if (!source && !fromCopy) {
+    if (known?.transcript_bytes === 0) {
+      // Never ended and nothing written: nothing to copy yet. The sweep picks the file up if it
+      // appears, and closes the session as empty if it never does.
+      if (!known.ended_at) return;
+      // A session that ended a while ago and never had a transcript won't get one.
+      const retryAt = new Date(Date.parse(known.ended_at) + NO_TRANSCRIPT_GRACE_MS);
+      // The second look is the last, whatever the clock says: a caller's frozen `now` must not loop.
+      if (lastLook || (options.now ?? new Date()) >= retryAt) return;
+      throw new TranscriptNotYet(sessionId, retryAt);
+    }
     throw new Error(`Transcript not found for session ${sessionId}.`);
   }
 
   // 2. Copy it, unless the stored copy is already the same size as the source.
-  const relative = join("transcripts", `${sessionId}.jsonl`);
-  const dest = resolveInsideDataDir(store.dataDir, relative);
-  if (!dest) return;
-  mkdirSync(join(store.dataDir, "transcripts"), { recursive: true });
-  const sourceBytes = statSync(source).size;
-  const copyIsCurrent =
-    known?.transcript_bytes === sourceBytes &&
-    existsSync(dest) &&
-    statSync(dest).size === sourceBytes;
-  if (!copyIsCurrent) copyTranscript(source, dest);
+  let copyIsCurrent = true;
+  if (source) {
+    // A run of Memento's own that no hook recorded: it is not a session.
+    if (!known && isOwnRun(readTranscriptMeta(source).cwd, store.dataDir)) return;
+    mkdirSync(join(store.dataDir, "transcripts"), { recursive: true });
+    const sourceBytes = statSync(source).size;
+    copyIsCurrent =
+      known?.transcript_bytes === sourceBytes &&
+      existsSync(dest) &&
+      statSync(dest).size === sourceBytes;
+    if (!copyIsCurrent) copyTranscript(source, dest);
+  }
 
   const meta = readTranscriptMeta(dest);
-  if (meta.entries === 0) throw new Error(`Transcript has no readable lines: ${basename(source)}`);
+  if (meta.entries === 0)
+    throw new Error(`Transcript has no readable lines: ${basename(source ?? dest)}`);
 
   // Claude Code only (Codex skills are phase 2), and only when the copy changed: the skills used,
   // and the tool calls made, read from Kepler's own copy; subagents' calls live in their own files
   // next to the source. Their own session copies never replace parent attribution.
   // Codex sessions get their commits and PRs only: skills and attribution stay off until Codex
   // shows a deterministic marker (docs/decisions.md, 2026-12-16).
-  const scan = !copyIsCurrent;
+  const scan = source !== null && !copyIsCurrent;
   let parentId: string | undefined;
   let skills: SkillCall[] = [];
   let commits: SessionCommit[] = [];
   let callIds = new Set<string>();
-  if (scan) {
+  if (scan && source) {
     const { entries, codex: thread } = scanEntries(readTranscriptFile(dest));
     if (codex && thread?.id === sessionId) parentId = thread.parentSessionId;
     commits = sessionCommits(entries);
@@ -316,7 +349,7 @@ export function captureSession(
         sessionId,
       );
     if (scan) recordSessionCommits(db, sessionId, commits);
-    if (scan && !codex) {
+    if (scan && source && !codex) {
       recordSessionSkills(db, sessionId, skills);
       corrected = confirmAutomaticSessions(db, sessionId, callIds, (s) =>
         sessionEvidence(store, sourceDir, s),
@@ -422,7 +455,12 @@ export const scanSessionHandler: JobHandler = async (store, payload) => {
 /** The job handler the worker registers. */
 export function captureHandler(options: CaptureOptions = {}): JobHandler {
   return async (store, payload) => {
-    const p = payload as { sessionId?: unknown; client?: unknown; childrenOnly?: unknown } | null;
+    const p = payload as {
+      sessionId?: unknown;
+      client?: unknown;
+      childrenOnly?: unknown;
+      lastLook?: unknown;
+    } | null;
     const sessionId = p?.sessionId;
     if (typeof sessionId !== "string" || sessionId === "") {
       throw new Error("capture_session job has no sessionId.");
@@ -436,11 +474,30 @@ export function captureHandler(options: CaptureOptions = {}): JobHandler {
       );
       return "done";
     }
-    captureSession(
-      store,
-      { sessionId, ...(p?.client === "codex" ? { client: "codex" } : {}) },
-      options,
-    );
+    try {
+      captureSession(
+        store,
+        {
+          sessionId,
+          ...(p?.client === "codex" ? { client: "codex" } : {}),
+          ...(p?.lastLook === true ? { lastLook: true } : {}),
+        },
+        options,
+      );
+    } catch (error) {
+      if (!(error instanceof TranscriptNotYet)) throw error;
+      // A new job for later, not a wait: a wait would hold back every other capture in this drain.
+      writeTx(store, () =>
+        enqueue(
+          store.db,
+          "capture_session",
+          { ...p, lastLook: true },
+          {
+            runAfter: error.retryAt.toISOString(),
+          },
+        ),
+      );
+    }
     return "done";
   };
 }

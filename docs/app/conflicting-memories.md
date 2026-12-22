@@ -10,17 +10,23 @@ Two live memories can disagree: Claude saves "this project uses Postgres" and Co
 
 Memento keeps both and **makes the disagreement visible**. It never decides which one is right: that is the user's call. A `conflicts_with` link joins the two memories. While the conflict is unresolved, Claude is told about it in search and in the briefing, and is told to ask the user instead of picking one.
 
-## Local suggestions
+## AI suggestions
 
-Conflict detection turns on by itself once Memento has installed its models; **Settings → Conflict detection** turns it off or on again. Open the top-bar review widget to inspect possible disagreements. An amber count signals important cases. Confirming a conflict keeps it open and marks it in coral. You can leave it unresolved, keep both for different contexts, dismiss, mark one as replaced or provide combined text for a merge. History shows the ten latest decisions for each memory.
+Turn on **Settings → AI → Check for conflicts and sort memories**. It is off until you do, because saved memories are sent to your AI provider. After you change provider, turn it on again.
 
-Agents should read both memories with `memory_get`, explain the discrepancy and ask the user. Only after an explicit decision may they call `memory_review` with the review id, expected state, action and reason. A merge requires the combined text. A replacement or merge also needs the id to keep. The [design](../specs/2026-12-15-local-contradictions-design.md) explains when a warning appears and how to interpret it.
+Memento finds the closest memories locally, then asks the model whether two are the same, one has replaced the other, or they conflict. Each new or changed memory is compared with up to 28 others, including a few very close ones from other projects. This needs the local search model. Archived, replaced and session summary memories, and memories of archived projects, are not sent.
+
+A finding is a suggestion. It marks nothing disputed, blocks no edit, changes no knowledge page and never reaches an agent. Open the review button in the sidebar to see **Memories to review**, with the point the model named. You can keep one (**Keep newer** is preselected for an outdated fact), **Keep both**, or under **More** confirm it as a conflict, keep both for different contexts, or merge. A reason is optional for an AI suggestion. Confirming keeps the conflict open and tells agents. History shows the ten latest decisions for each memory.
+
+The local detection model used before 2026-12-22 is retired. Its unconfirmed suggestions were cleared and confirmed conflicts stay.
+
+Agents see only confirmed conflicts, recorded links and working folder reviews. They should read both memories with `memory_get`, explain the discrepancy and ask the user. Only after an explicit decision may they call `memory_review` with the review id, expected state, action and reason. A merge requires the combined text. A replacement or merge also needs the id to keep. The [design](../specs/2026-12-22-ai-maintenance-design.md) explains the checks.
 
 ## The link
 
 - `memory_link` with `kind: "conflicts_with"`, or `links` on `memory_save`. It joins **two memories**, not a session or a document.
 - **Symmetric.** The order of the two ids does not matter. It is stored once, the smaller id as `from_id`, so the primary key cannot hold both A→B and B→A. `memory_unlink` removes it whichever memory is named first, with or without `kind`. A memory's links list it as an outgoing link from both ends.
-- The original manual link needs no migration. Tracked suggestions and decision history live in migration 0011. The following table describes manual links. Confirmed reviews use the same link type and require the review action to close.
+- The original manual link needs no migration. Tracked suggestions and decision history live in migrations 0011 and 0026. Migration 0027 clears undecided AI suggestions that called two memories the same without a reason. The following table describes manual links. Confirmed reviews use the same link type and require the review action to close.
 
 ## A conflict is live while
 
@@ -42,7 +48,7 @@ A pinned memory that is replaced stays in search, but the conflict still counts 
 |---|---|
 | `memory_search` and the app's search | Each hit in a live conflict carries `conflictsWith: [{ id, title, snippet }]` (title and first line of the other memory), **whether or not the other memory matched the query**. Keyword, CJK and meaning search alike, because it is set once after ranking. Hits are not added, so `limit`, ranking and the project filter stay as they were. |
 | Briefing | A "Conflicts" section, at most three pairs, newest first, each as `title (id): first line` then `disagrees with …`, under a note telling Claude not to pick one and to ask the user which is right. It lists pairs where at least one memory is general or in the briefed project. More than three: one line saying more exist. Search marks them with `conflictsWith`, but cannot list them all. |
-| Tool descriptions and the summarizer prompt | `memory_link`, `memory_search`, the save `links` field, the summarizer's `memory_link` and its prompt say what to do: if you cannot tell which fact is right, link `conflicts_with`, tell the user and never pick silently. Claude Desktop does not see the MCP `instructions` field, so the rule has to live in these and in the briefing. |
+| Tool descriptions | `memory_link`, `memory_search` and the save `links` field say what to do: if you cannot tell which fact is right, link `conflicts_with`, tell the user and never pick silently. Claude Desktop does not see the MCP `instructions` field, so the rule has to live in these and in the briefing. |
 | Reading panel | The link shows as "Conflicts with". |
 
 ## Alternatives rejected
@@ -52,4 +58,4 @@ A pinned memory that is replaced stays in search, but the conflict still counts 
 - **Hide or demote one side.** Memento cannot know which side is right.
 - **A conflict stays until someone deletes the link, even after `supersedes`.** Resolving would then take two steps and leave a stale link behind.
 
-The since-note still omits conflict reports. Search returns only matching hits. Use the widget to step through open detection reviews.
+The since-note still omits conflict reports. Search returns only matching hits. Use the review window to step through open reviews.

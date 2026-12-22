@@ -150,7 +150,7 @@ const DUPLICATE_HINT =
 
 /** Summarizer mode has neither memory_update nor force, so it gets advice it can follow. */
 const BOUND_HINT =
-  "Compare the claims. Skip a true duplicate or use memory_link for context. Save a different claim with a distinct title.";
+  "Compare the claims. Skip a true duplicate. Save a different claim with a distinct title.";
 
 /** Title as compared for duplicates: NFKC, lower case, no punctuation or symbols, one space. */
 function normalizeTitle(title: string): string {

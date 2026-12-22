@@ -143,32 +143,30 @@ describe("host: the daily backup", () => {
   });
 });
 
-describe("host: the summary model and the Claude Desktop instructions", () => {
-  it("reads and writes summarizer.model, offering haiku and sonnet only", async () => {
+describe("host: the AI model and the Claude Desktop instructions", () => {
+  it("reads and sets the one model, only an offered name", async () => {
     const { call, store } = setup();
-    expect(await call("getSummaryModel", {})).toMatchObject({
+    expect(await call("aiSettings", {})).toMatchObject({
       ok: true,
-      result: { model: "haiku", choices: ["haiku", "sonnet"] },
+      result: { provider: "claude-code", model: "haiku" },
     });
-    expect(await call("setSummaryModel", { model: "sonnet" })).toMatchObject({
+    expect(await call("setAi", { provider: "claude-code", model: "sonnet" })).toMatchObject({
       ok: true,
       result: { model: "sonnet" },
     });
-    expect(readConfig(store.dataDir).summarizer.model).toBe("sonnet");
+    expect(readConfig(store.dataDir).ai.model).toBe("sonnet");
     // It becomes a --model argument: nothing but the offered names is written.
-    expect(await call("setSummaryModel", { model: "opus --dangerously" as never })).toMatchObject({
-      ok: false,
-    });
-    expect(readConfig(store.dataDir).summarizer.model).toBe("sonnet");
+    expect(
+      await call("setAi", { provider: "claude-code", model: "opus --dangerously" }),
+    ).toMatchObject({ ok: false });
+    expect(readConfig(store.dataDir).ai.model).toBe("sonnet");
   });
 
-  it("shows a hand-set model as it is and leaves it alone", async () => {
+  it("shows a hand-set summary model as the model and leaves the file alone", async () => {
     const { call, store } = setup();
     const file = join(store.dataDir, "config.json");
     writeFileSync(file, JSON.stringify({ summarizer: { model: "claude-opus-4" } }));
-    expect(await call("getSummaryModel", {})).toMatchObject({
-      result: { model: "claude-opus-4", choices: ["haiku", "sonnet"] },
-    });
+    expect(await call("aiSettings", {})).toMatchObject({ result: { model: "claude-opus-4" } });
     expect(readFileSync(file, "utf8")).toBe(
       JSON.stringify({ summarizer: { model: "claude-opus-4" } }),
     );
@@ -177,7 +175,7 @@ describe("host: the summary model and the Claude Desktop instructions", () => {
   it("refuses to write over a config.json that is not a JSON object, with a sentence", async () => {
     const { call, store } = setup();
     writeFileSync(join(store.dataDir, "config.json"), "[]");
-    const answer = await call("setSummaryModel", { model: "sonnet" });
+    const answer = await call("setAi", { provider: "claude-code", model: "sonnet" });
     expect(answer).toMatchObject({ ok: false, error: expect.stringMatching(/config\.json/) });
     expect(await call("setBackupSettings", { keep: 2 })).toMatchObject({ ok: false });
   });

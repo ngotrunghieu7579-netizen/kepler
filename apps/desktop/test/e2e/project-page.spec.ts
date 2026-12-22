@@ -423,12 +423,12 @@ test("focus a brief, compare checkout paths, review every suggested record and c
     await expect(panel.getByText(/Use online snapshots/).first()).toBeVisible();
     await openList(page, "Review");
     await panel.getByRole("button", { name: /Compare and decide/ }).click();
-    const review = page.getByRole("dialog", { name: "Memory conflicts" });
+    const review = page.getByRole("dialog", { name: "Memories to review" });
     await expect(review.getByText(/Work only in/)).toBeVisible();
     await expect(review.getByText(/checkout moved from/)).toBeVisible();
-    await review.getByLabel("Decision").selectOption("context");
     await review.getByLabel("Reason").fill("Separate workspaces confirmed.");
-    await review.getByRole("button", { name: "Save decision" }).click();
+    await review.getByRole("button", { name: "More" }).click();
+    await review.getByRole("button", { name: "Different contexts" }).click();
     await expect(review).toHaveCount(0);
     await expect(panel.getByRole("button", { name: /Compare and decide/ })).toHaveCount(0);
     await panel.getByRole("button", { name: /Review suggestion/ }).click();

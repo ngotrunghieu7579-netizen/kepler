@@ -1,11 +1,12 @@
 // Job handlers that fill the vector tables, and the model-change requeue.
 
 import { type Store, writeTx } from "../db/open.js";
-import { selectedModel } from "../db/reviews.js";
+import { upkeepOn } from "../db/reviews.js";
 import { placePending } from "../db/topics.js";
 import { enqueue } from "../jobs/queue.js";
 import type { JobHandler } from "../jobs/worker.js";
 import { appendLog } from "../logs.js";
+import { queueLoose } from "../sorting/queue.js";
 import { embed, embedderAvailable, MODEL_ID } from "./model.js";
 
 const vec = (v: Float32Array): Buffer => Buffer.from(v.buffer, v.byteOffset, v.byteLength);
@@ -52,7 +53,7 @@ export const embedMemory: JobHandler = async (store, payload) => {
     if (now && now.title === row.title && now.body === row.body && now.archived === 0) {
       setVector(store, "memory_vec", row.rowid, v as Float32Array);
       if (
-        selectedModel(store.db) !== "off" &&
+        upkeepOn(store.db) &&
         store.db
           .prepare("select 1 from memory where id=? and kind!='session_summary'")
           .get(memoryId)
@@ -64,6 +65,8 @@ export const embedMemory: JobHandler = async (store, payload) => {
       } catch (error) {
         appendLog(store.dataDir, "topics.log", `placing ${memoryId} failed: ${String(error)}`);
       }
+      // What local placement left loose goes to AI sorting, if that is on.
+      queueLoose(store.db, memoryId);
     }
   });
   return "done";

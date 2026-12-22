@@ -210,8 +210,5 @@ describe("live-sessions records", () => {
   it("resolverFor picks Claude Code only for the claude-code client", () => {
     expect(resolverFor("claude-code", {}, freshDataDir()).name).toBe("claude-code");
     expect(resolverFor("claude-ai", {}, freshDataDir())).toBe(noResolver);
-    expect(
-      resolverFor("claude-code", { KEPLER_SUMMARIZER_SESSION: "s" }, freshDataDir()).name,
-    ).toBe("summarizer");
   });
 });

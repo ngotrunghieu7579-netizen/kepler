@@ -1,5 +1,25 @@
 # Decisions
 
+## 2026-12-22
+
+The [AI maintenance design](specs/2026-12-22-ai-maintenance-design.md) has the detail.
+
+**Agreed.** One provider and one model do every AI job: summaries, conflict checks, sorting and skill checks. The user chose one choice over per-task settings. One connection keeps keys, limits and errors in one place. Claude Code on the user's subscription is the default. Anthropic, OpenAI and Google work with the user's own key. This ends the 2026-12-03 rule that Memento has no API key, and the 2026-12-21 call that summaries and skill review stay on Claude Code.
+
+**Agreed.** API keys are kept only in the operating system's credential store, never in a file, the database, logs, backups, exports, errors or MCP replies, so that no copy of Memento's data carries a key. Environment keys are ignored, so a key meant for other work is never billed.
+
+**Agreed.** No fallback to another company. If the chosen provider fails, the work waits. Private text goes only where the user chose.
+
+**Agreed.** Conflict checks and sorting are off until the user turns them on, because saved memories leave the PC. The agreement is for one provider: changing provider turns them off again.
+
+**Agreed.** AI findings on conflicts are suggestions that only the user confirms, because the model can be wrong. An unconfirmed one marks nothing disputed, blocks no edit, changes no knowledge page and never reaches an agent. The user decides which memory is true.
+
+**Agreed.** The local contradiction model is retired and no longer downloaded or run. On a copy of real data it found 0 of 31 known pairs. This supersedes the 2026-12-15 and 2026-12-20 detector decisions.
+
+**Agreed.** Google means Gemini 3.5 Flash-Lite only. Helium costs several times more.
+
+**Builder.** Sorting files sure answers directly, with undo, as local sorting does. It never creates a section or moves a filed memory. The daily limit (200 by default) covers conflict checks, sorting and skill checks, not summaries, so a limit never leaves a summary missing.
+
 ## 2026-12-20
 
 **Agreed.** The desktop product is now Memento. Retain the existing Kepler data directory, Electron identity, CLI and environment variables for compatibility. All projects replaces the galaxy as the starting view. See the [desktop guide](../apps/desktop/DESIGN.md).

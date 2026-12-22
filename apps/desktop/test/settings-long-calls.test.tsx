@@ -59,7 +59,6 @@ beforeEach(() => {
       backlog: 0,
       autoSummarizeSince: null,
     }),
-    getSummaryModel: () => ({ model: "haiku", choices: ["haiku", "sonnet"] }),
   };
 });
 afterEach(cleanup);

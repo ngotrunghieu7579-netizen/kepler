@@ -62,19 +62,37 @@ const backup = (name: string, time: string): BackupInfo => ({
 function serve() {
   let backups = [backup("kepler-20261203-080000-000.db", "2026-12-03T08:00:00.000Z")];
   host.handlers = {
-    detectorStatus: () => ({
-      model: "off",
-      small: false,
-      multi: false,
-      search: true,
-      running: false,
-      queued: 0,
-      failed: false,
-    }),
     jobStatus: () => STATUS,
     importStatus: () => IMPORT,
-    getSummaryModel: () => ({ model: "haiku", choices: ["haiku", "sonnet"] }),
-    setSummaryModel: (p) => ({ model: p.model, choices: ["haiku", "sonnet"] }),
+    aiSettings: () => ({
+      provider: "claude-code",
+      model: "haiku",
+      providers: [
+        {
+          id: "claude-code",
+          name: "Claude Code",
+          models: [{ id: "haiku", label: "Haiku", price: null }],
+          defaultModel: "haiku",
+          needsKey: false,
+          hasKey: false,
+        },
+      ],
+      upkeep: false,
+      callsPerDay: 200,
+      callsToday: 0,
+      notReady: null,
+      queued: { conflicts: 0, sorting: 0 },
+    }),
+    lastSort: () => null,
+    summaryCoverage: () => ({
+      total: 0,
+      summarized: 0,
+      waiting: 0,
+      failed: 0,
+      missing: 0,
+      empty: 0,
+      subagents: 0,
+    }),
     desktopInstructions: () => "I keep my memory in Memento.",
     listIgnoredPaths: () => [{ path: String.raw`C:\Temp\scratch`, createdAt: IMPORT.lastSweepAt }],
     unignorePath: () => undefined,
@@ -213,9 +231,9 @@ describe("the Settings sheet", () => {
       "agents",
       "handoff-access",
       "appearance",
+      "ai",
       "summaries",
       "background-work",
-      "conflicts",
       "desktop-instructions",
       "ignored-folders",
       "import",
@@ -238,7 +256,7 @@ describe("the Settings sheet", () => {
       ).toBe("page");
       const headings = await screen.findAllByRole("heading", { level: 2 });
       expect(headings.map((h) => h.textContent)).toEqual([s.title]);
-      expect(s.title).not.toBe(s.title.toUpperCase());
+      if (s.title !== "AI") expect(s.title).not.toBe(s.title.toUpperCase());
     }
   });
 
@@ -312,36 +330,13 @@ it("does not expose scene settings in the sidebar or palette", () => {
   expect(kepler.setGraphicsQuality).not.toHaveBeenCalled();
 });
 describe("Summaries", () => {
-  it("offers haiku and sonnet and writes the choice", async () => {
-    const user = userEvent.setup();
-    renderSheet();
-    const summaries = await section("Summaries");
-    const select = (await within(summaries).findByLabelText("Model")) as HTMLSelectElement;
-    await waitFor(() => expect(select.value).toBe("haiku"));
-    expect([...select.options].map((o) => o.value)).toEqual(["haiku", "sonnet"]);
-    // Shown by their names, not their ids.
-    expect([...select.options].map((o) => o.textContent)).toEqual(["Haiku", "Sonnet"]);
-    await user.selectOptions(select, "sonnet");
-    await waitFor(() => expect(called("setSummaryModel")).toHaveLength(1));
-    expect(called("setSummaryModel")[0]?.params).toEqual({ model: "sonnet" });
-  });
-
-  it("shows a model set by hand and writes nothing until another is chosen", async () => {
-    host.handlers.getSummaryModel = () => ({
-      model: "claude-opus-4",
-      choices: ["haiku", "sonnet"],
-    });
-    renderSheet();
-    const summaries = await section("Summaries");
-    const select = (await within(summaries).findByLabelText("Model")) as HTMLSelectElement;
-    await waitFor(() => expect(select.value).toBe("claude-opus-4"));
-    expect(select.selectedOptions[0]?.textContent).toContain("set by hand");
-    expect(summaries.textContent).not.toMatch(/config\.json/);
-    expect(called("setSummaryModel")).toHaveLength(0);
-  });
-
   it("when Claude isn't ready, says to sign in and then choose Retry, which releases the wait", async () => {
     host.handlers.jobStatus = () => ({ ...STATUS, failed: 0, waitingForClaude: 3 });
+    const ready = host.handlers.aiSettings as (p: Record<string, unknown>) => object;
+    host.handlers.aiSettings = (p) => ({
+      ...ready(p),
+      notReady: { why: "signed_out", until: "2026-12-23T08:00:00.000Z" },
+    });
     const user = userEvent.setup();
     renderSheet();
     const summaries = await section("Summaries");

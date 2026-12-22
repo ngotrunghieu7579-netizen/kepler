@@ -1,6 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { runImportCommand } from "../src/cli/import.js";
 import { getMeta } from "../src/db/meta.js";
@@ -8,13 +7,10 @@ import { openStore, type Store } from "../src/db/open.js";
 import { createHost } from "../src/host/host.js";
 import type { HostApi, HostMethod, HostResponse } from "../src/host/protocol.js";
 import { importBacklog, importStatus, outboundLog, scanNow } from "../src/ops-app-only/import.js";
-import { runClaude } from "../src/summarize/run-claude.js";
 import { readTranscriptMeta } from "../src/transcripts/read.js";
-import { KEPLER_JS } from "./cli.js";
 import { freshDataDir } from "./helpers.js";
 
 const SHORT = join(import.meta.dirname, "fixtures", "transcripts", "short.jsonl");
-const FAKE = fileURLToPath(new URL("./fixtures/fake-claude.mjs", import.meta.url));
 const DAY = 86_400_000;
 const RECENT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const OLD_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -221,49 +217,5 @@ describe("outboundLog", () => {
     ]);
     expect(outboundLog({ dataDir }, { limit: 1 })).toHaveLength(1);
     expect(() => outboundLog({ dataDir }, { limit: 0 })).toThrow();
-  });
-
-  it("lists each summarizer run: a claude -p run writes one line", async () => {
-    const dataDir = freshDataDir();
-    const store = openStore({ dataDir });
-    await runClaude({
-      store,
-      sessionId: "sess-77",
-      stdin: "the prompt",
-      config: {
-        model: "haiku",
-        idleHours: 2,
-        maxChars: 1000,
-        backlogGapSeconds: 120,
-        timeoutMs: 20_000,
-      },
-      env: { ...process.env, KEPLER_CLAUDE_BIN: FAKE, FAKE_CLAUDE_MODE: "noop" },
-      keplerScript: KEPLER_JS,
-    });
-    store.close();
-    expect(outboundLog({ dataDir })).toEqual([
-      { time: expect.any(String), text: "summary of session sess-77 via claude -p" },
-    ]);
-  });
-
-  it("a run that never starts claude (not installed) logs nothing", async () => {
-    const dataDir = freshDataDir();
-    const store = openStore({ dataDir });
-    await runClaude({
-      store,
-      sessionId: "sess-78",
-      stdin: "x",
-      config: {
-        model: "haiku",
-        idleHours: 2,
-        maxChars: 1000,
-        backlogGapSeconds: 120,
-        timeoutMs: 20_000,
-      },
-      env: { ...process.env, KEPLER_CLAUDE_BIN: join(dataDir, "none.exe") },
-      keplerScript: KEPLER_JS,
-    });
-    store.close();
-    expect(outboundLog({ dataDir })).toEqual([]);
   });
 });

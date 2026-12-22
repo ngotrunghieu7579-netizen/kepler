@@ -1,15 +1,31 @@
-import { copyFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { _electron, expect, test } from "@playwright/test";
-import { call, connect, makeSandbox, seed } from "./seed";
+import { makeSandbox, seed } from "./seed";
+
+/**
+ * Upkeep is the user's agreement in config.json; the database only mirrors it, at start. No model
+ * can be reached: KEPLER_CLAUDE_BIN points at nothing.
+ */
+function agreeToUpkeep(dataDir: string) {
+  const config = join(dataDir, "config.json");
+  writeFileSync(
+    config,
+    JSON.stringify({
+      ...JSON.parse(readFileSync(config, "utf8")),
+      ai: { provider: "claude-code", upkeep: "claude-code" },
+    }),
+  );
+}
 
 test("a delayed review persists in Kepler until the user records a reason", async () => {
   const box = makeSandbox();
   const appDir = resolve(__dirname, "..", "..");
   try {
     await seed(join(appDir, "..", "..", "packages", "backend", "dist", "kepler.js"), box.env);
+    agreeToUpkeep(box.dataDir);
     const app = await _electron.launch({
       executablePath: createRequire(__filename)("electron") as string,
       args: [appDir],
@@ -19,51 +35,52 @@ test("a delayed review persists in Kepler until the user records a reason", asyn
       const page = await app.firstWindow();
       await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
       const db = new DatabaseSync(join(box.dataDir, "kepler.db"));
+      db.exec("pragma busy_timeout = 10000");
       try {
-        db.exec(`insert into meta(key,value) values('conflict_model','multi');
- insert into conflict_review(id,a,b,av,bv,model,score,similarity,strong,created)
- select 'sample',min(id),max(id),1,1,'multi',0.98,0.92,1,'2026-12-15T12:00:00Z'
+        db.exec(`insert into conflict_review(id,a,b,av,bv,model,score,similarity,strong,created)
+ select 'sample',min(id),max(id),1,1,'checkout',0.98,0.92,1,'2026-12-15T12:00:00Z'
  from (select id from memory where project_id is null and kind='preference' order by title limit 2)`);
       } finally {
         db.close();
       }
-      const alert = page.getByRole("button", { name: "1 conflict to review" });
+      const alert = page.getByRole("button", { name: "1 to review" });
       await alert.click();
-      await expect(page.getByText("Possible conflict", { exact: true })).toBeVisible();
-      await expect(page.locator("article h3")).toHaveCount(2);
+      const dialog = page.getByRole("dialog", { name: "Memories to review" });
+      await expect(dialog.getByRole("heading", { name: "Do these disagree?" })).toBeVisible();
+      await expect(dialog.getByRole("radio")).toHaveCount(2);
       if (process.env.KEPLER_SHOTS)
         await page.screenshot({ path: join(process.env.KEPLER_SHOTS, "possible.png") });
-      await page.getByRole("combobox", { name: "Decision", exact: true }).selectOption("confirm");
-      await expect(page.getByRole("button", { name: "Save decision" })).toBeDisabled();
-      await page
-        .getByRole("textbox", { name: "Reason", exact: true })
-        .fill("Check with the project owner");
-      // Simulate another report arriving while the user is typing a reason.
+      const keepBoth = dialog.getByRole("button", { name: "Keep both" });
+      await expect(keepBoth).toHaveAttribute("aria-disabled", "true");
+      await dialog.getByRole("textbox", { name: "Reason" }).fill("Check with the project owner");
+      // Another report arrives while the user types: the pair on screen stays.
       const later = new DatabaseSync(join(box.dataDir, "kepler.db"));
+      later.exec("pragma busy_timeout = 10000");
       try {
         later.exec(`insert into conflict_review(id,a,b,av,bv,model,score,similarity,strong,created)
-         select 'later',min(id),max(id),1,1,'multi',0.99,0.96,1,'2026-12-16T12:00:00Z'
+         select 'later',min(id),max(id),1,1,'checkout',0.99,0.96,1,'2026-12-16T12:00:00Z'
          from (select id from memory where project_id is null and kind='preference' order by title desc limit 2)`);
-        await expect(page.getByText("1 of 2", { exact: true })).toBeVisible();
-        await expect(page.getByRole("textbox", { name: "Reason", exact: true })).toHaveValue(
+        await expect(dialog.getByText("1 of 2", { exact: true })).toBeVisible();
+        await expect(dialog.getByRole("textbox", { name: "Reason" })).toHaveValue(
           "Check with the project owner",
         );
         later.exec("delete from conflict_review where id='later'");
       } finally {
         later.close();
       }
-      await page.getByRole("button", { name: "Save decision" }).click();
-      await expect(page.getByText("Confirmed conflict", { exact: true })).toBeVisible();
-      await page.getByRole("combobox", { name: "Decision", exact: true }).selectOption("context");
-      await page.getByRole("textbox", { name: "Reason", exact: true }).fill("Different contexts");
+      await dialog.getByRole("button", { name: "More" }).click();
+      await dialog.getByRole("button", { name: "Confirm as a conflict" }).click();
+      await expect(dialog.getByRole("heading", { name: "Confirmed conflict" })).toBeVisible();
+      await dialog.getByRole("textbox", { name: "Reason" }).fill("Different contexts");
+      await dialog.getByRole("button", { name: "More" }).click();
       if (process.env.KEPLER_SHOTS)
         await page.screenshot({ path: join(process.env.KEPLER_SHOTS, "conflicts.png") });
-      await page.getByRole("button", { name: "Save decision" }).click();
-      await expect(page.getByText("No open conflicts.")).toBeVisible();
+      await dialog.getByRole("button", { name: "Different contexts" }).click();
+      await expect(dialog.getByText("Nothing to review.")).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(alert).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Review memory conflicts" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Review memories" })).toBeVisible();
     } finally {
       await app.close();
     }
@@ -72,89 +89,71 @@ test("a delayed review persists in Kepler until the user records a reason", asyn
   }
 });
 
-test("two MCP clients, real local embeddings and NLI, desktop decision and later retrieval", async () => {
-  const cache = process.env.KEPLER_TEST_NLI_CACHE;
-  test.skip(!cache, "Supply a local model cache to run this offline test.");
-  if (!cache) return;
+test("an AI suggestion across two projects names both, and Keep newer replaces the older", async () => {
   const box = makeSandbox();
   const appDir = resolve(__dirname, "..", "..");
-  const cli = join(appDir, "..", "..", "packages", "backend", "dist", "kepler.js");
   try {
-    for (const name of [
-      "Xenova/paraphrase-multilingual-MiniLM-L12-v2",
-      "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli",
-    ]) {
-      const dir = join(box.dataDir, "models", name);
-      mkdirSync(join(dir, "onnx"), { recursive: true });
-      for (const file of [
-        "config.json",
-        "tokenizer.json",
-        "tokenizer_config.json",
-        "onnx/model_quantized.onnx",
-      ]) {
-        copyFileSync(join(cache, "models", name, file), join(dir, file));
-      }
-    }
-    const first = await connect(cli, { ...box.env, KEPLER_CLIENT: "codex" }, "codex");
-    const second = await connect(cli, box.env, "claude-code");
+    await seed(join(appDir, "..", "..", "packages", "backend", "dist", "kepler.js"), box.env);
+    agreeToUpkeep(box.dataDir);
+    const app = await _electron.launch({
+      executablePath: createRequire(__filename)("electron") as string,
+      args: [appDir],
+      env: box.env,
+    });
     try {
-      const save = (client: typeof first, claim: string) =>
-        call(client, "memory_save", {
-          title: claim,
-          body: claim,
-          kind: "decision",
-          force: true,
-        }) as Promise<{ memory: { id: string } }>;
-      const [a] = await Promise.all([
-        save(first, "Backups are encrypted."),
-        save(second, "Backups are not encrypted."),
-      ]);
-      const app = await _electron.launch({
-        executablePath: createRequire(__filename)("electron") as string,
-        args: [appDir],
-        env: box.env,
-      });
+      const page = await app.firstWindow();
+      await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+      const db = new DatabaseSync(join(box.dataDir, "kepler.db"));
+      db.exec("pragma busy_timeout = 10000");
       try {
-        const page = await app.firstWindow();
-        await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible({
-          timeout: 60000,
-        });
-        await page
-          .getByRole("navigation", { name: "Main" })
-          .getByRole("button", { name: "Settings" })
-          .click();
-        await page.getByRole("button", { name: "Conflict detection", exact: true }).click();
-        await page.getByRole("button", { name: "Turn on", exact: true }).click();
-        await expect(page.getByRole("button", { name: "Turn off", exact: true })).toBeVisible();
-        await page.keyboard.press("Escape");
-        const alert = page.getByRole("button", { name: "1 conflict to review" });
-        await expect(alert).toBeVisible({ timeout: 90000 });
-        expect(await call(first, "memory_get", { id: a.memory.id })).toHaveProperty("reviews");
-        if (process.env.KEPLER_SHOTS)
-          await page.screenshot({ path: join(process.env.KEPLER_SHOTS, "widget.png") });
+        const meta = db.prepare("select value from meta where key='conflict_model'");
+        await expect.poll(() => meta.get()?.value).toBe("ai");
+        const id = (title: string) =>
+          db.prepare("select id from memory where title=?").get(title)?.id as string;
+        const older = id("Summaries run on the subscription");
+        const newer = id("Ha Long Bay overnight");
+        const [a, b] = [older, newer].sort() as [string, string];
+        db.prepare(
+          `insert into conflict_review(id,a,b,av,bv,model,score,similarity,strong,created,verdict,newer,point)
+           values('cross',?,?,1,1,'ai',1,0.9,1,'2026-12-16T12:00:00Z','replaced',?,'The newer note replaces the older one.')`,
+        ).run(a, b, newer);
+
+        const alert = page.getByRole("button", { name: "1 to review" });
         await alert.click();
-        const dialog = page.getByRole("dialog", { name: "Memory conflicts" });
-        await expect(dialog.getByRole("heading", { name: /Backups are encrypted/ })).toBeVisible();
+        const window = await app.browserWindow(page);
+        // Windows can drop a resize while the machine is busy, so ask until the page has it. A
+        // maximized or snapped window ignores a size, so it is restored first.
+        await expect
+          .poll(async () => {
+            await window.evaluate((w) => {
+              w.setFullScreen(false);
+              w.unmaximize();
+              w.setSize(820, 560);
+            });
+            return page.evaluate(() => globalThis.innerWidth);
+          })
+          .toBeLessThan(840);
+        const dialog = page.getByRole("dialog", { name: "Memories to review" });
+        await expect(dialog.getByText("From two projects · Suggested by AI")).toBeVisible();
+        await expect(dialog.getByText("Project: Kepler", { exact: true })).toBeInViewport();
+        await expect(dialog.getByText("Project: Hanoi trip", { exact: true })).toBeInViewport();
         await expect(
-          dialog.getByRole("heading", { name: /Backups are not encrypted/ }),
-        ).toBeVisible();
+          dialog.getByText("The other one, in Kepler, is marked as replaced, not deleted."),
+        ).toBeInViewport();
         if (process.env.KEPLER_SHOTS)
-          await page.screenshot({ path: join(process.env.KEPLER_SHOTS, "review.png") });
-        await dialog.getByRole("combobox", { name: "Decision" }).selectOption("context");
-        await dialog.getByRole("textbox", { name: "Reason" }).fill("Production and staging differ");
-        await dialog.getByRole("button", { name: "Save decision" }).click();
-        await expect(dialog.getByText("No open conflicts.")).toBeVisible();
-        expect(await call(second, "memory_get", { id: a.memory.id })).toMatchObject({
-          reviewHistory: [
-            { action: "context", caller: "user", reason: "Production and staging differ" },
-          ],
-        });
+          await page.screenshot({ path: join(process.env.KEPLER_SHOTS, "cross-project.png") });
+        await dialog.getByRole("button", { name: "Keep newer" }).click();
+        await expect(dialog.getByText("Nothing to review.")).toBeVisible();
+        expect(db.prepare("select from_id,to_id from link where kind='supersedes'").all()).toEqual([
+          { from_id: newer, to_id: older },
+        ]);
+        await page.keyboard.press("Escape");
+        await expect(alert).toHaveCount(0);
       } finally {
-        await app.close();
+        db.close();
       }
     } finally {
-      await first.close();
-      await second.close();
+      await app.close();
     }
   } finally {
     box.remove();

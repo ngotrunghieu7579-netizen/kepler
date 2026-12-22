@@ -132,6 +132,57 @@ describe("migrations", () => {
     expect(tableNames(dir)).toEqual(expect.arrayContaining(["session_parent", "session_model"]));
   });
 
+  it("moves a version 25 library to AI upkeep: local suggestions and queued checks go", () => {
+    const dir = freshDataDir();
+    const first = openStore({ dataDir: dir });
+    // Back to the version 25 shape.
+    first.db.exec(`
+      drop trigger judged_unlink; drop trigger sort_section_added; drop trigger sort_section_changed;
+      drop trigger sort_section_removed; drop trigger sort_memory_moved;
+      drop table ai_run; drop table sort_attempt; drop table sort_hold; drop table sort_batch_item;
+      drop table sort_batch; drop table conflict_judged;
+      alter table conflict_review drop column verdict; alter table conflict_review drop column newer;
+      alter table conflict_review drop column point;
+    `);
+    first.db.exec(insertMemory);
+    first.db.exec(`
+      insert into memory(id,title,body,kind,scope,source,created_at,updated_at)
+        values('m2','Other','x','fact','general','user','2026-01-01','2026-01-01');
+      insert or replace into meta(key,value) values('conflict_model','multi'),('conflict_error','1');
+      insert into job(kind,payload,status,created_at,updated_at,run_after) values
+        ('check_conflicts','{"memoryId":"m2"}','queued','2026-01-01','2026-01-01','2026-01-01'),
+        ('check_conflicts','{"memoryId":"m2"}','done','2026-01-01','2026-01-01','2026-01-01'),
+        ('embed_memory','{"memoryId":"m2"}','queued','2026-01-01','2026-01-01','2026-01-01');
+    `);
+    const [a, b] = first.db.prepare("select id from memory order by id").pluck().all() as string[];
+    const review = first.db.prepare(
+      "insert into conflict_review(id,a,b,av,bv,model,score,similarity,strong,state,created) values(?,?,?,?,1,?,0.9,0.9,1,?,'2026-01-01')",
+    );
+    review.run("guess", a, b, 1, "multi", "possible");
+    review.run("decided", a, b, 2, "multi", "confirmed");
+    review.run("rule", a, b, 3, "checkout", "possible");
+    first.close();
+    setUserVersion(dir, 25);
+
+    const store = openStore({ dataDir: dir });
+    expect(store.db.pragma("user_version", { simple: true })).toBe(27);
+    expect(store.db.prepare("select id from conflict_review order by id").pluck().all()).toEqual([
+      "decided",
+      "rule",
+    ]);
+    expect(store.db.prepare("select kind,status from job order by kind").all()).toEqual([
+      { kind: "check_conflicts", status: "done" },
+      { kind: "embed_memory", status: "queued" },
+    ]);
+    const meta = store.db.prepare("select value from meta where key=?").pluck();
+    expect(meta.get("conflict_model")).toBe("off");
+    expect(meta.get("conflict_error")).toBeUndefined();
+    store.close();
+    expect(tableNames(dir)).toEqual(
+      expect.arrayContaining(["ai_run", "conflict_judged", "sort_attempt", "sort_batch"]),
+    );
+  });
+
   it("opens a database newer than the code read-only and refuses writes", () => {
     const dir = freshDataDir();
     openStore({ dataDir: dir }).close();
@@ -212,7 +263,48 @@ describe("migrations", () => {
         "topic_ref",
       ]),
     );
-    expect(SCHEMA_VERSION).toBe(25);
+    expect(SCHEMA_VERSION).toBe(27);
+  });
+
+  it("clears undecided AI suggestions that repeat without a reason (0027), and nothing else", () => {
+    const dir = freshDataDir();
+    const first = openStore({ dataDir: dir });
+    first.db.exec(`
+      insert into memory(id,title,body,kind,scope,source,created_at,updated_at) values
+        ('m1','One','x','fact','general','user','2026-01-01','2026-01-01'),
+        ('m2','Two','x','fact','general','user','2026-01-01','2026-01-01');
+    `);
+    const review = first.db.prepare(
+      "insert into conflict_review(id,a,b,av,bv,model,score,similarity,strong,state,created,verdict,point) values(?,'m1','m2',?,1,'ai',1,0.5,1,?,'2026-01-01',?,?)",
+    );
+    const judged = first.db.prepare(
+      "insert into conflict_judged(a,b,av,bv,verdict,at) values('m1','m2',?,1,?,'2026-01-01')",
+    );
+    for (const [i, [id, state, verdict, point]] of [
+      ["empty", "possible", "same", null],
+      ["reason", "possible", "same", "Both say it."],
+      ["decided", "dismissed", "same", null],
+      ["other", "possible", "conflict", null],
+    ].entries()) {
+      review.run(id, i + 1, state, verdict, point);
+      judged.run(i + 1, verdict);
+    }
+    first.close();
+    setUserVersion(dir, 26);
+
+    const { db } = openStore({ dataDir: dir });
+    expect(db.prepare("select id from conflict_review order by av").pluck().all()).toEqual([
+      "reason",
+      "decided",
+      "other",
+    ]);
+    expect(db.prepare("select verdict from conflict_judged order by av").pluck().all()).toEqual([
+      "fine",
+      "same",
+      "same",
+      "conflict",
+    ]);
+    db.close();
   });
 
   it("migrates a scaffold (version 1) database and keeps its memories searchable", () => {

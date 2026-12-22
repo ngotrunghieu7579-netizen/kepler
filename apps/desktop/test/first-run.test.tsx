@@ -93,7 +93,6 @@ function serve() {
     jobStatus: () => status,
     claudeStatus: () => claude,
     importStatus: () => imported,
-    getSummaryModel: () => ({ model: "haiku", choices: ["haiku", "sonnet"] }),
     desktopInstructions: () => "I keep my memory in Memento.",
     connectionStatus: () => {
       const client = (present: boolean, state: JobStatus["claudeCode"]) => ({

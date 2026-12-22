@@ -96,7 +96,11 @@ describe("the host sends a code and a plain sentence (A-I3)", () => {
       return (real.readFileSync as (...a: unknown[]) => unknown)(path, ...rest);
     }) as typeof fs.readFileSync);
     const r = fail(
-      await host.handle({ id: 1, method: "setSummaryModel", params: { model: "sonnet" } }),
+      await host.handle({
+        id: 1,
+        method: "setAi",
+        params: { provider: "claude-code", model: "sonnet" },
+      }),
     );
     expect(r.ok).toBe(false);
     expect(r.code).toBe("denied");

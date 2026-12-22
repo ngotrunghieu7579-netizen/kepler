@@ -62,12 +62,17 @@ Automatic capture varies by client. You can disconnect individual clients in Set
 
 ## Data and privacy
 
-Memento keeps your library on your computer. It requires no separate Memento account. Keyword search works without a model. Optional semantic search and conflict detection download models and then run locally.
+Memento keeps your library on your computer. It requires no separate Memento account. Keyword search works without a model. Optional semantic search downloads a model and then runs locally.
+
+AI jobs use one provider and one model, chosen in **Settings → AI**: Claude Code on your subscription (the default), or Anthropic, OpenAI or Google with your own API key. Claude Code and an Anthropic key both send to Anthropic. A key is kept only in the operating system's credential store and sent only to its own company. If the provider fails, the work waits. Memento never sends it to another company instead. When you change provider, later summaries and skill checks go to the new one. Conflict checks and sorting turn off until you turn them on again.
 
 | Feature | What can leave your computer |
 | --- | --- |
-| Session summaries | The transcript goes to Claude through the local `claude` command using your subscription. |
-| Optional skill review | Claude receives skill text for uncertain categories when Haiku review is enabled. |
+| Session summaries | The condensed transcript of each finished session goes to your provider, with the session's id, client, title, start time, folder path, project name and any titles already saved from it. When a session continues, the earlier summary and the end of the earlier part go too. New sessions are summarized automatically. Older ones when you ask or open them. |
+| Conflict checks (off until you turn them on) | Saved memories go to your provider: each new or changed memory with the closest ones, which can come from other projects. Up to 4,000 characters of each memory are sent, with its title, kind, date and project name. Turning this on also checks what is already saved. New memories from a summary are compared with close ones in their own project before they are saved. |
+| Sorting (same switch) | Unsorted memories (title and first 600 characters), the project's section names and paths, and a few example titles go to your provider. |
+| Skill checks (on by default) | For skills the local model is unsure about, your provider receives the skill's name and the first 8,000 characters of its file. At most 30 a day. `skills.haikuReview: false` in `config.json` turns this off. |
+| Connection test | A fixed test message, only when you click **Test**. |
 | Handoff status | GitHub receives the repository owner, name and PR number. You can disable these checks in Handoff permissions. |
 | Updates and usage | Update checks contact GitHub. Optional daily reporting sends the app version and platform. Reporting is off by default. |
 

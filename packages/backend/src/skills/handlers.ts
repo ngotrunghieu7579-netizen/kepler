@@ -1,10 +1,14 @@
-// The skill jobs: `embed_skill` (local model: vector and category) and `review_skill` (headless
-// Haiku for the uncertain few). Both re-check the skill before writing, so a stale job writes nothing.
+// The skill jobs: `embed_skill` (local model: vector and category) and `review_skill` (the chosen
+// AI model, for the uncertain few). Both re-check the skill before writing, so a stale job writes nothing.
+import { ask as askAi } from "../ai/ask.js";
+import { localDay } from "../ai/limits.js";
+import { waitOrThrow } from "../ai/outcome.js";
+import type { Ask } from "../ai/types.js";
 import { type Store, writeTx } from "../db/open.js";
 import { getSkill, type SkillRow } from "../db/skill-rows.js";
 import { embed, embedderAvailable } from "../embed/model.js";
 import { countReview, reviewBlocked } from "../jobs/skill-rules.js";
-import { claudeNotReadyUntil, clearClaudeNotReady, markClaudeNotReady } from "../jobs/state.js";
+import { claudeNotReadyUntil } from "../jobs/state.js";
 import type { JobHandler } from "../jobs/worker.js";
 import { appendLog } from "../logs.js";
 import {
@@ -16,7 +20,7 @@ import {
   skillEmbedText,
   skillKeywordText,
 } from "./classify.js";
-import { parseReview, type RunReviewOptions, runReview } from "./review-claude.js";
+import { parseReview, reviewInput } from "./review-claude.js";
 
 const vec = (v: Float32Array): Buffer => Buffer.from(v.buffer, v.byteOffset, v.byteLength);
 
@@ -58,8 +62,7 @@ export const embedSkill: JobHandler = async (store, payload) => {
 };
 
 export interface ReviewHandlerOptions {
-  env?: RunReviewOptions["env"];
-  resolveBin?: RunReviewOptions["resolveBin"];
+  ask?: Ask;
   now?: () => Date;
 }
 
@@ -68,11 +71,12 @@ const nextUtcDay = (now: Date): Date =>
 
 /**
  * The `review_skill` handler. "done" when reviewed, stale or not needed (a bad answer included:
- * the text is marked as read, so it is never sent again); a wait while Claude isn't ready or
- * today's cap is reached; throws when the run itself failed (a counted attempt).
+ * the text is marked as read, so it is never sent again); a wait while the AI isn't ready or a
+ * daily cap is reached; throws when the call itself failed (a counted attempt).
  */
 export function reviewSkillHandler(options: ReviewHandlerOptions = {}): JobHandler {
   const clock = options.now ?? (() => new Date());
+  const ask = options.ask ?? askAi;
   return async (store: Store, payload) => {
     const skillId = skillIdOf(payload);
     const contentHash = (payload as { contentHash?: unknown }).contentHash;
@@ -95,35 +99,20 @@ export function reviewSkillHandler(options: ReviewHandlerOptions = {}): JobHandl
         };
       case "cap":
         return { waitUntil: nextUtcDay(now) };
+      case "daily_limit":
+        return { waitUntil: localDay(now, 1) };
       default:
     }
 
-    const run = await runReview({
-      store,
-      skill,
-      ...(options.env ? { env: options.env } : {}),
-      ...(options.resolveBin ? { resolveBin: options.resolveBin } : {}),
-    });
-    const { outcome } = run;
-    if (
-      outcome.kind === "not_installed" ||
-      outcome.kind === "not_logged_in" ||
-      outcome.kind === "limited" ||
-      outcome.kind === "offline"
-    ) {
-      // The same mark the summarizer sets: the kick and the drain stop trying until then.
-      writeTx(store, () => markClaudeNotReady(store.db, outcome.retryAt));
-      return { waitUntil: outcome.retryAt };
-    }
-    // Claude ran: it counts against today's cap, whatever it answered.
-    writeTx(store, () => {
-      clearClaudeNotReady(store.db);
-      countReview(store.db, clock());
-    });
-    if (outcome.kind === "error") throw new Error(outcome.message);
+    const result = await ask(store, reviewInput(skill));
+    if (result.kind === "not_ready") return waitOrThrow(result);
+    // A call was made: it counts against today's cap, whatever came back.
+    writeTx(store, () => countReview(store.db, clock()));
+    if (result.kind === "failed") return waitOrThrow(result);
 
-    const review = parseReview(run.text);
-    if (!review.ok) log(`unusable answer: ${review.why}`);
+    const review =
+      result.kind === "ok" ? parseReview(result.reply) : { ok: false as const, why: result.kind };
+    log(review.ok ? "reviewed" : `unusable answer: ${review.why}`);
     writeTx(store, () => {
       const current = getSkill(store.db, skillId);
       if (!current || current.content_hash !== skill.content_hash) return; // changed meanwhile

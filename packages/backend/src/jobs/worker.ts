@@ -2,10 +2,11 @@
 
 import { randomUUID } from "node:crypto";
 import os from "node:os";
+import { blockedUpkeepKinds } from "../ai/limits.js";
+import { syncUpkeep } from "../ai/upkeep.js";
 import { captureHandler, scanSessionHandler, syncDelegations } from "../capture/capture.js";
 import { sweepIfDue } from "../capture/sweep.js";
 import { checkConflicts } from "../contradictions/handler.js";
-import { paused as detectorPaused } from "../contradictions/settings.js";
 import { NewerSchemaError, openStore, type Store, writeTx } from "../db/open.js";
 import { resolveDataDir } from "../db/paths.js";
 import { embedHandlers, requeueIfModelChanged } from "../embed/handlers.js";
@@ -14,6 +15,7 @@ import { appendLog } from "../logs.js";
 import { backupIfDue } from "../ops-app-only/backup.js";
 import { recordReferenceHandler } from "../ops-app-only/reference-records.js";
 import { skillHandlers } from "../skills/handlers.js";
+import { sortMemories } from "../sorting/handler.js";
 import { summarizeHandler } from "../summarize/handler.js";
 import { acquireLease, holderAlive, readLease, releaseLease, renewLease } from "./lease.js";
 import type { JobKind } from "./queue.js";
@@ -46,6 +48,8 @@ export interface DrainOptions {
   lingerMs?: number;
   /** Replaceable for tests. */
   sleep?: (ms: number) => Promise<void>;
+  /** Kinds this drain leaves queued, whatever else allows them. */
+  blockedKinds?: readonly JobKind[];
   /** Runs once the lease is held, before any job (the daily backup). Its failure never stops the drain. */
   afterLease?: () => Promise<void>;
 }
@@ -171,9 +175,12 @@ export async function drain(options: DrainOptions): Promise<DrainResult> {
       // Read every round: the user can pause or resume while this worker runs.
       const paused = summariesPaused(store.db);
       // Skill jobs that can't run (no model, review off, Claude not ready, today's cap) stay queued.
-      const blocked = new Set<JobKind>(blockedSkillKinds(store, now()));
-      if (detectorPaused(store) || !embedderAvailable(store.dataDir))
-        blocked.add("check_conflicts");
+      const blocked = new Set<JobKind>([
+        ...(options.blockedKinds ?? []),
+        ...blockedSkillKinds(store, now()),
+        ...blockedUpkeepKinds(store, now()),
+      ]);
+      if (!embedderAvailable(store.dataDir)) blocked.add("check_conflicts");
       const kinds = (Object.keys(handlers) as JobKind[]).filter(
         (k) =>
           handlers[k] &&
@@ -352,12 +359,25 @@ export function atLowPriority(
 }
 
 /**
+ * Makes the database agree with config.json before a drain. When that fails, the upkeep kinds it
+ * returns must not run: the database may still say on for something the file says is off.
+ */
+export function startupUpkeep(store: Store): JobKind[] {
+  try {
+    syncUpkeep(store);
+    return [];
+  } catch (error) {
+    appendLog(store.dataDir, "worker.log", `AI upkeep sync failed: ${String(error)}`);
+    return ["check_conflicts", "sort_memories"];
+  }
+}
+
+/**
  * What `kepler worker --drain` runs: the spike, the model-change check, the sweep (at most every
  * 15 minutes; its failure is logged and never stops the drain), then a drain with the embed,
- * capture, summarize and layout handlers. `keplerScript` is the kepler.js the summarizer's `claude -p` runs
- * as its MCP server: the caller passes its own script (`process.argv[1]`).
+ * capture, summarize and layout handlers.
  */
-export async function runWorkerCli(options: { keplerScript: string }): Promise<DrainResult> {
+export async function runWorkerCli(): Promise<DrainResult> {
   await detachedWorkerSpike();
   const store = openStore();
   try {
@@ -368,6 +388,7 @@ export async function runWorkerCli(options: { keplerScript: string }): Promise<D
       process.stderr.write(`kepler worker: ${error.message}\n`);
       return { claimed: 0, done: 0, failed: 0, waiting: 0 };
     }
+    const blockedKinds = startupUpkeep(store);
     try {
       sweepIfDue(store);
       syncDelegations(store);
@@ -376,11 +397,13 @@ export async function runWorkerCli(options: { keplerScript: string }): Promise<D
     }
     return await drain({
       store,
+      blockedKinds,
       handlers: {
         ...embedHandlers,
-        check_conflicts: atLowPriority(checkConflicts),
+        check_conflicts: checkConflicts(),
+        sort_memories: sortMemories(),
         capture_session: captureHandler(),
-        summarize_session: summarizeHandler({ keplerScript: options.keplerScript }),
+        summarize_session: summarizeHandler(),
         // The same process runs captures and summaries: only skill jobs run at a lower priority.
         embed_skill: atLowPriority(skillHandlers.embed_skill),
         review_skill: atLowPriority(skillHandlers.review_skill),

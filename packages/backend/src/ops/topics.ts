@@ -411,11 +411,18 @@ export function editTopic(store: Store, caller: Caller, raw: EditTopicInput): To
       const drop = db.prepare("delete from topic_member where memory_id=?");
       // A placement made here, even to the belt, is final: no later look by meaning.
       const settled = db.prepare("delete from topic_pending where memory_id=?");
+      // Made loose by hand: AI sorting leaves it alone (0026).
+      const hold = db.prepare(
+        "insert or replace into sort_hold(memory_id,hash,at) values(?,null,?)",
+      );
       for (const id of ids) {
         if (!eligible(id)) return invalid("Only active memories in this project can be assigned.");
         if (input.id !== undefined && (sources.get(id) ?? null) !== input.id) return changed();
         if (topicId) assign.run(id, topicId, caller);
-        else drop.run(id);
+        else {
+          drop.run(id);
+          hold.run(id, new Date().toISOString());
+        }
         settled.run(id);
       }
     }

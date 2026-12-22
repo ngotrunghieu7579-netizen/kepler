@@ -25,6 +25,8 @@ import m0022 from "./migrations/0022_session_model.sql";
 import m0023 from "./migrations/0023_topic_hierarchy.sql";
 import m0024 from "./migrations/0024_checkout_reviews.sql";
 import m0025 from "./migrations/0025_impact_dismissals.sql";
+import m0026 from "./migrations/0026_ai_maintenance.sql";
+import m0027 from "./migrations/0027_reasonless_same.sql";
 
 /** A step is SQL, or code for a step that must look at the schema first. */
 type Migration = string | ((db: Db) => void);
@@ -37,6 +39,18 @@ const PARENT_COLUMN = /^\s*alter table topic add column parent_id[^;]*;/im;
 function topicHierarchy(db: Db) {
   const columns = db.prepare("select name from pragma_table_info('topic')").pluck().all();
   db.exec(columns.includes("parent_id") ? m0023.replace(PARENT_COLUMN, "") : m0023);
+}
+
+/** 0026 adds columns to conflict_review: each is skipped when a restored file already has it. */
+function aiMaintenance(db: Db) {
+  const have = new Set(
+    db.prepare("select name from pragma_table_info('conflict_review')").pluck().all(),
+  );
+  db.exec(
+    m0026.replace(/^alter table conflict_review add column (\w+)[^;]*;/gim, (sql, column) =>
+      have.has(column) ? "" : sql,
+    ),
+  );
 }
 
 /** Numbered migrations, in order. Index + 1 is the schema version it brings the database to. */
@@ -69,6 +83,8 @@ const MIGRATIONS: readonly Migration[] = [
   topicHierarchy,
   m0024,
   m0025,
+  aiMaintenance,
+  m0027,
 ];
 
 /** The schema version this code was written for. */

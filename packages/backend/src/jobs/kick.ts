@@ -1,5 +1,5 @@
 // Starts the detached background worker after a write, when there is something it can run.
-import { paused as detectorPaused } from "../contradictions/settings.js";
+import { blockedUpkeepKinds } from "../ai/limits.js";
 import type { Store } from "../db/open.js";
 import { embedderAvailable } from "../embed/model.js";
 import { startDetachedWorker } from "../hook/session-end.js";
@@ -28,8 +28,7 @@ export function kickWorkerIfRunnable(
   if (summariesPaused(store.db) || claudeNotReadyUntil(store.db, now)) {
     except.push("summarize_session");
   }
-  if (detectorPaused(store)) except.push("check_conflicts");
-  except.push(...blockedSkillKinds(store, now));
+  except.push(...blockedUpkeepKinds(store, now), ...blockedSkillKinds(store, now));
   if (!hasRunnableJobs(store.db, except, now) || workerAlive(store.db, now)) return false; // a live worker picks up new jobs itself
   startDetachedWorker(keplerScript, env);
   return true;

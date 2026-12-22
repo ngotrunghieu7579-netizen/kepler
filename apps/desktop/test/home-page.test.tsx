@@ -102,7 +102,7 @@ describe("All projects", () => {
     const user = userEvent.setup();
     renderHome();
     const needs = await screen.findByRole("region", { name: "Needs you" });
-    expect(within(needs).getByText("2 memory conflicts to review")).toBeTruthy();
+    expect(within(needs).getByText("2 memory pairs to review")).toBeTruthy();
     await user.click(
       within(needs).getByRole("button", { name: /Draft handoff — Ship the sidebar/ }),
     );

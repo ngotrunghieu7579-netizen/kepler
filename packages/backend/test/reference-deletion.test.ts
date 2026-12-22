@@ -166,11 +166,11 @@ describe("links removed by a review are logged", () => {
     const [a, b] = [one, two].sort() as [string, string];
     const review = randomUUID();
     store.db
-      .prepare("insert or replace into meta (key, value) values ('conflict_model', 'small')")
+      .prepare("insert or replace into meta (key, value) values ('conflict_model', 'ai')")
       .run();
     store.db
       .prepare(
-        "insert into conflict_review (id, a, b, av, bv, model, score, similarity, strong, state, created) values (?, ?, ?, 1, 1, 'small', 0.9, 0.9, 1, 'possible', ?)",
+        "insert into conflict_review (id, a, b, av, bv, model, score, similarity, strong, state, created) values (?, ?, ?, 1, 1, 'ai', 1, 0.9, 1, 'possible', ?)",
       )
       .run(review, a, b, new Date().toISOString());
     reviewConflict(store, "user", {
@@ -263,12 +263,12 @@ describe("delete forever leaves nothing it cited behind (Task 19 review)", () =>
     const two = (await c("memory_save", { title: "Deploys on Render", body: "Render" })).memory.id;
     const [a, b] = [one, two].sort() as [string, string];
     store.db
-      .prepare("insert or replace into meta (key, value) values ('conflict_model', 'small')")
+      .prepare("insert or replace into meta (key, value) values ('conflict_model', 'ai')")
       .run();
     const review = randomUUID();
     store.db
       .prepare(
-        "insert into conflict_review (id, a, b, av, bv, model, score, similarity, strong, state, created) values (?, ?, ?, 1, 1, 'small', 0.9, 0.9, 1, 'possible', ?)",
+        "insert into conflict_review (id, a, b, av, bv, model, score, similarity, strong, state, created) values (?, ?, ?, 1, 1, 'ai', 1, 0.9, 1, 'possible', ?)",
       )
       .run(review, a, b, new Date().toISOString());
     reviewConflict(store, "user", {

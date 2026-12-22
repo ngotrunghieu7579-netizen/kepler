@@ -10,16 +10,15 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setUpkeep } from "../src/ai/upkeep.js";
 import { readConfig } from "../src/config.js";
-import { compareMemory } from "../src/contradictions/handler.js";
-import { configureDetector } from "../src/contradictions/settings.js";
+import { checkConflicts } from "../src/contradictions/handler.js";
 import { SCHEMA_VERSION } from "../src/db/migrate.js";
 import { openStore, type Store } from "../src/db/open.js";
 import { topicRows } from "../src/db/topics.js";
 import { embedHandlers } from "../src/embed/handlers.js";
 import { setEmbedderForTests } from "../src/embed/model.js";
 import { drain } from "../src/jobs/worker.js";
-import { summarizerTools } from "../src/mcp/tools/summarizer.js";
 import {
   forgetMemory,
   restoreMemory,
@@ -34,7 +33,9 @@ import { saveSessionSummary } from "../src/ops/sessions.js";
 import { editTopic, listTopics } from "../src/ops/topics.js";
 import { setTopicSettings, topicSettings } from "../src/ops-app-only/topic-settings.js";
 import type { Caller } from "../src/types.js";
+import { askedPairs, verdicts } from "./ai-replies.js";
 import { KEPLER_JS } from "./cli.js";
+import { fakeAsk, ok } from "./fake-ask.js";
 import { dropProvenance, freshDataDir, freshStore, saved } from "./helpers.js";
 
 // Subjects a text can carry as #tags. Each text also gets an axis of its own, so two texts on
@@ -232,10 +233,10 @@ describe("the summarizer follows the same rule", () => {
       summary: "Worked on login.",
       project,
     });
-    const tool = summarizerTools(session.id).find((t) => t.name === "memory_save");
-    const op = tool?.op as (s: Store, c: Caller, i: unknown) => Promise<SaveResult>;
+    const save = (input: Parameters<typeof saveMemory>[2]) =>
+      saveMemory(store, "summarizer", input, { boundSessionId: session.id });
     // A decision without a project goes to the session's project, and so do its topics.
-    const decision = (await op(store, "summarizer", {
+    const decision = (await save({
       title: "Use PKCE",
       body: "Decided on PKCE for login #auth",
       kind: "decision",
@@ -243,7 +244,7 @@ describe("the summarizer follows the same rule", () => {
     })) as Extract<SaveResult, { status: "saved" }>;
     expect(decision.memory.projectId).toBe(project);
     expect(decision.topic).toMatchObject({ status: "assigned", topicId: auth, by: "meaning" });
-    const loose = (await op(store, "summarizer", {
+    const loose = (await save({
       title: "Likes tea",
       body: "The user drinks green tea #garden",
       topic: "Drinks",
@@ -631,7 +632,7 @@ describe("topic placement and local conflict review", () => {
     const auth = await userTopic(store, "Authentication", "auth", 3, project);
     const storage = await userTopic(store, "Storage", "db", 3, project);
     editTopic(store, "user", { action: "rename", project, id: storage, name: "Persistence" });
-    configureDetector(store, "multi");
+    setUpkeep(store, true);
     const first = await save(store, "codex", "Login requires a PIN #auth", {
       topic: "Storage",
       project,
@@ -660,26 +661,28 @@ describe("topic placement and local conflict review", () => {
     expect(memberOf(store, first.memory.id)).toBe(storage);
     expect(topicCount(store)).toBe(2);
     expect(store.db.prepare("select count(*) from topic_pending").pluck().get()).toBe(0);
-    const compared = new Set<string>();
-    await drain({
-      store,
-      handlers: {
-        check_conflicts: async (s, p) => {
-          await compareMemory(s, (p as { memoryId: string }).memoryId, "multi", async (a, b) => {
-            const content = `${a} ${b}`;
-            if (content.includes("never requires") && content.includes("Another sign"))
-              compared.add("belt");
-            if (content.includes("never requires") && content.includes("Login requires")) {
-              compared.add("topics");
-              return [0.99, 0.99];
-            }
-            return [0.01, 0.01];
-          });
-          return "done";
-        },
-      },
+    const fake = fakeAsk((input) => {
+      const texts = new Map(
+        [...input.prompt.matchAll(/<memory ref="(m\d+)"[^>]*>\n([\s\S]*?)\n<\/memory>/g)].map(
+          (m) => [m[1], m[2] as string],
+        ),
+      );
+      return ok({
+        pairs: askedPairs(input.prompt).map(([a, b]) => {
+          const both = `${texts.get(a)} ${texts.get(b)}`;
+          const clash = both.includes("never requires") && both.includes("Login requires");
+          const verdict = clash ? "conflict" : "fine";
+          return { a, b, verdict, newer: null, point: clash ? "PIN or not." : null };
+        }),
+      });
     });
-    expect(compared).toEqual(new Set(["topics", "belt"]));
+    await drain({ store, handlers: { check_conflicts: checkConflicts(fake.ask) } });
+    // Loose and filed memories are all compared with each other.
+    const judged = store.db
+      .prepare("select count(*) from conflict_judged where (a=? and b=?) or (a=? and b=?)")
+      .pluck();
+    for (const other of [belt.memory.id, first.memory.id])
+      expect(judged.get(second.id, other, other, second.id)).toBe(1);
     expect(reviewCounts(store).total).toBe(1);
     const row = reviewPage(store, { offset: 0 })?.row;
     if (!row) throw Error("Expected cross-topic review");
@@ -696,7 +699,7 @@ describe("topic placement and local conflict review", () => {
   it("leaves detection working when deferred topic placement fails", async () => {
     const store = freshStore();
     await userTopic(store, "Authentication", "auth");
-    configureDetector(store, "multi");
+    setUpkeep(store, true);
     const candidate = saved(
       await saveMemory(
         store,
@@ -718,12 +721,15 @@ describe("topic placement and local conflict review", () => {
         .pluck()
         .get(candidate.id),
     ).toBe(1);
-    let compared = 0;
-    await compareMemory(store, candidate.id, "multi", async () => {
-      compared++;
-      return [0.05, 0.05];
-    });
-    expect(compared).toBe(3);
+    const fine = fakeAsk(verdicts("fine"));
+    await checkConflicts(fine.ask)(store, { memoryId: candidate.id });
+    expect(fine.calls).toHaveLength(1);
+    expect(
+      store.db
+        .prepare("select count(*) from conflict_judged where a=? or b=?")
+        .pluck()
+        .get(candidate.id, candidate.id),
+    ).toBe(3);
     // A later edit must not silently retry a failed assignment.
     store.db.exec("drop trigger failed_filing");
     updateMemory(store, "user", { id: candidate.id, body: "Updated sign in #auth" });
@@ -737,7 +743,7 @@ describe("topic placement and local conflict review", () => {
     const current = createProject(store, "user", { name: "New" }).id;
     await userTopic(store, "Authentication", "auth", 3, original);
     await userTopic(store, "Other auth", "auth", 3, current);
-    configureDetector(store, "multi");
+    setUpkeep(store, true);
     const pending = saved(
       await saveMemory(
         store,
@@ -749,12 +755,17 @@ describe("topic placement and local conflict review", () => {
     updateMemory(store, "user", { id: pending.id, project: current });
     await drain({ store, handlers: embedHandlers });
     expect(memberOf(store, pending.id)).toBeNull();
-    await compareMemory(store, pending.id, "multi", async () => [0.99, 0.99]);
-    expect(reviewCounts(store).total).toBe(3);
-    for (let offset = 0; offset < 3; offset++) {
+    store.db.exec(`delete from job where kind='check_conflicts'`);
+    await checkConflicts(fakeAsk(verdicts("conflict")).ask)(store, { memoryId: pending.id });
+    // The three of its new project, and the very close ones elsewhere, each naming its side.
+    const total = reviewCounts(store).total;
+    const projects: (string | null)[] = [];
+    for (let offset = 0; offset < total; offset++) {
       const review = reviewPage(store, { offset });
-      expect(review?.first.memory.projectId).toBe(current);
-      expect(review?.second.memory.projectId).toBe(current);
+      const sides = [review?.first.memory, review?.second.memory];
+      expect(sides.map((m) => m?.id)).toContain(pending.id);
+      projects.push(sides.find((m) => m?.id !== pending.id)?.projectId ?? null);
     }
+    expect(projects.filter((p) => p === current)).toHaveLength(3);
   });
 });

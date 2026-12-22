@@ -54,7 +54,15 @@ beforeEach(() => {
       backlog: 0,
       autoSummarizeSince: null,
     }),
-    getSummaryModel: orFail({ model: "haiku", choices: ["haiku", "sonnet"] }),
+    summaryCoverage: orFail({
+      total: 3,
+      summarized: 3,
+      waiting: 0,
+      failed: 0,
+      missing: 0,
+      empty: 0,
+      subagents: 0,
+    }),
     jobStatus: orFail({
       waiting: 0,
       running: 0,
@@ -120,10 +128,10 @@ describe("a Settings page that can't read its settings says so, with Try again (
       `Memento couldn't read the summary settings. ${BUSY}`,
     );
     failing = false;
-    const before = called("getSummaryModel").length;
+    const before = called("summaryCoverage").length;
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(called("getSummaryModel").length).toBeGreaterThan(before);
-    expect(((await screen.findByLabelText("Model")) as HTMLSelectElement).disabled).toBe(false);
+    expect(called("summaryCoverage").length).toBeGreaterThan(before);
+    expect(await screen.findByText("All 3 sessions summarized")).toBeTruthy();
   });
 });
 

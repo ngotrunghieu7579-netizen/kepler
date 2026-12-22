@@ -42,6 +42,8 @@ const SUMMARY_PAUSED =
   "A summary is queued, but summaries are paused in Memento's settings, so none is being written now. Read the transcript instead.";
 const SUMMARY_BLOCKED =
   "A summary is queued, but Claude Code can't write it right now (signed out, at its usage limit or not answering). Memento tries again later; read the transcript instead.";
+const SUMMARY_BLOCKED_KEY =
+  "A summary is queued, but the chosen AI can't write it right now (no key, no credit, at its limit or not answering). Memento tries again later; read the transcript instead.";
 const SUMMARY_NO_CLAUDE =
   "A summary is queued, but Claude Code wasn't found on this PC, so none can be written until it is installed (or summarizer.claudePath is set in Memento's config.json). Read the transcript instead.";
 
@@ -51,13 +53,13 @@ const SUMMARY_NO_CLAUDE =
  */
 function queuedNote(store: Store): string {
   if (summariesPaused(store.db)) return SUMMARY_PAUSED;
-  if (claudeNotReadyUntil(store.db)) return SUMMARY_BLOCKED;
+  const { ai, summarizer } = readConfig(store.dataDir);
+  const claude = ai.provider === "claude-code";
+  if (claudeNotReadyUntil(store.db)) return claude ? SUMMARY_BLOCKED : SUMMARY_BLOCKED_KEY;
   try {
-    if (!findClaudePath(process.env, readConfig(store.dataDir).summarizer)) {
-      return SUMMARY_NO_CLAUDE;
-    }
+    if (claude && !findClaudePath(process.env, summarizer)) return SUMMARY_NO_CLAUDE;
   } catch {
-    // An unreadable config is the worker's problem to report; the queue itself stands.
+    // Finding `claude` is the worker's problem to report; the queue itself stands.
   }
   return SUMMARY_QUEUED;
 }

@@ -405,6 +405,36 @@ input.check[aria-disabled="true"] {
   font-size: 13px;
 }
 
+/* The AI page: a key and its buttons, and a number beside "No limit". They wrap when narrow. */
+.keyForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+input.keyField {
+  width: 220px;
+  max-width: 100%;
+}
+
+.keyRow {
+  border-top: 1px solid var(--divider);
+}
+
+.keyNote {
+  margin: 0;
+  padding: 0 16px 12px;
+}
+
+.inlineCheck {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--body);
+  font-size: 13px;
+}
+
 /* A count on the right of its row. */
 .rowNumber {
   color: var(--text);

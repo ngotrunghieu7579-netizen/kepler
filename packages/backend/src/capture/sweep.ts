@@ -1,18 +1,18 @@
 // The backstop sweep: finds Claude Code transcripts the hooks missed or that changed since their
 // last capture, and queues a `capture_session` job for each. Runs at the start of every worker drain.
-import { type Dirent, readdirSync, statSync } from "node:fs";
+import { type Dirent, existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { claudeProjectsDir, codexSessionsDir } from "../claude-paths.js";
 import { readConfig } from "../config.js";
-import { folderContains, normalizeFolder } from "../db/folders.js";
 import { getMeta, setMeta } from "../db/meta.js";
 import { type Store, writeTx } from "../db/open.js";
-import { isValidSessionId } from "../db/safe-ids.js";
+import { isValidSessionId, resolveInsideDataDir } from "../db/safe-ids.js";
 import { enqueue } from "../jobs/queue.js";
 import { codexMetaOf, isCodexImport } from "../transcripts/codex.js";
 import { readTranscriptFile, readTranscriptMeta, scanLines } from "../transcripts/read.js";
 
 import { hasChangedChildren } from "./claude-subagents.js";
+import { isOwnRun } from "./own-runs.js";
 
 export interface SweepOptions {
   now?: Date;
@@ -31,16 +31,6 @@ interface SessionState {
   transcript_bytes: number;
   last_activity_at: string | null;
   updated_at: string;
-}
-
-/** True when `cwd` is the data folder or inside it (the summarizer runs in `<data>\summarizer\`). Case-insensitive. */
-function insideDataDir(cwd: string | undefined, dataDir: string): boolean {
-  if (!cwd) return false;
-  try {
-    return folderContains(normalizeFolder(dataDir).key, normalizeFolder(cwd).key);
-  } catch {
-    return false; // a relative cwd or an odd data folder: not ours to skip
-  }
 }
 
 /** The top-level `<id>.jsonl` files of each project folder. Subfolders and other files are ignored. */
@@ -141,17 +131,17 @@ export function sweep(store: Store, options: SweepOptions = {}): { queued: numbe
     }
     const row = state.get(id) as SessionState | undefined;
     if (!row) {
-      // Unknown to Kepler: skip the summarizer's own sessions and files with nothing readable.
+      // Unknown to Kepler: skip Memento's own runs and files with nothing readable.
       try {
         const meta = readTranscriptMeta(file);
-        if (insideDataDir(meta.cwd, store.dataDir) || meta.entries === 0) continue;
+        if (isOwnRun(meta.cwd, store.dataDir) || meta.entries === 0) continue;
       } catch {
         continue;
       }
       toCapture.push({ id, file, recordSource: false, ...(isCodex ? { codex: true } : {}) });
       continue;
     }
-    if (insideDataDir(row.cwd ?? undefined, store.dataDir)) continue;
+    if (isOwnRun(row.cwd, store.dataDir)) continue;
     const idle =
       row.ended_at === null &&
       row.last_activity_at !== null &&
@@ -167,8 +157,13 @@ export function sweep(store: Store, options: SweepOptions = {}): { queued: numbe
       });
   }
 
+  const present = new Set([...claude, ...codex].map((f) => f.id));
+  const { gone, empty } = sourceless(store, present, now.getTime() - idleMs);
+  toCapture.push(...gone);
+
   const childrenOnly = changedClaudeRoots(store, projects, new Set(toCapture.map((c) => c.id)));
   writeTx(store, () => {
+    closeEmpty(store, empty);
     for (const r of childrenOnly)
       enqueue(db, "capture_session", { sessionId: r.id, childrenOnly: true });
     for (const c of toCapture) {
@@ -189,6 +184,60 @@ export function sweep(store: Store, options: SweepOptions = {}): { queued: numbe
   return { queued: toCapture.length + childrenOnly.length };
 }
 
+/**
+ * Open, idle sessions whose own file is no longer where it was (moved, deleted, or archived by
+ * Codex). With a copy stored, the capture closes them from it. Without one there never was a
+ * message to keep ("empty").
+ */
+function sourceless(store: Store, present: ReadonlySet<string>, idleBefore: number) {
+  const rows = store.db
+    .prepare(
+      `select id, client, cwd, source_path, transcript_path, transcript_bytes,
+         coalesce(last_activity_at, started_at) as at
+       from session
+       where ended_at is null and client in ('claude-code', 'codex') and id not like 'cc-agent-%'`,
+    )
+    .all() as {
+    id: string;
+    client: string;
+    cwd: string | null;
+    source_path: string | null;
+    transcript_path: string | null;
+    transcript_bytes: number;
+    at: string;
+  }[];
+  const gone: { id: string; file: string; recordSource: false; codex?: true }[] = [];
+  const empty: { id: string; at: string }[] = [];
+  for (const r of rows) {
+    if (present.has(r.id) || Date.parse(r.at) > idleBefore) continue;
+    if (isOwnRun(r.cwd, store.dataDir) || (r.source_path && existsSync(r.source_path))) continue;
+    const copy = r.transcript_path && resolveInsideDataDir(store.dataDir, r.transcript_path);
+    if (copy && existsSync(copy))
+      gone.push({
+        id: r.id,
+        file: "",
+        recordSource: false,
+        ...(r.client === "codex" ? { codex: true as const } : {}),
+      });
+    else if (!r.transcript_path && r.transcript_bytes === 0) empty.push({ id: r.id, at: r.at });
+  }
+  return { gone, empty };
+}
+
+/** Ends the empty sessions, and takes back the errors their missing files were reported as. */
+function closeEmpty(store: Store, empty: { id: string; at: string }[]): void {
+  const { db } = store;
+  for (const e of empty) {
+    db.prepare("update session set ended_at = ? where id = ? and ended_at is null").run(e.at, e.id);
+  }
+  db.prepare(
+    `update job set status = 'done', last_error = null
+     where kind = 'capture_session' and status = 'failed' and last_error like 'Transcript not found%'
+       and json_extract(payload, '$.sessionId') in
+         (select id from session where ended_at is not null and transcript_bytes = 0)`,
+  ).run();
+}
+
 function changedClaudeRoots(store: Store, projects: string, scheduled: ReadonlySet<string>) {
   // A hook may already know the root even after Claude removed its top-level
   // transcript. Always use that recorded source, never a second project's copy.
@@ -198,22 +247,12 @@ function changedClaudeRoots(store: Store, projects: string, scheduled: ReadonlyS
       "select id,source_path,cwd from session where client='claude-code' and source_path is not null and id not like 'cc-agent-%'",
     )
     .all() as { id: string; source_path: string; cwd: string | null }[];
-  // A user may have worked in the data directory. The Claude startup hook
-  // never briefs Kepler's own summarizer. Require that proof for these roots
-  // and always exclude the summarizer workspace itself.
-  const hook = db.prepare(
-    "select 1 from session_briefing where session_id=? and source='hook' limit 1",
+  return roots.filter(
+    (r) =>
+      !scheduled.has(r.id) &&
+      !isOwnRun(r.cwd, store.dataDir) &&
+      hasChangedChildren(store, projects, r.id, r.source_path),
   );
-  return roots.filter((r) => {
-    if (scheduled.has(r.id)) return false;
-    const cwd = r.cwd ?? undefined;
-    if (
-      insideDataDir(cwd, store.dataDir) &&
-      (insideDataDir(cwd, join(store.dataDir, "summarizer")) || !hook.get(r.id))
-    )
-      return false;
-    return hasChangedChildren(store, projects, r.id, r.source_path);
-  });
 }
 
 // An upgrade may have no pending jobs to start a worker. Check only known
