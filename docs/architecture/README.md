@@ -58,7 +58,10 @@ kepler/
 │     ├─ search/                FTS5, vectors, merge
 │     ├─ jobs/                  queue, worker loop, lease, kick
 │     ├─ capture/               capture_session handler and the backstop sweep
-│     ├─ summarize/             summarize_session handler, prompt, headless claude runner
+│     ├─ ai/                    ask(): the four providers, keys, limits
+│     ├─ contradictions/        conflict candidates, judge and job
+│     ├─ sorting/               AI sorting of unsorted memories
+│     ├─ summarize/             summarize_session handler, prompt, comparison, headless claude runner
 │     ├─ connect/               kepler connect / disconnect, the frozen copy
 │     ├─ transcripts/           defensive Claude Code JSONL reader and condenser
 │     ├─ hook/                  session-start and session-end (fast path)
@@ -107,7 +110,8 @@ The user's main rule is that Claude can do everything the user can. The way to k
 - **Project documents are real files** under `projects/<slug>/`. The **file is the current version**; earlier versions are stored in the database (`doc_version`: full text, hash, who, when). A version is recorded on every write through Kepler, and when re-indexing finds an outside edit (caller "outside editor").
   - **Before every write** Kepler hashes the file on disk. If it differs from the last recorded version, the outside edit is saved as a version first. So an edit made in another editor is never overwritten without trace, even with the app closed. Deleted documents go to a real `projects/<slug>/.recycle/` folder.
 - **Where a memory came from** (enhanced memory, migrations 0014-0019): each memory version records its change kind and session. `link_event` is the append-only log of every reference added to or removed from a memory, with the target's version when it was recorded. `session_skill` holds the skills a Claude Code session used, `session_call` the tool calls of a captured session that wrote a memory version (the proof for automatic attribution), `session_commit` the commits and PRs a Claude Code or Codex session made, and `session_briefing` the exact briefing a session received. `<data>\live-sessions\<claude pid>\<session id>.json` tells the MCP server which Claude Code session runs in its parent `claude.exe`: the session-start hook writes it, and the folders of ended processes are swept.
-- **Settings** live in `config.json` (`summarizer.model`, `idleHours`, `maxChars`, `backlogGapSeconds`, `timeoutMs`, `claudePath`), read defensively with defaults, no zod, so hooks can load it. **There is no API key** (spec §6.5, Agreed 2026-12-03): summaries use Claude Code's own sign-in, so nothing is stored in the Windows Credential Manager. `@napi-rs/keyring` is still checked by `kepler doctor` but unused.
+- **Settings** live in `config.json` (`ai.provider`, `ai.model`, `ai.upkeep`, `ai.callsPerDay`; `summarizer.idleHours`, `maxChars`, `backlogGapSeconds`, `timeoutMs`, `claudePath`), read defensively with defaults, no zod, so hooks can load it. An older `summarizer.model` is the starting value of `ai.model` until one is chosen.
+- **API keys** *(Agreed 2026-12-22, replacing "no API key" of 2026-12-03)* live only in the operating system's credential store (service `Memento`, through `@napi-rs/keyring`). Never in `config.json`, the database, logs, backups, exports, errors or MCP replies. Environment keys are ignored. The default, Claude Code, uses its own sign-in and needs no key.
 
 ### Native modules: one build for every runtime
 
@@ -132,7 +136,7 @@ Checked on 2026-12-02:
 - **From the installer (milestone 3, built 2026-12-04):** the Claude configs run the installed copy **in place** with **Electron's own runtime**: `ELECTRON_RUN_AS_NODE=1 "<install>\Kepler.exe" "<install>\resources\kepler\kepler.js" mcp` (and `hook …`). No Node install is needed. *(Proposed, for the user to decide: the measurement below met the rule only on a quiet PC)*
   - **Setting the variable:** the MCP entries (Claude Code, Claude Desktop) carry it in their `env`; the hook commands carry it as a prefix, `ELECTRON_RUN_AS_NODE=1 "…Kepler.exe" "…kepler.js" hook session-start …`. Claude Code runs hooks in Git Bash on Windows, which understands the prefix. The old `"node" "kepler.js"` hook form was already Git Bash syntax (PowerShell would not parse it either). On a PC where Claude Code falls back to PowerShell for hooks, the hooks would fail quietly (no briefing). Connecting Claude Code warns when Git Bash is not found (found as Claude Code finds it: `CLAUDE_CODE_GIT_BASH_PATH`, else `bin\bash.exe` of the Git whose `git.exe` is on PATH); the warning is in `kepler connect`'s output and in the app's plan (`warnings`). Nothing more is done in v1.
   - **No frozen copy for the installed app.** The installed path is stable, so the configs never change on an update. **Tested 2026-12-04:** with an installed-path `Kepler.exe kepler.js mcp` running (its `.node` files loaded), a silent re-run of the installer (`/S`) ended that process (exit code 1, after 11 s) and replaced the folder with exit code 0: the file lock that made the dev copy necessary does not block the installer, because the installer stops running `Kepler.exe` processes. **Not tested:** whether Claude Desktop starts a new `kepler mcp` by itself afterwards; assume the user restarts Claude Desktop after an update (the README says so; §10 In-app updates). Claude Code starts a fresh `kepler mcp` per session. The dev route (`kepler connect` from a checkout, frozen copy under `<data>\app\`) stays for development.
-  - **Who passes what:** main starts the back-end host with `KEPLER_APP_EXE` (its own `Kepler.exe`) only when packaged; the host's Connect target is then `{ keplerJs: beside host.js, nodeExe: KEPLER_APP_EXE, electronAsNode: true }`. A development run has no `KEPLER_APP_EXE` and uses a Node found on the PC, as before. `kepler connect` run as `Kepler.exe kepler.js connect …` from the installed app connects in place too. The summarizer's MCP config also sets the variable when it runs under Electron's runtime.
+  - **Who passes what:** main starts the back-end host with `KEPLER_APP_EXE` (its own `Kepler.exe`) only when packaged; the host's Connect target is then `{ keplerJs: beside host.js, nodeExe: KEPLER_APP_EXE, electronAsNode: true }`. A development run has no `KEPLER_APP_EXE` and uses a Node found on the PC, as before. `kepler connect` run as `Kepler.exe kepler.js connect …` from the installed app connects in place too.
 - **Claude Desktop is connected by editing its config file**, not a `.mcpb` Desktop Extension: the same `kepler mcp` entry as Claude Code, one thing to keep up to date. The Connect button detects the Store (MSIX) install and writes where that install reads.
 - **Hook fast path:** `kepler hook session-start` imports only the database and the briefing builder: no MCP SDK, no embedding model, no zod-heavy code. The `kepler` bundle is split so each subcommand loads only what it needs. Target under 300 ms, measured. A test over the build's metafile fails if the hook chunk ever imports `ops/`, `mcp/`, zod or the MCP SDK.
 - **Measured 2026-12-02** (stub briefing, 2,000 memories, 20 runs each, spawn to exit):
@@ -163,8 +167,8 @@ Checked on 2026-12-02:
 ## 5. Background work — Settled
 
 - **Jobs are rows** in a `job` table: kind, payload, status, attempts, run-after time, priority, lease. Nothing is lost if a process dies.
-- **Kinds and priorities (milestone 2):** workers claim by priority, then `run_after`, then id. `capture_session` is 30, `summarize_session` 20, embed jobs 10, and a backlog `summarize_session` 5. A large embed backlog therefore can't delay a summary. A backlog job is `{sessionId, backlog:true}`; a summarize-on-open job is `{sessionId}` and runs at 20.
-- **`waitUntil`:** a `JobHandler` may return `{ waitUntil: Date }`. The queue moves `run_after` without counting an attempt, and the worker skips that kind for the rest of the drain. The summarizer uses it for a usage limit, a missing or logged-out `claude`, and the gap between backlog sessions. A usage limit or not-logged-in outcome also blocks every further `claude` run in that drain.
+- **Kinds and priorities (milestone 2):** workers claim by priority, then `run_after`, then id. `capture_session` is 30, `summarize_session` 20, embed jobs 10, a backlog `summarize_session` 5, `check_conflicts` 4 (1 for the catch-up when AI checks are turned on), and `sort_memories` and `review_skill` 3. A large embed backlog therefore can't delay a summary. A backlog job is `{sessionId, backlog:true}`; a summarize-on-open job is `{sessionId}` and runs at 20.
+- **`waitUntil`:** a `JobHandler` may return `{ waitUntil: Date }`. The queue moves `run_after` without counting an attempt, and the worker skips that kind for the rest of the drain. AI jobs use it when the provider isn't ready (a usage limit, a missing or signed-out `claude`, no key, offline and so on) or the daily limit is reached, and the summarizer also for the gap between backlog sessions. A provider that isn't ready blocks further AI calls until then.
 - **Linger:** after the queue is empty the worker stays alive, keeping its lease, for up to 10 minutes while a job is due (`KEPLER_WORKER_LINGER_MS` overrides it; the tests use 0). A paced backlog therefore runs in one process instead of waiting for the next hook.
 - **Sweep:** each drain starts with the backstop sweep (at most every 15 minutes, `meta.last_sweep_at`). The session-start hook starts a worker when a job is due or the last sweep is over an hour old.
 - **The detached worker must outlive Claude Code.** **Verified 2026-12-02** with Claude Code 2.1.318: the session-end hook starts `kepler worker --drain` detached (`detached: true`, `windowsHide`, `unref`); the worker slept 10 s and then wrote its marker,
@@ -176,9 +180,25 @@ Checked on 2026-12-02:
 - **`kepler worker --drain`** claims jobs until none are runnable (and none is due within the linger window), then exits. The session-end hook starts it **detached** and returns at once.
 - **In the app,** the back-end host runs the same loop on a timer and whenever something is queued.
 - Failed jobs retry with growing gaps, then stop at "failed" for the user to retry.
-- **Re-summarizing and retrying jobs are app-only**, because they spend the user's subscription allowance or manage the queue. Claude can rewrite a summary directly instead (`session_update`).
+- **Re-summarizing and retrying jobs are app-only**, because they spend the user's subscription allowance or key, or manage the queue. Claude can rewrite a summary directly instead (`session_update`).
 
-### 5.1 Summarizer runs
+### 5.0 The AI connection — Agreed 2026-12-22
+
+[Design](../specs/2026-12-22-ai-maintenance-design.md). Every AI job goes through `ai/ask.ts`: one provider and one model for all of them, one call without tools, a JSON reply that the feature checks in code. It never falls back to another provider.
+
+| Provider | How |
+|---|---|
+| Claude Code (default) | A locked-down `claude -p` on the subscription (§5.1) |
+| Anthropic, OpenAI, Google | The official SDK with the user's key. OpenAI and Google calls set `store: false`. Only expected headers leave, and only to the company's own address |
+
+- **Jobs:** `summarize_session` (and the comparison of its new memories), `check_conflicts`, `sort_memories`, `review_skill`. Settings' **Test** is one more call.
+- **Upkeep switch:** `check_conflicts`, `sort_memories` and the comparison run only with `ai.upkeep` set to the provider in use. `meta.conflict_model` (`ai` or `off`) mirrors it, because database triggers queue the work. Summaries and skill checks don't use the switch.
+- **Limits:** `ai.callsPerDay` (200, 1 to 5,000, or none) counts conflicts, sorting and skills. Summaries, their comparison and the test are not counted.
+- **Records:** one `network.log` line and one `ai_run` row (task, provider, model, outcome, token counts) for each call that reached a model, never memory text. A call that found the AI not ready has no row. Migration 0026.
+
+### 5.1 Claude Code runs
+
+The spike below is a record from 2026-12-03, when the summarizer still used Memento's tools. **As built** describes the run today.
 
 **Checked 2026-12-03** with Claude Code 2.1.335 (`claude.exe`), signed in with the user's subscription (OAuth, no API key: `apiKeySource: "none"` in the init event). Milestone 2 plan, Task 1. Data folder, MCP config and settings were temporary; nothing under the real `~/.claude/settings.json`, `~/.claude.json` or `%USERPROFILE%\Kepler` was edited.
 
@@ -202,16 +222,18 @@ claude -p --model haiku --strict-mcp-config --mcp-config <m.json> --settings <s.
 | `--system-prompt "<text>"` | Works on OAuth. Cuts the input from 14.3k to 11.1k tokens. |
 | `--setting-sources project,local` | Works on OAuth. Together with `--system-prompt`, input falls to 9.4k tokens, because the user's output style ("Explanatory" adds Insight boxes to every reply), plugins and skills are no longer loaded. Optional hardening. Add both. |
 
-**As built (milestone 2).** `summarize/run-claude.ts` runs the spike's command with these differences:
+**As built (2026-12-22).** `ai/claude-code.ts` runs one `claude -p` per call:
 
-- `--setting-sources project,local` and a system prompt are always added (recursion guard layer and fewer tokens).
-- The prompt goes on stdin and is ended; the transcript is fenced in it as data.
-- The MCP config and settings files are written per run (a random suffix) and removed afterwards, best effort. The MCP entry runs `kepler mcp` with `KEPLER_SUMMARIZER_SESSION=<id>`, which switches the server into summarizer mode (four tools).
-- The program is `claude.exe` spawned directly (`shell: false`, `windowsHide`). A `.cmd` install is refused (it would need a shell and quoting); set `summarizer.claudePath` to `claude.exe`. `KEPLER_CLAUDE_BIN` overrides everything and, if it points at nothing, resolves to "not found", never to the real `claude`.
-- Outcomes are classified on `is_error`, the exit code and `api_error` (`no_credential` means not logged in); a usage limit is matched by text and `rate_limit_event` when present, with a 1 h wait otherwise. The usage-limit shape is still unverified against a real limit.
-- A run is killed with `taskkill /T /F` after 10 minutes (`summarizer.timeoutMs`). Every run is logged to `logs\summarizer.log`.
+- No tools and no MCP server: an empty `--mcp-config`, `--strict-mcp-config`, `--tools ""`. The summarizer mode of the MCP server is gone, and Memento saves what the model returns.
+- `--setting-sources project,local`, `disableAllHooks`, `--no-session-persistence`, `--permission-mode dontAsk`, and a system prompt that carries the JSON schema.
+- The prompt goes on stdin and is ended; a transcript is fenced in it as data.
+- Every run starts in `<data>\ai`, which capture and the sweep skip (`capture/own-runs.ts`, which also skips the folders older versions used).
+- The billing variables (`ANTHROPIC_API_KEY` and the like) are removed, so the subscription is used.
+- The program is `claude.exe` spawned directly (`shell: false`, `windowsHide`). A `.cmd` install is refused; set `summarizer.claudePath` to `claude.exe`. `KEPLER_CLAUDE_BIN` overrides everything and, if it points at nothing, resolves to "not found", never to the real `claude`.
+- Outcomes are classified on `is_error`, the exit code and `api_error` (`no_credential` means not logged in); a usage limit is matched by text, with a 1 h wait when no reset time is given. The usage-limit shape is still unverified against a real limit.
+- A run is stopped with `taskkill /T /F` when its time is up (summaries: `summarizer.timeoutMs`, 10 minutes). Runs are logged to `logs\ai.log`, summary outcomes to `logs\summarizer.log`.
 
-**Tool names.** `mcp__<server key in mcp-config>__<tool>`: `mcp__kepler__memory_save`, `mcp__kepler__memory_search`, `mcp__kepler__memory_link`, and later `mcp__kepler__session_write_summary`. The key is `kepler` only because the generated config says so. The built-in `ToolSearch` tool is not present with `--tools ""`, so Kepler tools are called directly.
+**Tool names (spike record; today's run has no tools).** `mcp__<server key in mcp-config>__<tool>`: `mcp__kepler__memory_save`, `mcp__kepler__memory_search`, `mcp__kepler__memory_link`, and later `mcp__kepler__session_write_summary`. The key is `kepler` only because the generated config says so. The built-in `ToolSearch` tool is not present with `--tools ""`, so Kepler tools are called directly.
 
 **Hooks stay silent with `{"disableAllHooks":true}` in `--settings`.**
 
@@ -282,7 +304,7 @@ Details and decisions are in the [skill library design](../specs/2026-12-14-skil
 
 - **The watcher and the timer run in the app's back-end host, not in a worker.** `packages/backend/src/skills/watch.ts` watches each skill folder (`fs.watch`, shaped like the document watcher: a 2-second debounce per source, dot paths such as `.in_use` ignored, a restart with growing gaps when a watched folder disappears) plus the plugin lists that say which plugins are installed. `host/host.ts` also runs a stat-only rescan of every source every **5 minutes** (`SKILL_SCAN_EVERY_MS`) and one sync 10 seconds after it starts. One scan runs per source at a time; a trigger during a scan asks for one more, so a watcher event and the timer never race. With the app closed nothing watches; the next start catches up.
 - **The sync writes in one transaction per changed source** (`skills/sync.ts`): skills, installs, versions and the jobs for new or changed text. An unchanged scan writes nothing, so it adds no `change_log` row, no job and does not start a worker. The host asks for the worker only after a sync that queued jobs.
-- **Two job kinds:** `embed_skill` (priority 10) writes the vector and the model's category; `review_skill` (priority 3) asks headless Haiku about the uncertain ones. A skill job that cannot run (no model; reviews off, paused, Claude not ready or the day's cap reached) is excluded from the kick and the drain (`jobs/skill-rules.ts`), so a waiting job never starts a worker every 2 seconds, and the app's status counts it as held back (`heldSkillJobs`), not waiting. Skill jobs run at a lower process priority than captures and summaries.
+- **Two job kinds:** `embed_skill` (priority 10) writes the vector and the model's category; `review_skill` (priority 3) asks the chosen AI model about the uncertain ones. A skill job that cannot run (no model; reviews off, paused, Claude not ready or the day's cap reached) is excluded from the kick and the drain (`jobs/skill-rules.ts`), so a waiting job never starts a worker every 2 seconds, and the app's status counts it as held back (`heldSkillJobs`), not waiting. Skill jobs run at a lower process priority than captures and summaries.
 - **Storage:** migration `0008_skills.sql`: `skill`, `skill_version` (append-only), `skill_install`, `skill_fts` and `skill_vec`, with `change_log` triggers on `skill` and `skill_install` so the app updates live.
 - **Operations:** `ops/skills.ts` (list, get, search, set category, stats) is shared by the app and the MCP tools; `ops-app-only/skills.ts` (rescan now, sort all again, archive, restore, delete forever) is not reachable from the MCP server. `kepler skills sync|list` calls `skills/` directly.
 
@@ -389,6 +411,7 @@ Pinned exactly in `package.json` at scaffold time (2026-12-02).
 | better-sqlite3 | 13.2.0 | Prebuilt binaries ship inside the package. |
 | sqlite-vec | 0.1.9 | Has a windows-x64 package. |
 | @modelcontextprotocol/sdk | 1.32.2 | Accepts zod 3.25 or 4. |
+| @anthropic-ai/sdk / openai / @google/genai | 1.23.0 / 7.80.0 / 3.12.0 | One per provider for the user's own API key, imported only when a call is made. Dev dependencies on purpose, so tsup bundles them: as packages they added about 2,500 files to the app. `stage-backend.mjs` writes the licences of everything bundled to `THIRD-PARTY-LICENSES.txt`. Anthropic's 1.24.0 didn't pass the release-age gate on 2026-12-22. |
 | @napi-rs/keyring | 2.1.2 | |
 | zod | 4.6.7 | |
 | TypeScript | 7.0.2 | Used only for `tsc --noEmit`. |

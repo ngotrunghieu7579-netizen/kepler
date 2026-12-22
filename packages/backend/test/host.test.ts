@@ -250,20 +250,17 @@ describe("host API: every screen's calls", () => {
   // One valid call per method, run in this order. Adding a HostApi method without a row here
   // is a type error, and the test below fails if the table and the host's method list differ.
   const calls: Record<HostMethod, (f: Fixture) => unknown> = {
-    detectorStatus: () => ({}),
     reviewCounts: () => ({}),
     reviewPage: () => ({ offset: 0 }),
     reviewConflict: ({ store, a, b }) => {
       const [left, right] = [a.id, b.id].sort();
       store.db
         .prepare(
-          "insert into conflict_review values('test',?,?,1,1,'multi',1,1,1,'confirmed','2026')",
+          "insert into conflict_review(id,a,b,av,bv,model,score,similarity,strong,state,created) values('test',?,?,1,1,'multi',1,1,1,'confirmed','2026')",
         )
         .run(left, right);
       return { id: "test", expected: "confirmed", action: "dismiss", reason: "different contexts" };
     },
-    cancelDetector: () => ({}),
-    selectDetector: () => ({ model: "off" }),
     listMemories: () => ({}),
     listMemoryRows: () => ({}),
     countAll: () => ({}),
@@ -346,14 +343,24 @@ describe("host API: every screen's calls", () => {
     downloadModel: () => ({}),
     modelDownloadProgress: () => ({}),
     cancelModelDownload: () => ({}),
+    aiSettings: () => ({}),
+    setAi: () => ({ provider: "claude-code", model: "haiku" }),
+    setAiKey: () => ({ provider: "anthropic", key: "sk-test-key" }),
+    removeAiKey: () => ({ provider: "anthropic" }),
+    // Claude Code, which the fixture points at nothing: answered, and not ready.
+    testAi: () => ({}),
+    setUpkeep: () => ({ on: false }),
+    setCallsPerDay: () => ({ calls: 100 }),
+    lastSort: () => ({}),
+    undoSort: () => ({ id: "none" }),
+    summaryCoverage: () => ({}),
+    summarizeAll: () => ({}),
     getBackupSettings: () => ({}),
     setBackupSettings: () => ({ keep: 3 }),
     getTopicSettings: () => ({}),
     setTopicSettings: () => ({ agentsMayCreate: false }),
     claudeStatus: () => ({}),
     setClaudePath: () => ({ path: null }),
-    getSummaryModel: () => ({}),
-    setSummaryModel: () => ({ model: "sonnet" }),
     desktopInstructions: () => ({}),
     importStatus: () => ({}),
     importBacklog: () => ({}),

@@ -120,12 +120,11 @@ export function SidebarStatus() {
             type="button"
             className={alerts ? `${chips.chip} ${styles.conflict}` : chips.chip}
             aria-haspopup="dialog"
-            aria-label={alerts ? undefined : "Review memory conflicts"}
-            title="Review memory conflicts"
+            aria-label={alerts ? undefined : "Review memories"}
+            title="Review memories"
             onClick={() => setReviewing(true)}
           >
-            <FailedIcon />{" "}
-            {alerts > 0 && `${alerts} ${alerts === 1 ? "conflict" : "conflicts"} to review`}
+            <FailedIcon /> {alerts > 0 && `${alerts} to review`}
           </button>
         )}
       </span>

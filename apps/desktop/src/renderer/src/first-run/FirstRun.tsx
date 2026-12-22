@@ -16,6 +16,7 @@ import { presence, useConnect } from "../data/connect";
 import { CLIENT_NAMES, type ConnectClient } from "../data/connect-copy";
 import { useHostMutation } from "../data/mutations";
 import {
+  useAiSettings,
   useClaudeStatus,
   useImportStatus,
   useModelDownloadProgress,
@@ -522,6 +523,7 @@ function Connect({ status }: { status: ConnectionStatus | null }) {
  */
 function SummariesLine() {
   const claude = useClaudeStatus();
+  const provider = useAiSettings().data?.provider;
   const { run } = useConnect();
   const { locate, error: locateError } = useLocate();
   const checking = claude.isFetching;
@@ -541,6 +543,8 @@ function SummariesLine() {
     (c) => c.client === "claude-code" && c.failure?.code === "claude_not_found",
   );
   if (data && !data.found && runSaysNotFound) return null;
+  // Another provider was chosen (setup run again): Claude Code doesn't write the summaries.
+  if (provider && provider !== "claude-code") return null;
   const text = claude.isError
     ? SUMMARIES_COPY.unknown
     : !data

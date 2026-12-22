@@ -1,109 +1,298 @@
+/* A header, the two memories (the only part that scrolls), and a footer that is always there. */
 .dialog {
   margin: auto;
-  width: min(680px, calc(100vw - 48px));
-  max-height: calc(100vh - 80px);
-  padding: 22px 26px 26px;
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 0;
   border: 1px solid var(--hairline);
   border-radius: var(--radius-window);
+  overflow: hidden;
   color: var(--text);
   background: var(--sheet);
   font-family: var(--font-sans);
+  font-size: 13px;
   box-shadow: var(--elevation-window);
+  overflow-wrap: anywhere;
   user-select: text;
   -webkit-app-region: no-drag;
+}
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
 }
 .dialog::backdrop {
   background: var(--dim);
 }
+
 .header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
+  gap: 10px;
+  padding: 12px 14px 4px 20px;
 }
 .header h2 {
+  flex: 1;
+  min-width: 0;
   margin: 0;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: var(--weight-detail-title);
 }
-.review {
-  margin-top: 18px;
-  font-size: 14px;
-  color: var(--text);
-  overflow-wrap: anywhere;
+.header h2:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-small);
 }
 .navigation {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-bottom: 8px;
-}
-.navigation strong {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-right: auto;
-  color: var(--conflict-attention);
-}
-.navigation strong[data-state="confirmed"] {
-  color: var(--conflict-confirmed);
-}
-.navigation span,
-.meta {
-  font-size: 13px;
+  gap: 4px;
   color: var(--text-secondary);
-  line-height: 1.55;
-}
-.navigation span {
   font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: nowrap;
 }
-.claim {
-  border-top: 1px solid var(--hairline);
-  padding: 14px 0;
-  user-select: text;
+.previous svg {
+  transform: scaleX(-1);
 }
-.claim h3 {
+
+.status {
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
+  padding: 0 20px;
+  color: var(--text-secondary);
+  font-size: 12px;
 }
-.claim p {
-  margin: 6px 0 8px;
+.status:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.note {
+  margin: 0;
+  padding: 8px 20px 20px;
+  color: var(--text-secondary);
+}
+
+.review {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 20px 14px;
+}
+.point {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.context {
+  margin: 2px 0 0;
+  color: var(--tertiary);
+  font-size: 12px;
+}
+.choice {
+  min-width: 0;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+}
+.choice legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 10px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-card);
+  background: var(--group);
+  box-shadow: inset 0 0 0 var(--line-width) var(--edge-2);
+  cursor: pointer;
+}
+.card[data-checked="true"] {
+  background: var(--raised);
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin-bottom: 4px;
+}
+.project {
+  color: var(--secondary);
+  font-size: 12px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.tag {
+  color: var(--tertiary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.cardTitle {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.cardTitle input {
+  flex: none;
+  margin: 3px 0 0;
+  accent-color: var(--primary);
+}
+.clampTitle,
+.clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+}
+.clampTitle {
+  -webkit-line-clamp: 3;
+}
+.clamp {
+  -webkit-line-clamp: 4;
+}
+.body {
+  margin: 6px 0 0;
   line-height: 1.5;
   white-space: pre-wrap;
 }
-.claim details {
-  font-size: 13px;
-  margin-top: 6px;
+.body:empty {
+  display: none;
 }
-.claim summary {
+.more {
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  font-size: 12px;
+}
+.session summary {
   cursor: pointer;
 }
-.form {
+.more:focus-visible,
+.session summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.session {
+  margin-top: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+/* At the foot of the card, so the two line up. */
+.meta {
+  margin: auto 0 0;
+  padding-top: 8px;
+  color: var(--tertiary);
+  font-size: 12px;
+}
+
+.footer {
+  display: grid;
+  flex: none;
+  gap: 8px;
+  padding: 10px 20px 14px;
   border-top: 1px solid var(--hairline);
-  padding-top: 14px;
-  display: grid;
-  gap: 12px;
-  grid-template-columns: minmax(0, 1fr);
 }
-.form label {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-  font-size: 13px;
+.effect {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
 }
-.form textarea {
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.moreToggle {
+  margin-right: auto;
+}
+.actions button[aria-disabled="true"],
+.extra button[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+.extra {
+  display: grid;
+  gap: 8px;
+  max-height: 40vh;
+  overflow-y: auto;
+  /* Room for focus rings inside the scrolling box. */
+  padding: 3px 3px 10px;
+  border-bottom: 1px solid var(--divider);
+}
+.extraRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  color: var(--tertiary);
+  font-size: 12px;
+}
+.field {
+  display: grid;
+  gap: 4px;
+}
+.field textarea {
   height: auto;
   resize: vertical;
 }
-.form select {
-  width: 100%;
+
+/* High zoom: less air, so the memories keep their room. */
+@media (max-height: 420px) {
+  .dialog {
+    max-height: calc(100vh - 12px);
+  }
+  .header {
+    padding-top: 6px;
+  }
+  .footer {
+    gap: 4px;
+    padding-block: 6px 8px;
+  }
+  /* The reason beside its field, not above it. */
+  .footer > .field {
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 10px;
+  }
 }
 
 @media (forced-colors: active) {
   .dialog {
     outline: 1px solid CanvasText;
+  }
+  .card {
+    outline: 1px solid ButtonText;
+    outline-offset: -1px;
+  }
+  .card[data-checked="true"] {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
   }
 }

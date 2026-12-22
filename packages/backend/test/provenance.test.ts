@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 import type { Store } from "../src/db/open.js";
 import { recordSessionStart } from "../src/db/session-writes.js";
 import { createMcpServer } from "../src/mcp/server.js";
-import { updateMemory } from "../src/ops/memory.js";
+import { saveMemory, updateMemory } from "../src/ops/memory.js";
+import { writeSessionSummary } from "../src/ops/sessions.js";
 import type { SessionResolver } from "../src/provenance/resolver.js";
 import { freshStore } from "./helpers.js";
 
@@ -201,23 +202,19 @@ describe("session provenance", () => {
   it("attributes summarizer saves to their session", async () => {
     const store = freshStore();
     session(store, "s9");
-    const client = await connectWith(store, undefined, { KEPLER_SUMMARIZER_SESSION: "s9" });
-    await client.callTool({
-      name: "memory_save",
-      arguments: { title: "Ships Friday", body: "Release on Friday", kind: "decision" },
-    });
+    const input = { title: "Ships Friday", body: "Release on Friday", kind: "decision" as const };
+    await saveMemory(store, "summarizer", input, { boundSessionId: "s9" });
     expect(version1(store, "Ships Friday")).toEqual({ session_id: "s9", attribution: "automatic" });
   });
 
-  it("attributes the summarizer's session summary to its session", async () => {
+  it("attributes the summarizer's session summary to its session", () => {
     const store = freshStore();
     session(store, "s9");
-    const client = await connectWith(store, undefined, { KEPLER_SUMMARIZER_SESSION: "s9" });
-    const r = await call(client, "session_write_summary", {
+    writeSessionSummary(store, "summarizer", {
+      sessionId: "s9",
       title: "Planned launch",
       summary: "We planned the launch.",
     });
-    expect(r.isError).toBe(false);
     expect(version1(store, "Planned launch")).toEqual({
       session_id: "s9",
       attribution: "automatic",

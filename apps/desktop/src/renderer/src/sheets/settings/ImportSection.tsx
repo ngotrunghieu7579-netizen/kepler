@@ -3,7 +3,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import controls from "../../components/controls.module.css";
 import { useKeepFocus } from "../../components/keep-focus";
 import { useLongCall } from "../../data/mutations";
-import { useImportStatus, useRefreshSettings, useSummaryModel } from "../../data/queries";
+import { useAiSettings, useImportStatus, useRefreshSettings } from "../../data/queries";
 import {
   ErrorText,
   formatWhen,
@@ -15,7 +15,7 @@ import {
   SettingRow,
 } from "./Section";
 import styles from "./settings.module.css";
-import { IMPORT_COPY, modelName } from "./settings-copy";
+import { IMPORT_COPY, summarizeNote } from "./settings-copy";
 
 /**
  * Claude Code's history: Kepler keeps a copy of every transcript (free, automatic); summarizing the
@@ -23,7 +23,7 @@ import { IMPORT_COPY, modelName } from "./settings-copy";
  */
 export function ImportSection() {
   const status = useImportStatus();
-  const model = useSummaryModel();
+  const ai = useAiSettings();
   const refresh = useRefreshSettings();
   // Long calls live in the query client: leaving this page and coming back keeps them (G-18).
   const scan = useLongCall("scanNow", () => refresh("importStatus"));
@@ -135,9 +135,7 @@ export function ImportSection() {
             backlog.mutate({});
           }}
         >
-          <p>
-            {`Claude Code writes them one at a time in the background, on your Claude subscription${model.data ? ` with ${modelName(model.data.model)}` : ""}. Older sessions are summarized when you open them.`}
-          </p>
+          <p>{`${summarizeNote(ai.data)} Older sessions are summarized when you open them.`}</p>
         </ConfirmDialog>
       )}
     </Section>

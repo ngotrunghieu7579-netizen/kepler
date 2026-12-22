@@ -327,7 +327,7 @@ export function HomePage() {
                       <FailedIcon />
                     </span>
                     <span className={styles.needText}>
-                      {alerts} {alerts === 1 ? "memory conflict" : "memory conflicts"} to review
+                      {alerts} {alerts === 1 ? "memory pair" : "memory pairs"} to review
                     </span>
                     <span className={styles.go}>Review</span>
                   </button>

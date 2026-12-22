@@ -1,118 +1,289 @@
-import { randomUUID } from "node:crypto";
+// The conflict job: one call judges this memory and up to seven more that are waiting.
+import { ask as realAsk } from "../ai/ask.js";
+import { waitOrThrow } from "../ai/outcome.js";
+import type { Ask } from "../ai/types.js";
 import type { Db } from "../db/connection.js";
-import { type Store, writeTx } from "../db/open.js";
-import { eligible, revision, selectedModel } from "../db/reviews.js";
+import { writeTx } from "../db/open.js";
+import { eligible, revision, upkeepOn } from "../db/reviews.js";
+import { storedVector } from "../db/topics.js";
+import { enqueue } from "../jobs/queue.js";
 import type { JobHandler } from "../jobs/worker.js";
-import { type Detector, releaseModel, type Score, scorer } from "./model.js";
+import { type Candidate, candidates, recordJudgements } from "./candidates.js";
+import { buildRequest, type Group, judge, MAX_GROUPS } from "./judge.js";
+import { blameContent, doubtful, halves, unusable, usableReply } from "./unusable.js";
 
-interface Claim {
-  id: string;
-  version: number;
-  title: string;
-  body: string;
-  pinned: number;
-  kind: string;
-  project_id: string | null;
-}
-interface Neighbor extends Claim {
-  similarity: number;
-}
-const fields = `m.id,m.title,m.body,m.pinned,m.kind,m.project_id,${revision("m")} as version`;
-const current = (db: Db, id: string) =>
-  db.prepare(`select ${fields} from memory m where m.id=? and ${eligible("m")}`).get(id) as
-    | Claim
-    | undefined;
+/** How many waiting jobs are looked at to fill one call. */
+const SCAN = 40;
 
-const text = (m: Claim) => (m.title === m.body ? m.body : `${m.title}\n${m.body}`);
-const alreadyReviewed = (db: Db, a: Claim, b: Claim) =>
-  db
-    .prepare(`select 1 from conflict_review
- where a=? and b=? and av=? and bv=? and state in ('possible','confirmed','dismissed','context') union all select 1 from link where from_id=? and to_id=? and kind='conflicts_with' limit 1`)
-    .get(a.id, b.id, a.version, b.version, a.id, b.id);
+interface Loaded {
+  group: Group & { claim: { version: number }; neighbours: Candidate[] };
+  pairs: string[];
+}
+const key = (a: string, b: string) => (a < b ? `${a}\n${b}` : `${b}\n${a}`);
 
-// Rank *after* isolating the exact project. A missing topic is just another memory.
-function neighbors(db: Db, claim: Claim, model: Detector) {
-  return db
-    .prepare(`select ${fields},1-vec_distance_cosine(v.embedding,source.embedding) as similarity
- from memory s cross join memory_vec source on source.rowid=s.rowid
- join memory m on m.project_id is s.project_id and m.id!=s.id
- cross join memory_vec v on v.rowid=m.rowid
- where s.id=? and ${eligible("m")} and similarity>=?
- order by similarity desc,m.id limit 8`)
-    .all(claim.id, model === "small" ? 0.4 : 0.25) as Neighbor[];
-}
-export function policy(model: Detector, [forward, reverse]: [number, number], similarity: number) {
-  const min = Math.min(forward, reverse);
-  const score = model === "small" ? min : (forward + reverse) / 2;
-  const strong =
-    model === "small" ? min >= 0.99 && similarity >= 0.75 : min >= 0.95 && similarity >= 0.4;
-  return { warn: score >= (model === "small" ? 0.95 : 0.6), score, strong };
+/** Ahead of ordinary checks, so the cause is found before others pay for it too. */
+const NARROW_PRIORITY = 5;
+
+/**
+ * Refused whole, in both halves and in all four quarters: the memory itself is the cause. With up
+ * to three bad neighbours at least one quarter is clean, so an innocent memory is not blamed.
+ */
+const BLAME_AFTER = 7;
+
+/** Two made-up memories for the check that the model still answers (doubtful). */
+const SAMPLE: Group[] = [
+  {
+    claim: {
+      id: "sample-1",
+      title: "Tea is served at four",
+      body: "Tea is served at four.",
+      kind: "fact",
+      createdAt: "2026-01-01",
+    },
+    neighbours: [
+      {
+        id: "sample-2",
+        title: "The garden has a pond",
+        body: "The garden has a pond.",
+        kind: "fact",
+        createdAt: "2026-01-02",
+      },
+    ],
+  },
+];
+
+/** What a model that turns out to be broken wrote off is taken back, and queued to be asked again. */
+function takeBack(db: Db, since: string, current: string): void {
+  const ids = db
+    .prepare(
+      `select memory_id from conflict_unanswerable where at>=@since
+ union select a from conflict_judged where verdict='skipped' and at>=@since
+ union select b from conflict_judged where verdict='skipped' and at>=@since
+ union select memory_id from conflict_narrow`,
+    )
+    .pluck()
+    .all({ since }) as string[];
+  // The running job queues itself again.
+  for (const memoryId of ids)
+    if (memoryId !== current) enqueue(db, "check_conflicts", { memoryId });
+  db.prepare("delete from conflict_unanswerable where at>=?").run(since);
+  db.prepare("delete from conflict_judged where verdict='skipped' and at>=?").run(since);
+  db.prepare("delete from conflict_narrow").run();
 }
 
-export async function compareMemory(store: Store, memoryId: string, model: Detector, score: Score) {
-  const { db } = store;
-  const source = current(db, memoryId);
-  if (!source) return;
-  for (const other of neighbors(db, source, model)) {
-    const [a, b] = source.id < other.id ? [source, other] : [other, source];
-    if (selectedModel(db) !== model) return;
-    if (alreadyReviewed(db, a, b)) continue;
-    const left = text(a),
-      right = text(b);
-    if (model === "small" && /[^a-zA-Z\P{L}]/u.test(left + right)) continue;
-    const scores = await score(left, right);
-    if (!scores) continue;
-    const evidence = policy(model, scores, other.similarity);
-    if (!evidence.warn) continue;
-    writeTx(store, () => {
-      if (
-        selectedModel(db) !== model ||
-        current(db, a.id)?.version !== a.version ||
-        current(db, b.id)?.version !== b.version ||
-        alreadyReviewed(db, a, b)
-      )
-        return;
-      db.prepare(`insert into conflict_review(id,a,b,av,bv,model,score,similarity,strong,created)
- values(?,?,?,?,?,?,?,?,?,?)`).run(
-        randomUUID(),
-        a.id,
-        b.id,
-        a.version,
-        b.version,
-        model,
-        evidence.score,
-        other.similarity,
-        Number(evidence.strong),
-        new Date().toISOString(),
-      );
-      db.prepare(
-        "insert into change_log(tbl,row_id,op) values ('memory',?,'update'),('memory',?,'update')",
-      ).run(a.id, b.id);
-    });
-  }
+/** A memory whose call came back unusable: it is asked alone, its neighbours in ever smaller parts. */
+interface Narrow {
+  /** Parts still to ask, each a list of neighbour ids, widest first. */
+  queue: string[][];
+  failures: number;
+  /** Some part was answered, so the memory itself is not the cause. */
+  cleared: boolean;
 }
-export const checkConflicts: JobHandler = async (store, payload) => {
-  const model = selectedModel(store.db);
-  if (model === "off") {
-    await releaseModel();
-    return "done";
-  }
-  try {
-    const { memoryId } = payload as { memoryId: string };
-    await compareMemory(store, memoryId, model, async (a, b) =>
-      (await scorer(store.dataDir, model))(a, b),
+
+function readNarrow(db: Db, id: string, version: number): Narrow | null {
+  const state = db
+    .prepare("select state from conflict_narrow where memory_id=? and version=?")
+    .pluck()
+    .get(id, version) as string | undefined;
+  return state ? (JSON.parse(state) as Narrow) : null;
+}
+
+/** A memory can be deleted while the call about it runs. */
+const exists = (db: Db, id: string) =>
+  db.prepare("select 1 from memory where id=?").get(id) !== undefined;
+
+/** Keeps what is left to ask, and queues the next call as its own job: no try is used up. */
+function saveNarrow(db: Db, id: string, version: number, narrow: Narrow | null): void {
+  if (narrow?.queue.length && exists(db, id))
+    db.prepare("insert or replace into conflict_narrow(memory_id,version,state) values(?,?,?)").run(
+      id,
+      version,
+      JSON.stringify(narrow),
     );
-    return "done";
-  } catch {
-    await releaseModel();
-    // Pause the detector alone. Never send a claim or an inference exception to the logs.
+  else db.prepare("delete from conflict_narrow where memory_id=?").run(id);
+}
+const again = (db: Db, memoryId: string) =>
+  enqueue(db, "check_conflicts", { memoryId }, { priority: NARROW_PRIORITY });
+
+/** A memory's first smaller try: by itself, all its neighbours at once. */
+const alone = (group: Loaded["group"]): Narrow => ({
+  queue: [group.neighbours.map((n) => n.id)],
+  failures: 0,
+  cleared: false,
+});
+
+function leaveOut(db: Db, id: string, version: number): void {
+  // The cause is found: memories still waiting to be asked by themselves can share calls again.
+  db.prepare("delete from conflict_narrow where json_extract(state,'$.failures')=0").run();
+  db.prepare(
+    "insert or replace into conflict_unanswerable(memory_id,version,at) values(?,?,?)",
+  ).run(id, version, new Date().toISOString());
+}
+
+/** The part just asked brought nothing usable: split it, or record what it isolates. */
+function narrowDown(db: Db, first: Loaded, narrow: Narrow, asked: string[]): void {
+  const { id, version } = first.group.claim;
+  narrow.queue.shift();
+  narrow.failures++;
+  if (!narrow.cleared && narrow.failures >= BLAME_AFTER) {
+    leaveOut(db, id, version);
+    saveNarrow(db, id, version, null);
+    return;
+  }
+  if (asked.length > 1) narrow.queue.push(...halves(asked));
+  else if (exists(db, asked[0] as string)) {
+    const other = first.group.neighbours.find((n) => n.id === asked[0]) as Candidate;
+    const [a, b, av, bv] =
+      id < other.id
+        ? [id, other.id, version, other.version]
+        : [other.id, id, other.version, version];
+    db.prepare(
+      "insert or ignore into conflict_judged(a,b,av,bv,verdict,at) values(?,?,?,?,'skipped',?)",
+    ).run(a, b, av, bv, new Date().toISOString());
+    // The memory answers with others, so it is the neighbour: the rest can be asked as usual.
+    if (narrow.cleared) {
+      leaveOut(db, other.id, other.version);
+      narrow.queue = [];
+    }
+  }
+  saveNarrow(db, id, version, narrow);
+  again(db, id);
+}
+
+/** A memory with its neighbours, or null when it cannot be compared (gone, hidden, no vector). */
+function load(db: Db, id: string): Loaded | null {
+  const claim = db
+    .prepare(
+      `select m.id,m.title,m.body,m.kind,m.created_at as createdAt,m.project_id as projectId,
+ ${revision("m")} as version from memory m where m.id=? and ${eligible("m")}
+ and not exists(select 1 from conflict_unanswerable u where u.memory_id=m.id and u.version=${revision("m")})`,
+    )
+    .get(id) as (Loaded["group"]["claim"] & { projectId: string | null }) | undefined;
+  const vector = claim && storedVector(db, id);
+  if (!claim || !vector) return null;
+  const neighbours = candidates(db, claim, vector, true);
+  return { group: { claim, neighbours }, pairs: neighbours.map((n) => key(claim.id, n.id)) };
+}
+
+export function checkConflicts(ask: Ask = realAsk): JobHandler {
+  return async (store, payload) => {
+    const { db } = store;
+    const { memoryId } = payload as { memoryId: string };
+    if (!upkeepOn(db)) return "done";
+    // No vector yet: the embed job queues another check once it has one.
+    const first = load(db, memoryId);
+    if (!first?.pairs.length) return "done";
+    const { claim } = first.group;
+
+    // While narrowing, only the next part is asked, and no other memory joins.
+    const narrow = readNarrow(db, memoryId, claim.version);
+    const neighbours: Candidate[] = first.group.neighbours; // filter() would widen the type
+    let part: Candidate[] = [];
+    while (narrow?.queue.length && !part.length) {
+      part = neighbours.filter((n) => narrow.queue[0]?.includes(n.id));
+      if (!part.length) narrow.queue.shift();
+    }
+    const narrowing = part.length > 0;
+    const batch = narrowing
+      ? [{ group: { claim, neighbours: part }, pairs: part.map((n) => key(claim.id, n.id)) }]
+      : [first];
+    const extras: { job: number; loaded: Loaded }[] = [];
+    const waiting = db
+      .prepare(
+        `select id,payload from job where kind='check_conflicts' and status='queued' and run_after<=?
+ order by priority desc,run_after,id limit ${SCAN}`,
+      )
+      .all(new Date().toISOString()) as { id: number; payload: string }[];
+    for (const job of narrowing ? [] : waiting) {
+      const id = (JSON.parse(job.payload) as { memoryId: string }).memoryId;
+      if (id === memoryId) continue;
+      const loaded = load(db, id);
+      // Its own run ends it, or narrows it.
+      if (!loaded || readNarrow(db, id, loaded.group.claim.version)) continue;
+      if (loaded.pairs.length) {
+        if (batch.length >= MAX_GROUPS) continue;
+        if (buildRequest([...batch, loaded].map((b) => b.group)).trimmed) continue;
+        batch.push(loaded);
+      }
+      // Nothing left to compare is answered already, and costs nothing.
+      extras.push({ job: job.id, loaded });
+    }
+
+    const groups = batch.map((b) => b.group);
+    let result = await judge(store, ask, groups, "conflicts");
+    // The next unusable reply writes something off. One that could not be read may be a slip.
+    const final =
+      batch.length === 1 &&
+      ((batch[0] as Loaded).pairs.length === 1 ||
+        (narrowing && !narrow?.cleared && (narrow?.failures ?? 0) + 1 >= BLAME_AFTER));
+    if (result.kind === "invalid" && final) result = await judge(store, ask, groups, "conflicts");
+    if (result.kind !== "ok") {
+      if (!unusable(result)) return waitOrThrow(result);
+      if (doubtful(db, "conflicts")) {
+        const sample = await judge(store, ask, SAMPLE, "conflicts");
+        if (sample.kind === "ok") writeTx(store, () => usableReply(db, "conflicts"));
+        else if (!unusable(sample)) return waitOrThrow(sample);
+      }
+      const blamed = writeTx(store, () => {
+        if (!upkeepOn(db)) return true;
+        if (!blameContent(db, "conflicts", (since) => takeBack(db, since, memoryId))) return false;
+        // A change during the call has queued its own check.
+        const now = db.prepare(`select ${revision("m")} from memory m where m.id=?`).pluck();
+        if (now.get(memoryId) !== claim.version) return true;
+        const state = narrowing ? (narrow as Narrow) : alone(first.group);
+        // A call for this memory alone already was the first part: splitting it is next.
+        if (narrowing || batch.length === 1)
+          narrowDown(
+            db,
+            first,
+            state,
+            (narrowing ? part : first.group.neighbours).map((n) => n.id),
+          );
+        else {
+          // Any memory in the call may be the cause, so each of them is next asked by itself.
+          for (const { loaded } of extras)
+            saveNarrow(db, loaded.group.claim.id, loaded.group.claim.version, alone(loaded.group));
+          saveNarrow(db, memoryId, claim.version, state);
+          again(db, memoryId);
+        }
+        return true;
+      });
+      return blamed ? "done" : waitOrThrow(result);
+    }
+
+    const versions = new Map<string, number>();
+    const similarity = new Map<string, number>();
+    for (const { group } of batch) {
+      // The first read wins: a memory that changed between two reads is not recorded.
+      for (const c of [group.claim, ...group.neighbours])
+        if (!versions.has(c.id)) versions.set(c.id, (c as { version: number }).version);
+      for (const n of group.neighbours) similarity.set(key(group.claim.id, n.id), n.similarity);
+    }
+    const answered = new Set(result.judgements.map((j) => key(j.claim, j.other)));
     writeTx(store, () => {
-      if (selectedModel(store.db) === model) {
-        store.db
-          .prepare("insert or replace into meta(key,value) values('conflict_error','1')")
-          .run();
+      if (!upkeepOn(db)) return;
+      usableReply(db, "conflicts");
+      recordJudgements(db, result.judgements, versions, (a, b) => similarity.get(key(a, b)) ?? 0);
+      const now = db.prepare(`select ${revision("m")} from memory m where m.id=?`).pluck();
+      const done = db.prepare("delete from job where id=? and status='queued'");
+      for (const { job, loaded } of extras) {
+        const { id, version } = loaded.group.claim;
+        // A change during the call reuses this queued job (0011), so it must stay.
+        if (loaded.pairs.every((p) => answered.has(p)) && now.get(id) === version) done.run(job);
       }
     });
-    return "wait";
-  }
-};
+    // Unanswered pairs are not 'fine'. The retry asks only for them; after five tries the job fails.
+    // Extras keep their own jobs.
+    const missing = (batch[0] as Loaded).pairs.filter((p) => !answered.has(p)).length;
+    if (missing) throw new Error(`AI call invalid: ${missing} pairs left unanswered.`);
+    if (narrow) {
+      writeTx(store, () => {
+        narrow.queue.shift();
+        narrow.cleared = true;
+        saveNarrow(db, memoryId, claim.version, narrowing ? narrow : null);
+        if (narrowing && narrow.queue.length) again(db, memoryId);
+      });
+    }
+    return "done";
+  };
+}

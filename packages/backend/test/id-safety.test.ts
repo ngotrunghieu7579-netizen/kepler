@@ -161,15 +161,15 @@ describe("a transcript_path outside the data folder counts as no transcript", ()
     expect(detail.transcript.available).toBe(true);
   });
 
-  it("the summarizer skips it without starting claude", async () => {
+  it("the summarizer skips it without asking the AI", async () => {
     const store = freshStore();
     sessionWithPath(store, "s3", join("..", "outside.jsonl"));
-    const resolveBin = vi.fn(() => {
-      throw new Error("claude must not start");
+    const ask = vi.fn(async () => {
+      throw new Error("the AI must not be asked");
     });
-    const handler = summarizeHandler({ keplerScript: "kepler.js", resolveBin });
+    const handler = summarizeHandler({ ask });
     expect(await handler(store, { sessionId: "s3" })).toBe("done");
-    expect(resolveBin).not.toHaveBeenCalled();
+    expect(ask).not.toHaveBeenCalled();
     const log = readFileSync(join(store.dataDir, "logs", "summarizer.log"), "utf8");
     expect(log).toContain("outside the data folder");
     expect(readdirSync(store.dataDir)).not.toContain("summarizer");

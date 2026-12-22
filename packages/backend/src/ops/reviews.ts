@@ -2,7 +2,7 @@ import { z } from "zod";
 import { recordRemovals } from "../db/link-events.js";
 import { getMemory } from "../db/memory-rows.js";
 import { type Store, writeTx } from "../db/open.js";
-import { type OpenReview, openReviews, selectedModel } from "../db/reviews.js";
+import { disputes, listedReviews, type OpenReview, openReviews, upkeepOn } from "../db/reviews.js";
 import { KeplerError } from "../errors.js";
 import type { Caller, Memory } from "../types.js";
 import { insertLink, mergeMemories } from "./links.js";
@@ -23,22 +23,27 @@ export const reviewInput = z.object({
     .optional()
     .describe("User-approved combined text for merge"),
 });
-export type ReviewInput = z.input<typeof reviewInput>;
+/** The app may leave the reason out: the AI's point stands in for it. Agents must give the user's. */
+const appReviewInput = reviewInput.extend({ reason: reviewInput.shape.reason.optional() });
+export type ReviewInput = z.input<typeof appReviewInput>;
 
 const notify = `(r.state='confirmed' or (r.strong=1 and
  (x.pinned=1 or y.pinned=1 or x.kind in ('decision','preference') or y.kind in ('decision','preference'))))`;
 export function reviewCounts({ db }: Store) {
   const counts = db
-    .prepare(`select count(*) as total, count(*) filter(where ${notify}) as alerts ${openReviews}`)
+    .prepare(
+      `select count(*) as total, count(*) filter(where ${notify}) as alerts ${listedReviews}`,
+    )
     .get() as { total: number; alerts: number };
-  return { ...counts, enabled: selectedModel(db) !== "off" };
+  return { ...counts, enabled: upkeepOn(db) };
 }
 export function reviewPage({ db }: Store, raw: { offset: number; id?: string }) {
   const offset = z.number().int().nonnegative().parse(raw.offset);
   const id = z.string().min(1).optional().parse(raw.id) ?? null;
   const row = db
     .prepare(
-      `select r.* ${openReviews} and (? is null or r.id=?) order by (${notify}) desc,r.created desc,r.id limit 1 offset ?`,
+      `select r.* ${listedReviews} and (? is null or r.id=?)
+ order by (r.state='confirmed') desc,(r.verdict is 'same'),r.created desc,r.id limit 1 offset ?`,
     )
     .get(id, id, offset) as OpenReview | undefined;
   if (!row) return null;
@@ -51,22 +56,26 @@ export function reviewPage({ db }: Store, raw: { offset: number; id?: string }) 
           )
           .get(memory.sessionId) as { title: string; summary: string | null } | undefined)
       : undefined;
-    return { memory, session };
+    const project = db
+      .prepare("select name from project where id=?")
+      .pluck()
+      .get(memory.projectId) as string | undefined;
+    return { memory, session, project: project ?? "General memory" };
   }
-  const project = db
-    .prepare("select p.name from memory m join project p on p.id=m.project_id where m.id=?")
-    .pluck()
-    .get(row.a) as string | undefined;
-  return { row, project: project ?? "General memory", first: side(row.a), second: side(row.b) };
+  const first = side(row.a);
+  // An AI suggestion can join two projects, so each side names its own.
+  return { row, project: first.project, first, second: side(row.b) };
 }
 
 export function reviewConflict(store: Store, caller: Caller, raw: ReviewInput) {
-  const input = reviewInput.parse(raw);
+  const input = (caller === "user" ? appReviewInput : reviewInput).parse(raw);
+  // An agent can decide only what it was shown: never an AI suggestion.
+  const visible = caller === "user" ? openReviews : disputes;
   if (caller === "summarizer")
     throw new KeplerError("invalid", "Only the user can decide a conflict.");
   return writeTx(store, () => {
     const db = store.db;
-    const r = db.prepare(`select r.* ${openReviews} and r.id=?`).get(input.id) as
+    const r = db.prepare(`select r.* ${visible} and r.id=?`).get(input.id) as
       | OpenReview
       | undefined;
     if (!r || r.state !== input.expected)
@@ -74,7 +83,8 @@ export function reviewConflict(store: Store, caller: Caller, raw: ReviewInput) {
         "changed_elsewhere",
         "This review changed. Read both memories again before deciding.",
       );
-    const { action, reason, keep, body } = input;
+    const { action, keep, body } = input;
+    const reason = input.reason ?? r.point ?? "Decided in Memento.";
     if (action === "confirm" && r.state === "confirmed")
       throw new KeplerError("invalid", "This conflict is already confirmed.");
     const chooses = action === "replace" || action === "merge";

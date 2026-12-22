@@ -1,6 +1,6 @@
 import type { Db } from "../db/connection.js";
 import { changedDependencies } from "../db/dependencies.js";
-import { openReviews } from "../db/reviews.js";
+import { disputes as openDisputes } from "../db/reviews.js";
 import { hasLiveReplacer } from "../db/supersedes.js";
 import { type Citation, citation, type Source } from "./synthesis.js";
 
@@ -91,7 +91,7 @@ export function evidence(
   }
   const disputes = db
     .prepare(
-      `select r.id,r.a,r.b,r.model,r.state ${openReviews} and x.project_id is ? order by (r.model='checkout') desc,r.created desc,r.id`,
+      `select r.id,r.a,r.b,r.model,r.state ${openDisputes} and x.project_id is ? order by (r.model='checkout') desc,r.created desc,r.id`,
     )
     .all(scope) as { id: string; a: string; b: string; model: string; state: string }[];
   const reviewIds = new Map<string, string>();

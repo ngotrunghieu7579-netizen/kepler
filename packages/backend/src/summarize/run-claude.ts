@@ -1,16 +1,11 @@
+// Starting a headless `claude` and reading how it ended. The AI provider and the other places that
+// run `claude` share these.
 import { type ChildProcess, spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { type ClaudeBin, resolveClaudeBin } from "../claude-paths.js";
-import type { SummarizerConfig } from "../config.js";
-import type { Store } from "../db/open.js";
-import { appendLog } from "../logs.js";
-import { SUMMARIZER_SYSTEM } from "./prompt.js";
+import type { ClaudeBin } from "../claude-paths.js";
 
 /**
  * Variables that make `claude -p` bill an API account (or a cloud provider) instead of the
- * subscription. The summarizer must always use the subscription (Decision 1), so the child
+ * subscription. Claude Code runs must always use the subscription (Decision 1), so the child
  * never gets them. An `apiKeyHelper` in the user's settings does not apply: the run uses
  * `--setting-sources project,local`, which leaves the user's settings out.
  */
@@ -51,27 +46,6 @@ const OFFLINE_WAIT_MS = 5 * 60_000;
 const MAX_OUTPUT_CHARS = 5_000_000;
 /** After the kill, wait this long for the process to close before giving up on it. */
 const KILL_GRACE_MS = 5_000;
-
-/** The tools the summarizer may call. The server in summarizer mode registers only these. */
-export const ALLOWED_TOOLS = [
-  "mcp__kepler__memory_search",
-  "mcp__kepler__memory_save",
-  "mcp__kepler__memory_link",
-  "mcp__kepler__session_write_summary",
-];
-
-export interface RunClaudeOptions {
-  store: Pick<Store, "dataDir">;
-  sessionId: string;
-  /** The prompt. It goes to stdin, which is then closed. */
-  stdin: string;
-  config: SummarizerConfig;
-  env?: Env;
-  /** The kepler.js that runs `kepler mcp` for this run. The caller passes its own script (the worker's). */
-  keplerScript: string;
-  /** Tests inject this to avoid `where claude`. */
-  resolveBin?: (env: Env, config: SummarizerConfig) => ClaudeBin | null;
-}
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -173,130 +147,6 @@ export function killTree(child: ChildProcess): void {
     }
   }
   child.kill("SIGKILL");
-}
-
-function buildArgs(config: SummarizerConfig, files: { mcp: string; settings: string }): string[] {
-  return [
-    "-p",
-    "--model",
-    config.model,
-    "--strict-mcp-config",
-    "--mcp-config",
-    files.mcp,
-    "--settings",
-    files.settings,
-    "--setting-sources",
-    "project,local",
-    "--tools",
-    "",
-    "--allowedTools",
-    ALLOWED_TOOLS.join(","),
-    "--permission-mode",
-    "dontAsk",
-    "--no-session-persistence",
-    "--output-format",
-    "json",
-    "--system-prompt",
-    SUMMARIZER_SYSTEM,
-  ];
-}
-
-/**
- * Runs one headless `claude -p` for a session and says how it went. It never throws.
- * The run has only Kepler's MCP server in summarizer mode, no built-in tools, no hooks and no
- * saved transcript, so it cannot be captured or summarized in turn.
- */
-export async function runClaude(options: RunClaudeOptions): Promise<RunOutcome> {
-  const { store, sessionId, config } = options;
-  const env: Env = options.env ?? process.env;
-  const dataDir = store.dataDir;
-  const started = Date.now();
-  const finish = (outcome: RunOutcome, detail: string): RunOutcome => {
-    const extra = "retryAt" in outcome ? ` retryAt=${outcome.retryAt.toISOString()}` : "";
-    const msg = outcome.kind === "error" ? ` message=${JSON.stringify(outcome.message)}` : "";
-    appendLog(
-      dataDir,
-      "summarizer.log",
-      `session=${sessionId} outcome=${outcome.kind}${extra}${msg} ${detail} ms=${Date.now() - started}`,
-    );
-    return outcome;
-  };
-
-  const createdFiles: string[] = [];
-  try {
-    const bin = (options.resolveBin ?? resolveClaudeBin)(env, config);
-    if (!bin) {
-      const missing = notInstalled(env);
-      return finish(missing.outcome, missing.detail);
-    }
-    const refused = cmdShimRefusal(bin);
-    if (refused) return finish(refused, "cmd shim refused");
-    if (!options.keplerScript?.trim()) {
-      return finish(
-        { kind: "error", message: "no kepler script given for the summarizer's MCP server" },
-        "no keplerScript",
-      );
-    }
-
-    const dir = join(dataDir, "summarizer");
-    mkdirSync(dir, { recursive: true });
-    // Per-run files: the config carries the session id, and runs may overlap.
-    const stamp = `${String(sessionId).replace(/[^A-Za-z0-9_-]/g, "_")}-${process.pid}-${Date.now()}-${randomBytes(4).toString("hex")}`;
-    const files = {
-      mcp: join(dir, `mcp-${stamp}.json`),
-      settings: join(dir, `settings-${stamp}.json`),
-    };
-    createdFiles.push(files.mcp, files.settings);
-    writeFileSync(
-      files.mcp,
-      JSON.stringify(
-        {
-          mcpServers: {
-            kepler: {
-              command: process.execPath,
-              args: [options.keplerScript, "mcp"],
-              env: {
-                // Inside the installed app this process is Kepler.exe acting as Node; so is its child.
-                ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
-                KEPLER_DATA_DIR: dataDir,
-                KEPLER_SUMMARIZER_SESSION: sessionId,
-                KEPLER_SUMMARIZER: "1",
-              },
-            },
-          },
-        },
-        null,
-        2,
-      ),
-    );
-    writeFileSync(files.settings, JSON.stringify({ disableAllHooks: true }));
-
-    // The one place a summary goes online (the Claude subscription): the app lists these lines.
-    appendLog(
-      dataDir,
-      "network.log",
-      `summary of session ${String(sessionId).replace(/\s+/g, " ")} via claude -p`,
-    );
-    const run = await spawnClaude({
-      bin,
-      args: buildArgs(config, files),
-      cwd: dir,
-      env,
-      stdin: options.stdin,
-      timeoutMs: config.timeoutMs,
-    });
-    return finish(run.outcome, run.detail);
-  } catch (e) {
-    return finish({ kind: "error", message: `summarizer run failed: ${String(e)}` }, "threw");
-  } finally {
-    for (const f of createdFiles) {
-      try {
-        rmSync(f, { force: true });
-      } catch {
-        // Best effort: a locked file (EBUSY/EPERM on Windows) must not replace the outcome.
-      }
-    }
-  }
 }
 
 /** What one `claude -p` process did. `parsed` is its result JSON, when it printed one. */

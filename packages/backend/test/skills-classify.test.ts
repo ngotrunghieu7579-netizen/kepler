@@ -10,6 +10,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { anthropic } from "../src/ai/anthropic.js";
+import { ask } from "../src/ai/ask.js";
+import { aiRunDir, claudeCodeProvider } from "../src/ai/claude-code.js";
+import { google } from "../src/ai/google.js";
+import { localDay } from "../src/ai/limits.js";
+import { openai } from "../src/ai/openai.js";
+import type { Ask } from "../src/ai/types.js";
 import { readConfig } from "../src/config.js";
 import { getMeta, setMeta } from "../src/db/meta.js";
 import { type Store, writeTx } from "../src/db/open.js";
@@ -40,6 +47,7 @@ import {
 } from "../src/skills/review-claude.js";
 import type { SkillSource } from "../src/skills/sources.js";
 import { syncSkills } from "../src/skills/sync.js";
+import { fakeAsk, ok } from "./fake-ask.js";
 import { freshStore } from "./helpers.js";
 
 vi.mock("../src/hook/session-end.js", () => ({ startDetachedWorker: vi.fn() }));
@@ -66,6 +74,17 @@ async function fakeEmbed(_dir: string, texts: string[]): Promise<Float32Array[]>
     return v;
   });
 }
+
+/** The real ask(), with a Claude Code provider that runs the fake `claude` in this environment. */
+const claudeAsk =
+  (env: Record<string, string | undefined>): Ask =>
+  (store, input) =>
+    ask(store, input, {
+      "claude-code": claudeCodeProvider({ env }),
+      anthropic,
+      openai,
+      google,
+    });
 
 const tempRoot = (): string => mkdtempSync(join(tmpdir(), "skills-cls-"));
 
@@ -298,7 +317,7 @@ describe("review_skill", () => {
       FAKE_CLAUDE_RESULT: result,
       FAKE_CLAUDE_LOG: log,
     };
-    const handler = reviewSkillHandler({ env });
+    const handler = reviewSkillHandler({ ask: claudeAsk(env) });
     const payload = { skillId: tie.id, contentHash: tie.content_hash };
     const calls = () =>
       existsSync(log)
@@ -333,11 +352,11 @@ describe("review_skill", () => {
     expect(argv[argv.indexOf("--setting-sources") + 1]).toBe("project,local");
     expect(argv[argv.indexOf("--output-format") + 1]).toBe("json");
     expect(call?.mcpConfig).toEqual({ mcpServers: {} });
-    expect(call?.cwd.toLowerCase()).toContain(join(s.store.dataDir, "skill-review").toLowerCase());
+    expect(call?.cwd.toLowerCase()).toContain(aiRunDir(s.store.dataDir).toLowerCase());
     // The per-run files are gone.
-    expect(readdirSync(join(s.store.dataDir, "skill-review"))).toEqual([]);
+    expect(readdirSync(aiRunDir(s.store.dataDir))).toEqual([]);
     expect(readFileSync(join(s.store.dataDir, "logs", "network.log"), "utf8")).toMatch(
-      /review of skill tie via claude -p/,
+      /review of skill tie via Claude Code \(haiku\)/,
     );
     s.store.close();
   });
@@ -408,7 +427,7 @@ describe("review_skill", () => {
   it("Claude not found: waits, marks Claude not ready, not counted", async () => {
     const s = await reviewSetup("result");
     const handler = reviewSkillHandler({
-      env: { ...process.env, KEPLER_CLAUDE_BIN: join(s.store.dataDir, "nothing.exe") },
+      ask: claudeAsk({ ...process.env, KEPLER_CLAUDE_BIN: join(s.store.dataDir, "nothing.exe") }),
     });
     const out = await handler(s.store, s.payload);
     expect(out).toMatchObject({ waitUntil: expect.any(Date) });
@@ -420,7 +439,9 @@ describe("review_skill", () => {
 
   it("a failed run throws (an attempt) and counts", async () => {
     const s = await reviewSetup("error");
-    await expect(s.handler(s.store, s.payload)).rejects.toThrow(/issue with the selected model/);
+    await expect(s.handler(s.store, s.payload)).rejects.toThrow(
+      /AI call failed: Claude Code could not complete the run/,
+    );
     expect(reviewsToday(s.store.db)).toBe(1);
     expect(skill(s.store, "tie").reviewed_hash).toBeNull();
     s.store.close();
@@ -442,6 +463,33 @@ describe("review_skill", () => {
     // Tomorrow the count starts again.
     expect(reviewsToday(s.store.db, new Date(Date.now() + 86_400_000))).toBe(0);
     s.store.close();
+  });
+});
+
+describe("review_skill and the limit on all maintenance calls", () => {
+  it("waits until local midnight once it is reached, without calling", async () => {
+    setEmbedderForTests(fakeEmbed);
+    const store = freshStore();
+    writeConfig(store, { ai: { callsPerDay: 1 } });
+    await seed(store);
+    await drain({ store, handlers: embedOnly });
+    const tie = skill(store, "tie");
+    writeTx(store, () =>
+      store.db
+        .prepare(
+          "insert into ai_run(task,provider,model,outcome,at) values('sorting','claude-code','haiku','ok',?)",
+        )
+        .run(new Date().toISOString()),
+    );
+    expect(reviewBlocked(store)).toBe("daily_limit");
+    const { ask, calls } = fakeAsk(ok({}));
+    const out = await reviewSkillHandler({ ask })(store, {
+      skillId: tie.id,
+      contentHash: tie.content_hash,
+    });
+    expect(out).toEqual({ waitUntil: localDay(new Date(), 1) });
+    expect(calls).toHaveLength(0);
+    store.close();
   });
 });
 
@@ -538,13 +586,13 @@ describe("helpers", () => {
   });
 
   it("parses and cleans answers", () => {
-    expect(parseReview('{"category":"coding"}')).toEqual({
+    expect(parseReview({ category: "coding" })).toEqual({
       ok: true,
       category: "coding",
       summary: null,
     });
-    expect(parseReview("[1]")).toMatchObject({ ok: false });
-    expect(parseReview('{"category":"coding","summary":5}')).toMatchObject({ ok: false });
+    expect(parseReview([1])).toMatchObject({ ok: false });
+    expect(parseReview({ category: "coding", summary: 5 })).toMatchObject({ ok: false });
     expect(cleanSummary("<b>Use</b> [the docs](http://x) `now`")).toBe("Use the docs now");
     expect(cleanSummary("   ")).toBeNull();
   });

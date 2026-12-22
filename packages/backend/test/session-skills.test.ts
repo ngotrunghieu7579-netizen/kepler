@@ -19,6 +19,7 @@ import type { Store } from "../src/db/open.js";
 import { pinSkill, sessionSkills } from "../src/db/session-skills.js";
 import { withGists, withSummaryStates } from "../src/jobs/summary-state.js";
 import { createMcpServer } from "../src/mcp/server.js";
+import { saveMemory } from "../src/ops/memory.js";
 import { listSessionRows } from "../src/ops/sessions.js";
 import { syncSkills } from "../src/skills/sync.js";
 import { scanEntries } from "../src/transcripts/read.js";
@@ -279,8 +280,10 @@ describe("automatic session corrected at capture (B1)", () => {
     const s = "87777777-2222-3333-4444-555555555555";
     const { projects, slug } = projectsWithFixture(s);
     captureSession(store, { sessionId: s }, { projectsDir: projects });
-    const save = await connect(store, { KEPLER_SUMMARIZER_SESSION: s }, () => null);
-    const id = await save("From the summary", "toolu_summarizer_call");
+    const input = { title: "From the summary", body: "b" };
+    const result = await saveMemory(store, "summarizer", input, { boundSessionId: s });
+    if (result.status !== "saved") throw new Error("not saved");
+    const id = result.memory.id;
     expect(versionOf(store, id)).toEqual({
       sessionId: s,
       attribution: "automatic",

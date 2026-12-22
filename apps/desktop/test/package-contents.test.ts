@@ -287,6 +287,12 @@ describe.runIf(process.env.KEPLER_PACKAGE_TEST === "1")(
       expect(JSON.parse(readFileSync(join(backend, "package.json"), "utf8")).type).toBe("module");
     });
 
+    it("carries the licences of the packages bundled into its .js files", () => {
+      const text = readFileSync(join(backend, "THIRD-PARTY-LICENSES.txt"), "utf8");
+      for (const name of ["@anthropic-ai/sdk", "@google/genai", "openai"])
+        expect(text).toMatch(new RegExp(`^${name} \\d`, "m"));
+    });
+
     it("carries this platform's native modules as plain files, outside app.asar", () => {
       const nm = join(backend, "node_modules");
       for (const file of LAYOUT.natives) {

@@ -14,7 +14,7 @@ import {
   locateClaude,
   resolveClaudeBin,
 } from "../src/claude-paths.js";
-import { readConfig, writeBackupConfig, writeSummarizerModel } from "../src/config.js";
+import { readConfig, writeAiConfig, writeBackupConfig } from "../src/config.js";
 import { appendLog } from "../src/logs.js";
 import { freshDataDir } from "./helpers.js";
 
@@ -30,11 +30,19 @@ const DEFAULTS = {
   timeoutMs: 600_000,
 };
 
+const AI_DEFAULTS = {
+  provider: "claude-code",
+  model: "haiku",
+  upkeep: null,
+  callsPerDay: 200,
+};
+
 const SKILL_DEFAULTS = { haikuReview: true, reviewsPerDay: 30 };
 
 describe("readConfig", () => {
   it("gives the defaults when there is no file", () => {
     expect(readConfig(freshDataDir())).toEqual({
+      ai: AI_DEFAULTS,
       summarizer: DEFAULTS,
       backups: { daily: true, keep: 7 },
       skills: SKILL_DEFAULTS,
@@ -73,6 +81,7 @@ describe("readConfig", () => {
     const dir = freshDataDir();
     writeFileSync(join(dir, "config.json"), "{ not json");
     expect(readConfig(dir)).toEqual({
+      ai: AI_DEFAULTS,
       summarizer: DEFAULTS,
       backups: { daily: true, keep: 7 },
       skills: SKILL_DEFAULTS,
@@ -111,10 +120,24 @@ describe("readConfig", () => {
     const dir = freshDataDir();
     writeFileSync(join(dir, "config.json"), "[1,2]");
     expect(readConfig(dir)).toEqual({
+      ai: AI_DEFAULTS,
       summarizer: DEFAULTS,
       backups: { daily: true, keep: 7 },
       skills: SKILL_DEFAULTS,
       topics: { agentsMayCreate: false },
+    });
+  });
+});
+
+describe("writeAiConfig", () => {
+  it("another provider gets its own default model and has not been agreed to", () => {
+    const dir = freshDataDir();
+    writeAiConfig(dir, { upkeep: "claude-code" });
+    expect(readConfig(dir).ai.upkeep).toBe("claude-code");
+    expect(writeAiConfig(dir, { provider: "openai" })).toMatchObject({
+      provider: "openai",
+      model: "gpt-6-luna",
+      upkeep: null,
     });
   });
 });
@@ -486,32 +509,6 @@ describe("config writers (R25: a config.json that is not a JSON object is never 
     expect(JSON.parse(readFileSync(file(dir), "utf8"))).toEqual({
       backups: { daily: true, keep: 3 },
     });
-  });
-
-  it("writeSummarizerModel changes only summarizer.model and keeps every other key", () => {
-    const dir = freshDataDir();
-    writeFileSync(
-      file(dir),
-      JSON.stringify({
-        appearance: "dark",
-        summarizer: { claudePath: "C:/x/claude.exe", idleHours: 3 },
-        backups: { keep: 2 },
-      }),
-    );
-    writeSummarizerModel(dir, "sonnet");
-    expect(JSON.parse(readFileSync(file(dir), "utf8"))).toEqual({
-      appearance: "dark",
-      summarizer: { claudePath: "C:/x/claude.exe", idleHours: 3, model: "sonnet" },
-      backups: { keep: 2 },
-    });
-    expect(readConfig(dir).summarizer.model).toBe("sonnet");
-  });
-
-  it("writeSummarizerModel refuses a config.json that is not an object", () => {
-    const dir = freshDataDir();
-    writeFileSync(file(dir), "{ not json");
-    expect(() => writeSummarizerModel(dir, "sonnet")).toThrow(/config\.json/);
-    expect(readFileSync(file(dir), "utf8")).toBe("{ not json");
   });
 });
 

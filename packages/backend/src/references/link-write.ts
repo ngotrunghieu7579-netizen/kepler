@@ -3,7 +3,7 @@
 import type { Db } from "../db/connection.js";
 import { lastAddition, recordLinkEvent } from "../db/link-events.js";
 import { getMemory } from "../db/memory-rows.js";
-import { protectDispute, selectedModel } from "../db/reviews.js";
+import { protectDispute } from "../db/reviews.js";
 import { KeplerError } from "../errors.js";
 import type { Caller, LinkKind } from "../types.js";
 import { targetOf } from "./targets.js";
@@ -28,7 +28,7 @@ export function insertLink(
   if (!getMemory(db, from)) throw new KeplerError("invalid", `No memory with id ${from}.`);
   if (!reviewed && kind === "supersedes") {
     protectDispute(db, to);
-    if (caller === "summarizer" && selectedModel(db) !== "off")
+    if (caller === "summarizer")
       throw new KeplerError(
         "invalid",
         "The background summarizer cannot replace a claim. Preserve both memories without a supersedes link.",
@@ -54,7 +54,10 @@ export function insertLink(
     if (
       !reviewed &&
       db
-        .prepare("select 1 from conflict_review where a=? and b=? and state='possible'")
+        // An AI suggestion is never shown to agents, so it cannot stand in their way.
+        .prepare(
+          "select 1 from conflict_review where a=? and b=? and state='possible' and model!='ai'",
+        )
         .get(from, to)
     )
       throw new KeplerError(

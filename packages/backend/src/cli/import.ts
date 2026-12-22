@@ -1,6 +1,7 @@
 // `kepler import [--yes]`: copies every existing Claude Code transcript into Kepler, then offers to
 // summarize the sessions from the last 30 days, slowly, in the background. Older sessions are
 // summarized the first time they are opened.
+import { PROVIDER_NAME } from "../ai/types.js";
 import { readConfig } from "../config.js";
 import { confirm } from "../connect/prompt.js";
 import { openStore } from "../db/open.js";
@@ -81,12 +82,16 @@ export async function runImportCommand(argv: string[], deps: ImportDeps = {}): P
     }
 
     // 4. Ask.
-    const summarizer = readConfig(store.dataDir).summarizer;
+    const { ai, summarizer } = readConfig(store.dataDir);
+    const account =
+      ai.provider === "claude-code"
+        ? "your Claude subscription"
+        : `your ${PROVIDER_NAME[ai.provider]} API key`;
     const gapMin = Math.max(1, Math.round(summarizer.backlogGapSeconds / 60));
     const n = ids.length;
     const question =
-      `Summarize the ${n} ${n === 1 ? "session" : "sessions"} from the last ${WINDOW_DAYS} days with ${modelLabel(summarizer.model)} ` +
-      `on your Claude subscription, one at a time in the background (about ${gapMin} min apart)?`;
+      `Summarize the ${n} ${n === 1 ? "session" : "sessions"} from the last ${WINDOW_DAYS} days with ${modelLabel(ai.model)} ` +
+      `on ${account}, one at a time in the background (about ${gapMin} min apart)?`;
     const interactive = deps.interactive ?? Boolean(process.stdin.isTTY);
     const agreed = await confirm(question, {
       yes,

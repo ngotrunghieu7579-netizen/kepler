@@ -3,6 +3,7 @@
 // Nothing here throws: a host that dies leaves the window blank, so errors become
 // error responses or go to onError, and the next poll tries again.
 import { ZodError } from "zod";
+import { setUpkeep, syncUpkeep } from "../ai/upkeep.js";
 import { DESKTOP_PREFERENCES_TEXT } from "../briefing/guidance.js";
 import { syncDelegations } from "../capture/capture.js";
 import { queueClaudeChildren, SWEEP_EVERY_MS } from "../capture/sweep.js";
@@ -12,8 +13,6 @@ import {
   restartClaudeDesktop,
 } from "../connect/desktop-process.js";
 import { ConnectFailure } from "../connect/errors.js";
-import { cancelDownload, type Detector } from "../contradictions/model.js";
-import { detectorStatus, ensureDetector, selectDetector } from "../contradictions/settings.js";
 import { changesAfter, latestChangeId, pruneChangeLog } from "../db/change-log.js";
 import type { Store } from "../db/open.js";
 import { DOC_WATCH_DEBOUNCE_MS, watchDocs } from "../docs/watch.js";
@@ -81,6 +80,15 @@ import { getSkill, listSkills, searchSkills, setSkillCategory, skillStats } from
 import { editTopic, listTopics } from "../ops/topics.js";
 import { memoryTrace } from "../ops/trace.js";
 import {
+  aiSettings,
+  removeAiKey,
+  setAi,
+  setAiKey,
+  setCallsPerDay,
+  setUpkeepInput,
+  testAi,
+} from "../ops-app-only/ai.js";
+import {
   backupIfDue,
   backupNow,
   backupSettings,
@@ -134,7 +142,6 @@ import {
   resyncSkills,
 } from "../ops-app-only/skills.js";
 import { memoryNeighbours, spaceScene } from "../ops-app-only/space.js";
-import { setSummaryModel, summaryModel } from "../ops-app-only/summarizer.js";
 import { setTopicSettings, topicSettings } from "../ops-app-only/topic-settings.js";
 import { plainError } from "../plain-errors.js";
 import { createSkillSharing } from "../skills/share.js";
@@ -147,6 +154,8 @@ import {
   syncSkills,
 } from "../skills/sync.js";
 import { SKILL_WATCH_DEBOUNCE_MS, watchSkills } from "../skills/watch.js";
+import { lastSort, undoSort } from "../sorting/batches.js";
+import { summarizeAll, summaryCoverage } from "../summarize/coverage.js";
 import type { Change, HostApi, HostMethod, HostRequest, HostResponse } from "./protocol.js";
 
 /** Everything the app does is done as the user. */
@@ -183,17 +192,14 @@ export interface HostOptions {
   /** Downloads the model into the data folder; tests inject one. Defaults to the real download. */
   downloadModel?: (dataDir: string, options?: DownloadOptions) => Promise<void>;
   /**
-   * Installs the local models by itself, `delayMs` after the host starts: the search model, then
-   * the detection model (which turns conflict detection on in a data folder where nobody chose
-   * yet). Whatever is missing, cut short or damaged is downloaded again; a failure (offline, say)
+   * Installs the search model by itself, `delayMs` after the host starts. One that is missing, cut
+   * short or damaged is downloaded again; a failure (offline, say)
    * is logged and tried again `retryMs` later. Nothing is asked: the app has no download button.
    * Off when unset, so tests and development builds never reach Hugging Face by themselves.
    */
   models?: {
     delayMs: number;
     retryMs: number;
-    /** Downloads the detection model; tests inject one. Defaults to the real, hash-checked download. */
-    downloadDetector?: (dataDir: string, choice: Detector) => Promise<void>;
   };
   /**
    * What Claude's configs get pointed at when the app connects them. The renderer never names a
@@ -443,12 +449,24 @@ const methods: MethodTable = {
   linkMemories: ({ store }, p) => linkMemories(store, CALLER, p),
   unlinkMemories: ({ store }, p) => unlinkMemories(store, CALLER, p),
   restoreLinks: ({ store }, p) => restoreLinks(store, CALLER, p),
-  detectorStatus: ({ store }) => detectorStatus(store),
-  selectDetector: async ({ store, kick }, p) => {
-    await selectDetector(store, p);
+  aiSettings: ({ store }) => aiSettings(store),
+  setAi: queuesJobs(({ store }, p) => setAi(store, p)),
+  setAiKey: queuesJobs(({ store }, p) => setAiKey(store, p)),
+  removeAiKey: ({ store }, p) => removeAiKey(store, p),
+  testAi: ({ store }) => testAi(store),
+  setUpkeep: queuesJobs(({ store }, p) => {
+    setUpkeep(store, setUpkeepInput.parse(p).on);
+    return aiSettings(store);
+  }),
+  setCallsPerDay: queuesJobs(({ store }, p) => setCallsPerDay(store, p)),
+  lastSort: ({ store }) => lastSort(store),
+  undoSort: ({ store }, p) => undoSort(store, p),
+  summaryCoverage: ({ store }) => summaryCoverage(store),
+  summarizeAll: async ({ store, kick }) => {
+    const queued = await summarizeAll(store);
     kick({ force: true });
+    return queued;
   },
-  cancelDetector: ({ store }) => cancelDownload(store.dataDir),
   reviewCounts: ({ store }) => reviewCounts(store),
   reviewPage: ({ store }, p) => store.db.transaction(() => reviewPage(store, p))(),
   reviewConflict: queuesJobs(({ store }, p) => reviewConflict(store, CALLER, p)),
@@ -507,8 +525,6 @@ const methods: MethodTable = {
   ),
   claudeStatus: ({ store, connect }) => claudeStatus(store, { env: connect?.env }),
   setClaudePath: ({ store }, p) => setClaudePath(store, p),
-  getSummaryModel: ({ store }) => summaryModel(store),
-  setSummaryModel: ({ store }, p) => setSummaryModel(store, p),
 
   // Connecting Claude
   // Every failure of these calls arrives as a code and one plain sentence; the detail is logged.
@@ -718,6 +734,14 @@ export function createHost(
     setInterval(checkChildren, SWEEP_EVERY_MS).unref();
   }
 
+  // config.json may have been changed by hand while the app was closed.
+  // A failure (a locked database) must not stop the host: ask() checks the file before it sends.
+  try {
+    if (!store.readOnly && syncUpkeep(store)) kick({ force: true });
+  } catch (error) {
+    onError(error instanceof Error ? error : new Error(String(error)));
+  }
+
   // The model loads in this process so search can use it; until it is ready, search is keyword-only.
   if (warmUpDelayMs !== undefined) {
     setTimeout(() => {
@@ -727,8 +751,7 @@ export function createHost(
     }, warmUpDelayMs).unref();
   }
 
-  // The local models install themselves: no button to press, and a missing or damaged one comes
-  // back by itself. Search first, since detection compares memories found by meaning.
+  // The search model installs itself: no button to press, and a missing or damaged one comes back.
   let stopModels = () => {};
   if (models) {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -742,7 +765,6 @@ export function createHost(
       if (replacing) return later(models.retryMs);
       try {
         await installSearchModel(ctx);
-        if (await ensureDetector(store, models.downloadDetector)) kick({ force: true });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         appendLog(store.dataDir, "network.log", `automatic model install will retry: ${message}`);

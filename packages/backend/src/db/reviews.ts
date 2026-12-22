@@ -3,10 +3,9 @@
 import { KeplerError } from "../errors.js";
 import type { Db } from "./connection.js";
 import { hasLiveReplacer } from "./supersedes.js";
-export type ModelChoice = "off" | "small" | "multi";
-export function selectedModel(db: Db): ModelChoice {
-  const value = db.prepare("select value from meta where key='conflict_model'").pluck().get();
-  return value === "small" || value === "multi" ? value : "off";
+/** Whether AI upkeep is on. The mirror of config.json's ai.upkeep that SQL can read (ai/upkeep.ts). */
+export function upkeepOn(db: Db): boolean {
+  return db.prepare("select value from meta where key='conflict_model'").pluck().get() === "ai";
 }
 const activeClaim = (m: string) => `${m}.kind!='session_summary' and ${m}.archived=0
  and not ${hasLiveReplacer(m)}`;
@@ -20,9 +19,25 @@ export const revision = (m: string) =>
  and prev.archived=v.archived) order by v.version desc limit 1),0)`;
 // Hiding a project pauses alerts. It must never give an agent permission to edit a disputed claim.
 const unresolved = `from conflict_review r join memory x on x.id=r.a join memory y on y.id=r.b
- where x.project_id is y.project_id and ${activeClaim("x")} and ${activeClaim("y")}
+ where (x.project_id is y.project_id or r.model='ai') and ${activeClaim("x")} and ${activeClaim("y")}
  and (r.state='confirmed' or (r.state='possible' and (r.model='checkout' or r.model=(select value from meta where key='conflict_model'))))`;
-export const openReviews = `${unresolved} and ${visibleProject("x")}`;
+/** Everything the user can decide in the app: disputes, and what the AI only suggests. */
+export const openReviews = `${unresolved} and ${visibleProject("x")} and ${visibleProject("y")}`;
+/**
+ * An AI suggestion is a guess until the user confirms it. It must not mark a memory disputed, block
+ * an edit, change a knowledge page or reach an agent: those read `disputes`, never openReviews.
+ */
+const notSuggested = "not (r.state='possible' and r.model='ai')";
+export const disputes = `${openReviews} and ${notSuggested}`;
+/**
+ * What the review window lists. One outdated memory can lose to many newer ones: only the newest of
+ * them is shown, and answering it settles the others, whose older side is then replaced.
+ */
+export const listedReviews = `${openReviews} and not (r.model='ai' and r.state='possible' and r.verdict='replaced'
+ and exists(select 1 from conflict_review q join memory n on n.id=q.newer join memory rn on rn.id=r.newer
+  where q.id!=r.id and q.model='ai' and q.state='possible' and q.verdict='replaced' and ${eligible("n")}
+  and q.newer not in (r.a,r.b) and (case when r.newer=r.a then r.b else r.a end) in (q.a,q.b)
+  and (n.created_at,n.id)>(rn.created_at,rn.id)))`;
 export type OpenReview = {
   id: string;
   a: string;
@@ -35,6 +50,11 @@ export type OpenReview = {
   similarity: number;
   strong: number;
   created: string;
+  /** What the AI found; null for a review it did not make. */
+  verdict: "same" | "replaced" | "conflict" | null;
+  /** For `replaced`: the memory it takes for the newer one. */
+  newer: string | null;
+  point: string | null;
 };
 export const instruction =
   "Read disputed claims with memory_get. Show both claims to the user before relying on either. Ask what to do, and keep going with work that doesn't depend on the answer. Only use memory_review with their explicit decision and reason.";
@@ -43,7 +63,7 @@ export function reviewWarnings(db: Db, ids: string[]) {
   const marks = ids.map(() => "?").join(",");
   const rows = db
     .prepare(`select r.id,r.a,r.b,r.state,x.title as first,y.title as second
- ${openReviews} and (r.a in (${marks}) or r.b in (${marks}))
+ ${disputes} and (r.a in (${marks}) or r.b in (${marks}))
  order by r.strong desc,r.created desc`)
     .all(...ids, ...ids) as {
     id: string;
@@ -68,7 +88,7 @@ export function withWarnings(db: Db, items: { id: string }[]) {
 export function possiblePairs(db: Db, project: string | null, limit: number) {
   if (limit <= 0) return [];
   return db
-    .prepare(`select r.id,x.title as first,y.title as second,r.a,r.b ${openReviews}
+    .prepare(`select r.id,x.title as first,y.title as second,r.a,r.b ${disputes}
  and r.state='possible' and (x.project_id is null or x.project_id is ?) order by r.strong desc,r.created desc limit ?`)
     .all(project, limit) as { id: string; first: string; second: string; a: string; b: string }[];
 }
@@ -94,7 +114,11 @@ export function reviewHistory(db: Db, id: string) {
   }[];
 }
 export function protectDispute(db: Db, id: string) {
-  if (db.prepare(`select 1 ${unresolved} and (r.a=? or r.b=?) limit 1`).get(id, id))
+  if (
+    db
+      .prepare(`select 1 ${unresolved} and ${notSuggested} and (r.a=? or r.b=?) limit 1`)
+      .get(id, id)
+  )
     throw new KeplerError(
       "invalid",
       "This memory has an open conflict. Show both claims and use memory_review with the user's decision before replacing, merging or archiving it.",

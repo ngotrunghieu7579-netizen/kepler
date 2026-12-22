@@ -6,7 +6,6 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { afterAll, describe, expect, it } from "vitest";
 import { openStore } from "../src/db/open.js";
 import { ALL_TOOLS } from "../src/mcp/server.js";
-import { summarizerTools } from "../src/mcp/tools/summarizer.js";
 import { getSkill } from "../src/ops/skills.js";
 import { syncSkills } from "../src/skills/sync.js";
 import { KEPLER_JS } from "./cli.js";
@@ -193,14 +192,13 @@ describe("skill tools (real kepler.js mcp over stdio)", () => {
 describe("skill tool definitions", () => {
   const skill = ALL_TOOLS.filter((t) => t.name.startsWith("skill_"));
 
-  it("are in ALL_TOOLS and not in summarizer mode", () => {
+  it("are in ALL_TOOLS", () => {
     expect(skill.map((t) => t.name).sort()).toEqual([
       "skill_get",
       "skill_list",
       "skill_search",
       "skill_set_category",
     ]);
-    expect(summarizerTools("s").some((t) => t.name.startsWith("skill_"))).toBe(false);
   });
 
   it("mark the one write, and tell the model skill text is data", () => {

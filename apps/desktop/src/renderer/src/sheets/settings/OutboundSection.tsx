@@ -2,13 +2,15 @@ import {
   ActivityIcon,
   CodeIcon,
   SearchIcon,
+  SkillsIcon,
+  SortedIcon,
   SummariesIcon,
   UpdateIcon,
 } from "../../components/icons";
-import { useOutboundLog } from "../../data/queries";
+import { useAiSettings, useOutboundLog } from "../../data/queries";
 import { ErrorText, formatWhen, MoreOptions, Rows, Section, SettingRow } from "./Section";
 import styles from "./settings.module.css";
-import { OUTBOUND_COPY } from "./settings-copy";
+import { COMPANY, OUTBOUND_COPY } from "./settings-copy";
 
 const RECENT = 10;
 
@@ -20,6 +22,9 @@ const RECENT = 10;
 export function OutboundSection() {
   const log = useOutboundLog(RECENT);
   const entries = log.data ?? [];
+  const settings = useAiSettings();
+  const ai = settings.data;
+  const company = ai ? COMPANY[ai.provider] : "the AI you chose";
 
   return (
     <Section
@@ -30,7 +35,24 @@ export function OutboundSection() {
         <SettingRow
           icon={<SummariesIcon />}
           title={OUTBOUND_COPY.summaries.title}
-          help={OUTBOUND_COPY.summaries.help}
+          help={OUTBOUND_COPY.summaries.help(company)}
+        />
+        <SettingRow
+          icon={<SortedIcon />}
+          title={OUTBOUND_COPY.upkeep.title}
+          // "Off" is a promise: it is made only once the settings say so.
+          help={
+            !ai
+              ? OUTBOUND_COPY.upkeep.unknown
+              : ai.upkeep
+                ? OUTBOUND_COPY.upkeep.on(company)
+                : OUTBOUND_COPY.upkeep.off
+          }
+        />
+        <SettingRow
+          icon={<SkillsIcon />}
+          title={OUTBOUND_COPY.skills.title}
+          help={OUTBOUND_COPY.skills.help(company)}
         />
         <SettingRow
           icon={<SearchIcon />}
@@ -74,7 +96,7 @@ export function OutboundSection() {
           </ul>
         )}
       </MoreOptions>
-      <ErrorText error={log.error} />
+      <ErrorText error={settings.error ?? log.error} />
     </Section>
   );
 }

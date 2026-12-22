@@ -12,6 +12,21 @@ export type { HandoffInputs, HandoffRequest, HandoffResults } from "../ops-app-o
 // Type-only: the renderer imports this file for types and never loads back-end code.
 
 import type { BackupConfig, TopicsConfig } from "../config.js";
+import type {
+  AiKeyInput,
+  AiSettings,
+  AiTest,
+  SetAiInput,
+  SetAiKeyInput,
+} from "../ops-app-only/ai.js";
+import type { SortBatch } from "../sorting/batches.js";
+import type { SummaryCoverage } from "../summarize/coverage.js";
+
+export type { NotReady, Provider } from "../ai/types.js";
+export type { AiSettings, AiTest } from "../ops-app-only/ai.js";
+export type { SortBatch } from "../sorting/batches.js";
+export type { SummaryCoverage } from "../summarize/coverage.js";
+
 import type { ConnectStep } from "../connect/apply.js";
 import type { RestartResult } from "../connect/desktop-process.js";
 import type {
@@ -20,8 +35,6 @@ import type {
   ConnectFailureInfo,
 } from "../connect/errors.js";
 import type { ConnectionState } from "../connect/status.js";
-import type { detectorStatus } from "../contradictions/settings.js";
-import type { ModelChoice } from "../db/reviews.js";
 import type { ModelHealth } from "../embed/model.js";
 import type {
   SessionDetailView,
@@ -132,11 +145,6 @@ import type {
   ScenePlanet,
   SpaceScene,
 } from "../ops-app-only/space.js";
-import type {
-  SummaryModel,
-  SummaryModelChoice,
-  SummaryModelInput,
-} from "../ops-app-only/summarizer.js";
 import type { TopicSettingsInput } from "../ops-app-only/topic-settings.js";
 import type {
   ConfigAgent,
@@ -252,9 +260,6 @@ export type {
   SkillStats,
   SkillVersionInfo,
   SpaceScene,
-  SummaryModel,
-  SummaryModelChoice,
-  SummaryModelInput,
   SummaryState,
   TopicSettingsInput,
   TopicsConfig,
@@ -306,9 +311,27 @@ export interface HostApi {
   reviewCounts(params: NoParams): ReturnType<typeof reviewCounts>;
   reviewPage(params: { offset: number; id?: string }): ReturnType<typeof reviewPage>;
   reviewConflict(params: ReviewInput): ReturnType<typeof reviewConflict>;
-  detectorStatus(params: NoParams): ReturnType<typeof detectorStatus>;
-  selectDetector(params: { model: ModelChoice }): Promise<void>;
-  cancelDetector(params: NoParams): void;
+
+  // AI: one provider and model for every job. Each change answers with the settings as they are now.
+  aiSettings(params: NoParams): AiSettings;
+  /** Changing the company turns upkeep off: the user agreed to send memories to the other one. */
+  setAi(params: SetAiInput): AiSettings;
+  /** Into the operating system's credential store. It is never sent back. */
+  setAiKey(params: SetAiKeyInput): AiSettings;
+  removeAiKey(params: AiKeyInput): AiSettings;
+  /** One tiny request to the chosen model, to show that it works. */
+  testAi(params: NoParams): Promise<AiTest>;
+  /** Conflict checks and sorting: sends saved memories to the chosen provider. */
+  setUpkeep(params: { on: boolean }): AiSettings;
+  setCallsPerDay(params: { calls: number | null }): AiSettings;
+  /** The newest batch the AI filed and can still be undone, or null. */
+  lastSort(params: NoParams): SortBatch | null;
+  /** Makes that batch's memories loose again, except any moved since. Returns how many. */
+  undoSort(params: { id: string }): { undone: number };
+  /** How many finished sessions have a summary, and why the others don't. */
+  summaryCoverage(params: NoParams): SummaryCoverage;
+  /** Queues every session that needs a summary, whatever its age. Returns how many. */
+  summarizeAll(params: NoParams): Promise<number>;
   /** Archived memories only. */
   deleteMemoryForever(params: DeleteMemoryForeverInput): { id: string };
 
@@ -367,10 +390,6 @@ export interface HostApi {
   claudeStatus(params: NoParams): Promise<ClaudeStatus>;
   /** Remembers where `claude.exe` is (`summarizer.claudePath`), chosen by the user; null forgets it. */
   setClaudePath(params: ClaudePathInput): void;
-  /** The model that writes summaries (`summarizer.model` in config.json) and the ones Settings offers. */
-  getSummaryModel(params: NoParams): SummaryModel;
-  /** Writes `summarizer.model`, one of the offered models; every other config key stays. */
-  setSummaryModel(params: SummaryModelInput): SummaryModel;
 
   // Connecting Claude
   /** What connecting or disconnecting a client would change, as diffs. Writes nothing. */

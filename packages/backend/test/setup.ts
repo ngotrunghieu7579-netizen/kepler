@@ -2,6 +2,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll } from "vitest";
+import { setKeyStore } from "../src/ai/keys.js";
 
 // Every temporary folder a test file makes (freshDataDir, mkdtemp in tests, children's own temp)
 // goes under one per-file root, which is removed when the file ends (global-setup.ts sweeps what
@@ -21,6 +22,16 @@ const removeRoot = (): void => {
 };
 afterAll(removeRoot);
 process.on("exit", removeRoot); // a worker stopped before afterAll ran
+
+// Never let a test touch the real credential store: in memory here, and off in the processes a
+// test starts (they inherit the variable).
+const keys = new Map<string, string>();
+setKeyStore({
+  get: (account) => keys.get(account) ?? null,
+  set: (account, value) => void keys.set(account, value),
+  delete: (account) => void keys.delete(account),
+});
+process.env.KEPLER_NO_KEYRING = "1";
 
 // The detached workers the hooks start must not linger for 10 minutes after the test is over,
 // holding the database files open.

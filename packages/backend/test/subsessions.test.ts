@@ -86,20 +86,15 @@ describe("Claude Code subagents", () => {
       projectId: project.id,
     });
   });
-  it("requires hook evidence inside the data folder and excludes the summarizer workspace", () => {
+  it("skips Memento's own run folders, not the rest of the data folder", () => {
     const { store, options, capture, root, add } = fixture();
     capture();
     add("agent", "Check work");
     const cwd = store.db.prepare("update session set cwd=? where id=?");
-    cwd.run(store.dataDir, root);
-    expect(queueClaudeChildren(store, options.projectsDir)).toBe(0);
-    store.db
-      .prepare(
-        "insert into session_briefing (session_id,at,source,text,memories) values (?,?,'hook','','[]')",
-      )
-      .run(root, options.now.toISOString());
-    cwd.run(join(store.dataDir, "summarizer"), root);
-    expect(queueClaudeChildren(store, options.projectsDir)).toBe(0);
+    for (const own of ["summarizer", "skill-review", "ai"]) {
+      cwd.run(join(store.dataDir, own), root);
+      expect(queueClaudeChildren(store, options.projectsDir), own).toBe(0);
+    }
     cwd.run(join(store.dataDir, "old-project"), root);
     expect(queueClaudeChildren(store, options.projectsDir)).toBe(1);
   });

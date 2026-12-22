@@ -2,6 +2,8 @@
 
 Status: approved by the user on 2026-12-21, with one addition: the limits can be changed by the user. **Call** marks a choice the builder proposed and the user approved as part of this document. The [build plan](../plans/2026-12-21-knowledge-pages.md) follows the order of work below.
 
+The providers and keys part, and keeping session summaries and skill review on Claude Code, are replaced by [AI maintenance](2026-12-22-ai-maintenance-design.md) (2026-12-22).
+
 ## Why
 
 Someone returning to a project should understand a subject by reading one page. Today a section is five tabs of sentences copied out of memories and sorted by keyword. The user's own project shows the problem: 312 memories, 276 current, and an overview that cites 27 of them one at a time.

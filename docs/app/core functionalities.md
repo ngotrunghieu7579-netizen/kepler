@@ -18,6 +18,7 @@ Kept out of Claude's reach, on purpose *(Proposed)*:
 - **Managing the skill library:** archiving and restoring a skill, rescanning the skill folders and sorting all skills again. Claude can read skills and set a category, nothing more.
 - **App setup:** connecting Claude Code and Claude Desktop from the app (the `kepler connect` command is the terminal version), moving the data folder, restoring a backup.
 - **Re-summarizing and queue controls:** Summarize again, retrying and pausing background jobs. Claude can rewrite a summary itself with `session_update` instead. (The automatic first summary when Claude opens an old unsummarized session is allowed; that was agreed.)
+- **AI settings:** the provider, model, keys, daily limit, the switch for conflict checks and sorting, and undoing a sort. Unconfirmed AI suggestions are never shown to agents.
 
 ## How to read this
 
@@ -177,7 +178,7 @@ App-only (not MCP tools): **Rescan now** (the same sync that runs every 5 minute
 
 | What | Status | M |
 |---|---|---|
-| The end-of-session hook marks the session ended, queues a capture job (payload: just the session id) and exits within Claude Code's 1.5 s limit. It then starts the background worker (§3), which copies the transcript. A session counts as finished when SessionEnd fires and is summarized right away; 2 hours with no transcript writes is only the fallback for a window left open (no SessionEnd). If it continues later, its summary is updated and memories are taken from the new part only. Every SessionEnd, including `/clear`, costs one Haiku run on the subscription. | Agreed 2026-12-03, done | 2 |
+| The end-of-session hook marks the session ended, queues a capture job (payload: just the session id) and exits within Claude Code's 1.5 s limit. It then starts the background worker (§3), which copies the transcript. A session counts as finished when SessionEnd fires and is summarized right away; 2 hours with no transcript writes is only the fallback for a window left open (no SessionEnd). If it continues later, its summary is updated and memories are taken from the new part only. Every SessionEnd of a session with new text, including `/clear`, costs one summary call to the chosen AI, and can cost a second one to compare its memories when AI checks are on. | Agreed 2026-12-03, done; provider 2026-12-22 | 2 |
 | **Backstop sweep:** at the start of each worker run (at most every 15 minutes), and when a session starts and the last sweep is over an hour old, Claude Code's transcript folders are scanned for sessions Memento has no record of. Covers closed terminals and crashes, and copies transcripts before Claude Code's 30-day cleanup deletes them. | Proposed, done | 2 |
 | The raw transcript is always kept as-is. Reading it is done defensively; a transcript that can't be read stays stored and is retried later. | Proposed, done | 2 |
 
@@ -186,8 +187,8 @@ App-only (not MCP tools): **Rescan now** (the same sync that runs every 5 minute
 | What | Status | M |
 |---|---|---|
 | Every transcript still in `~/.claude/projects` is imported as a raw copy. This costs nothing and happens automatically (and `kepler import` does it on demand; run the real one from the frozen copy that `kepler connect claude-code` prints at its end, `node "%USERPROFILE%\Kepler\app\<newest>\dist\kepler.js" import`, because from the checkout it uses `.dev-data`). | Agreed, done | 2 |
-| Sessions from the last 30 days are summarized after the y/n below; older ones are summarized the first time they're opened, by the user or by Claude. | Agreed, done | 2 |
-| **Confirmation before the app exists:** summarizing the backlog waits for the user to run `kepler import`, which copies every transcript, prints how many sessions from the last 30 days need a summary and which model writes them (the subscription, no dollar cost), and asks y/n in the terminal. On yes they are queued and run slowly, one at a time. Archived sessions and sessions with nothing new are left out. New sessions after `auto_summarize_since` (set by the first connect, hook run or import) are summarized without asking. From milestone 3 the same confirmation is a step in first-run setup (§10). | Agreed, done | 2 |
+| Sessions from the last 30 days are summarized after the y/n below; older ones are summarized the first time they're opened, by the user or by Claude, or all at once with **Settings → Summaries → Summarize all**. | Agreed, done | 2 |
+| **Confirmation before the app exists:** summarizing the backlog waits for the user to run `kepler import`, which copies every transcript, prints how many sessions from the last 30 days need a summary and which model writes them (on the Claude subscription or billed to the saved key), and asks y/n in the terminal. On yes they are queued and run slowly, one at a time. Archived sessions and sessions with nothing new are left out. New sessions after `auto_summarize_since` (set by the first connect, hook run or import) are summarized without asking. From milestone 3 the same confirmation is a step in first-run setup (§10). | Agreed, done | 2 |
 
 ---
 
@@ -198,23 +199,26 @@ Runs without the app open, as a separate worker process started by the hooks, MC
 | Job | What it does | Status | M |
 |---|---|---|---|
 | Capture session | Copies a Claude Code transcript (again whenever it has grown) and updates the session row. | Proposed, done | 2 |
-| Summarize session | Writes one session summary by running headless `claude -p` on the user's subscription (`haiku` by default, `summarizer.model` in `config.json`). Backlog sessions are paced at least 2 minutes apart. | Agreed 2026-12-03, done | 2 |
-| Extract memories | Pulls new facts, preferences and decisions out of the session as separate memories, checks for duplicates, and links them to the session (`derived_from`). With local detection enabled the summarizer cannot supersede claims. It can add memories and explicit conflict links. | Agreed 2026-12-03, done | 2 |
+| Summarize session | Sends the condensed transcript to the chosen AI (Claude Code `haiku` by default) in one call without tools. It returns a title, a summary and memories, and Memento saves them. Backlog sessions are paced at least 2 minutes apart. Subagent sessions are covered by their parent, and sessions with no text need no summary. | Agreed 2026-12-03, done; any provider 2026-12-22 | 2 |
+| Extract memories | Saves up to 12 lasting facts, preferences and decisions from the summary reply, under the session, after the local duplicate check. With AI checks on, they are first compared with saved memories: a repeat is skipped, and a disagreement or outdated fact becomes a suggestion. The summarizer only adds. | Agreed 2026-12-03, done; changed 2026-12-22 | 2 |
+| Check conflicts | Off until the user turns it on. One call judges up to 8 new or changed memories against their closest ones, at most 120 pairs, and records [suggestions](conflicting-memories.md). | Agreed 2026-12-22, done | 5 |
+| Sort memories | Same switch. One call files up to 25 unsorted memories of a project into its existing sections, only when the model is sure. It never creates a section or moves a filed memory. **Settings → AI** can undo the last sort. | Agreed 2026-12-22, done | 5 |
 | Embed | Gives a memory or document chunk its meaning-vector when the model is ready. | Proposed, done | 1 |
 | Re-index documents | Re-reads Markdown files changed outside the app: a new file becomes a document, an edit becomes a version by "outside editor". Runs in the app's back end when the folder watcher reports a change, once at start, and before the Documents view lists a project (not a queued job). | Proposed, done | 5 |
 | Galaxy layout | The renderer computes positions from projects, topics, active memories and explicit links. | Built |
 | Daily backup | Copies the database, keeping the last N. | Proposed, done | 3 |
 | Embed skill | Embeds a skill's text with the local model and sorts it into a category. Waits until the model is installed. | Proposed 2026-12-14, done | 5 |
-| Review skill | For the skills the model is unsure about: a short headless Haiku run (no tools) picks the category and writes a one-line summary. At most 30 a day; off with `skills.haikuReview: false`. | Proposed 2026-12-14, done | 5 |
+| Review skill | For the skills the local model is unsure about: one call to the chosen AI with the skill's name and the first 8,000 characters of its file picks the category and writes a one-line summary. At most 30 a day, and within the daily limit; off with `skills.haikuReview: false`. | Proposed 2026-12-14, done; any provider 2026-12-22 | 5 |
 | Skill rescan | No job: a watcher on each skill folder rescans only what changed, and every 5 minutes a stat-only pass checks them all. Runs in the app's back end, not the worker. | Agreed 2026-12-14, done | 5 |
 
 | Behaviour | Status | M |
 |---|---|---|
-| **`claude` not found or not logged in:** summary jobs wait 6 hours and try again. Nothing is lost; the app will show how many are waiting. | Proposed, done (shown in the app: milestone 3) | 2 |
-| **Usage limit reached:** the job waits until the reset time, or 1 hour when there is none, and no other summary starts meanwhile. Waiting doesn't count as a failed attempt. | Proposed, done | 2 |
-| **Run failed or offline, or it saved nothing:** the job is retried later with growing gaps; after several failures it's marked failed and shown in Settings with a Retry button. A run is stopped after 10 minutes. | Proposed, done (Retry button: milestone 3) | 2 |
+| **The AI isn't ready** (Claude Code not found or signed out, no key, key rejected, no credit, offline): the work waits and is tried again later. Nothing is lost, nothing goes to another provider, and Settings says why. | Proposed, done; any provider 2026-12-22 | 2 |
+| **Usage limit reached:** the work waits until the reset time the provider gives, or a default time when it gives none, and no other AI job starts meanwhile. Waiting doesn't count as a failed attempt. | Proposed, done | 2 |
+| **Daily limit reached** (200 calls by default; **Settings → AI**): conflict checks, sorting and skill checks wait until the next day. Summaries are not counted. | Builder 2026-12-22, done | 5 |
+| **Run failed or the reply was unusable:** the job is retried later with growing gaps; after several failures it's marked failed and shown in Settings with a Retry button. A summary run is stopped after 10 minutes. | Proposed, done (Retry button: milestone 3) | 2 |
 | Every job is stored before it runs, so closing the app or the terminal loses nothing. | Proposed, done | 1 |
-| The summarizer's own `claude` run is never captured or summarized (five guards, spec §6.5). | Proposed, done | 2 |
+| Memento's own Claude Code runs are never captured or summarized: they run no hooks, save no transcript and start in a folder the sweep skips. | Proposed, done | 2 |
 | `kepler connect` and `kepler disconnect` wire Claude Code and Claude Desktop to a frozen copy of the back end, after showing the diff and asking y/n. | Agreed 2026-12-03, done | 2 |
 
 ---
@@ -405,17 +409,18 @@ Real Markdown files in the project's folder. Claude reads and writes them with t
 | Section | Controls | Status | M |
 |---|---|---|---|
 | **Appearance** | Choose a theme, interface size and pointer behaviour. | Built | 2026-12-20 |
-| **Summary model** | `haiku` by default; changing it writes `summarizer.model` in `config.json`. Summaries run on the Claude subscription; there is no key to enter. | Proposed, done | 3 |
+| **AI** | One **Provider** (Claude Code, Anthropic, OpenAI, Google) and **Model** for every AI job. An **API key** field for the three that need one, kept in the operating system's credential store. **Test**, the switch **Check for conflicts and sort memories** (off by default), **Daily limit**, what is waiting and why, and **Undo** for the last sort. | Agreed 2026-12-22, done | 5 |
+| **Summaries** | How many finished sessions have a summary, **Summarize all**, what is waiting and why, and where Claude Code is. | Agreed 2026-12-22, done | 5 |
 | **Connected agents** | Choose an agent to review its connection. For Claude apps, look for a row each for Claude Code and Claude Desktop with its status (connected, not connected, needs reconnecting, not found on this PC) and its own **Disconnect**. One click on **Connect to Claude** connects every app found that needs it: Memento's plugin in Claude Code, Memento's server in Claude Desktop's config (wherever that install reads it); each file is backed up. **Review the changes** shows the exact diff first. When Claude Code can't be found: **Locate claude.exe…** and **Check again**. Afterwards it says to start a new Claude Code session and to restart Claude Desktop. | Agreed 2026-12-05, done | 3 |
 | **Instructions for Claude Desktop** | The paragraph to paste into Claude's personal preferences, with **Copy**. | Proposed, done | 3 |
 | **Ignored folders** | Folders marked "not a project" (§2.2), each with **Un-ignore**. | Agreed, done | 3 |
 | **Background work** | Jobs waiting, running, failed. **Retry failed**. Pause and resume summarizing. | Proposed, done | 3 |
-| ~~Search model~~ | Removed 2026-12-20: the installer downloads the search and detection models, and the app downloads any that are missing or damaged by itself (logged under What leaves this PC). Without the search model search matches words only and new memories wait to be indexed. | Agreed, done | 3 |
+| ~~Search model~~ | Removed 2026-12-20: the installer downloads the search model, and the app downloads it by itself if it is missing or damaged (logged under What leaves this PC). Without the search model search matches words only and new memories wait to be indexed. | Agreed, done | 3 |
 | **Import history** | When the last sweep ran; how many sessions are imported and how many summarized. **Summarize older sessions** shows the count, then runs (the same as `kepler import`). **Scan now**. | Agreed (import), controls Proposed, done | 3 |
 | **Data folder** | Where it is, **Open in Explorer**, **Move…** (moves the data and reconnects Claude). | Proposed, done except **Move…** | 3 (Move… deferred to the M3 follow-ups) |
 | **Backup and export** | Daily backup on or off, how many to keep. **Back up now**. **Restore from backup…** (after a confirm; the current state is backed up first). **Export everything** as Markdown and JSON. | Proposed, done | 3 |
 | ~~**Fonts**~~ | Removed 2026-12-04: the fonts are bundled (Geist since 2026-12-05), nothing to find. | Agreed (removed) | 3 |
-| **What leaves this PC** | A plain list: the Claude Code runs that write summaries (on the subscription, no key), the one-time embedding model download, update checks (GitHub Releases), and the anonymous usage count when it is on. Shows the last few outbound calls with time and purpose. | Proposed, done (update checks added 2026-12-10, usage count 2026-12-12) | 3 |
+| **What leaves this PC** | A plain list: transcripts for summaries (to the chosen company), saved memories for conflict checks and sorting (only when turned on), the one-time search model download, update checks (GitHub Releases), pull request status, and the anonymous usage count when it is on. Shows the last few outbound calls with time and purpose, skill checks included. | Proposed, done (update checks added 2026-12-10, usage count 2026-12-12, AI providers 2026-12-22) | 3 |
 | **Updates** | One button, **Check for updates** (**Restart to update** once a version is ready), and one line answering it in words. Below it, since 2026-12-12, the **Share an anonymous daily usage count** checkbox (§8.2). | Agreed 2026-12-11, done | — |
 | **About** | Version, data folder, link to the log folder, and the texture credits (Solar System Scope, CC BY 4.0). | Proposed, done | 3 |
 
@@ -462,7 +467,7 @@ Shown the first time the app opens. Each step can be skipped and done later in S
 | Step | What it does |
 |---|---|
 | 1. Welcome | One line on what Memento does and that everything stays on this PC. |
-| 2. Summaries | Explains that summaries run on the Claude subscription through Claude Code, with no key. Checks that `claude` is found and signed in. |
+| 2. Summaries | Explains that summaries run on the Claude subscription through Claude Code, with no key, and checks that `claude` is found and signed in. The line is hidden when another provider was already chosen. |
 | 3. Search by meaning | A status line: the model installing by itself (progress), Ready, or waiting to download. Nothing to turn on. |
 | 4. Connect to Claude | As in Settings: one click for every Claude app, with Review the changes beside it; Claude Desktop's preferences paragraph to copy once it is connected. |
 | 5. Import history | "Found 214 sessions. Summarize the 38 from the last 30 days, one at a time in the background?" **Summarize** or **Not now**. The raw copies are kept either way. Skipped if `kepler import` already ran. |
@@ -482,7 +487,7 @@ A check that nothing is missing. "Claude" means Claude Code or Claude Desktop th
 |---|---|---|---|---|
 | Memory | Claude, user, summarizer (extraction, add only) | Claude, user | Claude, user | User only |
 | Version | Automatically on every change | Never | Restore an old version: Claude, user | With its memory |
-| Link | Claude, user, summarizer | — | Remove: Claude, user | — |
+| Link | Claude, user | — | Remove: Claude, user | — |
 | Project | Claude, user | Claude, user | Claude, user | — (archive only) |
 | Linked or ignored folder | Claude, user | Move a link: Claude, user | Unlink or un-ignore: Claude, user | — |
 | Session | Hooks, Claude Desktop, import | Summary, project: Claude, user, summarizer (its own session's summary only). Summarize again: user | Claude, user | — (archive only) |
@@ -506,5 +511,5 @@ A check that nothing is missing. "Claude" means Claude Code or Claude Desktop th
 
 ## 12. Later, not in v1
 
-- **Assistant panel** in the app, with an API key of its own (the only feature that would need one), "fix it by talking", undo chips, and **voice dictation with local Whisper** (engine already chosen). Kept out for now *(Agreed 2026-12-02)*; its design stays in spec §7.3 for when it comes back. Until then, fixing memory by talking happens in Claude Code or Claude Desktop through the tools in §1.
+- **Assistant panel** in the app, with an API key of its own, "fix it by talking", undo chips, and **voice dictation with local Whisper** (engine already chosen). Kept out for now *(Agreed 2026-12-02)*; its design stays in spec §7.3 for when it comes back. Until then, fixing memory by talking happens in Claude Code or Claude Desktop through the tools in §1.
 - Also listed in spec §2 and §12: cloud mode and phone, claude.ai web and mobile, cloud Claude Code sessions, full chat transcripts (data-export import, browser extension), Claude controlling the app's views, other LLMs, more than one user.

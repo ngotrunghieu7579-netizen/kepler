@@ -513,11 +513,14 @@ describe("sweep", () => {
     s.close();
   });
 
-  it("ignores subfolders, .desktop-released.json files, empty folders and the data folder's own sessions", () => {
+  it("ignores subfolders, .desktop-released.json files, empty folders and Memento's own runs", () => {
     const s = freshStore();
     const projectsDir = freshProjectsDir();
-    place(projectsDir, SHORT_ID, { slug: "C--Work-a", cwd: s.dataDir.toUpperCase() });
-    // The same, with the data folder written in another case and with a subfolder.
+    // The summarizer's folder, written in another case.
+    place(projectsDir, SHORT_ID, {
+      slug: "C--Work-a",
+      cwd: join(s.dataDir, "summarizer").toUpperCase(),
+    });
     const nested = join(projectsDir, "C--Work-b", "subagents");
     mkdirSync(nested, { recursive: true });
     writeFileSync(join(nested, "x.jsonl"), readFileSync(SHORT));

@@ -17,7 +17,7 @@ You need Windows or a Mac with Apple silicon, Node 24 and pnpm 12. Run these fro
 | `pnpm dist` | On Windows: builds the Windows installer into `apps/desktop/release/`. |
 | `pnpm dist:mac` | On a Mac: builds `Memento-<version>-mac-arm64.dmg` and `.zip` into `apps/desktop/release/`, signed ad hoc. |
 
-The installed app downloads its local models (search, about 130 MB, and conflict detection, about 355 MB) by itself. Development builds and tests never do, and the app has no download button. To get them into `.dev-data`, run `node packages\backend\dist\kepler.js model install`, or start the dev app with `KEPLER_AUTO_MODELS=1`.
+The installed app downloads its local search model (about 130 MB) by itself. Development builds and tests never do, and the app has no download button. To get it into `.dev-data`, run `node packages\backend\dist\kepler.js model install`, or start the dev app with `KEPLER_AUTO_MODELS=1`.
 
 ### Making a GitHub release
 
