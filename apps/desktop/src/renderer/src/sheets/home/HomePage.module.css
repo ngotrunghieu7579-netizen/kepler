@@ -9,7 +9,6 @@
   line-height: 20px;
   container-type: inline-size;
   --card-face: var(--group);
-  --out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 /* The window is moved by its top edge here: there is no header bar. */
 .grip {
@@ -20,6 +19,9 @@
 .scroll {
   height: 100%;
   overflow: auto;
+  /* The page must not move sideways when its scrollbar comes or goes. */
+  scrollbar-gutter: stable;
+  padding-bottom: var(--start-room, 0px);
 }
 .wrap {
   max-width: 1072px;
@@ -65,22 +67,16 @@
   text-wrap: pretty;
   overflow-wrap: anywhere;
 }
-.brief button {
-  display: inline;
-  padding: 0;
-  border: 0;
-  background: none;
+.brief [role="button"] {
   color: var(--text);
-  font: inherit;
   font-weight: 500;
-  text-align: left;
   text-decoration: underline;
   text-decoration-color: var(--line-strong);
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
   cursor: pointer;
 }
-.brief button:hover {
+.brief [role="button"]:hover {
   text-decoration-color: currentColor;
 }
 
@@ -104,7 +100,7 @@
   flex: none;
   display: block;
   border-radius: 2.5px;
-  transition: opacity 120ms ease;
+  transition: opacity var(--dur-feedback) var(--ease);
 }
 .bar .none {
   height: 3px;
@@ -279,7 +275,7 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
-  transition: opacity 120ms ease;
+  transition: opacity var(--dur-feedback) var(--ease);
 }
 .pen {
   position: absolute;
@@ -296,7 +292,7 @@
   color: var(--tertiary);
   opacity: 0;
   cursor: pointer;
-  transition: opacity 120ms ease;
+  transition: opacity var(--dur-feedback) var(--ease);
 }
 .pen svg {
   width: 14px;
@@ -445,7 +441,7 @@
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr);
 }
-.fork svg {
+.fork > svg {
   width: 32px;
   height: 100%;
   fill: none;
@@ -462,8 +458,8 @@
   border-radius: 50%;
   background: var(--fork);
 }
-.fork path {
-  transition: opacity 150ms ease;
+.fork > svg path {
+  transition: opacity var(--dur-feedback) var(--ease);
 }
 .fork:has([data-place="first"]:is(:hover, :focus-visible)) [data-to="second"],
 .fork:has([data-place="second"]:is(:hover, :focus-visible)) [data-to="first"] {
@@ -487,8 +483,8 @@
   overflow-wrap: anywhere;
   cursor: pointer;
   transition:
-    border-color 120ms ease,
-    transform 140ms var(--out);
+    border-color var(--dur-feedback) var(--ease),
+    transform var(--dur-fast) var(--ease);
 }
 .option:hover {
   border-color: var(--line-strong);
@@ -538,7 +534,6 @@
 }
 .settled h2 {
   font-weight: 500;
-  outline: none;
 }
 .settled p {
   color: var(--tertiary);
@@ -573,8 +568,8 @@
   text-align: left;
   cursor: pointer;
   transition:
-    border-color 120ms ease,
-    transform 140ms var(--out);
+    border-color var(--dur-feedback) var(--ease),
+    transform var(--dur-fast) var(--ease);
 }
 .project:hover {
   border-color: var(--line-strong);
@@ -697,11 +692,7 @@
 @media (forced-colors: active) {
   .bar i,
   .steps i[data-done] {
-    forced-color-adjust: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .page * {
-    transition: none;
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
   }
 }

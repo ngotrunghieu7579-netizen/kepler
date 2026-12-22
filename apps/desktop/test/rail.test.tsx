@@ -173,7 +173,7 @@ describe("shell", () => {
   }
   const callsTo = (name: string) => call.mock.calls.filter(([method]) => method === name).length;
 
-  it("counts with one count call", async () => {
+  it("names its places, with Home on screen", async () => {
     call.mockImplementation(async (method: string) => answer(method));
     renderIn(<Shell />);
     const nav = screen.getByRole("navigation", { name: "Main" });
@@ -184,7 +184,8 @@ describe("shell", () => {
     }
     // Memories are read inside a project (Knowledge), never on a global page.
     expect(within(nav).queryByRole("button", { name: "Memories" })).toBeNull();
-    expect(callsTo("countAll")).toBe(1);
+    // Home shows no total, so nothing asks for one.
+    expect(callsTo("countAll")).toBe(0);
   });
 
   it("on Home, a memory change refetches Home's bounded read and no full list", async () => {

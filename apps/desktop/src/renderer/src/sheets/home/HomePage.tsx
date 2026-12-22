@@ -114,9 +114,20 @@ function Brief(props: {
 }) {
   const { notes, today, projects, now } = props;
   const link = (note: Note) => (
-    <button type="button" onClick={() => props.open(note.id)}>
+    // A real button is one solid block, so a long title could not wrap with the sentence.
+    // biome-ignore lint/a11y/useSemanticElements: it has to wrap like text
+    <span
+      role="button"
+      tabIndex={0}
+      onClick={() => props.open(note.id)}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        props.open(note.id);
+      }}
+    >
       {note.title.replace(/\.$/, "")}
-    </button>
+    </span>
   );
   const last = notes[0];
   if (!last)

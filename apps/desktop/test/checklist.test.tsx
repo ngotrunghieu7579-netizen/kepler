@@ -57,6 +57,10 @@ vi.mock("../src/renderer/src/host", () => ({
             arcs: [],
             extent: 10,
           };
+        case "homeFeed":
+          return { recent: [], saved: [] };
+        case "homeQuestion":
+          return null;
         default:
           return [];
       }

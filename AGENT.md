@@ -10,7 +10,7 @@ Aim for **99% visual similarity to Linear’s desktop UI** across Memento. Treat
 
 ## Workspace and appearance
 
-- Start at All projects. Keep Favorites and project sections accessible from the sidebar. Project icons and colours follow the saved project across the table, sidebar and menus.
+- Start at Home. Its cards are the one approved exception to the no-cards rule. Keep Favorites and project sections accessible from the sidebar. Project icons and colours follow the saved project across Home, the sidebar and menus.
 - Use the [desktop design system](apps/desktop/DESIGN.md) and shared renderer tokens. Check Dark, Light and System, including changes to the system preference while the window is open.
 - Verify 80%, 100% and 150% interface size. At 820 × 560, confirm the active Settings tab stays visible. Check Ctrl + wheel, Ctrl+0, ordinary scrolling and persistence across a restart.
 - Keep the Memento name in user-facing copy. Preserve the existing data folder, Electron identity, MCP server name, CLI and environment variables unless a migration is explicitly approved.

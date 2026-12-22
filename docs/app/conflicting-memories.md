@@ -16,7 +16,9 @@ Turn on **Settings → AI → Check for conflicts and sort memories**. It is off
 
 Memento finds the closest memories locally, then asks the model whether two are the same, one has replaced the other, or they conflict. Each new or changed memory is compared with up to 28 others, including a few very close ones from other projects. This needs the local search model. Archived, replaced and session summary memories, and memories of archived projects, are not sent.
 
-A finding is a suggestion. It marks nothing disputed, blocks no edit, changes no knowledge page and never reaches an agent. Open the review button in the sidebar to see **Memories to review**, with the point the model named. You can keep one (**Keep newer** is preselected for an outdated fact), **Keep both**, or under **More** confirm it as a conflict, keep both for different contexts, or merge. A reason is optional for an AI suggestion. Confirming keeps the conflict open and tells agents. History shows the ten latest decisions for each memory.
+A finding is a suggestion. It marks nothing disputed, blocks no edit, changes no knowledge page and never reaches an agent. Choose **Review memories** in the Memento menu at the top of the sidebar to see **Memories to review**, with the point the model named. You can keep one (**Keep newer** is preselected for an outdated fact), **Keep both**, or under **More** confirm it as a conflict, keep both for different contexts, or merge. A reason is optional for an AI suggestion. Confirming keeps the conflict open and tells agents. History shows the ten latest decisions for each memory.
+
+Home asks about one real disagreement at a time: a confirmed conflict, or one the check found as a conflict. Choose the note that is right. Agents use it, and the other note goes to the archive. **Both are true** keeps both. **Not now** puts the question off on this computer. **Undo** takes any of these back.
 
 The local detection model used before 2026-12-22 is retired. Its unconfirmed suggestions were cleared and confirmed conflicts stay.
 

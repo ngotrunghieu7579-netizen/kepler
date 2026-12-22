@@ -39,7 +39,7 @@ Kept out of Claude's reach, on purpose *(Proposed)*:
 | 4 | Galaxy, topic organization, links, focus and zoom. |
 | 5 | Project documents in the app: folder tree, editor, re-index on outside edits. |
 
-Memento opens on All projects. See [Project knowledge](project-knowledge.md) for workspace navigation and agent access.
+Memento opens on Home. See [Project knowledge](project-knowledge.md) for workspace navigation and agent access.
 
 ---
 
@@ -236,9 +236,16 @@ Runs without the app open, as a separate worker process started by the hooks, MC
 
 ## 5. Desktop workspace
 
-### 5.1 All projects
+### 5.1 Home
 
-Review requests for attention and recent sessions. Search, filter or sort the table, compare activity over seven days and open a project. Each project keeps its icon and colour across views.
+Home opens with what your agents learned today and a chart of the last 30 days, coloured by project.
+
+- **Learned recently** lists the newest notes by day. Open one to read, correct or archive it in place.
+- **Continue** shows the two newest open handoffs, the next step of each and **Copy prompt**.
+- A question appears only when two notes disagree. See [Conflicting memories](conflicting-memories.md).
+- **Where things stand** shows the three most recently active projects, with the summary of the last session in each. It makes no AI calls of its own.
+
+The sidebar lists your projects. **Manage projects** in the Memento menu holds the full list.
 
 ### 5.2 Sidebar and project pages
 
@@ -450,7 +457,7 @@ Real Markdown files in the project's folder. Claude reads and writes them with t
 
 | State | What the user sees | Status |
 |---|---|---|
-| Empty store | Open All projects. Use New memory to add a memory. |
+| Empty store | Home explains what will appear there. Use New memory to add a memory. |
 | Claude not ready (not signed in, not found, usage limit) | Sessions show "waiting for Claude"; the status chip counts them. Everything else works. | Proposed, done |
 | Claude not connected | Settings shows it; the status chip says so. | Proposed, done |
 | Jobs pending or failed | Status chip and Settings → Background work. | Proposed, done |
@@ -471,7 +478,7 @@ Shown the first time the app opens. Each step can be skipped and done later in S
 | 3. Search by meaning | A status line: the model installing by itself (progress), Ready, or waiting to download. Nothing to turn on. |
 | 4. Connect to Claude | As in Settings: one click for every Claude app, with Review the changes beside it; Claude Desktop's preferences paragraph to copy once it is connected. |
 | 5. Import history | "Found 214 sessions. Summarize the 38 from the last 30 days, one at a time in the background?" **Summarize** or **Not now**. The raw copies are kept either way. Skipped if `kepler import` already ran. |
-| 6. Done | Opens All projects. |
+| 6. Done | Opens Home. |
 
 No tray icon and no start-with-Windows: background work runs without the app. *(Agreed)*
 
@@ -504,7 +511,7 @@ A check that nothing is missing. "Claude" means Claude Code or Claude Desktop th
 ### 11.3 Accessibility
 
 - Every control is reachable by keyboard, with a visible focus ring in both modes. *(Proposed: spec §7.4)*
-- Knowledge → More → All memories provides a keyboard route to individual memories. All projects and project workspaces work without WebGL.
+- Knowledge → More → All memories provides a keyboard route to individual memories. Home and project workspaces work without WebGL.
 - Reduced motion is respected everywhere. *(Agreed)*
 
 ---

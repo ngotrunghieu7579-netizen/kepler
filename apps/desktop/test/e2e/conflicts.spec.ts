@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { _electron, expect, test } from "@playwright/test";
+import { _electron, expect, type Page, test } from "@playwright/test";
 import { makeSandbox, seed } from "./seed";
 
 /**
@@ -18,6 +18,12 @@ function agreeToUpkeep(dataDir: string) {
       ai: { provider: "claude-code", upkeep: "claude-code" },
     }),
   );
+}
+
+/** The review window opens from the Memento menu. */
+async function openReview(page: Page) {
+  await page.getByRole("button", { name: "Memento workspace" }).click();
+  await page.getByRole("menuitem", { name: "Review memories" }).click();
 }
 
 test("a delayed review persists in Kepler until the user records a reason", async () => {
@@ -43,8 +49,7 @@ test("a delayed review persists in Kepler until the user records a reason", asyn
       } finally {
         db.close();
       }
-      const alert = page.getByRole("button", { name: "1 to review" });
-      await alert.click();
+      await openReview(page);
       const dialog = page.getByRole("dialog", { name: "Memories to review" });
       await expect(dialog.getByRole("heading", { name: "Do these disagree?" })).toBeVisible();
       await expect(dialog.getByRole("radio")).toHaveCount(2);
@@ -79,8 +84,6 @@ test("a delayed review persists in Kepler until the user records a reason", asyn
       await expect(dialog.getByText("Nothing to review.")).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toHaveCount(0);
-      await expect(alert).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Review memories" })).toBeVisible();
     } finally {
       await app.close();
     }
@@ -118,8 +121,7 @@ test("an AI suggestion across two projects names both, and Keep newer replaces t
            values('cross',?,?,1,1,'ai',1,0.9,1,'2026-12-16T12:00:00Z','replaced',?,'The newer note replaces the older one.')`,
         ).run(a, b, newer);
 
-        const alert = page.getByRole("button", { name: "1 to review" });
-        await alert.click();
+        await openReview(page);
         const window = await app.browserWindow(page);
         // Windows can drop a resize while the machine is busy, so ask until the page has it. A
         // maximized or snapped window ignores a size, so it is restored first.
@@ -148,7 +150,7 @@ test("an AI suggestion across two projects names both, and Keep newer replaces t
           { from_id: newer, to_id: older },
         ]);
         await page.keyboard.press("Escape");
-        await expect(alert).toHaveCount(0);
+        await expect(page.getByRole("dialog")).toHaveCount(0);
       } finally {
         db.close();
       }

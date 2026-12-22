@@ -2,12 +2,13 @@
 // archives and never sees an AI suggestion.
 import { z } from "zod";
 import type { Db } from "../db/connection.js";
+import { snippetOf } from "../db/fold.js";
 import { recordRemovals } from "../db/link-events.js";
 import { getMemory } from "../db/memory-rows.js";
 import { type Store, writeTx } from "../db/open.js";
 import { eligible, openReviews, revision } from "../db/reviews.js";
 import { KeplerError } from "../errors.js";
-import { applyMemoryUpdate, type MemoryListRow, snippetOf } from "../ops/memory.js";
+import { applyMemoryUpdate, type MemoryListRow } from "../ops/memory.js";
 import { reviewConflict, reviewPage } from "../ops/reviews.js";
 import { insertLink } from "../references/link-write.js";
 

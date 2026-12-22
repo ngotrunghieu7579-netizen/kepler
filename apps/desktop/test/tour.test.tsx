@@ -49,6 +49,10 @@ vi.mock("../src/renderer/src/host", () => ({
           return { memories: 0, sessions: 0, projects: 0 };
         case "search":
           return [];
+        case "homeFeed":
+          return { recent: [], saved: [] };
+        case "homeQuestion":
+          return null;
         default:
           return [];
       }

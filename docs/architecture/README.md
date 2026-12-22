@@ -1,6 +1,6 @@
 # Memento architecture
 
-The desktop opens on [All projects](../app/core%20functionalities.md). The Electron window and MCP server share the existing Kepler data directory. The executable command remains `kepler`. Theme and zoom live in the local Electron profile. See [development](../development.md) for current build and release instructions.
+The desktop opens on [Home](../app/core%20functionalities.md). The Electron window and MCP server share the existing Kepler data directory. The executable command remains `kepler`. Theme and zoom live in the local Electron profile. See [development](../development.md) for current build and release instructions.
 
 ## Original architecture blueprint
 

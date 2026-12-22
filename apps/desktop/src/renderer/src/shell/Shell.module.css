@@ -42,6 +42,14 @@
   border-radius: var(--radius-island);
 }
 
+/* The Get started card floats over Home, so Home scrolls far enough to clear it. */
+.content:has([data-get-started]) {
+  --start-room: 256px;
+}
+.content:has([data-get-started][data-collapsed]) {
+  --start-room: 64px;
+}
+
 /* Ends where the reading panel begins (--panel-room, set while it is open), as the stage does. */
 .home {
   position: absolute;

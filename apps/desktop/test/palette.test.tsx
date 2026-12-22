@@ -68,6 +68,10 @@ beforeEach(() => {
         return connections;
       case "connectRun":
         return null;
+      case "homeFeed":
+        return { recent: [], saved: [] };
+      case "homeQuestion":
+        return null;
       default:
         throw new Error(`unexpected call ${method}`);
     }
@@ -149,11 +153,13 @@ describe("palette", () => {
         ? hits
         : method === "jobStatus"
           ? idle
-          : method === "countAll"
-            ? {}
-            : method === "connectionStatus"
-              ? connections
-              : [],
+          : method === "homeFeed"
+            ? { recent: [], saved: [] }
+            : method === "homeQuestion"
+              ? null
+              : method === "connectionStatus"
+                ? connections
+                : [],
     );
     open(<Shell />);
     await user.type(box(), "manage");

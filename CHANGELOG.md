@@ -10,6 +10,8 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### New
 
+- **Home.** Memento opens on a page that tells you what your agents learned today, with a chart of the last 30 days. Read, correct or archive recent notes in place, copy the prompt for the next handoff, and see where each project stands.
+- **One question at a time.** When two notes disagree, Home asks which is right. Agents use the one you choose and the other goes to the archive. **Undo** brings it back.
 - **Project knowledge.** Start blank, edit a developer blueprint or review a proposal from your own agent. Organize nested sections and follow a local summary back to the exact memory versions that support it. Review emerging subjects, disputed claims and the impact of changed evidence. Connected agents can read the same view with `knowledge_get`.
 - **Safer workspace updates.** Checkout comparisons preserve spaces in folder names. When another client changes the project, refresh the organization dialog in place and review your selections before saving.
 - **Subject summaries and evidence review.** Focus a digest on a phrase across filed and unfiled memories, compare conflicting checkout instructions, and confirm suggested links. Review every proposed filing and see which items overlap. Changes to evidence appear before possible text matches, with a warning when a scan is incomplete.
@@ -33,11 +35,13 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 - **Selection in the light theme.** Selected and hovered rows were white on white in Sessions, Handoffs, Skills, Documents and memory lists. They now stand out.
 - **Outcomes in the session list.** Sessions with a recorded model show their project and summary or status again. Search still finds a model by name, and subagents still name theirs.
-- **The Get started card.** It had stopped appearing after setup. It is back on All projects, and opening a project ticks its last item.
+- **The Get started card.** It had stopped appearing after setup. It is back, on Home, and opening a project ticks its last item.
 - **Sessions that were never summarized.** A session whose Codex file was archived before it closed is now closed from Memento's own copy. Only Memento's own AI runs are skipped, not every session inside the data folder. A session with no messages is no longer counted as missing a summary.
 
 ### Removed
 
+- **All projects.** Home replaces it. The sidebar lists your projects, and Manage projects still holds the full list.
+- **The yellow review button in the sidebar.** Choose **Review memories** in the Memento menu instead.
 - **The Claim and Release buttons on a handoff.** Agents still claim a handoff themselves, so two never work on the same one.
 - **The local conflict-detection model.** It is no longer downloaded or run. In testing it found none of 31 known pairs. Its unconfirmed suggestions are cleared. Confirmed conflicts stay.
 

@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { checkCheckoutClaims } from "../db/checkout-reviews.js";
 import type { Db } from "../db/connection.js";
-import { oneLine } from "../db/fold.js";
+import { oneLine, snippetOf } from "../db/fold.js";
 import { getMemory, listVersions, recentMemories, writeVersion } from "../db/memory-rows.js";
 import { type Store, writeTx } from "../db/open.js";
 import {
@@ -726,8 +726,6 @@ export function listMemories(store: Store, _caller: Caller, raw: ListMemoriesInp
 
 /** The most rows the app's List sheet is sent: a safety stop, far past any real store. */
 export const MEMORY_ROWS_MAX = 50_000;
-/** The longest snippet, in characters, ellipsis included. */
-export const SNIPPET_MAX = 160;
 
 export const listMemoryRowsInput = z.object({
   /** false (default): active memories only. true: archived ones only. */
@@ -739,16 +737,10 @@ export type ListMemoryRowsInput = z.input<typeof listMemoryRowsInput>;
 
 /** A memory as the List sheet shows it: a snippet in place of the body. */
 export type MemoryListRow = Omit<Memory, "body" | "scope"> & {
-  /** The body's first non-empty line, at most SNIPPET_MAX characters. */
+  /** The body's first non-empty line, at most 160 characters. */
   snippet: string;
   topic?: string;
 };
-
-/** The body's first non-empty line, cut to SNIPPET_MAX characters with an ellipsis. */
-export function snippetOf(head: string): string {
-  const line = head.trimStart().split(/\r?\n/, 1)[0]?.trimEnd() ?? "";
-  return line.length > SNIPPET_MAX ? `${line.slice(0, SNIPPET_MAX - 1)}…` : line;
-}
 
 /**
  * Every memory for the app's List sheet, newest change first, without bodies: the sheet sorts and
@@ -772,7 +764,7 @@ export function listMemoryRows(
     params.projectId = resolveProject(store, input.project).id;
   }
   // Only the start of the body leaves SQLite; leading blank lines are rare, so a few hundred
-  // characters always hold the first line's first SNIPPET_MAX.
+  // characters always hold the whole snippet.
   const rows = store.db
     .prepare(
       `select id, title, (select t.name from topic_member tm join topic t on t.id=tm.topic_id where tm.memory_id=memory.id) as topic, substr(body, 1, 400) as head, kind, project_id, source, session_id,

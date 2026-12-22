@@ -139,7 +139,7 @@ components:
 
 Use the [Linear reference catalogue](../../docs/plans/kepler-desktop-references/mobbin.md) for desktop controls and the [coverage list](../../docs/plans/kepler-desktop-references/coverage.md) for review. The shared values live in [tokens.css](src/renderer/src/tokens.css).
 
-All projects opens on a table of projects, activity, counts and last session dates. Switch between all, active and open-work views, filter by agent and order by recent session, name or memory count. Requests for attention and recent sessions have separate collapsible groups. Each project keeps its chosen symbol and colour in every view.
+Home is a page of separate answers, so it is the one place that uses cards: a greeting with a 30-day chart, Learned recently, Continue, one question when two notes disagree, and Where things stand. It keeps one spacing scale (4, 8, 12, 16, 20, 24, 32, 48px). Nothing on it counts what is waiting. Each project keeps its chosen symbol and colour in every view.
 
 ## Colors
 
@@ -181,7 +181,7 @@ Geist carries page names, controls and reading text. Geist Mono sets counts, tim
 Use 12px corners on the workspace and settings groups, 10px on menus, 8px on fields and group strips, 6px on navigation items and 16px on dialogs. Keep adjoining panes square at the divider. Round view selectors and workspace action buttons fully. Settings uses 8px corners for actions, a 20px outer radius and a maximum size of 904 by 700px. Use short shadows only for floating surfaces. Respect reduced motion and Windows contrast themes.
 
 - **Home actions.** New project opens a focused dialog. Choose the project icon, enter the name and optional description, then use the primary Create project action.
-- **Navigation.** Expand a project in the sidebar to reach each tab. A star beside the breadcrumb moves the project into Favorites, a local preference. A cube opens All projects. Stacked layers open Memories. Use folder icons for folders, page icons for documents and the user's chosen symbol for each project.
+- **Navigation.** Expand a project in the sidebar to reach each tab. A star beside the breadcrumb moves the project into Favorites, a local preference. A house opens Home. Stacked layers open Memories. Use folder icons for folders, page icons for documents and the user's chosen symbol for each project.
 - **Picker.** Nine swatches sit above search and eight columns of icons. Pick for me chooses one of the eight colours and a symbol. Reset restores the original pair. Escape returns focus to the trigger.
 - **Knowledge.** Filter by type, pinned or changed status, topic and author. Remove active filters individually. Display controls grouping by topic, type or author, ordering and visibility of the topic index.
 - **Menus.** Open a project’s shortcuts with right-click, the ellipsis or Shift F10. Use Up and Down to move and Right to open a submenu. Left and Escape step back. Checked choices keep a visible check. Open the submenu on the side with room and keep focus within reach of the invoking control.

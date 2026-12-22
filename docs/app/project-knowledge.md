@@ -1,6 +1,6 @@
 # Project knowledge
 
-Open a project from **All projects** or the sidebar. The overview brings together the project description, recent sessions, open work, a short knowledge digest and documents. The Knowledge tab opens the full section tree. **You & General** uses the same reader for personal knowledge. Ctrl+K still searches across projects.
+Open a project from **Home** or the sidebar. The overview brings together the project description, recent sessions, open work, a short knowledge digest and documents. The Knowledge tab opens the full section tree. **You & General** uses the same reader for personal knowledge. Ctrl+K still searches across projects.
 
 ## Start a workspace
 
