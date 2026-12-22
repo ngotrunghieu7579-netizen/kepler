@@ -33,7 +33,7 @@ const CONFLICT_LIMIT = 3;
 const CONFLICT_MORE_LINE =
   "- … more memories disagree: memory_search shows them with conflictsWith";
 const CONFLICT_NOTE =
-  "These memories disagree. Do not pick one yourself: tell the user, and ask the user which is right. For tracked reviews use memory_review after the user's decision. Otherwise link the right one to the other with memory_link kind supersedes (or memory_unlink kind conflicts_with if they do not conflict):";
+  "These memories disagree. Do not pick one yourself: tell the user, and ask the user which is right. Meanwhile, keep going with work that doesn't depend on the answer. For tracked reviews use memory_review after the user's decision. Otherwise link the right one to the other with memory_link kind supersedes (or memory_unlink kind conflicts_with if they do not conflict):";
 const DOC_LIMIT = 30;
 const SESSION_LIMIT = 5;
 const SUMMARY_LINES = 3;
