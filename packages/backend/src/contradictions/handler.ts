@@ -23,6 +23,12 @@ const current = (db: Db, id: string) =>
     | Claim
     | undefined;
 
+const ledTo = (db: Db, a: Claim, b: Claim) =>
+  db
+    .prepare(`select 1 from link l join memory f on f.id=l.to_id
+ where l.kind='supports' and f.failed_why is not null and l.from_id in (?,?) and l.to_id in (?,?) limit 1`)
+    .get(a.id, b.id, a.id, b.id);
+
 const text = (m: Claim) => (m.title === m.body ? m.body : `${m.title}\n${m.body}`);
 const alreadyReviewed = (db: Db, a: Claim, b: Claim) =>
   db
@@ -57,6 +63,8 @@ export async function compareMemory(store: Store, memoryId: string, model: Detec
     const [a, b] = source.id < other.id ? [source, other] : [other, source];
     if (selectedModel(db) !== model) return;
     if (alreadyReviewed(db, a, b)) continue;
+    // What was decided because an approach failed is not a claim against it.
+    if (ledTo(db, a, b)) continue;
     const left = text(a),
       right = text(b);
     if (model === "small" && /[^a-zA-Z\P{L}]/u.test(left + right)) continue;

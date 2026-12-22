@@ -131,6 +131,9 @@ export type LinkKind =
   | "depends_on"
   | "supports";
 
+/** "archived": that failed approach no longer applies, or was wrong or merged. */
+export type FailedMark = true | "archived";
+
 /** One link as seen from a memory: out = this memory links to it, in = it links to this memory. */
 export type LinkView = {
   direction: "out" | "in";
@@ -139,7 +142,7 @@ export type LinkView = {
   type: LinkTargetType;
   title: string;
   /** The memory at the other end is a failed approach, so the link is no endorsement of it. */
-  failed?: true;
+  failed?: FailedMark;
 };
 
 export type ChangeTag = "revision" | "evolution";
@@ -259,6 +262,8 @@ export interface TraceReference extends ReferenceState {
   addedInVersion: number | null;
   addedAt: string;
   addedBy: string;
+  /** The memory it refers to is a failed approach. */
+  failed?: FailedMark;
   /**
    * On a depends_on reference in the current trace (not at_version): the memory it depends on
    * evolved since this was recorded and since this memory's newest version, the rule the

@@ -30,6 +30,7 @@ import {
 import { archiveProject, createProject } from "../src/ops/projects.js";
 import { searchMemory } from "../src/ops/search.js";
 import { saveSessionSummary } from "../src/ops/sessions.js";
+import { memoryTrace } from "../src/ops/trace.js";
 import { exportEverything } from "../src/ops-app-only/export.js";
 import { conceptEmbedder, freshDataDir, freshStore, saved } from "./helpers.js";
 
@@ -209,6 +210,58 @@ describe("merging", () => {
     forgetMemory(store, "user", { id: b.id, reason: "Fixed upstream" });
     expect(mergeMemories(store, "user", { keep: a.id, other: b.id })).not.toHaveProperty(
       "failedWhy",
+    );
+  });
+});
+
+describe("review findings", () => {
+  const failed = { why: "Two runs overlapped." };
+
+  it("merging a failure into a decision, or after a review, does not mark the kept memory", async () => {
+    const store = freshStore();
+    const decision = await save(store, "Use a queue", "Queue.", { kind: "decision" });
+    const cron = await save(store, "Use cron", "Cron.", { failed });
+    expect(mergeMemories(store, "user", { keep: decision.id, other: cron.id })).not.toHaveProperty(
+      "failedWhy",
+    );
+    const note = await save(store, "Queue note", "A.");
+    const cron2 = await save(store, "Cron note", "B.", { failed });
+    expect(
+      mergeMemories(store, "user", { keep: note.id, other: cron2.id }, true),
+    ).not.toHaveProperty("failedWhy");
+  });
+
+  it("names a failure as one in conflicts and replacements", async () => {
+    const store = freshStore();
+    const claim = await save(store, "Keep sessions in memory", "Sessions live in memory.");
+    const redis = await save(store, "Cache sessions in Redis", "Use Redis.", { failed });
+    linkMemories(store, "user", { from: claim.id, to: redis.id, kind: "conflicts_with" });
+    const hits = await searchMemory(store, "user", { query: "sessions memory" });
+    expect(hits.find((h) => h.id === claim.id)?.conflictsWith?.[0]).toMatchObject({
+      title: "Failed approach: Cache sessions in Redis",
+      snippet: "Why it failed: Two runs overlapped.",
+    });
+    expect(buildBriefing(store, {})).toContain("Failed approach: Cache sessions in Redis");
+
+    const old = await save(store, "Export schedule", "Midnight export.", { pinned: true });
+    const cron = await save(store, "Export from cron", "Cron.", { failed });
+    linkMemories(store, "user", { from: cron.id, to: old.id, kind: "supersedes" });
+    const replaced = await searchMemory(store, "user", { query: "midnight export" });
+    expect(replaced.find((h) => h.id === old.id)?.replacedBy?.title).toBe(
+      "Failed approach: Export from cron",
+    );
+  });
+
+  it("links and traces say when the failure at the other end is archived", async () => {
+    const store = freshStore();
+    const decision = await save(store, "Use a queue", "Queue.", { kind: "decision" });
+    const cron = await save(store, "Use cron", "Cron.", {
+      failed: { ...failed, decision: decision.id },
+    });
+    forgetMemory(store, "user", { id: cron.id, reason: "Fixed in v2" });
+    expect(getMemoryDetail(store, "user", { id: decision.id }).links[0]?.failed).toBe("archived");
+    expect(memoryTrace(store, "user", { id: decision.id }).references?.[0]?.failed).toBe(
+      "archived",
     );
   });
 });
@@ -454,6 +507,19 @@ describe("handoff pickup", () => {
       objective,
     }).id;
   const ids = (h: Shown) => h.failedApproaches?.map((f) => f.id);
+
+  it("names no decision from another project", async () => {
+    const store = freshStore();
+    const mine = createProject(store, "user", { name: "Dispatch" }).id;
+    const other = createProject(store, "user", { name: "Other" }).id;
+    const secret = await save(store, "Secret plan", "Later.", { project: other, kind: "decision" });
+    const failure = await save(store, "Nightly export from cron", "Ran it at midnight.", {
+      project: mine,
+      failed: { why: "Two runs overlapped.", decision: secret.id },
+    });
+    const picked = await pickUp(store, handoff(store, mine, "Nightly export from cron", "Fix it"));
+    expect(picked.failedApproaches).toMatchObject([{ id: failure.id, decisions: [] }]);
+  });
 
   it("shows matching live failures of that project only, and not one that shares a common word", async () => {
     const store = freshStore();

@@ -71,7 +71,7 @@ export async function relatedFailures(
     .sort((a, b) => b[1] - a[1])
     .slice(0, MAX_RELATED)
     .map(([id]) => id);
-  const details = failedApproaches(db, ids);
+  const details = failedApproaches(db, ids, { projectId });
   return ids.flatMap((id) => {
     const failure = details.get(id);
     return failure

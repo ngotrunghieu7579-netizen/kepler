@@ -2,6 +2,7 @@
 
 import { KeplerError } from "../errors.js";
 import type { Db } from "./connection.js";
+import { shownTitle } from "./failures.js";
 import { hasLiveReplacer } from "./supersedes.js";
 export type ModelChoice = "off" | "small" | "multi";
 export function selectedModel(db: Db): ModelChoice {
@@ -68,7 +69,7 @@ export function withWarnings(db: Db, items: { id: string }[]) {
 export function possiblePairs(db: Db, project: string | null, limit: number) {
   if (limit <= 0) return [];
   return db
-    .prepare(`select r.id,x.title as first,y.title as second,r.a,r.b ${openReviews}
+    .prepare(`select r.id,${shownTitle("x")} as first,${shownTitle("y")} as second,r.a,r.b ${openReviews}
  and r.state='possible' and (x.project_id is null or x.project_id is ?) order by r.strong desc,r.created desc limit ?`)
     .all(project, limit) as { id: string; first: string; second: string; a: string; b: string }[];
 }

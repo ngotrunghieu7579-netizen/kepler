@@ -7,6 +7,7 @@
 
 import { z } from "zod";
 import type { Db } from "../db/connection.js";
+import { failedMark } from "../db/failures.js";
 import { lastAddition, recordLinkEvent, recordRemovals } from "../db/link-events.js";
 import { getMemory } from "../db/memory-rows.js";
 import { type Store, writeTx } from "../db/open.js";
@@ -40,8 +41,6 @@ export function listLinks(db: Db, memoryId: string): LinkView[] {
     .prepare("select from_id, to_id, to_type, kind from link where to_id = ? order by rowid")
     .all(memoryId) as unknown as LinkRow[];
   const views: LinkView[] = [];
-  const failure = db.prepare("select 1 from memory where id = ? and failed_why is not null");
-  const failed = (id: string) => (failure.get(id) ? { failed: true as const } : {});
   for (const r of out) {
     views.push({
       direction: "out",
@@ -49,7 +48,7 @@ export function listLinks(db: Db, memoryId: string): LinkView[] {
       id: r.to_id,
       type: r.to_type,
       title: targetOf(db, r.to_id)?.title ?? goneTitle(r.to_type),
-      ...failed(r.to_id),
+      ...failedMark(db, r.to_id),
     });
   }
   for (const r of incoming) {
@@ -60,7 +59,7 @@ export function listLinks(db: Db, memoryId: string): LinkView[] {
       id: r.from_id,
       type: "memory",
       title: targetOf(db, r.from_id)?.title ?? goneTitle("memory"),
-      ...failed(r.from_id),
+      ...failedMark(db, r.from_id),
     });
   }
   return views;
@@ -279,8 +278,12 @@ export function mergeMemories(
       throw new KeplerError("invalid", "Cannot merge into an archived memory.");
 
     // A live failed approach stays marked through the merge; an archived one no longer applies.
+    // A reviewed merge joins opposing claims, and a decision is what was chosen instead, so neither
+    // takes the other's marker.
     const failedWhy =
-      keepMemory.failedWhy || otherMemory.archived ? undefined : otherMemory.failedWhy;
+      reviewed || keepMemory.kind === "decision" || keepMemory.failedWhy || otherMemory.archived
+        ? undefined
+        : otherMemory.failedWhy;
     if (body !== undefined || failedWhy) {
       const changes = { body, failedWhy };
       applyMemoryUpdate(db, caller, keep, changes, reason ?? `merged ${other}`, reviewed);

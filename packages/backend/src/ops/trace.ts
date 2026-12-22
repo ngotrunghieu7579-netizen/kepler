@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { briefedVersionsOf } from "../db/briefing-record.js";
 import { changedDependencies } from "../db/dependencies.js";
+import { failedMark } from "../db/failures.js";
 import { type LiveReference, liveReferencesAt } from "../db/link-events.js";
 import { getMemory, listVersions } from "../db/memory-rows.js";
 import type { Store } from "../db/open.js";
@@ -167,6 +168,7 @@ function references(
       ),
       id: r.to,
       kind: r.kind as LinkKind,
+      ...failedMark(store.db, r.to),
       addedInVersion: r.memoryVersion,
       addedAt: r.at,
       addedBy: r.actor,

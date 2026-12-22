@@ -69,7 +69,8 @@ export const quoted = (title: string) => `“${title}”`;
 /** A link named from this memory's side. */
 export function linkLabel(link: LinkView): string {
   const name = relationName(link);
-  return link.failed ? `${name} · failed approach` : name;
+  if (!link.failed) return name;
+  return `${name} · failed approach${link.failed === "archived" ? " (archived)" : ""}`;
 }
 
 function relationName(link: LinkView): string {
