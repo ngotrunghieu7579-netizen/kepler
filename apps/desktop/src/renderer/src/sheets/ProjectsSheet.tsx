@@ -69,7 +69,7 @@ export function ProjectsSheet() {
 
 function ProjectRoute() {
   const [{ sheetTarget }, dispatch] = useAppState();
-  // NEW_PROJECT opens the sheet on the New project form (the sidebar's + and All projects' button).
+  // NEW_PROJECT opens the sheet on the New project form (the sidebar's +).
   const target = sheetTarget === NEW_PROJECT ? undefined : sheetTarget;
   const asked = target ? parseDocTarget(target) : null;
   // A direct project route should never subscribe to the entire library for index statistics.
@@ -120,7 +120,7 @@ function ProjectIndex() {
   if (pageId !== null) {
     return (
       <SheetFrame title="Projects" bare wide>
-        <ProjectPage key={pageId} id={pageId} onBack={() => setPageId(null)} />
+        <ProjectPage key={pageId} id={pageId} parent="Projects" onBack={() => setPageId(null)} />
       </SheetFrame>
     );
   }

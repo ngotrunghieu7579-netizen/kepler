@@ -65,9 +65,6 @@
 .workspace .compose:hover {
   background: var(--hairline);
 }
-.conflict {
-  color: var(--conflict-attention);
-}
 @container (max-width: 195px) {
   .workspace .workspaceName {
     font-size: 12.5px;

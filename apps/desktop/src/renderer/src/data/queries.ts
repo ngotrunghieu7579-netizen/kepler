@@ -37,6 +37,7 @@ export const useReviewCounts = () =>
  */
 export const keys = {
   memories: (filter: ListMemoryRowsInput) => ["memories", filter] as const,
+  home: (since: string) => ["home", since] as const,
   memory: (id: string) => ["memory", id] as const,
   memoryHistory: (id: string) => ["memoryHistory", id] as const,
   memoryTrace: (id: string) => ["memoryTrace", id] as const,
@@ -99,6 +100,7 @@ const AFFECTED: Record<string, { byId: string[]; always: string[] }> = {
     byId: ["memory", "memoryHistory"],
     always: [
       "memories",
+      "home",
       "counts",
       "projects",
       "project",
@@ -123,7 +125,7 @@ const AFFECTED: Record<string, { byId: string[]; always: string[] }> = {
   },
   project: {
     byId: ["project"],
-    always: ["projects", "counts", "spaceScene", "memory", "search"],
+    always: ["projects", "home", "counts", "spaceScene", "memory", "search"],
   },
   project_path: { byId: ["project"], always: ["projects", "memoryTrace"] },
   document: {
@@ -132,7 +134,7 @@ const AFFECTED: Record<string, { byId: string[]; always: string[] }> = {
   },
   // Links between projects draw arcs in the space.
   topic: { byId: [], always: ["spaceScene", "memories", "search"] },
-  link: { byId: [], always: ["memory", "spaceScene", "memoryTrace"] },
+  link: { byId: [], always: ["memory", "home", "spaceScene", "memoryTrace"] },
   // A skill's text, category or state, and where it is installed (agents, removal).
   skill: { byId: ["skill"], always: ["skills", "skillStats", "skillSearch", "memoryTrace"] },
   skill_install: { byId: ["skill"], always: ["skills", "skillStats", "skillSearch"] },
@@ -251,6 +253,15 @@ export function useMemories(filter: ListMemoryRowsInput = {}) {
   return useQuery({
     queryKey: keys.memories(filter),
     queryFn: () => rpc.call("listMemoryRows", filter),
+  });
+}
+
+/** Home's newest notes, and every note since a day to count: a bounded read, unlike useMemories. */
+export function useHomeFeed(since: string) {
+  return useQuery({
+    queryKey: keys.home(since),
+    queryFn: () => rpc.call("homeFeed", { since }),
+    placeholderData: keepPreviousData,
   });
 }
 

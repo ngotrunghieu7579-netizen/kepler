@@ -44,6 +44,11 @@ export const MemoryIcon = () => (
     <path d="M15 3v5a1 1 0 0 0 1 1h5" />
   </Icon>
 );
+export const HomeIcon = () => (
+  <Icon>
+    <path d="M3 10.5 12 3l9 7.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9.5 21v-7h5v7" />
+  </Icon>
+);
 export const ProjectsIcon = () => (
   <Icon>
     <path d="m10.9 2.3-7 3.9A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.8l7 3.9a2.1 2.1 0 0 0 2 0l7-3.9a2 2 0 0 0 1-1.8V8a2 2 0 0 0-1-1.8l-7-3.9a2.1 2.1 0 0 0-2.1 0Z" />

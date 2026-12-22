@@ -1,5 +1,5 @@
 // SP-2 and SP-31: a WebGL context lost after a good start, and the space failing for good. The app
-// shows All projects with nothing of the scene left behind, and a lost context can come back.
+// shows Home with nothing of the scene left behind, and a lost context can come back.
 import { describe, expect, it } from "vitest";
 import {
   type Action,
@@ -19,7 +19,7 @@ const busy = () =>
   );
 
 describe("a lost WebGL context", () => {
-  it("shows All projects with no focus, lit search or moon menu left over", () => {
+  it("shows Home with no focus, lit search or moon menu left over", () => {
     for (const type of ["spaceStopped", "webglLost"] as const) {
       const s = appReducer(busy(), { type });
       expect(s.webgl).toBe(false);
@@ -31,14 +31,14 @@ describe("a lost WebGL context", () => {
     }
   });
 
-  it("comes back when the context does, leaving All projects showing", () => {
+  it("comes back when the context does, leaving Home showing", () => {
     const s = run(busy(), { type: "spaceStopped" }, { type: "spaceRestored", show: false });
     expect(s.webgl).toBe(true);
     expect(s.spaceStopped).toBe(false);
     expect(s.sheet).toBeNull();
   });
 
-  it("comes back on Show the space again, with All projects still showing", () => {
+  it("comes back on Show the space again, with Home still showing", () => {
     const s = run(busy(), { type: "spaceStopped" }, { type: "spaceRestored", show: true });
     expect(s.webgl).toBe(true);
     expect(s.sheet).toBeNull();

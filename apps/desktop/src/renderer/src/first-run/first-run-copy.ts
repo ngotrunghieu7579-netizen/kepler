@@ -23,8 +23,8 @@ export const BEATS = [
   },
   {
     id: "planets",
-    title: "All projects",
-    text: "Open a project to see its sessions, knowledge, code and documents.",
+    title: "Projects",
+    text: "Each one keeps its sessions, knowledge, code and documents together.",
   },
   {
     id: "moons",

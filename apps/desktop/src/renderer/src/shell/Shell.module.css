@@ -30,7 +30,7 @@
   -webkit-app-region: no-drag;
 }
 
-/* The content area: All projects fills it, and the pages, the panel and the windows sit over it. */
+/* The content area: Home fills it, and the pages, the panel and the windows sit over it. */
 .content {
   position: relative;
   min-width: 0;

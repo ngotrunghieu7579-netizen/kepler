@@ -397,7 +397,7 @@ describe("the Projects overview", () => {
     expect(await screen.findByText("Unfiled")).toBeTruthy();
     expect(screen.queryByText("Outline the chapters")).toBeNull();
     // Back goes to the rows.
-    await user.click(screen.getByRole("button", { name: "All projects" }));
+    await user.click(screen.getByRole("button", { name: "Projects" }));
     expect(await screen.findByRole("list", { name: "Projects" })).toBeTruthy();
   });
 

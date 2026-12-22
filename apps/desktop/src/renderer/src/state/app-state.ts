@@ -49,7 +49,7 @@ export interface FirstRunState {
 }
 
 export interface AppState {
-  /** The space can be drawn. Without it the app behaves the same: All projects is the floor. */
+  /** The space can be drawn. Without it the app behaves the same: Home is the floor. */
   webgl: boolean;
   /**
    * The space's WebGL context was lost after a good start (sleep, a driver reset): the app runs
@@ -168,7 +168,7 @@ export type Action =
   /** Back to the step before. On the first step this does nothing. */
   | { type: "firstRunBack" }
   /**
-   * Setup is over (Done, Skip setup, or closed after a failed save): All projects shows, and the
+   * Setup is over (Done, Skip setup, or closed after a failed save): Home shows, and the
    * title bar's search takes focus.
    */
   | { type: "endFirstRun" }
@@ -192,7 +192,7 @@ export type Action =
   | { type: "endTour" };
 
 /**
- * The window opens on All projects (no sheet). The second argument is what an earlier build used
+ * The window opens on Home (no sheet). The second argument is what an earlier build used
  * to open on a global Memories page; it is kept so callers don't change, and ignored.
  */
 export function initialState(webgl: boolean, _milestone4 = true): AppState {
@@ -257,7 +257,7 @@ export function spaceDimmed(s: AppState): boolean {
 const opened = (s: AppState, id: string | null): AppState =>
   id === null ? leaveMoon(s) : navTo(s, { kind: "moon", id });
 
-/** What closing the sheet leaves: All projects (redesign 2026-12-18), or the space with WebGL. */
+/** What closing the sheet leaves: Home (redesign 2026-12-18), or the space with WebGL. */
 const sheetClosed = (s: AppState): AppState => ({
   ...s,
   underSettings: undefined,
@@ -272,7 +272,7 @@ export function workspaceUnderSettings(s: AppState): AppState {
   return s.underSettings ? { ...s, ...s.underSettings, underSettings: undefined } : sheetClosed(s);
 }
 
-/** Esc closes whatever page is open, back to All projects. */
+/** Esc closes whatever page is open, back to Home. */
 const closesSheet = (s: AppState) => s.sheet !== null;
 
 export const panelOpen = (s: AppState) => s.selectedMemoryId !== null || s.editing !== "none";

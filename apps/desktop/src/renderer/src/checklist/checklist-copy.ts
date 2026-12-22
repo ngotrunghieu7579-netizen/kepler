@@ -29,9 +29,9 @@ export const CHECKLIST_COPY = {
   dismissed: "Hid Get started",
   /** Settings → About's row, while it is dismissed with something left. */
   settingsTitle: "Get started",
-  settingsText: "The card of first things to do, at the bottom right of All projects.",
+  settingsText: "The card of first things to do, at the bottom right of Home.",
   settingsButton: "Show it again",
-  shownAgain: "Get started is back on All projects.",
+  shownAgain: "Get started is back on Home.",
   /** Read before a ticked item's line. */
   done: "Done:",
   /** The key cap inside "Search with Ctrl K". */

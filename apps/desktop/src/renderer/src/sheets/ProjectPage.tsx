@@ -28,6 +28,7 @@ import {
   FavoriteIcon,
   FolderIcon,
   HandoffIcon,
+  HomeIcon,
   MemoryIcon,
   PinIcon,
   PlusIcon,
@@ -86,10 +87,13 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 export function ProjectPage({
   id,
   onBack,
+  parent = "Home",
   initialDoc,
 }: {
   id: string;
   onBack(): void;
+  /** Where Back leads: Home, or the list of projects it was opened from. */
+  parent?: "Home" | "Projects";
   /** Opens the project's Documents view, at a document or with none picked. */
   initialDoc?: { path: string | null } | null;
 }) {
@@ -98,13 +102,13 @@ export function ProjectPage({
   return (
     <div className={styles.page}>
       {about ? (
-        <AboutMe onBack={onBack} />
+        <AboutMe onBack={onBack} parent={parent} />
       ) : overview.isError ? (
         <p className={styles.empty} role="alert">
           {`Couldn't open this project. ${overview.error.message}`}
         </p>
       ) : overview.data ? (
-        <Loaded overview={overview.data} onBack={onBack} initialDoc={initialDoc} />
+        <Loaded overview={overview.data} onBack={onBack} parent={parent} initialDoc={initialDoc} />
       ) : (
         <p className={styles.empty}>Loading…</p>
       )}
@@ -115,10 +119,13 @@ export function ProjectPage({
 function Loaded({
   overview,
   onBack,
+  parent = "Home",
   initialDoc,
 }: {
   overview: ProjectOverview;
   onBack(): void;
+  /** Where Back leads: Home, or the list of projects it was opened from. */
+  parent?: "Home" | "Projects";
   initialDoc?: { path: string | null } | null;
 }) {
   const { project, paths, pinned, documents } = overview;
@@ -183,9 +190,9 @@ function Loaded({
   return (
     <>
       <header className={styles.identity} data-caption="">
-        <button type="button" className={styles.parent} aria-label="All projects" onClick={onBack}>
-          <ProjectsIcon />
-          <span>Projects</span>
+        <button type="button" className={styles.parent} onClick={onBack}>
+          {parent === "Home" ? <HomeIcon /> : <ProjectsIcon />}
+          <span>{parent}</span>
         </button>
         <ChevronIcon />
         {tab === "overview" ? (
@@ -440,7 +447,7 @@ function Loaded({
 }
 
 /** About me's page: the memories and sessions that belong to no project, without a project's settings. */
-function AboutMe({ onBack }: { onBack: () => void }) {
+function AboutMe({ onBack, parent }: { onBack: () => void; parent: string }) {
   const [{ projectTab }, dispatch] = useAppState();
   const [tab, setTab] = useProjectValue<Tab>(
     null,
@@ -457,9 +464,9 @@ function AboutMe({ onBack }: { onBack: () => void }) {
   return (
     <>
       <header className={styles.identity} data-caption="">
-        <button type="button" className={styles.parent} aria-label="All projects" onClick={onBack}>
-          <ProjectsIcon />
-          <span>Projects</span>
+        <button type="button" className={styles.parent} onClick={onBack}>
+          {parent === "Home" ? <HomeIcon /> : <ProjectsIcon />}
+          <span>{parent}</span>
         </button>
         <ChevronIcon />
         <ProjectIcon project={null} />

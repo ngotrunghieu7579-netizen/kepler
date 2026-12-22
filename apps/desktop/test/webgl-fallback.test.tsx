@@ -1,4 +1,4 @@
-// The 3D space is no longer mounted, so with or without WebGL the app opens on All projects.
+// The 3D space is no longer mounted, so with or without WebGL the app opens on Home.
 // jsdom has no WebGL; the check is stubbed anyway in case something still asks.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
@@ -66,14 +66,14 @@ function renderApp() {
 }
 
 const listSheet = () => screen.queryByRole("main", { name: "Memories" });
-const home = () => screen.queryByRole("heading", { level: 1, name: "All projects" });
+const home = () => screen.queryByRole("main", { name: "Home" });
 
 describe("without WebGL", () => {
   beforeEach(() => {
     webgl.available = false;
   });
 
-  it("the app opens on All projects, and Settings includes agents without a graphics pane", async () => {
+  it("the app opens on Home, and Settings includes agents without a graphics pane", async () => {
     const user = userEvent.setup();
     renderApp();
     expect(home()).toBeTruthy();
@@ -84,7 +84,7 @@ describe("without WebGL", () => {
     await user.click(screen.getByRole("button", { name: "Connected agents" }));
     expect(await screen.findByRole("heading", { name: "Connected agents" })).toBeTruthy();
     expect(screen.queryByText("Graphics quality")).toBeNull();
-    // Closing Settings goes back to All projects.
+    // Closing Settings goes back to Home.
     await user.keyboard("{Escape}");
     expect(home()).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Settings" }));

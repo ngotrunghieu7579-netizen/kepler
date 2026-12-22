@@ -7,10 +7,19 @@ import { continuationPrompt, type PromptSource } from "./continuation-prompt";
 
 const label = "Copy continuation prompt";
 
-export function Continuation({ d, primary }: { d: PromptSource; primary?: boolean }) {
+export function Continuation({
+  d,
+  primary,
+  title,
+}: {
+  d: PromptSource;
+  primary?: boolean;
+  /** The handoff's title, where several are on one page: each button then says which it copies. */
+  title?: string;
+}) {
   if (d.status === "completed" || d.status === "archived") return null;
   const prompt = continuationPrompt(d);
-  if (prompt) return <CopyPrompt key={prompt} prompt={prompt} primary={primary} />;
+  if (prompt) return <CopyPrompt key={prompt} prompt={prompt} primary={primary} title={title} />;
   const reason =
     d.status === "draft"
       ? "Publish this draft before copying a continuation prompt."
@@ -32,7 +41,15 @@ export function Continuation({ d, primary }: { d: PromptSource; primary?: boolea
   );
 }
 
-function CopyPrompt({ prompt, primary }: { prompt: string; primary?: boolean }) {
+function CopyPrompt({
+  prompt,
+  primary,
+  title,
+}: {
+  prompt: string;
+  primary?: boolean;
+  title?: string;
+}) {
   const [state, setState] = useState<"idle" | "copying" | "copied" | "manual">("idle");
   const copied = state === "copied";
   useEffect(() => {
@@ -57,7 +74,7 @@ function CopyPrompt({ prompt, primary }: { prompt: string; primary?: boolean }) 
       <button
         type="button"
         className={`${primary ? controls.primary : controls.secondary} ${s.copy}`}
-        aria-label={label}
+        aria-label={title ? `Copy prompt for ${title}` : label}
         title={copied ? "Continuation prompt copied" : label}
         aria-disabled={state === "copying"}
         onClick={copy}

@@ -163,6 +163,8 @@ describe("shell", () => {
         return [row("a"), row("b")];
       case "countAll":
         return { memories: 128, sessions: 1, projects: 0 };
+      case "homeFeed":
+        return { recent: [], saved: [] };
       case "jobStatus":
         return idle;
       default:
@@ -175,7 +177,7 @@ describe("shell", () => {
     call.mockImplementation(async (method: string) => answer(method));
     renderIn(<Shell />);
     const nav = screen.getByRole("navigation", { name: "Main" });
-    expect(await screen.findByText(/128 memories saved/)).toBeTruthy();
+    expect(screen.getByRole("main", { name: "Home" })).toBeTruthy();
     expect(within(nav).queryByText(/^(More|Kepler)$/)).toBeNull();
     for (const label of ["Sessions", "Handoffs", "New memory", "Search everything"]) {
       expect(within(nav).getByRole("button", { name: label })).toBeTruthy();
@@ -185,14 +187,14 @@ describe("shell", () => {
     expect(callsTo("countAll")).toBe(1);
   });
 
-  it("on All projects, a memory change refetches the counts and no list", async () => {
+  it("on Home, a memory change refetches Home's bounded read and no full list", async () => {
     call.mockImplementation(async (method: string) => answer(method));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderIn(<Shell />, initialState(true, true), client);
-    await waitFor(() => expect(callsTo("countAll")).toBe(1));
+    await waitFor(() => expect(callsTo("homeFeed")).toBe(1));
 
     await act(() => invalidateFor(client, [{ tbl: "memory", rowId: "m1", op: "insert" }]));
-    await waitFor(() => expect(callsTo("countAll")).toBe(2));
+    await waitFor(() => expect(callsTo("homeFeed")).toBe(2));
     expect(callsTo("listMemoryRows")).toBe(0);
     expect(callsTo("listMemories")).toBe(0);
   });
@@ -200,7 +202,7 @@ describe("shell", () => {
   it("listens for the shortcuts: Ctrl+K opens the palette and Esc closes it", async () => {
     call.mockImplementation(async (method: string) => answer(method));
     const user = userEvent.setup();
-    // The window opens on All projects: no global Memories page is under it.
+    // The window opens on Home: no global Memories page is under it.
     renderIn(<Shell />, initialState(true, false));
     expect(screen.queryByRole("main", { name: "Memories" })).toBeNull();
 

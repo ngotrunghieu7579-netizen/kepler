@@ -293,7 +293,7 @@ describe("the welcome", () => {
         .map((li) => li.textContent),
     ).toEqual([
       "You & GeneralKeep personal preferences and work outside projects here.",
-      "All projectsOpen a project to see its sessions, knowledge, code and documents.",
+      "ProjectsEach one keeps its sessions, knowledge, code and documents together.",
       "Continue where you left offA handoff tells the next agent what changed and what to do next.",
     ]);
   });
@@ -361,14 +361,14 @@ describe("first-run setup", () => {
     expect(kepler.setFirstRunDone).not.toHaveBeenCalled();
   });
 
-  it("Skip setup ends on All projects with focus on the top bar's search (no WebGL)", async () => {
+  it("Skip setup ends on Home with focus on the top bar's search (no WebGL)", async () => {
     const user = userEvent.setup();
     renderApp(false);
     await at(WELCOME);
     await user.click(screen.getByRole("button", { name: "Skip setup" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(appState()).toMatchObject({ firstRun: null, sheet: null });
-    expect(screen.getByRole("heading", { level: 1, name: "All projects" })).toBeTruthy();
+    expect(screen.getByRole("main", { name: "Home" })).toBeTruthy();
     await waitFor(() =>
       expect(document.activeElement).toBe(
         screen.getByRole("button", { name: /Search everything/ }),

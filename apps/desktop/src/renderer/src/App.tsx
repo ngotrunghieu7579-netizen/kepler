@@ -6,7 +6,7 @@ import { AppStateProvider } from "./state/AppStateProvider";
 import { initialState } from "./state/app-state";
 
 /**
- * The redesign (2026-12-18) has no 3D space: the window opens on All projects, and a project opens
+ * The redesign (2026-12-18) has no 3D space: the window opens on Home, and a project opens
  * as its own page. The app state keeps its no-WebGL path for that (`webgl: false`).
  */
 export function App() {

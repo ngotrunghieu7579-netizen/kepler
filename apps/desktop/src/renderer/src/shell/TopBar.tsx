@@ -4,24 +4,22 @@ import {
   BackIcon,
   ChevronIcon,
   ComposeIcon,
-  FailedIcon,
+  MemoryIcon,
   PlusIcon,
   ProjectsIcon,
   SearchIcon,
   SettingsIcon,
 } from "../components/icons";
 import { Logo } from "../components/Logo";
-import { useReviewCounts } from "../data/queries";
 import { NEW_PROJECT, useAppState } from "../state/app-state";
 import { stepBack } from "./back-steps";
 import { ConflictReview } from "./ConflictReview";
-import { JobStatusChip } from "./StatusChip";
-import chips from "./StatusChip.module.css";
 import styles from "./TopBar.module.css";
 
 export function SidebarTools() {
   const [state, dispatch] = useAppState();
   const search = useRef<HTMLButtonElement>(null);
+  const [reviewing, setReviewing] = useState(false);
   useEffect(() => {
     if (state.focusSearch) search.current?.focus();
   }, [state.focusSearch]);
@@ -70,6 +68,11 @@ export function SidebarTools() {
             run: () => dispatch({ type: "newMemory" }),
           },
           {
+            label: "Review memories",
+            icon: <MemoryIcon />,
+            run: () => setReviewing(true),
+          },
+          {
             label: "Search everything",
             separator: true,
             icon: <SearchIcon />,
@@ -104,31 +107,7 @@ export function SidebarTools() {
       >
         <ComposeIcon />
       </button>
-    </div>
-  );
-}
-export function SidebarStatus() {
-  const [reviewing, setReviewing] = useState(false);
-  const counts = useReviewCounts().data;
-  const alerts = counts?.alerts ?? 0;
-  return (
-    <>
-      <JobStatusChip />{" "}
-      <span aria-live="polite" hidden={!counts?.enabled && !alerts}>
-        {(counts?.enabled || alerts > 0) && (
-          <button
-            type="button"
-            className={alerts ? `${chips.chip} ${styles.conflict}` : chips.chip}
-            aria-haspopup="dialog"
-            aria-label={alerts ? undefined : "Review memories"}
-            title="Review memories"
-            onClick={() => setReviewing(true)}
-          >
-            <FailedIcon /> {alerts > 0 && `${alerts} to review`}
-          </button>
-        )}
-      </span>
       {reviewing && <ConflictReview close={() => setReviewing(false)} />}
-    </>
+    </div>
   );
 }

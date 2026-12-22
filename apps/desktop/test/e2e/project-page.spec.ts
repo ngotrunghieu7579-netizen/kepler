@@ -46,7 +46,7 @@ test("project workspace, knowledge, sessions, handoffs and icon choices", async 
 
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav.getByText("More", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "All projects" })).toBeVisible();
+  await expect(page.getByRole("main", { name: "Home" })).toBeVisible();
   await nav.getByRole("button", { name: /^Kepler/ }).click();
   const tabs = page.getByRole("tablist", { name: "Project" });
   await expect(tabs.getByRole("tab")).toHaveCount(7);
@@ -197,8 +197,7 @@ test("project workspace, knowledge, sessions, handoffs and icon choices", async 
   ).toHaveCount(2);
   await tabs.getByRole("tab", { name: "Docs" }).click();
   await expect(page.getByRole("button", { name: "New document" })).toBeVisible();
-  await nav.getByRole("button", { name: "All projects" }).click();
-  await page.getByRole("button", { name: "New project" }).click();
+  await nav.getByRole("button", { name: "Add a project" }).click();
   const form = page.getByRole("form", { name: "New project" });
   await form.getByRole("button", { name: "Developer starter" }).click();
   await shot("blueprint");
@@ -476,7 +475,7 @@ test("shortcuts can interrupt motion without leaving focus in a closing surface"
   await seed(KEPLER_JS, box.env);
   app = await _electron.launch({ executablePath: ELECTRON, args: [APP_DIR], env: box.env });
   const page = await app.firstWindow();
-  await expect(page.getByRole("heading", { name: "All projects" })).toBeVisible();
+  await expect(page.getByRole("main", { name: "Home" })).toBeVisible();
   await page
     .getByRole("navigation", { name: "Main" })
     .getByRole("button", { name: /^Kepler/ })

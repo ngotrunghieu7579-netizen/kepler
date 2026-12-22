@@ -9,9 +9,9 @@ import {
   DocIcon,
   FavoriteIcon,
   HandoffIcon,
+  HomeIcon,
   MoreIcon,
   PlusIcon,
-  ProjectsIcon,
   SessionsIcon,
   SettingsIcon,
   SkillsIcon,
@@ -26,13 +26,14 @@ import { ABOUT_ME } from "../sheets/BulkBar";
 import { NEW_PROJECT, type ProjectTab, type Sheet, useAppState } from "../state/app-state";
 import { useProjectFavorites } from "../state/project-favorites";
 import styles from "./Sidebar.module.css";
-import { SidebarStatus, SidebarTools } from "./TopBar";
+import { JobStatusChip } from "./StatusChip";
+import { SidebarTools } from "./TopBar";
 
 const MIN = 180;
 const MAX = 380;
 
 /**
- * The sidebar (redesign 2026-12-18), replacing the rail and the space: All projects and the
+ * The sidebar (redesign 2026-12-18), replacing the rail and the space: Home and the
  * places at the top, every project with its icon, and Settings at the foot. A project's icon
  * opens the icon picker; its name opens the project. Resizable from its right edge.
  */
@@ -96,7 +97,7 @@ export function Sidebar({ activeTab }: { activeTab?: ProjectTab | null }) {
     <nav className={styles.side} aria-label="Main" style={width ? { width } : undefined}>
       <SidebarTools />
       <div className={styles.scroll}>
-        {place(null, "All projects", <ProjectsIcon />)}
+        {place(null, "Home", <HomeIcon />)}
 
         {place("sessions", "Sessions", <SessionsIcon />)}
         {place("handoffs", "Handoffs", <HandoffIcon />)}
@@ -150,7 +151,7 @@ export function Sidebar({ activeTab }: { activeTab?: ProjectTab | null }) {
         <SelectionGlide shape="row" />
       </div>
       <div className={styles.foot}>
-        <SidebarStatus />
+        <JobStatusChip />
         {place("settings", "Settings", <SettingsIcon />, undefined, "Ctrl ,")}
       </div>
 

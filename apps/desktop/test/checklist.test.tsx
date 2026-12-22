@@ -292,7 +292,7 @@ describe("Get started", () => {
       expect(within(about).queryByRole("button", { name: "Show it again" })).toBeNull(),
     );
     await waitFor(() =>
-      expect(document.activeElement?.textContent).toBe("Get started is back on All projects."),
+      expect(document.activeElement?.textContent).toBe("Get started is back on Home."),
     );
   });
 

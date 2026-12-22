@@ -369,7 +369,7 @@ describe("the sessions list", () => {
     expect(field.value).toBe("");
     expect(shown().sheet).toBe("sessions");
     await user.keyboard("{Escape}");
-    // Closing the sheet leaves All projects.
+    // Closing the sheet leaves Home.
     expect(shown().sheet).toBeNull();
   });
 

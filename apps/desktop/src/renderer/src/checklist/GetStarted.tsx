@@ -1,5 +1,5 @@
 // The Get started card: five first things to do, ticked from what really happens. It shows at the
-// bottom right of All projects once first-run setup has ended (onboarding.setupFinishedAt), until it
+// bottom right of Home once first-run setup has ended (onboarding.setupFinishedAt), until it
 // is dismissed or everything is done (then it says so and goes by itself a few seconds later).
 //
 // Each tick is kept in config.json once seen (onboarding.checklistTicks), so it stays even if what
@@ -10,7 +10,7 @@
 //   search   the palette was opened
 //   planet   a project was opened
 //
-// It belongs to All projects: it hides (but keeps watching) during setup and the tour, under a
+// It belongs to Home: it hides (but keeps watching) during setup and the tour, under a
 // page or the palette, and while the reading panel is open.
 import {
   type CSSProperties,

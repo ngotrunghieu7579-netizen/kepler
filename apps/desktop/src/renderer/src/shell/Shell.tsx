@@ -6,7 +6,7 @@ import { FirstRun } from "../first-run/FirstRun";
 import { Palette } from "../palette/Palette";
 import { clearDraft } from "../panel/drafts";
 import { ReadingPanel } from "../panel/ReadingPanel";
-import { HomePage } from "../sheets/HomePage";
+import { HomePage } from "../sheets/home/HomePage";
 import { ProjectsSheet } from "../sheets/ProjectsSheet";
 import {
   AppStateContext,
@@ -63,7 +63,7 @@ export function Shell() {
           <ReportProjectTab.Provider value={reportTab}>
             <Sidebar activeTab={activeTab} />
             <div className={styles.content}>
-              {/* All projects: the floor every page opens over, and what closing a page goes back to. */}
+              {/* Home: the floor every page opens over, and what closing a page goes back to. */}
               <div
                 className={styles.home}
                 inert={workspace.sheet !== null || workspace.editing === "new"}

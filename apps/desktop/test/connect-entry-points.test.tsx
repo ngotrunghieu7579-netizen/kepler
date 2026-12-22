@@ -37,7 +37,7 @@ vi.mock("../src/renderer/src/host", () => ({
 import { type ConnectSnapshot, resetConnectStore } from "../src/renderer/src/data/connect";
 import { COMMANDS } from "../src/renderer/src/palette/commands";
 import { chipMessage, JobStatusChip } from "../src/renderer/src/shell/StatusChip";
-import { SidebarStatus, SidebarTools } from "../src/renderer/src/shell/TopBar";
+import { SidebarTools } from "../src/renderer/src/shell/TopBar";
 import { AppStateProvider } from "../src/renderer/src/state/AppStateProvider";
 import { type AppState, initialState, useAppState } from "../src/renderer/src/state/app-state";
 
@@ -500,7 +500,7 @@ describe("focus never falls to the page when the chip or Activity goes (B-I1)", 
       <>
         <>
           <SidebarTools />
-          <SidebarStatus />
+          <JobStatusChip />
         </>
         <EscCloses />
       </>,
@@ -524,7 +524,7 @@ describe("focus never falls to the page when the chip or Activity goes (B-I1)", 
     renderIn(
       <>
         <SidebarTools />
-        <SidebarStatus />
+        <JobStatusChip />
       </>,
     );
     await screen.findByRole("button", { name: "Claude isn't connected" });
@@ -552,7 +552,7 @@ describe("focus never falls to the page when the chip or Activity goes (B-I1)", 
     renderIn(
       <>
         <SidebarTools />
-        <SidebarStatus />
+        <JobStatusChip />
       </>,
     );
     await user.click(await screen.findByRole("button", { name: "1 job failed" }));

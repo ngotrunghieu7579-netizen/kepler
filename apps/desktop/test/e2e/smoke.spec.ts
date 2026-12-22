@@ -47,8 +47,9 @@ test("search, edit with history, every sheet, dark mode, quit: no console errors
 
   // The seed has 50 notes plus two session summaries.
   const dock = page.getByRole("navigation", { name: "Main" });
-  await expect(page.getByRole("heading", { name: "All projects", level: 1 })).toBeVisible();
-  await expect(page.getByText("52 memories saved")).toBeVisible();
+  await expect(page.getByRole("main", { name: "Home" })).toBeVisible();
+  // The 50 notes, without the summaries.
+  await expect(page.getByRole("img", { name: /^50 memories saved/ })).toBeVisible();
   // There is no global Memories page: memories are found by search, and read inside a project.
   await expect(dock.getByRole("button", { name: "Memories", exact: true })).toHaveCount(0);
 
@@ -121,7 +122,8 @@ test("search, edit with history, every sheet, dark mode, quit: no console errors
   await expect(splitter).toHaveAttribute("aria-valuenow", String(original - 16));
   await splitter.dblclick();
   await expect(splitter).toHaveAttribute("aria-valuenow", String(original));
-  await open("All projects", "All projects");
+  await dock.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(page.getByRole("main", { name: "Home" })).toBeVisible();
   await dock.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.getByRole("main", { name: "Settings" })).toBeVisible();
   const settings = page.getByRole("dialog", { name: "Settings" });
@@ -145,7 +147,7 @@ test("search, edit with history, every sheet, dark mode, quit: no console errors
   await expect(settings.getByRole("heading", { name: "Backup", level: 2 })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(settings).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "All projects", level: 1 })).toBeVisible();
+  await expect(page.getByRole("main", { name: "Home" })).toBeVisible();
   await expect(dock.getByRole("button", { name: "Settings", exact: true })).toBeFocused();
 
   // Dark only: there is no Appearance setting, and the void is near-black whatever Windows is set to.
@@ -175,6 +177,6 @@ test("first run keeps the workspace inert and returns focus to search", async ()
   await setup.getByRole("button", { name: "Get started" }).click();
   await expect(setup.getByRole("button", { name: "Back" })).toBeVisible();
   await setup.getByRole("button", { name: "Skip setup" }).click();
-  await expect(page.getByRole("heading", { name: "All projects", level: 1 })).toBeVisible();
+  await expect(page.getByRole("main", { name: "Home" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Search everything" })).toBeFocused();
 });

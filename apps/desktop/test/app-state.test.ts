@@ -32,7 +32,7 @@ const everythingOpen: AppState = {
 const run = (state: AppState, ...actions: Action[]) => actions.reduce(appReducer, state);
 
 describe("initialState", () => {
-  it("opens on All projects, with or without WebGL; there is no global memories page", () => {
+  it("opens on Home, with or without WebGL; there is no global memories page", () => {
     expect(initialState(false, false).sheet).toBeNull();
     expect(initialState(true, false).sheet).toBeNull();
     expect(initialState(false, true).sheet).toBeNull();
@@ -40,7 +40,7 @@ describe("initialState", () => {
   });
 });
 
-describe("without WebGL All projects is the base layer", () => {
+describe("without WebGL Home is the base layer", () => {
   const noWebGL = initialState(false, true);
 
   it("remembers whether WebGL is there", () => {
@@ -48,7 +48,7 @@ describe("without WebGL All projects is the base layer", () => {
     expect(initialState(true, false).webgl).toBe(true);
   });
 
-  it("Esc on All projects leaves it as it is, and clears the search lighting", () => {
+  it("Esc on Home leaves it as it is, and clears the search lighting", () => {
     expect(run(noWebGL, { type: "escape" }).sheet).toBeNull();
     const lit = { ...noWebGL, searchLit: ["m1"] };
     expect(run(lit, { type: "escape" })).toMatchObject({ sheet: null, searchLit: [] });
@@ -69,7 +69,7 @@ describe("without WebGL All projects is the base layer", () => {
     expect(run(modal, { type: "escape" })).toEqual(project);
     expect(run(modal, { type: "closeSheet" })).toEqual(project);
   });
-  it("closing a sheet goes back to All projects", () => {
+  it("closing a sheet goes back to Home", () => {
     const settings = run(noWebGL, { type: "openSheet", sheet: "settings", target: "graphics" });
     expect(run(settings, { type: "escape" })).toMatchObject({
       sheet: null,
@@ -84,7 +84,7 @@ describe("without WebGL All projects is the base layer", () => {
     expect(run(sessions, { type: "closeSheet" }).sheet).toBeNull();
   });
 
-  it("with WebGL, All projects is the same floor", () => {
+  it("with WebGL, Home is the same floor", () => {
     const withWebGL = initialState(true, false);
     expect(run(withWebGL, { type: "escape" }).sheet).toBeNull();
     expect(run(withWebGL, { type: "closeSheet" }).sheet).toBeNull();
@@ -101,7 +101,7 @@ describe("webglLost", () => {
       sheet: "settings",
       sheetTarget: "graphics",
     });
-    // From then on All projects is the base layer.
+    // From then on Home is the base layer.
     expect(run(space, { type: "webglLost" }, { type: "escape" }).sheet).toBeNull();
   });
 });
@@ -388,7 +388,7 @@ describe("other actions", () => {
 describe("first-run setup", () => {
   const started = run(initialState(true, false), { type: "startFirstRun", importStep: true });
 
-  it("starts on the welcome, which still takes the input, over All projects", () => {
+  it("starts on the welcome, which still takes the input, over Home", () => {
     expect(started.firstRun).toEqual({ step: "welcome", importStep: true });
     expect(started.sheet).toBeNull();
     // The shortcuts and the Get started card still count the space as covered…
@@ -453,7 +453,7 @@ describe("first-run setup", () => {
     expect(fromList.sheet).toBeNull();
   });
 
-  it("without WebGL ends on All projects", () => {
+  it("without WebGL ends on Home", () => {
     const flat = run(initialState(false, true), { type: "startFirstRun", importStep: false });
     const ended = run(flat, { type: "endFirstRun" });
     expect(ended).toMatchObject({ firstRun: null, sheet: null, sheetTarget: undefined });
@@ -701,7 +701,7 @@ describe("the tour", () => {
     expect(run(writing, { type: "startTour" })).toMatchObject({ tour: 0, editing: "new" });
   });
 
-  it("without WebGL keeps All projects as the base layer", () => {
+  it("without WebGL keeps Home as the base layer", () => {
     expect(run(initialState(false, true), { type: "startTour" })).toMatchObject({
       tour: 0,
       sheet: null,
