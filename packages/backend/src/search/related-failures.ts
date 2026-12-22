@@ -21,7 +21,10 @@ const MAX_RELATED = 3;
 const MAX_TEXT = 600;
 /** One shared word is chance ("export"); two name the same thing ("nightly export"). */
 const MIN_SHARED_WORDS = 2;
-/** Whole texts are compared, not a short query: different topics measured up to 0.33 (vector.ts). */
+/**
+ * Whole texts are compared, not a short query. Measured with the real model on 10 pieces of work
+ * and 13 failures: related pairs 0.32 to 0.61 (half of them above this), unrelated ones up to 0.44.
+ */
 const MIN_RELATED_SIMILARITY = 0.45;
 /** Words that say something is being done, not what. */
 const ACTIONS = new Set(
