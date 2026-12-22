@@ -94,7 +94,7 @@ it.each(["draft", "in_progress", "completed", "archived"] as const)(
     if (status === "draft" || status === "in_progress") {
       const button = screen.getByRole("button", { name });
       expect(button.getAttribute("aria-disabled")).toBe("true");
-      expect(button.title).toMatch(status === "draft" ? /Publish/ : /already claimed/);
+      expect(button.title).toMatch(status === "draft" ? /Publish/ : /already working/);
       fireEvent.click(button);
     } else expect(screen.queryByRole("button", { name })).toBeNull();
     expect(writeText).not.toHaveBeenCalled();

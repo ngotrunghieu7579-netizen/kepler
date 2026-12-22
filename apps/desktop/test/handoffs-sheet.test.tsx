@@ -1,9 +1,10 @@
 import type { HandoffRequest } from "@kepler/backend/protocol";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { createQueryClient } from "../src/renderer/src/data/queries";
-import { claims, date, relativeTime } from "../src/renderer/src/sheets/handoffs/api";
+import { date, relativeTime } from "../src/renderer/src/sheets/handoffs/api";
 import { HandoffsSheet } from "../src/renderer/src/sheets/handoffs/HandoffsSheet";
 import { Permissions } from "../src/renderer/src/sheets/handoffs/Permissions";
 import { AppStateProvider } from "../src/renderer/src/state/AppStateProvider";
@@ -28,7 +29,6 @@ vi.mock("../src/renderer/src/host", () => ({
 }));
 afterEach(() => {
   cleanup();
-  claims.clear();
   host.mockReset();
   vi.unstubAllGlobals();
 });
@@ -49,6 +49,13 @@ function show(settings = false, target: string | null = "a") {
   );
   return client;
 }
+/** Create successor sits in the actions menu; Edit is a button. */
+async function start(action: "Edit" | "Create successor") {
+  if (action === "Create successor") {
+    await userEvent.click(await screen.findByRole("button", { name: "Handoff actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: action }));
+  } else await userEvent.click(await screen.findByRole("button", { name: action }));
+}
 const active = {
   id: "a",
   title: "Plan beds",
@@ -58,7 +65,7 @@ const active = {
   origin: { agent: "Editor" },
   tasks: [],
   total: 0,
-  ownsClaim: true,
+  ownsClaim: false,
 };
 it.each([
   ["Edit", "New note", "New note"],
@@ -73,15 +80,13 @@ it.each([
       ...active,
       objective: "Plant seeds",
       continuation_prompt: "Old note",
-      status: successor ? "in_progress" : "draft",
-      ownsClaim: successor,
+      status: successor ? "open" : "draft",
     };
-    if (successor) claims.set(item.id, "held");
     host.mockImplementation((p) =>
       p.action === "list" ? { items: [item], total: 1, next_offset: null } : item,
     );
     show();
-    fireEvent.click(await screen.findByRole("button", { name: action }));
+    await start(action);
     const note = screen.getByLabelText<HTMLTextAreaElement>("Note for the next agent");
     expect(note.value).toBe(successor ? "" : "Old note");
     fireEvent.change(note, { target: { value } });
@@ -100,17 +105,16 @@ it.each([
   },
 );
 
-it.each(["Edit", "Create successor"])(
+it.each(["Edit", "Create successor"] as const)(
   "keeps unsaved changes after a list reorder during %s",
   async (action) => {
-    const first = action === "Edit" ? { ...active, status: "draft", ownsClaim: false } : active;
-    if (first.ownsClaim) claims.set(first.id, "held");
+    const first = { ...active, status: action === "Edit" ? "draft" : "open" };
     let items = [first];
     host.mockImplementation((p) =>
       p.action === "list" ? { items, total: items.length, next_offset: null } : first,
     );
     const client = show();
-    fireEvent.click(await screen.findByRole("button", { name: action }, { timeout: 10000 }));
+    await start(action);
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Unsaved changes" } });
     items = [{ ...first, id: "b", title: "Newer entry" }, first];
     await client.invalidateQueries({ queryKey: ["handoffs"] });
@@ -118,20 +122,44 @@ it.each(["Edit", "Create successor"])(
     expect(screen.getByDisplayValue("Unsaved changes")).toBeTruthy();
   },
 );
-it("recovers a restored claim when the revision and desktop claimant are unchanged", async () => {
-  claims.set(active.id, "held");
-  let restored = false;
+it("offers an open handoff's prompt first, with no Claim, and edits it directly", async () => {
+  const item = {
+    ...active,
+    status: "open",
+    claimant: null,
+    ownsClaim: false,
+    tasks: [{ id: "t", text: "Sow", done: false }],
+    total: 1,
+  };
   host.mockImplementation((p) =>
-    p.action === "list"
-      ? { items: [active], total: 1, next_offset: null }
-      : { ...active, ownsClaim: !restored && p.action === "get" && p.input.claim_token === "held" },
+    p.action === "list" ? { items: [item], total: 1, next_offset: null } : item,
   );
-  const client = show();
-  expect(await screen.findByRole("button", { name: "Release" })).toBeTruthy();
-  restored = true;
-  await client.invalidateQueries({ queryKey: ["handoffs"] });
+  show();
+  expect(await screen.findByRole("button", { name: "Edit" })).toBeTruthy();
+  expect(screen.getAllByText("Waiting for an agent").length).toBeGreaterThan(0);
+  expect(screen.queryByRole("button", { name: "Claim" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Release" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Tasks" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Sow" }));
+  await waitFor(() =>
+    expect(host.mock.calls.map(([p]) => p)).toContainEqual({
+      action: "update",
+      input: expect.objectContaining({
+        id: "a",
+        expected_version: 2,
+        patch: { tasks: [{ id: "t", text: "Sow", done: true }] },
+      }),
+    }),
+  );
+});
+it("leaves work an agent has started to that agent", async () => {
+  host.mockImplementation((p) =>
+    p.action === "list" ? { items: [active], total: 1, next_offset: null } : active,
+  );
+  show();
   expect(await screen.findByRole("button", { name: "Force release" })).toBeTruthy();
-  expect(claims.has(active.id)).toBe(false);
+  for (const name of ["Edit", "Complete", "Handoff actions", "Archive"])
+    expect(screen.queryByRole("button", { name })).toBeNull();
 });
 it("shows an archived project restriction and allows revocation", async () => {
   const connection = {
@@ -481,8 +509,8 @@ it.each(["open", "draft", "completed", "archived"])(
     host.mockImplementation((p) => (p.action === "list" ? { items: [d] } : d));
     show();
     await screen.findByRole("heading", { name: d.title });
-    expect(!!screen.queryByText("Available to claim")).toBe(status === "open");
-    expect(!!screen.queryByRole("button", { name: "Claim" })).toBe(status === "open");
+    expect(screen.queryByRole("button", { name: "Claim" })).toBeNull();
+    expect(!!screen.queryByRole("button", { name: "Complete" })).toBe(status === "open");
     expect(!!screen.queryByRole("button", { name: "Publish" })).toBe(status === "draft");
     expect(!!screen.queryByRole("button", { name: "Delete forever" })).toBe(status === "archived");
     expect(screen.queryByText(/Claimed by|Invalid Date/)).toBeNull();

@@ -195,6 +195,19 @@ describe("tokens.css", () => {
     }
   });
 
+  it("the light theme's selected fill shows on its panels, and text on it stays readable", () => {
+    const at = CSS.indexOf(':root[data-theme="light"]');
+    const light = Object.fromEntries(
+      [...CSS.slice(at, CSS.indexOf("}", at)).matchAll(/--([\w-]+):\s*(#[\da-f]{6});/g)].map(
+        (m) => [m[1], m[2]],
+      ),
+    ) as Record<string, string>;
+    for (const surface of ["panel", "sheet", "popover"])
+      expect(contrast(light.raised ?? "", light[surface] ?? "")).toBeGreaterThan(1.15);
+    for (const text of ["text", "text-secondary", "tertiary"])
+      expect(contrast(light[text] ?? "", light.raised ?? "")).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("separates the canvas, panes, sheets, hover and selected surfaces", () => {
     const steps = ["void", "panel", "sheet", "raised", "selected"].map((n) =>
       luminance(base[n] ?? ""),

@@ -287,6 +287,9 @@ export function ownsClaim(c: Context, d: Detail, token?: string) {
   const hash = c.store.db.prepare("select claim_digest from handoff where id=?").pluck().get(d.id);
   return hash === digest(token);
 }
+/** Agents claim open work before changing it. The person using the app doesn't have to. */
+export const editable = (c: Context, d: Detail) =>
+  d.status === "draft" || d.status === "in_progress" || (!!c.desktop && d.status === "open");
 export function check(c: Context, i: Check, skipOwner = false) {
   const d = get(c, i);
   if (d.revision !== i.expected_version) conflict();
@@ -309,7 +312,7 @@ function publish(
     claim_token: i.claim_token,
   });
   if (parent.project_id !== d.project_id) missing();
-  if (parent.status !== "in_progress" || parent.successor_id)
+  if (parent.status === "draft" || !editable(c, parent) || parent.successor_id)
     invalid("Claim the current parent before publishing a successor.");
   parent.status = "archived";
   parent.successor_id = d.id;
@@ -385,8 +388,7 @@ export function change(
       d.claimed_at = new Date().toISOString();
       if (takeover) event = "takeover";
     } else if ("patch" in i) {
-      if (d.status !== "draft" && d.status !== "in_progress")
-        invalid("Edit a draft or claim open work first.");
+      if (!editable(c, d)) invalid("Edit a draft or claim open work first.");
       Object.assign(d, i.patch);
       // Only update inputs allow null. Store cleared notes as absent in the revision.
       if (d.continuation_prompt === null) delete d.continuation_prompt;
@@ -401,7 +403,8 @@ export function change(
         invalid("Release active work before archiving.");
       d.status = "archived";
     } else {
-      if (d.status !== "in_progress") invalid("Claim this handoff first.");
+      const finishing = action === "complete" && !!c.desktop && d.status === "open";
+      if (d.status !== "in_progress" && !finishing) invalid("Claim this handoff first.");
       d.status = action === "complete" ? "completed" : "open";
       if (override) event = "forced release";
     }

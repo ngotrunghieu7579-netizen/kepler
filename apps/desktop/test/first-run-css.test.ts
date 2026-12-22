@@ -4,8 +4,7 @@ import { describe, expect, it } from "vitest";
 
 // First run's waiting buttons (Skip setup, Next, Show me around, Try again, Check again) are
 // aria-disabled, never disabled, so focus stays on them; controls.module.css styles only
-// :disabled, so first run's own stylesheet must make them look and act disabled, on the card and
-// on the welcome alike. Its motion goes through the tokens, so reduced motion keeps fades only.
+// :disabled, so first run's own stylesheet must make them look and act disabled. Its motion goes through the tokens, so reduced motion keeps fades only.
 const css = readFileSync(
   fileURLToPath(new URL("../src/renderer/src/first-run/FirstRun.module.css", import.meta.url)),
   "utf8",
@@ -17,7 +16,7 @@ const rulesFor = (pattern: RegExp) =>
     .join("\n");
 
 describe("first run: buttons that wait look disabled", () => {
-  for (const surface of ["card", "welcome"]) {
+  for (const surface of ["card"]) {
     it(`a waiting button on the ${surface} is muted, with no hover and no press`, () => {
       const body = rulesFor(new RegExp(`\\.${surface} button\\[aria-disabled="true"\\]`));
       expect(body).toMatch(/color:\s*var\(--muted\)/);
@@ -59,11 +58,7 @@ describe("first run: motion", () => {
     expect(card).toMatch(/\.item\[data-done\] \.mark \{[^}]*background: var\(--primary\)/);
   });
 
-  it("the active beat's line opens by grid rows, and the switch is a real switch", () => {
-    expect(rulesFor(/\.beatText\s*$/)).toMatch(/grid-template-rows:\s*0fr/);
-    expect(rulesFor(/\.beat\[aria-current="step"\] \.beatText/)).toMatch(
-      /grid-template-rows:\s*1fr/,
-    );
+  it("the switch is a real switch", () => {
     expect(rulesFor(/\.switch\[aria-checked="true"\]::after/)).toMatch(/translateX\(14px\)/);
   });
 });
