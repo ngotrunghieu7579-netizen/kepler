@@ -55,6 +55,11 @@ function fieldChanges(
   if (before.projectId !== after.projectId) lines.push(`Moved to ${projectName(after.projectId)}`);
   if (before.pinned !== after.pinned) lines.push(after.pinned ? "Pinned" : "Unpinned");
   if (before.archived !== after.archived) lines.push(after.archived ? "Archived" : "Restored");
+  if (before.failedWhy !== after.failedWhy) {
+    if (!after.failedWhy) lines.push("Failed approach marker removed");
+    else if (!before.failedWhy) lines.push("Marked as a failed approach");
+    else lines.push("Why it failed changed");
+  }
   return lines;
 }
 

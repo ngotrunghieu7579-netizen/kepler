@@ -1,0 +1,22 @@
+.why {
+  margin: 0 0 14px;
+  color: var(--text-secondary);
+  font: 13px / 1.5 var(--font-sans);
+  overflow-wrap: anywhere;
+}
+
+.why dt {
+  color: var(--tertiary);
+  font-size: 12px;
+}
+
+.why dd {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.why .tag {
+  margin-bottom: 8px;
+  color: var(--tertiary);
+  font-size: 12px;
+}

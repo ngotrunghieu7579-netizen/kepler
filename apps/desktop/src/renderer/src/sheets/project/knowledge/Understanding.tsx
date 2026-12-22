@@ -1,5 +1,5 @@
 import { type ReactNode, useRef, useState } from "react";
-import { formatMoment } from "../../../panel/labels";
+import { FAILED, formatMoment } from "../../../panel/labels";
 import { errorSentence } from "../../../rpc";
 import { ConflictReview } from "../../../shell/ConflictReview";
 import { useAppState } from "../../../state/app-state";
@@ -75,7 +75,8 @@ function Connections({
       >
         {!compact && <Source source={source} />} <span>{relations[relation] ?? relation}</span>{" "}
         <button type="button" className={s.source} onClick={() => open(target)}>
-          {target.title || target.path || target.type} <small>{target.type}</small>
+          {target.title || target.path || target.type}{" "}
+          <small>{target.failedWhy ? FAILED : target.type}</small>
         </button>
         {via && (
           <div>

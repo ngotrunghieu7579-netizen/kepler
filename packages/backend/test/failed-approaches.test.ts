@@ -70,6 +70,13 @@ describe("recording a failed approach", () => {
     expect(getMemoryDetail(store, "user", { id: decision.id })).not.toHaveProperty(
       "failedApproach",
     );
+    // From the decision's side the link says what is at the other end.
+    expect(getMemoryDetail(store, "user", { id: decision.id }).links).toMatchObject([
+      { id: failure.id, kind: "supports", failed: true },
+    ]);
+    expect(getMemoryDetail(store, "user", { id: failure.id }).links[0]).not.toHaveProperty(
+      "failed",
+    );
   });
 
   it("refuses a decision that is missing, archived or not a decision, and saves nothing", async () => {

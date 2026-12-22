@@ -254,3 +254,20 @@ describe("timeline()", () => {
     ]);
   });
 });
+
+describe("History and the failed-approach marker", () => {
+  it("names a change to the marker", async () => {
+    host.handlers.memoryHistory = () => [
+      version(1),
+      version(2, { body: "Body 1", failedWhy: "It timed out" }),
+      version(3, { body: "Body 1" }),
+    ];
+    show();
+    const user = userEvent.setup();
+    const versions = await screen.findByRole("list", { name: "Versions" });
+    for (const compare of within(versions).getAllByRole("button", { name: "Compare" }))
+      await user.click(compare);
+    expect(versions.textContent).toContain("Marked as a failed approach");
+    expect(versions.textContent).toContain("Failed approach marker removed");
+  });
+});

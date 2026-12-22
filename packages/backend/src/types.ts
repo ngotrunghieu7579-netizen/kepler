@@ -138,6 +138,8 @@ export type LinkView = {
   id: string;
   type: LinkTargetType;
   title: string;
+  /** The memory at the other end is a failed approach, so the link is no endorsement of it. */
+  failed?: true;
 };
 
 export type ChangeTag = "revision" | "evolution";

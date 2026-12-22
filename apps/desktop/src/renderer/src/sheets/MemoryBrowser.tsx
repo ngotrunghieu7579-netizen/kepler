@@ -37,7 +37,8 @@ import { useContentChange } from "../components/useContentChange";
 import { SortMenu } from "../components/ViewOptions";
 import { agentKey, sameAgent } from "../data/agents";
 import { useMemories, useMemory, useProjects, useSearch } from "../data/queries";
-import { BY, formatDay, KIND, linkLabel, WHO } from "../panel/labels";
+import { FailedWhy } from "../panel/FailedWhy";
+import { BY, FAILED, formatDay, KIND, linkLabel, WHO } from "../panel/labels";
 import { projectStarIndex } from "../space/galaxy/stellar";
 import { panelOpen, useAppState } from "../state/app-state";
 import { ABOUT_ME } from "./BulkBar";
@@ -850,7 +851,9 @@ function RecordsPane({ project, ids, section }: MemoryBrowserProps) {
                       <span className={styles.rowTitleText}>{m.title}</span>
                     </span>
                     <span className={styles.rowSnippet}>{m.snippet}</span>
-                    {searching && <span className={styles.tag}>{KIND[m.kind]}</span>}
+                    {(m.failedWhy || searching) && (
+                      <span className={styles.tag}>{m.failedWhy ? FAILED : KIND[m.kind]}</span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -980,12 +983,14 @@ function MemoryPane({
               <span>
                 <MemoryKindIcon kind={memory.kind} /> {KIND[memory.kind]}
               </span>
+              {memory.failedWhy && <span>{FAILED}</span>}
               <span>
                 {memory.pinned ? <PinIcon /> : <SummariesIcon />}
                 {memory.pinned ? "Always in the briefing" : "Briefing when relevant"}
               </span>
             </div>
             <h2 className={styles.headline}>{memory.title}</h2>
+            {memory.failedWhy && <FailedWhy why={memory.failedWhy} />}
             <MemoryBody body={memory.body} className={styles.prose} />
             <dl className={styles.byline}>
               <div>

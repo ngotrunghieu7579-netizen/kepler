@@ -40,6 +40,8 @@ export function listLinks(db: Db, memoryId: string): LinkView[] {
     .prepare("select from_id, to_id, to_type, kind from link where to_id = ? order by rowid")
     .all(memoryId) as unknown as LinkRow[];
   const views: LinkView[] = [];
+  const failure = db.prepare("select 1 from memory where id = ? and failed_why is not null");
+  const failed = (id: string) => (failure.get(id) ? { failed: true as const } : {});
   for (const r of out) {
     views.push({
       direction: "out",
@@ -47,6 +49,7 @@ export function listLinks(db: Db, memoryId: string): LinkView[] {
       id: r.to_id,
       type: r.to_type,
       title: targetOf(db, r.to_id)?.title ?? goneTitle(r.to_type),
+      ...failed(r.to_id),
     });
   }
   for (const r of incoming) {
@@ -57,6 +60,7 @@ export function listLinks(db: Db, memoryId: string): LinkView[] {
       id: r.from_id,
       type: "memory",
       title: targetOf(db, r.from_id)?.title ?? goneTitle("memory"),
+      ...failed(r.from_id),
     });
   }
   return views;
