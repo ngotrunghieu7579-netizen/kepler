@@ -74,10 +74,16 @@ function Connections({
         ])}
       >
         {!compact && <Source source={source} />} <span>{relations[relation] ?? relation}</span>{" "}
-        <button type="button" className={s.source} onClick={() => open(target)}>
-          {target.title || target.path || target.type}{" "}
-          <small>{target.failedWhy ? FAILED : target.type}</small>
-        </button>
+        {target.type === "file" ? (
+          <span title={target.path}>
+            {target.title} <small>file</small>
+          </span>
+        ) : (
+          <button type="button" className={s.source} onClick={() => open(target)}>
+            {target.title || target.path || target.type}{" "}
+            <small>{target.failedWhy ? FAILED : target.type}</small>
+          </button>
+        )}
         {via && (
           <div>
             {relation === "suggested" ? "" : "Shared source · "}

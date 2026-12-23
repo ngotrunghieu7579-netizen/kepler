@@ -387,6 +387,32 @@ describe("possibly out of date", () => {
     await waitFor(async () => expect(await part("Now")).toContain("Wording 5."));
   });
 
+  it("names a changed file without offering to open it, and takes Still true", async () => {
+    const link = {
+      source: cite("Checkout"),
+      target: {
+        id: "C:/shop/prices.ts",
+        title: "prices.ts",
+        type: "file",
+        path: "C:/shop/prices.ts",
+      },
+      relation: "depends_on",
+      review: "A file it relies on changed since it was checked",
+      confirm: "abc",
+    };
+    const article = await open({ impacts: { items: [link], total: 1, nextOffset: null } });
+    expect(within(article).getByText(/Raised by “prices.ts”/)).toBeTruthy();
+    await userEvent.click(within(article).getByRole("button", { name: /^Check .*Checkout/ }));
+    expect(await within(article).findByText("C:/shop/prices.ts")).toBeTruthy();
+    expect(within(article).queryByRole("button", { name: "Open what changed" })).toBeNull();
+    await userEvent.click(within(article).getByRole("button", { name: /is still true$/ }));
+    expect(called("confirmImpact")[0]?.params).toMatchObject({
+      target: { id: "C:/shop/prices.ts", type: "file" },
+      relation: "depends_on",
+      confirm: "abc",
+    });
+  });
+
   it("does not call replaced text the current one", async () => {
     const { confirm: _, previous: __, ...rest } = mention;
     host.handlers.getMemory = ({ id }) => ({

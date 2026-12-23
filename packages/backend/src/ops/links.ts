@@ -9,6 +9,7 @@ import { z } from "zod";
 import type { Db } from "../db/connection.js";
 import { failedMark } from "../db/failures.js";
 import { lastAddition, recordLinkEvent, recordRemovals } from "../db/link-events.js";
+import { carryFiles, forgetFile } from "../db/memory-files.js";
 import { getMemory } from "../db/memory-rows.js";
 import { type Store, writeTx } from "../db/open.js";
 import { protectDispute } from "../db/reviews.js";
@@ -116,7 +117,7 @@ export function linkMemories(store: Store, caller: Caller, raw: LinkMemoriesInpu
 
 export const unlinkInput = z.object({
   from: id.describe("The id of the memory the link starts from"),
-  to: id.describe("The id it points to"),
+  to: id.describe("The id it points to, or the path of a file it depends on"),
   kind: linkKindSchema
     .optional()
     .describe(
@@ -164,6 +165,8 @@ export function unlinkMemories(
       // The one-argument form also removes a conflict stored the other way round.
       removed += conflict();
     }
+    // A file this memory relies on is named by its path.
+    if (!kind || kind === "depends_on") removed += forgetFile(store.db, from, to);
     if (removed === 0) {
       throw new KeplerError(
         "not_found",
@@ -327,6 +330,7 @@ export function mergeMemories(
       if (l.from_id !== keep) repointLink(db, caller, l.from_id, keep, l, moved);
     }
     insertLink(db, caller, keep, other, "supersedes", reviewed);
+    carryFiles(db, keep, other);
     // Secondary topics (issue #29): the kept memory stays reachable from the other's topics.
     if (keepMemory.projectId === otherMemory.projectId) carryTopics(db, keep, other, caller);
 

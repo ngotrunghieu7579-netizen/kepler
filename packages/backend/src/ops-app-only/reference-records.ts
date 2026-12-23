@@ -29,7 +29,7 @@ function payloadId(payload: unknown): string | null {
   return typeof id === "string" ? id : null;
 }
 
-async function sha256Of(path: string): Promise<string> {
+export async function sha256Of(path: string): Promise<string> {
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
   return hash.digest("hex");

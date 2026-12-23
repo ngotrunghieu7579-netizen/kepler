@@ -11,6 +11,7 @@ export type JobKind =
   | "check_conflicts"
   | "review_skill"
   | "record_reference"
+  | "check_files"
   | "scan_session"
   | "sort_memories";
 
@@ -25,6 +26,7 @@ export const DEFAULT_PRIORITY: Record<JobKind, number> = {
   check_conflicts: 4,
   review_skill: 3,
   record_reference: 6,
+  check_files: 5,
   // The one-time read of older sessions' stored transcripts for their skills (0017).
   scan_session: 2,
   sort_memories: 3,
