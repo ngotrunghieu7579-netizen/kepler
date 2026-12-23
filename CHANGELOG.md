@@ -42,6 +42,7 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 - Library maintenance checks for edits before skipping a duplicate or counting a replacement as resolved. Grouped repairs respect conflicts on either side. Permanently deleted notes leave no maintenance undo entry. Invalid sorting settings keep AI sorting off.
 - **Missing briefings.** A session that started while Memento's library was locked for a moment could get no memories. It now waits a little longer and shows them.
+- **The old name in a failed briefing.** When Memento can't read its library as a session starts, the note to the agent now says Memento instead of Kepler.
 - **Codex settings on Connect and Disconnect.** Connect keeps the options and variables you added to Memento's entry in Codex's config.toml. Both leave neighbouring comments, multi-line text and line endings alone, and refuse a file whose text never ends.
 - **Settings after a failed Connect.** Undoing a failed Connect no longer discards changes made to the same settings file in the meantime. If both changed the same setting, yours stays and a backup is kept beside the file.
 - **Folders with a `$` or a backtick.** Memento's Claude Code hooks now run when its path or your library's path contains one. Reconnect Claude Code once if you were affected.
