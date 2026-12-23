@@ -46,6 +46,7 @@ import {
   SEARCH_COPY,
   STEP_TITLES,
   SUMMARIES_COPY,
+  WELCOME_COPY,
 } from "./first-run-copy";
 import { importApplies, SETUP_STEPS, type SetupStep, stepNumber } from "./steps";
 import { Welcome } from "./Welcome";
@@ -81,7 +82,7 @@ export function FirstRunGate() {
 export function FirstRun() {
   const [state] = useAppState();
   if (!state.firstRun) return null;
-  return <Setup run={state.firstRun} webgl={state.webgl} />;
+  return <Setup run={state.firstRun} />;
 }
 
 /** How long the card or the welcome takes to leave, in ms (the --dur-fast token). */
@@ -178,7 +179,7 @@ function useSmarter(run: FirstRunState, status: ConnectionStatus | null): Smarte
   return { importOn, download, cancel, progress, model, backlog, imported, scan, job, setJob };
 }
 
-function Setup({ run, webgl }: { run: FirstRunState; webgl: boolean }) {
+function Setup({ run }: { run: FirstRunState }) {
   const [, dispatch] = useAppState();
   const reduced = useReducedMotion();
   const { status, statusError } = useConnect();
@@ -188,31 +189,23 @@ function Setup({ run, webgl }: { run: FirstRunState; webgl: boolean }) {
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  /** Get started was pressed: the welcome's text fades out first. */
-  const [starting, setStarting] = useState(false);
   const { step } = run;
 
   // Which way the person went, for the card's slide: kept with its step, so a re-render while
-  // the step shows doesn't take the slide away. None when the card comes in from the welcome.
+  // the step shows doesn't take the slide away.
   const slide = useRef<{ step: SetupStep; from?: "next" | "back" }>({ step });
   if (slide.current.step !== step) {
     const was = slide.current.step;
     slide.current = {
       step,
-      from:
-        was === "welcome"
-          ? undefined
-          : SETUP_STEPS.indexOf(step) > SETUP_STEPS.indexOf(was)
-            ? "next"
-            : "back",
+      from: SETUP_STEPS.indexOf(step) > SETUP_STEPS.indexOf(was) ? "next" : "back",
     };
   }
   const direction = slide.current.from;
 
-  // Each card step announces itself: focus goes to its heading (the welcome focuses its own).
-  useEffect(() => {
-    if (step !== "welcome") heading.current?.focus({ preventScroll: true });
-  }, [step]);
+  // Each step announces itself: focus goes to its heading.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each new step has a new heading
+  useEffect(() => heading.current?.focus({ preventScroll: true }), [step]);
 
   const next = () => dispatch({ type: "firstRunNext" });
   const back = () => dispatch({ type: "firstRunBack" });
@@ -223,9 +216,6 @@ function Setup({ run, webgl }: { run: FirstRunState; webgl: boolean }) {
    * can't be, say so, CF-23); the card leaves, then the space (and the tour, when asked for).
    */
   const thenTour = useRef(false);
-  // Get started's fade before the card: cleared if setup goes away first.
-  const startTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(startTimer.current), []);
   const finish = async (tour = thenTour.current) => {
     thenTour.current = tour;
     setSaving(true);
@@ -249,46 +239,24 @@ function Setup({ run, webgl }: { run: FirstRunState; webgl: boolean }) {
     <SaveFailure saving={saving} tryAgain={() => void finish()} close={close} />
   ) : null;
 
-  if (step === "welcome") {
-    return (
-      <Welcome
-        webgl={webgl}
-        titleId={titleId}
-        leaving={starting || leaving}
-        saving={saving}
-        failure={failure}
-        onStart={() => {
-          if (reduced) {
-            next();
-            return;
-          }
-          setStarting(true);
-          startTimer.current = setTimeout(() => {
-            startTimer.current = undefined;
-            setStarting(false);
-            next();
-          }, LEAVE_MS);
-        }}
-        onSkip={() => void finish(false)}
-      />
-    );
-  }
-
   const frame: FrameProps = { saving, failed };
   return (
     <div className={styles.backdrop} data-leave={leaving ? "" : undefined}>
       <Card titleId={titleId} step={step} reduced={reduced}>
         <div key={step} className={styles.pane} data-from={direction}>
           <div className={styles.head}>
-            <p className={styles.progress}>
-              {FIRST_RUN_COPY.progress(stepNumber(step), SETUP_STEPS.length)}
-            </p>
+            {step !== "welcome" && (
+              <p className={styles.progress}>
+                {FIRST_RUN_COPY.progress(stepNumber(step), SETUP_STEPS.length)}
+              </p>
+            )}
             {/* The one h1 while setup shows: everything under the dialog is inert. */}
             <h1 id={titleId} ref={heading} className={styles.title} tabIndex={-1}>
               {STEP_TITLES[step]}
             </h1>
           </div>
           <div className={styles.body}>
+            {step === "welcome" && <Welcome />}
             {step === "connect" && <Connect status={status} />}
             {step === "smarter" && <MakeItSmarter smarter={smarter} />}
             {step === "done" && (
@@ -298,9 +266,11 @@ function Setup({ run, webgl }: { run: FirstRunState; webgl: boolean }) {
         </div>
         {failure ?? (
           <div className={styles.footer}>
-            <button type="button" className={controls.button} onClick={back}>
-              {FIRST_RUN_COPY.back}
-            </button>
+            {step !== "welcome" && (
+              <button type="button" className={controls.button} onClick={back}>
+                {FIRST_RUN_COPY.back}
+              </button>
+            )}
             <div className={styles.actions}>
               {step === "done" ? (
                 <>
@@ -325,7 +295,7 @@ function Setup({ run, webgl }: { run: FirstRunState; webgl: boolean }) {
                       if (!saving) next();
                     }}
                   >
-                    {FIRST_RUN_COPY.next}
+                    {step === "welcome" ? WELCOME_COPY.start : FIRST_RUN_COPY.next}
                   </button>
                 </>
               )}

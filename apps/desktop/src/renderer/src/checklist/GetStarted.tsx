@@ -1,5 +1,5 @@
 // The Get started card: five first things to do, ticked from what really happens. It shows at the
-// bottom left of the space once first-run setup has ended (onboarding.setupFinishedAt), until it
+// bottom right of All projects once first-run setup has ended (onboarding.setupFinishedAt), until it
 // is dismissed or everything is done (then it says so and goes by itself a few seconds later).
 //
 // Each tick is kept in config.json once seen (onboarding.checklistTicks), so it stays even if what
@@ -8,12 +8,10 @@
 //   session  a session in any AI app (any client) started after setup ended
 //   memory   any memory at all (a session summary counts: it is a memory Kepler keeps for you)
 //   search   the palette was opened
-//   planet   a planet was focused
+//   planet   a project was opened
 //
-// It belongs to the home view: it hides (but keeps watching) during setup and the tour, under a
-// sheet or the palette, while a planet or the sun is focused or the reading panel is open, and
-// without WebGL (the List is then the base layer, and the card would cover it). It sits at the
-// bottom right: the bottom left is the home view's latest saves (HomeOverlay).
+// It belongs to All projects: it hides (but keeps watching) during setup and the tour, under a
+// page or the palette, and while the reading panel is open.
 import {
   type CSSProperties,
   type ReactNode,
@@ -31,7 +29,7 @@ import { updateOnboarding, useOnboarding } from "../data/onboarding";
 import { useDockCounts, useSessions } from "../data/queries";
 import { useUndo } from "../data/undo";
 import { useReducedMotion } from "../space/motion";
-import { panelOpen, spaceDimmed, tourOpen, useAppState } from "../state/app-state";
+import { NEW_PROJECT, panelOpen, spaceDimmed, tourOpen, useAppState } from "../state/app-state";
 import { CHECKLIST_COPY, CHECKLIST_ITEMS, type ChecklistItemId } from "./checklist-copy";
 import styles from "./GetStarted.module.css";
 
@@ -66,7 +64,11 @@ function useLiveTicks(since: string): Set<ChecklistItemId> {
   if (sessions.data?.some((s) => Date.parse(s.startedAt) > after)) live.add("session");
   if ((counts.memories ?? 0) > 0) live.add("memory");
   if (state.paletteOpen) live.add("search");
-  if (state.focus.kind === "planet") live.add("planet");
+  if (
+    state.focus.kind === "planet" ||
+    (state.sheet === "projects" && !!state.sheetTarget && state.sheetTarget !== NEW_PROJECT)
+  )
+    live.add("planet");
   return live;
 }
 
@@ -88,11 +90,7 @@ function Checklist({ since, stored }: { since: string; stored: string[] | undefi
 
   // The home view only: the whole system, nothing over it, no panel or planet list on the right.
   const visible =
-    state.webgl &&
-    !spaceDimmed(state) &&
-    !tourOpen(state) &&
-    state.focus.kind === "system" &&
-    !panelOpen(state);
+    !spaceDimmed(state) && !tourOpen(state) && state.focus.kind === "system" && !panelOpen(state);
 
   // What the card shows catches up only while it is seen, so a tick earned behind the palette or
   // in a planet's view draws itself when the card is back.

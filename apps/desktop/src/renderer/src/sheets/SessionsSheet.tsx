@@ -747,6 +747,13 @@ function Line({
   const s = item.session;
   const status = sessionStatus(s);
   const p = projectOf(s);
+  // A subagent sits under its session, so its model says more than the project they share. Any
+  // other row names its model only when that is what the search found; the reader always does.
+  const model = modelName(s.model);
+  const showModel =
+    !!model &&
+    (!!item.depth ||
+      (query !== "" && model.toLocaleLowerCase().includes(query.toLocaleLowerCase())));
   return (
     <div
       id={id}
@@ -775,12 +782,12 @@ function Line({
         </time>
       </span>
       <span className={styles.rowLine}>
-        {s.model && (
-          <span className={styles.model} title={modelName(s.model)}>
-            <Highlighted text={modelName(s.model)} query={query} />
+        {showModel && (
+          <span className={styles.model} title={model}>
+            <Highlighted text={model} query={query} />
           </span>
         )}
-        {showProject && !s.model && (
+        {showProject && !item.depth && (
           <span className={styles.rowProject}>
             <ProjectIcon project={p ?? null} />
             <span>{p === null ? "About me" : (p?.name ?? "")}</span>
@@ -789,7 +796,7 @@ function Line({
         {!!item.childCount && (
           <span className={styles.count}>{subagentLabel(item.childCount)}</span>
         )}
-        {s.model ? null : status === "summarized" ? (
+        {status === "summarized" ? (
           <span className={styles.gist}>
             <Highlighted text={s.gist ?? ""} query={query} />
           </span>

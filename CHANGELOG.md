@@ -33,15 +33,21 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 - **Claude is one agent.** Claude Code and Claude Desktop now show as Claude in Settings, session and memory lists, filters, charts, Skills and "Saved by" lines. In Connected agents, each Claude app keeps its own row under Claude, so you still connect, restart or disconnect each one separately. Claude counts as connected when either app is. Your saved memories and sessions are unchanged.
 - **Fewer stops, fuller handoffs.** When memories disagree, agents still show you both and ask, but carry on with work that does not depend on the answer. Handoffs now keep every finding, decision and open problem instead of trimming them for length.
+- **Copy prompt leads an open handoff.** Edit it, tick tasks, attach files or mark it complete directly. Once an agent picks it up, only that agent changes it.
+- **A simpler welcome.** The first step now sits on the same card as the rest of setup, and says that AI summaries send transcripts to the provider you choose.
 - **Summaries and skill checks use the model you choose.** The model returns the summary and memories, and Memento saves them itself. It no longer gets Memento's tools.
 
 ### Fixed
 
 - Library maintenance checks for edits before skipping a duplicate or counting a replacement as resolved. Grouped repairs respect conflicts on either side. Permanently deleted notes leave no maintenance undo entry. Invalid sorting settings keep AI sorting off.
+- **Selection in the light theme.** Selected and hovered rows were white on white in Sessions, Handoffs, Skills, Documents and memory lists. They now stand out.
+- **Outcomes in the session list.** Sessions with a recorded model show their project and summary or status again. Search still finds a model by name, and subagents still name theirs.
+- **The Get started card.** It had stopped appearing after setup. It is back on All projects, and opening a project ticks its last item.
 - **Sessions that were never summarized.** A session whose Codex file was archived before it closed is now closed from Memento's own copy. Only Memento's own AI runs are skipped, not every session inside the data folder. A session with no messages is no longer counted as missing a summary.
 
 ### Removed
 
+- **The Claim and Release buttons on a handoff.** Agents still claim a handoff themselves, so two never work on the same one.
 - **The local conflict-detection model.** It is no longer downloaded or run. In testing it found none of 31 known pairs. Its unconfirmed suggestions are cleared. Confirmed conflicts stay.
 
 ## 0.1.0-beta-2 (2026-12-20)

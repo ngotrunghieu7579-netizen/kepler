@@ -349,7 +349,7 @@
   --side: #f5f5f6;
   --panel: #ffffff;
   --sheet: #ffffff;
-  --raised: #ffffff;
+  --raised: #ebebee; /* selected and pressed fills: white would vanish on the white panels */
   --popover: #ffffff;
   --well: #f7f7f8;
   --lifted: #ffffff;

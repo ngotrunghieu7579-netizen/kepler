@@ -494,7 +494,9 @@
 }
 
 @media (hover: hover) {
-  .row:not([aria-pressed="true"]):hover,
+  .row:not([aria-pressed="true"]):hover {
+    background: var(--tint-1);
+  }
   .filters button:hover,
   .group button:hover,
   .topics button:hover,

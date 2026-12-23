@@ -1,6 +1,7 @@
 import type { HandoffDetail, HandoffInputs, HandoffResults } from "@kepler/backend/protocol";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import { ActionMenu } from "../../components/ActionMenu";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import controls from "../../components/controls.module.css";
 import {
@@ -25,7 +26,7 @@ import {
 import { ProjectIcon } from "../../components/ProjectIcon";
 import { SelectionGlide } from "../../components/SelectionGlide";
 import { useMemory, useProjects, useSkill } from "../../data/queries";
-import { claims, date, message, relativeTime, request, useHandoff, useHandoffs } from "./api";
+import { date, message, relativeTime, request, useHandoff, useHandoffs } from "./api";
 import { Continuation } from "./Continuation";
 import { continuationPrompt } from "./continuation-prompt";
 import { Editor } from "./Editor";
@@ -62,15 +63,13 @@ const headingIcons: Record<string, React.ReactNode> = {
   Errors: <FailedIcon />,
 };
 type Tab = (typeof tabs)[number];
-type Action = "release" | "complete" | "force" | "archive" | "delete" | "update" | "claim";
+type Action = "complete" | "force" | "archive" | "delete" | "update";
 const actions = {
-  release: "Release",
   complete: "Complete",
   force: "Force release",
   archive: "Archive",
   delete: "Delete forever",
   update: "Publish",
-  claim: "Claim",
 };
 function Text({ title, value }: { title: string; value?: string | string[] }) {
   if (!value?.length) return null;
@@ -518,7 +517,7 @@ function History({ d, select }: { d: HandoffDetail; select: (id: string | null) 
     </>
   );
 }
-function Ownership({ d, now, mine }: { d: HandoffDetail; now: number; mine: boolean }) {
+function Ownership({ d, now }: { d: HandoffDetail; now: number }) {
   const activity = d.activity_at;
   const deadline = d.takeover_available_at;
   const eligible = deadline ? Date.parse(deadline) : Number.NaN;
@@ -526,7 +525,6 @@ function Ownership({ d, now, mine }: { d: HandoffDetail; now: number; mine: bool
     <div className={s.meta}>
       <span title={d.claimed_at ? `Claimed ${date(d.claimed_at)}` : undefined}>
         Claimed by <Author name={d.claimant?.agent} />
-        {mine && " (this session)"}
       </span>
       {activity && Number.isFinite(Date.parse(activity)) ? (
         <span title={date(activity)}>
@@ -593,9 +591,9 @@ export function Reader({
     );
   if (!d) return <p>Loading handoff…</p>;
   const active = d.status === "in_progress",
-    mine = active && d.ownsClaim && claims.has(id);
-  const editable = mine || d.status === "draft";
-  const token = claims.get(id);
+    open = d.status === "open";
+  // While an agent works on it, only that agent changes it. Until then it is yours to edit.
+  const editable = open || d.status === "draft";
   function navigate(next: Tab) {
     const nav = sections.current;
     nav
@@ -615,20 +613,15 @@ export function Reader({
     setBusy(true);
     setError("");
     try {
-      const input = { id, expected_version: confirm?.version ?? d.revision, claim_token: token };
-      const result =
-        action === "update"
-          ? await request("update", {
-              ...input,
-              patch: patch ?? {},
-              publish: !patch,
-              parent_expected_version: parent?.revision,
-              claim_token: d.proposed_parent ? claims.get(d.proposed_parent) : token,
-            })
-          : await request(action, input);
-      if (action === "claim" && "claim_token" in result && typeof result.claim_token === "string")
-        claims.set(id, result.claim_token);
-      if (action !== "update" && action !== "claim") claims.delete(id);
+      const input = { id, expected_version: confirm?.version ?? d.revision };
+      if (action === "update")
+        await request("update", {
+          ...input,
+          patch: patch ?? {},
+          publish: !patch,
+          parent_expected_version: parent?.revision,
+        });
+      else await request(action, input);
       await client.invalidateQueries({ queryKey: ["handoffs"] });
       if (action === "delete" || action === "archive") select(null);
     } catch (e) {
@@ -638,7 +631,8 @@ export function Reader({
       setConfirm(undefined);
     }
   }
-  function button(action: Action, primary = false, ask = false) {
+  const ask = (action: Action) => setConfirm({ action, version: d?.revision ?? 0 });
+  function button(action: Action, primary = false, confirmFirst = false) {
     return (
       <button
         key={action}
@@ -647,15 +641,9 @@ export function Reader({
         }
         type="button"
         disabled={busy}
-        onClick={() => (ask ? setConfirm({ action, version: d?.revision ?? 0 }) : void act(action))}
+        onClick={() => (confirmFirst ? ask(action) : void act(action))}
       >
-        {action === "archive" ? (
-          <ArchiveIcon />
-        ) : action === "claim" ? (
-          <HandoffIcon />
-        ) : action === "complete" ? (
-          <SummarizedIcon />
-        ) : null}
+        {action === "archive" ? <ArchiveIcon /> : action === "complete" ? <SummarizedIcon /> : null}
         {actions[action]}
       </button>
     );
@@ -664,32 +652,33 @@ export function Reader({
     <>
       <header className={s.readerHead}>
         <div className={s.topRow}>
-          <Status value={d.status} label={d.status === "open" ? "Available to claim" : undefined} />
+          <Status value={d.status} label={open ? "Waiting for an agent" : undefined} />
           {d.pulls?.[0] && <PullLink pull={d.pulls[0]} variant="header" />}
           <div className={s.actions}>
-            {d.status === "open" && button("claim", true)}
             {d.status === "draft" && button("update", true)}
-            {d.status === "open" && <Continuation d={d} />}
+            {open && <Continuation d={d} primary />}
             {editable && (
               <button className={controls.secondary} type="button" onClick={() => edit(d, false)}>
                 <EditIcon />
                 Edit
               </button>
             )}
-            {mine && (
-              <>
-                {button("complete", true, true)}
-                {button("release")}
-                <button className={controls.secondary} type="button" onClick={() => edit(d, true)}>
-                  Create successor
-                </button>
-              </>
-            )}
-            {active && !mine && button("force", false, true)}
-            {!active &&
+            {open && button("complete", false, true)}
+            {active && button("force", false, true)}
+            {open ? (
+              <ActionMenu
+                name="Handoff actions"
+                entries={[
+                  { label: "Create successor", icon: <Next />, run: () => edit(d, true) },
+                  { label: "Archive", icon: <ArchiveIcon />, run: () => ask("archive") },
+                ]}
+              />
+            ) : (
+              !active &&
               (d.status === "archived"
                 ? button("delete", false, true)
-                : button("archive", false, true))}
+                : button("archive", false, true))
+            )}
           </div>
         </div>
         <h2>{d.title}</h2>
@@ -778,7 +767,7 @@ export function Reader({
                     : d.status === "open"
                       ? "Copy the prompt into the session that will continue this work."
                       : active
-                        ? "Work has been claimed."
+                        ? "An agent is working on this."
                         : d.summary)}
               </p>
             </section>
@@ -811,7 +800,7 @@ export function Reader({
           {active && (
             <>
               <h3>Who has it</h3>
-              <Ownership d={d} now={now} mine={mine} />
+              <Ownership d={d} now={now} />
             </>
           )}
           <h3>Progress</h3>
@@ -857,7 +846,7 @@ export function Reader({
               : confirm.action === "complete"
                 ? d.total > d.done
                   ? "Unfinished tasks will stay unchecked."
-                  : "This records completion and releases the claim."
+                  : "This marks the work as done."
                 : "You can still find this handoff using the Archived filter."}
         </ConfirmDialog>
       )}
