@@ -282,17 +282,6 @@ describe("planClaudeCode", () => {
             ],
           },
         ],
-        PostToolUse: ["Bash", "PowerShell"].map((tool) => ({
-          matcher: tool,
-          hooks: [
-            {
-              type: "command",
-              command: `"C:\\node\\node.exe" "${keplerJs}" hook progress --data-dir "C:\\Users\\me\\Kepler"`,
-              timeout: 10,
-              if: `${tool}(git commit *)`,
-            },
-          ],
-        })),
       },
     });
   });
@@ -381,8 +370,6 @@ describe("kepler connect claude-code", () => {
       "session-start",
       "session-end",
       "stop",
-      "progress",
-      "progress",
     ]);
     expect(commands[0]).toContain('kepler.js" hook session-start');
     expect(plugin?.content?.hooks.SessionEnd?.[0]?.hooks[0]?.timeout).toBe(10);
@@ -1229,19 +1216,18 @@ describe("connect from the app: plan, then apply", () => {
     const { token } = await r.plan("claude-code", "connect");
     await applyConnection(token);
     const ours = pluginHookCommands(installed(r.claudeHome)?.content);
-    expect(ours).toHaveLength(5);
+    expect(ours).toHaveLength(3);
     const q = process.platform === "win32" ? `"${r.dataDir}"` : `'${r.dataDir}'`;
     for (const c of ours) expect(c).toContain(` --data-dir ${q}`);
   });
 
-  it("a plugin from before the handoff hooks is out of date, and still reads", async () => {
+  it("a plugin from before the end-of-turn hook is out of date, and still reads", async () => {
     const r = appRig();
     const { token } = await r.plan("claude-code", "connect");
     await applyConnection(token);
     const file = join(installed(r.claudeHome)?.installPath as string, "hooks", "hooks.json");
     const saved = JSON.parse(readFileSync(file, "utf8"));
     delete saved.hooks.Stop;
-    delete saved.hooks.PostToolUse;
     writeFileSync(file, JSON.stringify(saved));
     expect(claudeCodeState(r.dataDir, r.env)).toBe("out_of_date");
     expect(pluginHookCommands(installed(r.claudeHome)?.content)).toHaveLength(2);
@@ -1513,7 +1499,7 @@ describe("the installed app (Kepler.exe acting as Node)", () => {
     const plugin = changes.find((c) => c.kind === "plugin");
     if (plugin?.kind !== "plugin") throw new Error("no plugin change");
     const commands = pluginHookCommands(plugin.after);
-    expect(commands).toHaveLength(5);
+    expect(commands).toHaveLength(3);
     for (const command of commands) {
       expect(command).toMatch(
         new RegExp(`^ELECTRON_RUN_AS_NODE=1 "${APP_EXE.replaceAll("\\", "\\\\")}" "`),

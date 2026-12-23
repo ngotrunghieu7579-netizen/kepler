@@ -15,16 +15,13 @@ export interface HookCommand {
   type: "command";
   command: string;
   timeout?: number;
-  /** One permission rule: the hook runs only for tool calls that match it. */
-  if?: string;
 }
 
 interface HookGroup {
-  matcher?: string;
   hooks: HookCommand[];
 }
 
-export type HookEvent = "SessionStart" | "SessionEnd" | "Stop" | "PostToolUse";
+export type HookEvent = "SessionStart" | "SessionEnd" | "Stop";
 
 /** What the plugin does: its MCP server and its hooks, as its `.mcp.json` and `hooks/hooks.json` say. */
 export interface PluginContent {

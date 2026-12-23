@@ -64,7 +64,7 @@ memento/
 │     ├─ summarize/             summarize_session handler, prompt, comparison, headless claude runner
 │     ├─ connect/               kepler connect / disconnect, the frozen copy
 │     ├─ transcripts/           defensive Claude Code JSONL reader and condenser
-│     ├─ hook/                  session-start, session-end, stop and progress (fast path)
+│     ├─ hook/                  session-start, session-end and stop (fast path)
 │     ├─ briefing/              briefing builder (hook fast path)
 │     ├─ mcp/                   MCP server: registers tools from ops/
 │     ├─ host/                  entry for the app's back-end process (RPC over MessagePort)
@@ -78,7 +78,7 @@ memento/
 └─ package.json  pnpm-workspace.yaml  tsconfig.base.json  biome.json
 ```
 
-One command, `kepler`, covers every entry point: `kepler mcp`, `kepler hook session-start`, `kepler hook session-end`, `kepler hook stop`, `kepler hook progress`, `kepler worker --drain`, `kepler model`, `kepler connect`, `kepler disconnect`, `kepler import`, `kepler doctor`. One path to put in every Claude config.
+One command, `kepler`, covers every entry point: `kepler mcp`, `kepler hook session-start`, `kepler hook session-end`, `kepler hook stop`, `kepler worker --drain`, `kepler model`, `kepler connect`, `kepler disconnect`, `kepler import`, `kepler doctor`. One path to put in every Claude config.
 
 ### 2.1 One operations layer (the parity rule)
 

@@ -150,11 +150,6 @@ export function pluginContentFor(input: ClaudeCodePlanInput): PluginContent {
       SessionStart: [{ hooks: [keplerHook(input, "session-start")] }],
       SessionEnd: [{ hooks: [keplerHook(input, "session-end", 10)] }],
       Stop: [{ hooks: [keplerHook(input, "stop", 10)] }],
-      // Only after a commit: a hook on every command would start a process each time.
-      PostToolUse: ["Bash", "PowerShell"].map((tool) => ({
-        matcher: tool,
-        hooks: [{ ...keplerHook(input, "progress", 10), if: `${tool}(git commit *)` }],
-      })),
     },
   };
 }

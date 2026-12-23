@@ -30,7 +30,7 @@ those headings into coloured tags. A tag with no section here makes no release.
 - **AI sorting.** With the same switch, memories that local sorting left unsorted are filed into your existing sections when the model is sure. **Undo** takes a sort back.
 - **Summarize all.** **Settings → Summaries** shows how many finished sessions have a summary and can queue the rest, whatever their age.
 
-- **Handoffs that stay up to date.** When Claude Code finishes a turn after real work, such as a commit, a pull request step or several edits, Memento asks it to bring the session's handoff up to date before it stops. A session that touched no handoff is asked once whether its work belongs to one of the project's open ones. In a long turn, a commit brings a reminder to save progress on a claimed handoff, at most every 15 minutes. Chats and small edits bring none, and neither do plan mode or `claude -p`. Update Claude Code's connection in **Settings → Connected agents** if the app has not done it by itself, then start a new session.
+- **Handoffs that stay up to date.** When Claude Code finishes a turn that changed files or made a commit, Memento asks it to bring the handoff for that work up to date before it stops. Turns that change nothing end as before. If Claude Code shows as out of date in **Settings → Connected agents**, reconnect it, then start a new session.
 
 ### Changed
 
