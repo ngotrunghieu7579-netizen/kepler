@@ -110,6 +110,7 @@ function pruneBackups(dataDir: string, keep: number): void {
 }
 
 export interface BackupOptions {
+  verify?: boolean;
   now?: Date;
   /** Delete the backups beyond `config.backups.keep`. Default true. */
   prune?: boolean;
@@ -136,6 +137,8 @@ export async function backupNow(
     const copy = new Database(partial);
     try {
       copy.pragma("journal_mode = delete");
+      if (options.verify && copy.pragma("quick_check", { simple: true }) !== "ok")
+        throw new KeplerError("invalid", "Backup verification failed. No cleanup was started.");
       // A restored snapshot must never revive possession of an old claim.
       if (copy.prepare("select 1 from sqlite_master where name='handoff'").get())
         copy.exec("update handoff set claim_digest=hex(randomblob(32)) where status='in_progress'");

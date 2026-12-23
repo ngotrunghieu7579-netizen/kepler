@@ -56,7 +56,9 @@ export const keys = {
   backupSettings: () => ["backupSettings"] as const,
   topicSettings: () => ["topicSettings"] as const,
   outbound: (limit: number) => ["outbound", limit] as const,
-  summaryModel: () => ["summaryModel"] as const,
+  aiSettings: () => ["ai"] as const,
+  lastSort: () => ["lastSort"] as const,
+  summaryCoverage: () => ["summaryCoverage"] as const,
   claudeStatus: () => ["claudeStatus"] as const,
   modelStatus: () => ["modelStatus"] as const,
   modelDownloadProgress: () => ["modelDownloadProgress"] as const,
@@ -109,7 +111,15 @@ const AFFECTED: Record<string, { byId: string[]; always: string[] }> = {
   // A memory's panel names its session and project, so their changes refresh the memories too.
   session: {
     byId: ["session"],
-    always: ["sessions", "counts", "search", "importStatus", "memory", "memoryTrace"],
+    always: [
+      "sessions",
+      "counts",
+      "search",
+      "importStatus",
+      "summaryCoverage",
+      "memory",
+      "memoryTrace",
+    ],
   },
   project: {
     byId: ["project"],
@@ -412,6 +422,7 @@ async function fetchJobStatus(client: QueryClient): Promise<JobStatus> {
     // A summary run or a sweep also wrote to the network log and the import counts.
     void client.invalidateQueries({ queryKey: ["outbound"] });
     void client.invalidateQueries({ queryKey: ["importStatus"] });
+    void client.invalidateQueries({ queryKey: ["summaryCoverage"] });
   }
   return status;
 }
@@ -593,11 +604,34 @@ export function useOutboundLog(limit: number) {
   });
 }
 
-/** The model that writes summaries, and the ones Settings offers. */
-export function useSummaryModel() {
+/**
+ * The one AI provider and model, its key state, AI upkeep and whether it can be used now. The
+ * worker changes the waiting counts and the not-ready mark, so it is polled while shown.
+ */
+export function useAiSettings() {
   return useQuery({
-    queryKey: keys.summaryModel(),
-    queryFn: () => rpc.call("getSummaryModel", {}),
+    queryKey: keys.aiSettings(),
+    queryFn: () => rpc.call("aiSettings", {}),
+    refetchInterval: JOB_STATUS_POLL_MS,
+    ...SETTINGS_FRESH,
+  });
+}
+
+/** The newest batch the AI filed that can still be undone. */
+export function useLastSort() {
+  return useQuery({
+    queryKey: keys.lastSort(),
+    queryFn: () => rpc.call("lastSort", {}),
+    refetchInterval: JOB_STATUS_POLL_MS,
+    ...SETTINGS_FRESH,
+  });
+}
+
+/** How many finished sessions have a summary, and why the others don't. */
+export function useSummaryCoverage() {
+  return useQuery({
+    queryKey: keys.summaryCoverage(),
+    queryFn: () => rpc.call("summaryCoverage", {}),
     ...SETTINGS_FRESH,
   });
 }
@@ -650,7 +684,7 @@ type SettingsQuery =
   | "backupSettings"
   | "topicSettings"
   | "outbound"
-  | "summaryModel"
+  | "summaryCoverage"
   | "claudeStatus"
   | "modelStatus"
   | "modelDownloadProgress";

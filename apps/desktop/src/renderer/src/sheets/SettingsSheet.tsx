@@ -18,10 +18,10 @@ import styles from "./SettingsSheet.module.css";
 import { SheetFrame } from "./SheetFrame";
 import { AboutSection } from "./settings/AboutSection";
 import { AgentsSection } from "./settings/AgentsSection";
+import { AiSection } from "./settings/AiSection";
 import { AppearanceSection } from "./settings/AppearanceSection";
 import { BackgroundWorkSection } from "./settings/BackgroundWorkSection";
 import { BackupSection } from "./settings/BackupSection";
-import { ConflictSection } from "./settings/ConflictSection";
 import { DataFolderSection } from "./settings/DataFolderSection";
 import { DesktopInstructionsSection } from "./settings/DesktopInstructionsSection";
 
@@ -37,9 +37,9 @@ const GROUPS = [...new Set(SETTINGS.map((s) => s.group))];
 
 /** Each section's page. */
 const PAGES: Record<string, () => ReactNode> = {
+  ai: () => <AiSection />,
   summaries: () => <SummariesSection />,
   "background-work": () => <BackgroundWorkSection />,
-  conflicts: () => <ConflictSection />,
   agents: () => <AgentsSection />,
   "handoff-access": () => <Permissions />,
   "desktop-instructions": () => <DesktopInstructionsSection />,
@@ -89,9 +89,9 @@ function focusHeading(id: string) {
 const keywords: Record<string, string> = {
   agents: "Claude, Codex, Gemini, Antigravity, Cursor, Copilot, Zed, connections and topic names",
   "handoff-access": "MCP access, GitHub and claim recovery",
-  summaries: "Claude model Haiku Sonnet location",
+  ai: "Provider model API key Claude Code Anthropic OpenAI Google Haiku Sonnet Luna Gemini test daily limit conflicts sorting",
+  summaries: "Summarize all sessions coverage Claude Code location",
   "background-work": "Job queue and failed summaries",
-  conflicts: "Check for conflicting memories",
   "desktop-instructions": "Copy preferences for Claude Desktop",
   "ignored-folders": "Review excluded project folders",
   import: "Scan and summarize previous sessions",

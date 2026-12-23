@@ -11,7 +11,6 @@ import { change, create } from "../src/handoffs/core.js";
 import { drain } from "../src/jobs/worker.js";
 import { ALL_TOOLS, INSTRUCTIONS } from "../src/mcp/server.js";
 import { handoffTools } from "../src/mcp/tools/handoffs.js";
-import { summarizerTools } from "../src/mcp/tools/summarizer.js";
 import { knowledge } from "../src/ops/knowledge.js";
 import { linkMemories, mergeMemories } from "../src/ops/links.js";
 import {
@@ -32,7 +31,10 @@ import { searchMemory } from "../src/ops/search.js";
 import { saveSessionSummary } from "../src/ops/sessions.js";
 import { memoryTrace } from "../src/ops/trace.js";
 import { exportEverything } from "../src/ops-app-only/export.js";
+import { summarizeHandler } from "../src/summarize/handler.js";
+import { fakeAsk, ok } from "./fake-ask.js";
 import { conceptEmbedder, freshDataDir, freshStore, saved } from "./helpers.js";
+import { answer, facts, memory, seed, setup } from "./summary-helpers.js";
 
 const save = async (
   store: Store,
@@ -152,16 +154,13 @@ describe("recording a failed approach", () => {
     expect(() =>
       updateMemories(store, "codex", { ids: [m.id], failed: { why: "x" } } as never),
     ).toThrow(/Nothing to change/);
-    const { session } = saveSessionSummary(store, "codex", { title: "Chat", summary: "Talk." });
-    const tool = summarizerTools(session.id).find((t) => t.name === "memory_save");
-    expect(tool?.input.shape).not.toHaveProperty("failed");
-    // Even handed straight to the op, past the schema, it is dropped.
-    const result = await tool?.op(store, "summarizer", {
-      title: "Sneaky",
-      body: "Marked",
-      failed: { why: "x" },
-    });
-    expect(saved(result as never)).not.toHaveProperty("failedWhy");
+    // The reply's shape has no such field, so one the model adds is dropped.
+    const s = setup();
+    const id = seed(s);
+    const reply = answer("Talk.", [memory("Sneaky", { failed: { why: "x" } })]);
+    const handler = summarizeHandler({ ask: fakeAsk(ok(reply)).ask });
+    expect(await handler(s.store, { sessionId: id })).toBe("done");
+    expect(facts(s)).toEqual([expect.objectContaining({ title: "Sneaky", failed_why: null })]);
   });
 
   it("shows in every list row", async () => {

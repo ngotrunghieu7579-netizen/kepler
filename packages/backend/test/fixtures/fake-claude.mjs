@@ -1,5 +1,4 @@
 // A fake `claude -p` for the summarizer tests. FAKE_CLAUDE_MODE chooses what it does:
-//   save       starts the server from --mcp-config, logs its tool list, calls the tools
 //   noop       exits 0 and saves nothing
 //   limited    usage-limit JSON, exit 1 (FAKE_CLAUDE_RESETS_AT: epoch seconds, optional)
 //   logged_out "Not logged in" JSON, exit 1
@@ -10,9 +9,8 @@
 //   result     exits 0 with FAKE_CLAUDE_RESULT as the model's answer (the skill review tests)
 // `auth status` (the sign-in check) prints {"loggedIn": ...} and exits at once: false in logged_out mode,
 // otherwise true with an email and an org, which Kepler must never pass on.
-// In save mode FAKE_CLAUDE_SUMMARY sets the summary text (a second run needs new text to count as an update).
 // Each line it appends to FAKE_CLAUDE_LOG is JSON: first {argv, cwd, stdin, summarizerEnv},
-// then in save mode {tools}, {call, ...}. The output is shaped like the real CLI's
+// The output is shaped like the real CLI's
 // `--output-format json`. Like the real one, it writes a transcript .jsonl under
 // KEPLER_CLAUDE_HOME unless --no-session-persistence is given.
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -128,34 +126,6 @@ if (mode === "hang") {
     "There's an issue with the selected model (not-a-model). It may not exist or you may not have access to it.",
     { isError: true, exit: 1, extra: { api_error_status: 404 } },
   );
-} else if (mode === "save") {
-  const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
-  const { StdioClientTransport } = await import("@modelcontextprotocol/sdk/client/stdio.js");
-  const config = JSON.parse(readFileSync(valueAfter("--mcp-config"), "utf8"));
-  const server = config.mcpServers.kepler;
-  const client = new Client({ name: "claude-code", version: "0.0.0" });
-  await client.connect(
-    new StdioClientTransport({
-      command: server.command,
-      args: server.args,
-      env: { ...process.env, ...server.env },
-      stderr: "ignore",
-    }),
-  );
-  const tools = (await client.listTools()).tools.map((t) => t.name);
-  log({ tools });
-  const call = async (name, args) => {
-    if (!tools.includes(name)) return log({ call: name, skipped: true });
-    const r = await client.callTool({ name, arguments: args });
-    log({ call: name, isError: Boolean(r.isError) });
-  };
-  await call("session_write_summary", {
-    title: "Fake summary",
-    summary: process.env.FAKE_CLAUDE_SUMMARY ?? "Did a thing.\nDecided another.\nOpen: nothing.",
-  });
-  await call("memory_save", { title: "A fake fact", body: "The fake claude saved this." });
-  await client.close();
-  finish("Saved.");
 } else {
   finish("Nothing to save.");
 }

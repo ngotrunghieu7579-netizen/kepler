@@ -4,7 +4,7 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// First-run setup in four steps: the welcome over the live space (three beats), Connect your AI
+// First-run setup in four steps: the welcome, Connect your AI
 // apps (the agents list and the Claude Code summaries line), Make it smarter (two switches that
 // start background work and never block Next), and You're all set, built from the real status.
 // Skip setup on every step, Back on every step after the first, Esc does nothing; the end is the
@@ -93,7 +93,6 @@ function serve() {
     jobStatus: () => status,
     claudeStatus: () => claude,
     importStatus: () => imported,
-    getSummaryModel: () => ({ model: "haiku", choices: ["haiku", "sonnet"] }),
     desktopInstructions: () => "I keep my memory in Memento.",
     connectionStatus: () => {
       const client = (present: boolean, state: JobStatus["claudeCode"]) => ({
@@ -207,7 +206,7 @@ const CONNECT = "Connect your AI apps";
 const SMARTER = "Make it smarter";
 const DONE = "You're all set";
 
-/** Waits for this step's heading (the welcome and the card are different dialogs). */
+/** Waits for this step's heading. */
 const at = (name: string) => screen.findByRole("heading", { name, level: 1 }, { timeout: 2000 });
 
 /** From the welcome, Get started; from a card step, Next. */
@@ -257,7 +256,13 @@ describe("the welcome", () => {
     const step = await setup();
     const h1 = await at(WELCOME);
     await waitFor(() => expect(document.activeElement).toBe(h1));
-    expect(step.getByText("Everything stays on this PC.")).toBeTruthy();
+    // Transcripts do leave the computer for summaries, so the welcome says so.
+    expect(
+      step.getByText(
+        "Your library is stored on this PC. AI summaries send session transcripts to the provider you choose.",
+      ),
+    ).toBeTruthy();
+    expect(step.queryByRole("button", { name: "Back" })).toBeNull();
     // The welcome has no count; the card's steps do.
     expect(step.queryByText(/^Step \d of 4$/)).toBeNull();
     // Exactly one h1 on the whole screen: the window under it is inert and hidden.
@@ -279,37 +284,18 @@ describe("the welcome", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("lists three beats as buttons; the active one is the current step, and a click moves it", async () => {
-    const user = userEvent.setup();
+  it("lists the three places work lives", async () => {
     renderApp();
-    const step = await setup();
-    const list = step.getByRole("list", { name: "How projects work" });
-    const beats = within(list).getAllByRole("button");
-    expect(beats.map((b) => b.textContent)).toEqual([
+    const list = (await setup()).getByRole("list", { name: "How projects work" });
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([
       "You & GeneralKeep personal preferences and work outside projects here.",
       "All projectsOpen a project to see its sessions, knowledge, code and documents.",
       "Continue where you left offA handoff tells the next agent what changed and what to do next.",
     ]);
-    expect(beats[0]?.getAttribute("aria-current")).toBe("step");
-    await user.click(beats[2] as HTMLElement);
-    expect(beats[2]?.getAttribute("aria-current")).toBe("step");
-    expect(beats[0]?.hasAttribute("aria-current")).toBe(false);
-  });
-
-  it("plays the beats once: they stop at the last step, and a beat picked after that has no timer", async () => {
-    const user = userEvent.setup();
-    renderApp();
-    const step = await setup();
-    const list = step.getByRole("list", { name: "How projects work" });
-    const beats = within(list).getAllByRole("button");
-    const timer = (b: HTMLElement | undefined) =>
-      b?.querySelector('span[aria-hidden="true"] > span');
-    expect(timer(beats[0])).not.toBeNull();
-    await user.click(beats[2] as HTMLElement);
-    expect(timer(beats[2])).toBeNull();
-    await user.click(beats[0] as HTMLElement);
-    expect(beats[0]?.getAttribute("aria-current")).toBe("step");
-    expect(timer(beats[0])).toBeNull();
   });
 
   it("Get started goes to the Connect card, with its heading focused", async () => {

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it } from "vitest";
-import { configureDetector } from "../src/contradictions/settings.js";
+import { setUpkeep } from "../src/ai/upkeep.js";
 import { migrate, SCHEMA_VERSION } from "../src/db/migrate.js";
 import { create } from "../src/handoffs/core.js";
 import { createMcpServer } from "../src/mcp/server.js";
@@ -251,8 +251,8 @@ describe("knowledge projection", () => {
     // Simulate the installed schema containing both claims before this rule existed.
     store.db.exec("delete from conflict_review; pragma user_version=23");
     migrate(store.db);
-    configureDetector(store, "small");
-    configureDetector(store, "off");
+    setUpkeep(store, true);
+    setUpkeep(store, false);
     const result = read();
     expect(result.review.total).toBe(2);
     expect(result.current).toBe(1);
@@ -263,6 +263,10 @@ describe("knowledge projection", () => {
     if (!review) throw Error("Missing checkout review");
     expect(reviewPage(store, { id: review, offset: 0 })?.row.model).toBe("checkout");
     expect(knowledge(store, "codex", { project }).disputes.items[0]?.reviewId).toBe(review);
+    // A pair under review is decided there, not linked by hand.
+    expect(() => linkMemories(store, "codex", { from: a, to: b, kind: "conflicts_with" })).toThrow(
+      /review/,
+    );
     expect(() => updateMemory(store, "codex", { id: a, body: "Never mind." })).toThrow(/conflict/);
     const choice = {
       id: review,

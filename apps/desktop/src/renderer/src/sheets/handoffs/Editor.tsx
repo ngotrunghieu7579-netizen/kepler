@@ -13,7 +13,7 @@ import {
   PlusIcon,
 } from "../../components/icons";
 import { useMemories, useProjects, useSkills } from "../../data/queries";
-import { claims, message, request } from "./api";
+import { message, request } from "./api";
 import s from "./Handoffs.module.css";
 import { Branch, Next, Target } from "./Marks";
 
@@ -235,22 +235,14 @@ export function Editor({ project, original: d, successor, saved, cancel }: Props
           ? await request("update", {
               id: d.id,
               expected_version: d.revision,
-              claim_token: claims.get(d.id),
               patch: { ...work, continuation_prompt: work.continuation_prompt ?? null },
             })
           : await request("create", {
               ...work,
               ...(scope === "general" ? { general: true } : { project: scope }),
               status: draft ? "draft" : "open",
-              ...(d && successor
-                ? {
-                    parent_id: d.id,
-                    parent_expected_version: d.revision,
-                    claim_token: claims.get(d.id),
-                  }
-                : {}),
+              ...(d && successor ? { parent_id: d.id, parent_expected_version: d.revision } : {}),
             });
-      if (successor && d) claims.delete(d.id);
       await client.invalidateQueries({ queryKey: ["handoffs"] });
       saved(result.id, scope);
     } catch (e) {

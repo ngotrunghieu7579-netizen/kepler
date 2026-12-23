@@ -48,7 +48,9 @@ An agent can spend a session on an approach an earlier session already ruled out
 
 ## Risks
 
-- The unfinished `feat/ai-connection` work also adds migration 26. Whichever merges second must be renumbered to 27, with both steps safe to re-run. Never share a data folder between the two builds: a folder already at 26 would silently skip the other step.
+- The migration is 30: AI upkeep and library maintenance took 26 to 29 while this was built.
+- Automatic library maintenance never replaces a failed approach or the memory paired with one. Replacements the user picks by hand are not restricted.
+- A decision recorded because an approach failed is not compared with it for conflicts.
 - After a build with the new migration opens a data folder, older apps refuse to write to it. All testing uses isolated data, never the real Memento folder.
 
 ## Checks
@@ -57,7 +59,7 @@ An agent can spend a session on an approach an earlier session already ruled out
 - A search for the error text in `why` finds it.
 - The hit shows why it failed and the related decision.
 - Archiving it removes it from search, briefing, handoff pickup and knowledge sources; restore brings it back and history stays.
-- Upgrading a version 25 database keeps its data, and search works.
+- Upgrading a version 29 database keeps its data, and search works.
 - The summarizer cannot set the marker.
 - `handoff_get` shows a matching failure, never one from another project, and works when search fails.
 - `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and a changelog entry.

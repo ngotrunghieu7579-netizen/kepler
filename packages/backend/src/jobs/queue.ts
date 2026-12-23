@@ -3,6 +3,7 @@ import type { Db } from "../db/connection.js";
 
 export type JobKind =
   | "embed_memory"
+  | "embed_passages"
   | "embed_doc"
   | "capture_session"
   | "summarize_session"
@@ -10,13 +11,15 @@ export type JobKind =
   | "check_conflicts"
   | "review_skill"
   | "record_reference"
-  | "scan_session";
+  | "scan_session"
+  | "sort_memories";
 
 /** Claim order: higher first. A backlog summary is queued with an explicit 5. */
 export const DEFAULT_PRIORITY: Record<JobKind, number> = {
   capture_session: 30,
   summarize_session: 20,
   embed_memory: 10,
+  embed_passages: 8,
   embed_doc: 10,
   embed_skill: 10,
   check_conflicts: 4,
@@ -24,6 +27,7 @@ export const DEFAULT_PRIORITY: Record<JobKind, number> = {
   record_reference: 6,
   // The one-time read of older sessions' stored transcripts for their skills (0017).
   scan_session: 2,
+  sort_memories: 3,
 };
 
 export interface EnqueueOptions {

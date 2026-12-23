@@ -2,7 +2,9 @@
 // They apply the same visibility rules as keyword search, so a vector hit never shows what a
 // keyword hit would hide. Plain reads, no zod, no ops.
 import type { Db } from "../db/connection.js";
+import { revision } from "../db/reviews.js";
 import { notSuperseded } from "../db/supersedes.js";
+import { GENERATION } from "../embed/passages.js";
 import type { MemoryKind } from "../types.js";
 import {
   CANDIDATES,
@@ -82,6 +84,18 @@ export function vectorMemories(
       ? ""
       : " and rowid in (select rowid from memory where failed_why is not null and project_id is ?)";
   if (f.failedIn !== undefined) args.push(f.failedIn);
+  filterMemories(f, where, args);
+  const rows = db
+    .prepare(`${memorySelect(among)} where ${where.join(" and ")} order by v.distance limit ${k}`)
+    .all(...args) as MemoryVecRow[];
+  return rows.map(toCandidate);
+}
+
+function filterMemories(
+  f: SearchFilter,
+  where: string[],
+  args: (string | number | Buffer | null)[],
+) {
   if (!f.includeArchived) {
     where.push("m.archived = 0", "coalesce(p.archived, 0) = 0", "coalesce(s.archived, 0) = 0");
   }
@@ -91,10 +105,34 @@ export function vectorMemories(
     where.push(`m.kind in (${f.kinds.map(() => "?").join(", ")})`);
     args.push(...f.kinds);
   }
+}
+
+/** SQLite's single min() returns the offsets from the same row as the winning distance. */
+export function passageMemories(db: Db, query: Float32Array, f: SearchFilter): MemoryCandidate[] {
+  const where = ["f.generation=?", `f.revision=${revision("m")}`];
+  const args: (string | number | Buffer)[] = [vec(query), GENERATION];
+  filterMemories(f, where, args);
   const rows = db
-    .prepare(`${memorySelect(among)} where ${where.join(" and ")} order by v.distance limit ${k}`)
-    .all(...args) as MemoryVecRow[];
-  return rows.map(toCandidate);
+    .prepare(`select m.id,m.title,m.body,m.kind,m.project_id,p.name project_name,
+  s.id session_id,m.pinned,m.updated_at,f.start_offset,f.end_offset,
+  min(vec_distance_cosine(f.embedding,?)) distance
+  from memory_passage f join memory m on m.id=f.memory_id
+  left join project p on p.id=m.project_id left join session s on s.summary_memory_id=m.id
+  where ${where.join(" and ")} group by f.memory_id
+  having distance<=? order by distance,m.id limit ?`)
+    .all(...args, 1 - MIN_SIMILARITY, CANDIDATES) as (MemoryVecRow & {
+    start_offset: number;
+    end_offset: number;
+  })[];
+  return rows.map((row) => {
+    const hit = toCandidate(row);
+    const start = Math.max(0, row.start_offset - 60);
+    const end = Math.min(row.body.length, row.end_offset + 60);
+    if (end - start <= SNIPPET_CHARS * 2)
+      hit.snippet =
+        (start ? "…" : "") + row.body.slice(start, end) + (end < row.body.length ? "…" : "");
+    return hit;
+  });
 }
 
 /**

@@ -6,7 +6,15 @@
 //
 // Run `pnpm --filter @kepler/backend build` first (the root `pnpm build` and `pnpm dist` do).
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -56,6 +64,7 @@ writeFileSync(
   `${JSON.stringify({ name: "kepler-backend", private: true, type: "module" }, null, 2)}\n`,
 );
 rmSync(deployDir, { recursive: true, force: true });
+writeFileSync(join(out, "THIRD-PARTY-LICENSES.txt"), bundledLicences());
 
 // This machine's platform and architecture only (win32-x64, darwin-arm64): drop the other
 // platforms' native binaries (about 250 MB). sqlite-vec and keyring install only this machine's
@@ -117,6 +126,28 @@ function pruneNodeModules(root) {
   };
   visit(root);
   return { removed, left };
+}
+
+/**
+ * The licences of the packages tsup bundled into the .js files (the AI SDKs and what they use): those
+ * have no folder in node_modules to carry their own.
+ */
+function bundledLicences() {
+  const { inputs } = JSON.parse(readFileSync(join(dist, "metafile-esm.json"), "utf8"));
+  const folders = new Map();
+  for (const input of Object.keys(inputs)) {
+    const match = /^.*node_modules\/(?:@[^/]+\/)?[^/]+/.exec(input);
+    if (match) folders.set(match[0], resolve(repo, "packages", "backend", match[0]));
+  }
+  const texts = [...folders.values()].map((folder) => {
+    const pkg = JSON.parse(readFileSync(join(folder, "package.json"), "utf8"));
+    const files = readdirSync(folder, { withFileTypes: true })
+      .filter((f) => f.isFile() && /^(licen[cs]e|copying|notice)/i.test(f.name))
+      .map((f) => readFileSync(join(folder, f.name), "utf8").trim());
+    const licence = typeof pkg.license === "string" ? pkg.license : "see below";
+    return [`${pkg.name} ${pkg.version} (${licence})`, ...files].join("\n\n");
+  });
+  return `${texts.sort().join(`\n\n${"-".repeat(80)}\n\n`)}\n`;
 }
 
 /** Source maps, TypeScript typings and sources, and readmes and changelogs; never a licence. */

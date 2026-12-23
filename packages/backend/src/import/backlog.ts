@@ -29,6 +29,7 @@ export function backlogCandidates(store: Store, now: Date, since: string): strin
          and last_activity_at is not null
          and archived = 0 and transcript_bytes > summarized_bytes
          and not exists (select 1 from session_parent where id = session.id)
+         and not exists (select 1 from session_model where id = session.id and delegated = 1)
          and not exists (
            select 1 from job j
            where j.kind = 'summarize_session' and j.status in ('queued', 'running')

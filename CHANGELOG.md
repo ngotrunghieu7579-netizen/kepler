@@ -10,18 +10,46 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### New
 
+- **Experimental passage search.** Agent search and maintenance can find individual statements inside long memories. Both use a shared local index and keep the original notes intact. Each feature is off by default during evaluation.
+
+- **Second check for memory conflicts.** When AI maintenance flags conflicts or replacements, a separate call checks whether the facts can coexist. If the checks pick opposite winners, Memento keeps both notes without asking you to review them until one changes. Verification counts toward the daily call limit.
+
+- **Evidence for memory reviews.** AI checks now compare complete notes, including the ends of long memories. Memento validates citations for both sides, shows the changed passage in reviews and keeps unsupported answers out of the comparison history. A resumed session can save a changed fact under its original heading.
+
+- **Library maintenance.** Choose Local, AI-assisted or Autonomous in Settings → AI. Preview existing reviews locally, back up and track repairs, or undo a verified duplicate or version change. Automatic sorting has a separate switch. Pre-save comparisons now count toward the daily limit.
+
 - **Project knowledge.** Start blank, edit a developer blueprint or review a proposal from your own agent. Organize nested sections and follow a local summary back to the exact memory versions that support it. Review emerging subjects, disputed claims and the impact of changed evidence. Connected agents can read the same view with `knowledge_get`.
 - **Safer workspace updates.** Checkout comparisons preserve spaces in folder names. When another client changes the project, refresh the organization dialog in place and review your selections before saving.
 - **Subject summaries and evidence review.** Focus a digest on a phrase across filed and unfiled memories, compare conflicting checkout instructions, and confirm suggested links. Review every proposed filing and see which items overlap. Changes to evidence appear before possible text matches, with a warning when a scan is incomplete.
 - **A page for each section.** Knowledge opens as one page to read, without tabs. Numbers after each sentence preview the memory it came from. A dated timeline shows how the section got here. Under Possibly out of date, compare an item with what changed, then choose Still true to clear it. Review, Connections, History and All memories are in the More menu.
 - **Every memory in its workspace.** Open Knowledge, then More → All memories in a project or You & General to search, edit, bulk-organize and restore individual memories. This replaces the global Memories page. Ctrl+K still searches across projects.
-- **Failed approaches.** An agent can record an approach that was tried and ruled out, with why it failed and the decision it led to. Search finds it by what was tried, by the error text or by meaning, and marks it as a failed approach so it never reads as advice. Briefings label it, knowledge pages show it as ruled out, and picking up a handoff shows up to three related ones from the same project. When one no longer applies, archive it with a reason: it leaves all of these, and its history stays. Memento never records one by itself. The desktop app tags failed approaches in memory lists, search and links, and shows why they failed.
+- **Failed approaches.** An agent can record an approach that was tried and ruled out, with why it failed and the decision it led to. Search finds it by what was tried, by the error text or by meaning, and marks it as a failed approach so it never reads as advice. Briefings label it, knowledge pages show it as ruled out, and picking up a handoff shows up to three related ones from the same project. When one no longer applies, archive it with a reason: it leaves all of these, and its history stays. Memento never records one by itself, and automatic library maintenance never replaces one. The desktop app tags failed approaches in memory lists, search and links, and shows why they failed.
 - **Subagents under their session.** Expand a session to read the subagents it started, including work delegated between Codex and Claude Code.
+- **Choose your AI.** **Settings → AI** holds one provider and one model for every AI job: Claude Code on your subscription (the default), or Anthropic, OpenAI or Google with your own API key. Keys are kept only in the operating system's credential store. If a provider fails, the work waits and nothing is sent to another company. A daily limit (200 calls unless you change it) covers conflict checks, sorting and skill checks.
+- **AI conflict and outdated-fact checks.** Turn on **Check for conflicts and sort memories** to have your provider compare saved memories. It is off until you turn it on, because saved memories leave your computer. What it finds is a suggestion that only you can confirm. Until then nothing is marked disputed and agents are not told.
+- **AI sorting.** With the same switch, memories that local sorting left unsorted are filed into your existing sections when the model is sure. **Undo** takes a sort back.
+- **Summarize all.** **Settings → Summaries** shows how many finished sessions have a summary and can queue the rest, whatever their age.
 
 ### Changed
 
 - **Claude is one agent.** Claude Code and Claude Desktop now show as Claude in Settings, session and memory lists, filters, charts, Skills and "Saved by" lines. In Connected agents, each Claude app keeps its own row under Claude, so you still connect, restart or disconnect each one separately. Claude counts as connected when either app is. Your saved memories and sessions are unchanged.
 - **Fewer stops, fuller handoffs.** When memories disagree, agents still show you both and ask, but carry on with work that does not depend on the answer. Handoffs now keep every finding, decision and open problem instead of trimming them for length.
+- **Copy prompt leads an open handoff.** Edit it, tick tasks, attach files or mark it complete directly. Once an agent picks it up, only that agent changes it.
+- **A simpler welcome.** The first step now sits on the same card as the rest of setup, and says that AI summaries send transcripts to the provider you choose.
+- **Summaries and skill checks use the model you choose.** The model returns the summary and memories, and Memento saves them itself. It no longer gets Memento's tools.
+
+### Fixed
+
+- Library maintenance checks for edits before skipping a duplicate or counting a replacement as resolved. Grouped repairs respect conflicts on either side. Permanently deleted notes leave no maintenance undo entry. Invalid sorting settings keep AI sorting off.
+- **Selection in the light theme.** Selected and hovered rows were white on white in Sessions, Handoffs, Skills, Documents and memory lists. They now stand out.
+- **Outcomes in the session list.** Sessions with a recorded model show their project and summary or status again. Search still finds a model by name, and subagents still name theirs.
+- **The Get started card.** It had stopped appearing after setup. It is back on All projects, and opening a project ticks its last item.
+- **Sessions that were never summarized.** A session whose Codex file was archived before it closed is now closed from Memento's own copy. Only Memento's own AI runs are skipped, not every session inside the data folder. A session with no messages is no longer counted as missing a summary.
+
+### Removed
+
+- **The Claim and Release buttons on a handoff.** Agents still claim a handoff themselves, so two never work on the same one.
+- **The local conflict-detection model.** It is no longer downloaded or run. In testing it found none of 31 known pairs. Its unconfirmed suggestions are cleared. Confirmed conflicts stay.
 
 ## 0.1.0-beta-2 (2026-12-20)
 

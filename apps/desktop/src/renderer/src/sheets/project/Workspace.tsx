@@ -326,17 +326,15 @@ export function SessionsView({ project, sessions }: Sessions) {
           }),
           icon: <AgentGlyph client={r.client} />,
           title: r.title || "Untitled session",
-          subtitle: r.model ? (
+          subtitle: (
             <>
-              {modelName(r.model)}
               {!!node.children.length && (
-                <span aria-hidden="true"> · {subagentLabel(node.children.length)}</span>
+                <span aria-hidden="true">{subagentLabel(node.children.length)} · </span>
               )}
+              {r.gist ||
+                modelName(r.model) ||
+                (AGENT_INFO[r.client] ? agentName(r.client) : undefined)}
             </>
-          ) : node.children.length ? (
-            <span aria-hidden="true">{subagentLabel(node.children.length)}</span>
-          ) : (
-            r.gist || (AGENT_INFO[r.client] ? agentName(r.client) : undefined)
           ),
           meta: age(r.startedAt),
           detail: <SessionPage id={r.id} embedded onBack={() => search("")} />,

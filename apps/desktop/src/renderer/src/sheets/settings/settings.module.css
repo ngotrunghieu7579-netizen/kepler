@@ -405,6 +405,36 @@ input.check[aria-disabled="true"] {
   font-size: 13px;
 }
 
+/* The AI page: a key and its buttons, and a number beside "No limit". They wrap when narrow. */
+.keyForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+input.keyField {
+  width: 220px;
+  max-width: 100%;
+}
+
+.keyRow {
+  border-top: 1px solid var(--divider);
+}
+
+.keyNote {
+  margin: 0;
+  padding: 0 16px 12px;
+}
+
+.inlineCheck {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--body);
+  font-size: 13px;
+}
+
 /* A count on the right of its row. */
 .rowNumber {
   color: var(--text);
@@ -914,4 +944,40 @@ input.check:checked::before {
   .row button {
     white-space: normal;
   }
+}
+
+.reviewTabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-block: 12px;
+}
+.reviewTabs button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--focus);
+  color: var(--text);
+}
+
+.updateGroup {
+  margin: 12px 0;
+  padding: 14px 18px;
+  background: var(--group);
+  border-radius: var(--action-radius);
+  font: 400 13px / 1.5 var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.updateGroup summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+.updateGroup label {
+  display: block;
+  cursor: pointer;
+  margin-block: 16px;
+}
+.updateGroup p {
+  white-space: pre-wrap;
+  color: var(--secondary);
+}
+.updateGroup input {
+  margin-right: 8px;
 }

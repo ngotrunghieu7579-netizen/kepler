@@ -14,13 +14,15 @@ export function freshDataDir(): string {
 
 const opened: Store[] = [];
 // A database file that is still open cannot be deleted on Windows: close what the tests left open.
+// Each close writes the database to disk. A file with 39 of them takes 1 s here, and on a slow CI disk
+// took longer than the default 10 s.
 afterAll(() => {
   for (const s of opened.splice(0)) {
     try {
       s.close();
     } catch {}
   }
-});
+}, 60_000);
 
 /** A store on a fresh data folder. It is closed when the test file ends if the test did not. */
 export function freshStore(): Store {

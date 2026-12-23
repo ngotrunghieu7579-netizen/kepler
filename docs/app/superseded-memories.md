@@ -4,7 +4,7 @@
 
 ## Conflict policy
 
-Memento keeps both. When Claude Code, Claude Desktop or Codex learns a fact that replaces an older one, it saves the new memory and links it to the old one with `supersedes` (the summarizer does this too). Nothing is overwritten and nothing is archived automatically. "Newer" means "the memory that holds the `supersedes` link", not the latest timestamp: a later save with no link does not hide anything.
+Memento keeps both. When Claude Code, Claude Desktop or Codex learns a fact that replaces an older one, it saves the new memory and links it to the old one with `supersedes`. The summarizer only adds. With [AI checks](conflicting-memories.md) on, an outdated fact appears as a suggestion, and the link is made only when the user confirms which to keep. Nothing is overwritten and nothing is archived automatically. "Newer" means "the memory that holds the `supersedes` link", not the latest timestamp: a later save with no link does not hide anything.
 
 ## The rule
 
@@ -28,7 +28,7 @@ Nothing is stored on the old memory. Its state is worked out at read time from t
 
 - **Demote instead of hide** (a score penalty): the stale fact would still fill the top hits when few others match, which is the reported problem.
 - **Reuse `include_archived`**: archiving is a deliberate removal; superseding is derived from a link that may be undone. One flag would make "show me history" also pull in everything the user threw away.
-- **Archive the old memory when the link is made**: loses the "comes back when the link goes" property, writes on a read concern, and the summarizer is told never to archive.
+- **Archive the old memory when the link is made**: loses the "comes back when the link goes" property, writes on a read concern, and the summarizer never archives.
 - **Transitive chains** (hidden while any live memory replaces it through any path): needs a recursive query on the hook's fast path, and makes "archive the replacer, the old one comes back" untrue for chains.
 - **Newest wins by timestamp, no link**: two clients saving different facts on the same topic would silently hide each other.
 

@@ -73,7 +73,7 @@ async function main(): Promise<number> {
     case "worker": {
       if (subcommand === "--drain") {
         const { runWorkerCli } = await import("../jobs/worker.js");
-        await runWorkerCli({ keplerScript: process.argv[1] as string });
+        await runWorkerCli();
         return 0;
       }
       break;

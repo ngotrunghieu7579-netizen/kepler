@@ -2,12 +2,14 @@
 
 import { embeddedText } from "../db/memory-rows.js";
 import { type Store, writeTx } from "../db/open.js";
-import { selectedModel } from "../db/reviews.js";
+import { upkeepOn } from "../db/reviews.js";
 import { placePending } from "../db/topics.js";
 import { enqueue } from "../jobs/queue.js";
 import type { JobHandler } from "../jobs/worker.js";
 import { appendLog } from "../logs.js";
+import { queueLoose } from "../sorting/queue.js";
 import { embed, embedderAvailable, MODEL_ID } from "./model.js";
+import { embedPassageJob, queuePassages } from "./passages.js";
 
 const vec = (v: Float32Array): Buffer => Buffer.from(v.buffer, v.byteOffset, v.byteLength);
 
@@ -55,8 +57,9 @@ export const embedMemory: JobHandler = async (store, payload) => {
       .get(memoryId) as Omit<MemoryRow, "rowid"> | undefined;
     if (now && embeddedText(now) === embeddedText(row) && now.archived === 0) {
       setVector(store, "memory_vec", row.rowid, v as Float32Array);
+      queuePassages(store.db, memoryId);
       if (
-        selectedModel(store.db) !== "off" &&
+        upkeepOn(store.db) &&
         store.db
           .prepare("select 1 from memory where id=? and kind!='session_summary'")
           .get(memoryId)
@@ -68,6 +71,8 @@ export const embedMemory: JobHandler = async (store, payload) => {
       } catch (error) {
         appendLog(store.dataDir, "topics.log", `placing ${memoryId} failed: ${String(error)}`);
       }
+      // What local placement left loose goes to AI sorting, if that is on.
+      queueLoose(store.db, memoryId);
     }
   });
   return "done";
@@ -117,7 +122,11 @@ export const embedDoc: JobHandler = async (store, payload) => {
   return "done";
 };
 
-export const embedHandlers = { embed_memory: embedMemory, embed_doc: embedDoc };
+export const embedHandlers = {
+  embed_memory: embedMemory,
+  embed_doc: embedDoc,
+  embed_passages: embedPassageJob,
+};
 
 /**
  * When the vectors were made by another model, drops them all and queues every memory,

@@ -211,6 +211,16 @@ describe("kepler import", () => {
     expect(backlogJobs(s.dataDir)).toHaveLength(0);
   });
 
+  it("names the provider whose key pays", async () => {
+    const s = setup("n");
+    writeFileSync(
+      join(s.dataDir, "config.json"),
+      JSON.stringify({ ai: { provider: "openai", model: "test-model" } }),
+    );
+    await runImportCommand([], s.deps);
+    expect(s.out.join("")).toContain("with test-model on your OpenAI API key");
+  });
+
   it("names the configured model in the question", async () => {
     const haiku = setup("n");
     await runImportCommand([], haiku.deps);
