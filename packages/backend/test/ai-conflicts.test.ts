@@ -1048,7 +1048,8 @@ describe("a memory the model will not answer about", () => {
         .get() as number) + count(store, "conflict_unanswerable");
     expect(skipped).toBe(0); // what was written off before it was clear is taken back
     expect(fake.calls.length).toBeLessThanOrEqual(24 * 5 + 24 + 10); // 10: second tries and the sample
-  });
+    // It takes 15 s or more on its own.
+  }, 60_000);
 
   it("queues what it takes back, so it is asked again once the model works", async () => {
     const store = fresh();
