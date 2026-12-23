@@ -5,11 +5,13 @@ import {
   PaneSplitter,
   type ResizeAxis,
   ResizeHandle,
+  SideHandle,
 } from "../src/renderer/src/components/ResizeHandle";
 import {
   clampSize,
   fitSize,
   readSize,
+  useStoredOpen,
   useStoredSize,
   writeSize,
 } from "../src/renderer/src/components/sizes";
@@ -67,6 +69,54 @@ describe("stored sizes", () => {
     expect(result.current[0]).toBe(456);
     // What was stored is kept: on the big screen again, the wide panel comes back.
     expect(readSize("panel")).toBe(1280);
+  });
+
+  it("remembers a closed pane, and a pane never closed is open", () => {
+    const first = renderHook(() => useStoredOpen("skills.preview"));
+    expect(first.result.current[0]).toBe(true);
+    act(() => first.result.current[1](false));
+    expect(first.result.current[0]).toBe(false);
+    first.unmount();
+    const again = renderHook(() => useStoredOpen("skills.preview"));
+    expect(again.result.current[0]).toBe(false);
+    act(() => again.result.current[1](true));
+    expect(localStorage.length).toBe(0);
+  });
+
+  it("a sessions list with its preview closed takes the whole width", () => {
+    const open = sessionLayout(1200, null, null, false, true);
+    expect(open).toMatchObject({ showReader: true, list: { width: 400, resizable: true } });
+    const closed = sessionLayout(1200, null, null, false, false);
+    expect(closed).toMatchObject({
+      roomForReader: true,
+      showReader: false,
+      list: { width: 1180, resizable: false },
+    });
+    // The projects can still be dragged, and leave the list its smallest width.
+    const rail = sessionLayout(1000, null, null, true, false).rail;
+    expect(rail.resizable).toBe(true);
+    expect(rail.max).toBe(340);
+  });
+
+  it("a right column grows as its edge moves left", () => {
+    const onChange = vi.fn();
+    const pane = { current: document.createElement("aside") };
+    pane.current.getBoundingClientRect = () => ({ width: 300 }) as DOMRect;
+    render(
+      <SideHandle
+        pane={pane}
+        min={260}
+        max={400}
+        onChange={onChange}
+        onReset={() => {}}
+        label="Resize the choices"
+      />,
+    );
+    const edge = screen.getByRole("separator", { name: "Resize the choices" });
+    fireEvent.keyDown(edge, { key: "ArrowLeft" });
+    expect(onChange).toHaveBeenLastCalledWith(316);
+    fireEvent.keyDown(edge, { key: "End" });
+    expect(onChange).toHaveBeenLastCalledWith(400);
   });
 
   it("the reading panel always leaves a whole sheet beside it (UI-1, UI-2, UI-3)", () => {

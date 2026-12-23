@@ -704,19 +704,16 @@
   }
 }
 
-/* Too narrow for the pane: the list alone, and Enter opens the session's page. */
-@container (max-width: 640px) {
-  .body {
-    grid-template-columns: var(--rail-size) minmax(0, 1fr);
-  }
-
-  .paneSlot {
-    display: none;
-  }
-
-  .list {
-    margin-right: 0;
-  }
+/* The pane is closed, or there is no room for it: the list alone, and a click or Enter opens the
+   session's page (sessions/layout.ts). */
+.body[data-list-only] {
+  grid-template-columns: var(--rail-size) minmax(0, 1fr);
+}
+.body[data-list-only] > .paneSlot {
+  display: none;
+}
+.body[data-list-only] > .list {
+  margin-right: 0;
 }
 
 /* Windows' contrast themes remove box-shadow, so the edges, wells and the chosen states drawn

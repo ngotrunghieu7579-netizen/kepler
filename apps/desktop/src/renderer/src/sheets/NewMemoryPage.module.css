@@ -5,12 +5,14 @@
    ring (never colour alone). The title takes focus as soon as the form opens. */
 
 .page {
+  --side-gap: 28px;
+  position: relative;
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+  grid-template-columns: minmax(0, 1fr) var(--side-width, minmax(260px, 340px));
   grid-template-rows: minmax(0, 1fr) auto;
   min-height: 0;
-  column-gap: 28px;
+  column-gap: var(--side-gap);
   padding: 0 22px;
 }
 
@@ -488,10 +490,22 @@
     grid-template-rows: auto auto auto;
     overflow-y: auto;
   }
+  .page > [role="separator"] {
+    display: none;
+  }
 
+  /* The page scrolls as one, so each part keeps its full height. */
   .writing,
   .side {
+    min-height: auto;
     overflow: visible;
+  }
+
+  .foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background: var(--panel);
   }
 }
 

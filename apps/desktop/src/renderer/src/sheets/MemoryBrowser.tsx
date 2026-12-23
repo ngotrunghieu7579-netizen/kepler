@@ -32,7 +32,13 @@ import {
 import { PaneToggle } from "../components/PaneToggle";
 import { ProjectIcon } from "../components/ProjectIcon";
 import { PaneSplitter } from "../components/ResizeHandle";
-import { clampSize, fitSize, useElementWidth, useStoredSize } from "../components/sizes";
+import {
+  clampSize,
+  fitSize,
+  useElementWidth,
+  useStoredOpen,
+  useStoredSize,
+} from "../components/sizes";
 import { useContentChange } from "../components/useContentChange";
 import { SortMenu } from "../components/ViewOptions";
 import { agentKey, sameAgent } from "../data/agents";
@@ -205,7 +211,9 @@ function RecordsPane({ project, ids, section }: MemoryBrowserProps) {
   const width = useElementWidth(browser) ?? UNMEASURED;
   const [placesOverride, setPlaces] = useState<boolean>();
   const places = placesOverride ?? (width >= 1040 || navStored !== null || focusPane === "nav");
-  const layout = listLayout(width, navStored, listStored, panelOpen(state), places);
+  const [preview, setPreview] = useStoredOpen("list.preview");
+  const roomy = listLayout(width, navStored, listStored, panelOpen(state), places);
+  const layout = preview ? roomy : listLayout(width, navStored, listStored, true, places);
   // The reader stepped aside (the panel opened, the sheet narrowed): the keys go back to the list.
   const readerShown = layout.columns === "three";
   useEffect(() => {
@@ -581,6 +589,9 @@ function RecordsPane({ project, ids, section }: MemoryBrowserProps) {
           />
           {!searching && <kbd>/</kbd>}
         </label>
+        {roomy.columns === "three" && (
+          <PaneToggle name="Memory preview" open={preview} toggle={setPreview} />
+        )}
       </div>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys move between the three panes, each of which is focusable */}
       <div
@@ -816,6 +827,9 @@ function RecordsPane({ project, ids, section }: MemoryBrowserProps) {
                       else anchor.current = m.id;
                       setChosen(m.id);
                       moveTo("list");
+                      // With no reader beside the list, the memory opens in the reading panel.
+                      if (layout.columns !== "three" && !e.ctrlKey && !e.metaKey && !e.shiftKey)
+                        open(m.id);
                     }}
                     onDoubleClick={() => open(m.id)}
                   >

@@ -88,10 +88,12 @@
   font-size: 13px;
 }
 
+/* The control is as wide as its longest project name, so it gives way to the page. */
 .picker {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  max-width: min(100%, 360px);
 }
 
 .wide {
@@ -147,6 +149,12 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .sectionHead {

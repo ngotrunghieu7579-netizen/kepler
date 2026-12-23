@@ -1,9 +1,11 @@
 import type { LinkView, Memory, SearchHit } from "@kepler/backend/protocol";
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import controls from "../components/controls.module.css";
 import { ClearIcon, MemoryKindIcon, PlusIcon } from "../components/icons";
 import { ProjectIcon } from "../components/ProjectIcon";
+import { SideHandle } from "../components/ResizeHandle";
 import { SelectionGlide } from "../components/SelectionGlide";
+import { useElementWidth, useStoredSize } from "../components/sizes";
 import {
   isChangedElsewhere,
   useLinkMemories,
@@ -89,6 +91,13 @@ export function defaultProject(
  */
 export function NewMemoryPage() {
   const [state, dispatch] = useAppState();
+  const [page, measure] = useState<HTMLDivElement | null>(null);
+  const aside = useRef<HTMLElement>(null);
+  const sideMax = Math.max(260, Math.min(560, (useElementWidth(page) ?? 1200) - 400));
+  const [side, resizeSide, resetSide] = useStoredSize("memory.choices", {
+    min: 260,
+    max: sideMax,
+  });
   const projects = useProjects();
   const save = useSaveMemory();
   const update = useUpdateMemory();
@@ -213,7 +222,13 @@ export function NewMemoryPage() {
   return (
     <SheetFrame title="New memory" wide>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: Ctrl+Enter is a shortcut over the page's own Save button */}
-      <div className={styles.page} data-arrive="dialog" onKeyDown={onKeyDown}>
+      <div
+        ref={measure}
+        className={styles.page}
+        data-arrive="dialog"
+        style={side ? ({ "--side-width": `${side}px` } as CSSProperties) : undefined}
+        onKeyDown={onKeyDown}
+      >
         <div className={styles.writing}>
           <label htmlFor={titleId} className={styles.srOnly}>
             Title
@@ -278,7 +293,15 @@ export function NewMemoryPage() {
           )}
         </div>
 
-        <aside className={styles.side} aria-label="About this memory">
+        <SideHandle
+          pane={aside}
+          min={260}
+          max={sideMax}
+          onChange={resizeSide}
+          onReset={resetSide}
+          label="Resize the choices"
+        />
+        <aside ref={aside} className={styles.side} aria-label="About this memory">
           <fieldset className={styles.group}>
             <legend className={styles.groupTitle}>Kind</legend>
             <div className={styles.kinds}>

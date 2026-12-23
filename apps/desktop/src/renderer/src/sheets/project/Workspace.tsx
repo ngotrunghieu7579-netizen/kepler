@@ -1,5 +1,5 @@
 import type { HandoffResults, ProjectOverview, SessionRowView } from "@kepler/backend/protocol";
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { ActionMenu, choices } from "../../components/ActionMenu";
 import {
   ActivityIcon,
@@ -15,6 +15,8 @@ import {
   PlusIcon,
   SkillsIcon,
 } from "../../components/icons";
+import { SideHandle } from "../../components/ResizeHandle";
+import { useElementWidth, useStoredSize } from "../../components/sizes";
 import { AGENT_INFO, agentKey, agentName } from "../../data/agents";
 import { useDoc, useSkill } from "../../data/queries";
 import { formatMoment } from "../../panel/labels";
@@ -158,6 +160,13 @@ export function Overview({
   const [position] = useProjectValue(project, "overview.position", { top: 0 });
   const active = expanded ?? entries.find((e) => e.group === "Open work")?.id;
   const scroll = useRef<HTMLDivElement>(null);
+  const resources = useRef<HTMLElement>(null);
+  const [layout, measure] = useState<HTMLDivElement | null>(null);
+  const sideMax = Math.max(260, Math.min(560, (useElementWidth(layout) ?? 1200) - 460));
+  const [side, resizeSide, resetSide] = useStoredSize("project.resources", {
+    min: 260,
+    max: sideMax,
+  });
   const populated = entries.length > 0;
   useLayoutEffect(() => {
     if (scroll.current && populated) scroll.current.scrollTop = position.top;
@@ -170,7 +179,12 @@ export function Overview({
         position.top = e.currentTarget.scrollTop;
       }}
     >
-      <div className={ov.layout} data-inspector={inspector || undefined}>
+      <div
+        ref={measure}
+        className={ov.layout}
+        data-inspector={inspector || undefined}
+        style={side ? ({ "--side-width": `${side}px` } as CSSProperties) : undefined}
+      >
         <div className={ov.page}>
           {summary}
           {workStatus === "error" && <p role="alert">Open work unavailable</p>}
@@ -193,10 +207,20 @@ export function Overview({
           )}
           {renderSections(false)}
         </div>
-        <aside aria-label="Project resources" className={ov.resources}>
+        <aside ref={resources} aria-label="Project resources" className={ov.resources}>
           <Digest project={project} open={() => go("knowledge")} />
           {renderSections(true)}
         </aside>
+        {inspector && (
+          <SideHandle
+            pane={resources}
+            min={260}
+            max={sideMax}
+            onChange={resizeSide}
+            onReset={resetSide}
+            label="Resize the project resources"
+          />
+        )}
       </div>
     </div>
   );

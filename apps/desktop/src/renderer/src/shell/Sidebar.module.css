@@ -19,6 +19,10 @@
   flex-direction: column;
   gap: 1px;
 }
+/* The bar shows only under the pointer, as in the lists. */
+.scroll:not(:hover) {
+  scrollbar-color: transparent transparent;
+}
 
 .foot {
   position: relative;

@@ -116,22 +116,24 @@ export function SessionPage({
           {!!output?.skills?.length && (
             <section className={styles.section}>
               <h2 className={styles.sectionTitle}>Skills used</h2>
-              {output.skills.map((skill) => (
-                <button
-                  type="button"
-                  className={controls.secondary}
-                  key={skill.name + skill.skillId}
-                  onClick={() =>
-                    dispatch({
-                      type: "openSheet",
-                      sheet: "skills",
-                      target: skill.skillId ?? undefined,
-                    })
-                  }
-                >
-                  {skill.name}
-                </button>
-              ))}
+              <div className={styles.skills}>
+                {output.skills.map((skill) => (
+                  <button
+                    type="button"
+                    className={controls.secondary}
+                    key={skill.name + skill.skillId}
+                    onClick={() =>
+                      dispatch({
+                        type: "openSheet",
+                        sheet: "skills",
+                        target: skill.skillId ?? undefined,
+                      })
+                    }
+                  >
+                    {skill.name}
+                  </button>
+                ))}
+              </div>
             </section>
           )}
           <details className={styles.briefing}>

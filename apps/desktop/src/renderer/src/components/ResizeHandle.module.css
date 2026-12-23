@@ -92,6 +92,11 @@
   bottom: 0;
   left: calc(var(--pane-width) - 4px);
 }
+.handle.side {
+  grid-row: 1;
+  grid-column: 2;
+  left: calc(var(--side-gap, 0px) / -2 - 4px);
+}
 @media (forced-colors: active) {
   .handle::after {
     border: 1px solid ButtonText;
