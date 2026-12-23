@@ -861,3 +861,31 @@ describe("the Records pane (a project's memories, scoped)", () => {
     expect(titles()).toHaveLength(1);
   });
 });
+
+describe("a failed approach", () => {
+  const WHY = "The native module would not load on Windows";
+
+  it("is tagged in the list without a search, and the reader says why", async () => {
+    serve([row("f", { title: "Tried the native binding", failedWhy: WHY })]);
+    const base = host.handlers.getMemory;
+    host.handlers.getMemory = (p) => {
+      const detail = base?.(p) as { memory: Record<string, unknown> };
+      return { ...detail, memory: { ...detail.memory, failedWhy: WHY } };
+    };
+    const user = userEvent.setup();
+    renderBrowser();
+    const option = await screen.findByRole("option", { name: /Tried the native binding/ });
+    expect(option.textContent).toContain("Failed approach");
+    await user.click(option);
+    const reader = screen.getByRole("article", { name: "Memory" });
+    expect(await within(reader).findByText(WHY)).toBeTruthy();
+    expect(within(reader).getByText("Why it failed")).toBeTruthy();
+  });
+
+  it("an ordinary memory has no tag", async () => {
+    serve([row("n", { title: "Plain note" })]);
+    renderBrowser();
+    const option = await screen.findByRole("option", { name: /Plain note/ });
+    expect(option.textContent).not.toContain("Failed approach");
+  });
+});

@@ -435,3 +435,23 @@ it("keeps confirmed links while a project is hidden and invalidates both history
     other.close();
   }
 });
+
+it("does not compare a failed approach with what was decided because of it", async () => {
+  const { store, a, b } = await pair();
+  updateMemory(store, "user", { id: b.id, failed: { why: "The keys leaked." } });
+  await drain({ store, handlers: { embed_memory: embedMemory } });
+  linkMemories(store, "user", { from: a.id, to: b.id, kind: "supports" });
+  expect(await check(store, a.id)).toHaveLength(0);
+  expect(await check(store, b.id)).toHaveLength(0);
+  expect(reviewCounts(store).total).toBe(0);
+});
+
+it("names a failed approach as one among possible contradictions", async () => {
+  const { store, a, b } = await pair();
+  updateMemory(store, "user", { id: b.id, failed: { why: "The keys leaked." } });
+  await drain({ store, handlers: { embed_memory: embedMemory } });
+  await check(store, a.id);
+  // An agent is told of a checkout review, never of an AI suggestion nobody confirmed.
+  store.db.exec("update conflict_review set model='checkout'");
+  expect(getBriefing(store, "codex", {})).toContain("Failed approach: Backups are not encrypted.");
+});

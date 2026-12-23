@@ -48,8 +48,21 @@ export interface Memory {
   sessionId: string | null;
   pinned: boolean;
   archived: boolean;
+  /** Set only on a failed approach (issue #60): why it was ruled out. */
+  failedWhy?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** What a reader needs beside a memory marked as a failed approach. */
+export interface FailedApproach {
+  why: string;
+  /** The memory is archived: the failure no longer applies, or it was wrong or merged. */
+  archived?: true;
+  /** With archived: the reason given then, when there was one. */
+  archivedReason?: string;
+  /** The live decisions with a `supports` link to it: what was decided because of it. */
+  decisions: { id: string; title: string }[];
 }
 
 /** A project's color is the name of a ramp; the app turns it into planet and chrome colors. */
@@ -118,6 +131,9 @@ export type LinkKind =
   | "depends_on"
   | "supports";
 
+/** "archived": that failed approach no longer applies, or was wrong or merged. */
+export type FailedMark = true | "archived";
+
 /** One link as seen from a memory: out = this memory links to it, in = it links to this memory. */
 export type LinkView = {
   direction: "out" | "in";
@@ -125,6 +141,8 @@ export type LinkView = {
   id: string;
   type: LinkTargetType;
   title: string;
+  /** The memory at the other end is a failed approach, so the link is no endorsement of it. */
+  failed?: FailedMark;
 };
 
 export type ChangeTag = "revision" | "evolution";
@@ -138,6 +156,8 @@ export interface MemoryVersion {
   projectId: string | null;
   pinned: boolean;
   archived: boolean;
+  /** Set only while it was marked as a failed approach. */
+  failedWhy?: string;
   changedBy: Caller;
   reason: string | null;
   change: ChangeTag;
@@ -152,6 +172,8 @@ export interface MemoryDetail {
   project: { id: string; name: string } | null;
   session: { id: string; title: string } | null;
   links: LinkView[];
+  /** Only for a memory marked as a failed approach. */
+  failedApproach?: FailedApproach;
 }
 
 /**
@@ -212,6 +234,8 @@ export type SearchHit = {
    * or not the other memory matched the query.
    */
   conflictsWith?: { id: string; title: string; snippet: string }[];
+  /** Memories only: it is an approach that was tried and ruled out, not advice. */
+  failedApproach?: FailedApproach;
   /** Memories only: a memory it depends on has evolved since this one was written or linked. */
   dependencyChanged?: true;
   /** Memory hits only: the memory's home topic, or null while it is loose (issue #29). */
@@ -238,6 +262,8 @@ export interface TraceReference extends ReferenceState {
   addedInVersion: number | null;
   addedAt: string;
   addedBy: string;
+  /** The memory it refers to is a failed approach. */
+  failed?: FailedMark;
   /**
    * On a depends_on reference in the current trace (not at_version): the memory it depends on
    * evolved since this was recorded and since this memory's newest version, the rule the

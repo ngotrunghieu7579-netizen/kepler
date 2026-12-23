@@ -14,8 +14,15 @@ import { saveMemoryRow, updateMemory } from "../src/ops/memory.js";
 import { reviewConflict, reviewCounts, reviewPage } from "../src/ops/reviews.js";
 import { freshStore } from "./helpers.js";
 
-function add(s: Store, body: string, title = "Desktop", pinned = false) {
-  return saveMemoryRow(s.db, "codex", { title, body, kind: "fact", projectId: null, pinned }).id;
+function add(
+  s: Store,
+  body: string,
+  title = "Desktop",
+  pinned = false,
+  failedWhy: string | null = null,
+) {
+  const fields = { title, body, kind: "fact" as const, projectId: null, pinned, failedWhy };
+  return saveMemoryRow(s.db, "codex", fields).id;
 }
 function compare(
   s: Store,
@@ -95,6 +102,18 @@ describe("library repair", () => {
     updateMemory(s, "codex", { id: other, body: "changed again" });
     expect(maintenanceReport(s).remaining).toBe(1);
     expect(() => repairMaintenance(s, receipt)).toThrow(/changed/);
+  });
+  it.each([0, 1])("never replaces a failed approach by itself (marked: %s)", (marked) => {
+    const s = freshStore();
+    setUpkeep(s, true, true, false);
+    const why = (side: number) => (side === marked ? "It locked the file." : null);
+    const ids = writeTx(s, () => {
+      const a = add(s, "Same fact", "Desktop", false, why(0));
+      return compare(s, a, add(s, "Same fact", "Desktop", false, why(1)));
+    });
+    expect(ids).toHaveLength(1);
+    writeTx(s, () => autoMaintain(s, ids, readConfig(s.dataDir).ai.consentId));
+    expect(captureMaintenance(s)).toMatchObject({ ready: [], history: [] });
   });
   it("rejects a stale provider grant and never promotes assisted mode", () => {
     const s = freshStore();

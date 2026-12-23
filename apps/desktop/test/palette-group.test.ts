@@ -2,6 +2,7 @@ import type { ProjectSummary, SearchHit, Session } from "@kepler/backend/protoco
 import { describe, expect, it } from "vitest";
 import { COMMANDS, SETTINGS } from "../src/renderer/src/palette/commands";
 import { fold, GROUP_LIMIT, groupResults, highlight } from "../src/renderer/src/palette/group";
+import { linkLabel } from "../src/renderer/src/panel/labels";
 
 const hit = (id: string, title: string, type: SearchHit["type"] = "memory"): SearchHit => ({
   type,
@@ -173,5 +174,27 @@ describe("highlight", () => {
     expect(highlight("Planning the launch", "the launch")?.match).toBe("launch");
     expect(highlight("Planning", "zzz")).toBeNull();
     expect(highlight("Planning", "  ")).toBeNull();
+  });
+});
+
+describe("a failed approach in the palette", () => {
+  it("says so before the place it belongs to", () => {
+    const failed = { ...hit("f1", "Native binding"), failedApproach: { why: "x", decisions: [] } };
+    const items = groupResults({ ...base, query: "native", hits: [failed] })[0]?.items;
+    expect(items?.[0]?.detail).toBe("Failed approach · About me");
+  });
+});
+
+describe("a link to a failed approach", () => {
+  it("does not read as plain support", () => {
+    const link = {
+      direction: "out",
+      kind: "supports",
+      id: "f1",
+      type: "memory",
+      title: "t",
+    } as const;
+    expect(linkLabel({ ...link, failed: true })).toBe("Supported by · failed approach");
+    expect(linkLabel(link)).toBe("Supported by");
   });
 });

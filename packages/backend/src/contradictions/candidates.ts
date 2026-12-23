@@ -128,6 +128,9 @@ export function candidates(
  (select p.name from project p where p.id=m.project_id) as project,@home as claimProject,
  (exists(select 1 from link l where l.kind in ('conflicts_with','supersedes')
    and ((l.from_id=@id and l.to_id=m.id) or (l.from_id=m.id and l.to_id=@id)))
+  -- What was decided because an approach failed is not a claim against it.
+  or exists(select 1 from link l join memory f on f.id=l.to_id where l.kind='supports' and f.failed_why is not null
+   and ((l.from_id=@id and l.to_id=m.id) or (l.from_id=m.id and l.to_id=@id)))
   or exists(${pair("conflict_judged")})
   or exists(${pair("conflict_review")} and j.state in ${HELD})
   or exists(select 1 from conflict_unanswerable u where u.memory_id=m.id and u.version=${revision("m")})) as done

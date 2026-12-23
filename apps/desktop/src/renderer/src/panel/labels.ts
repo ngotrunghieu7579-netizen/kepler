@@ -29,6 +29,9 @@ export const BY: Record<Caller, string> = {
   user: "you",
 };
 
+/** The tag on a memory marked as an approach that was tried and ruled out (issue #60). */
+export const FAILED = "Failed approach";
+
 export const KIND: Record<Memory["kind"], string> = {
   fact: "Fact",
   preference: "Preference",
@@ -65,6 +68,12 @@ export const quoted = (title: string) => `“${title}”`;
 
 /** A link named from this memory's side. */
 export function linkLabel(link: LinkView): string {
+  const name = relationName(link);
+  if (!link.failed) return name;
+  return `${name} · failed approach${link.failed === "archived" ? " (archived)" : ""}`;
+}
+
+function relationName(link: LinkView): string {
   switch (link.kind) {
     case "related":
       return "Related";

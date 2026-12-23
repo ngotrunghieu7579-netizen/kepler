@@ -23,6 +23,7 @@ interface MemoryRow {
   session_id: string | null;
   pinned: number;
   archived: number;
+  failed_why: string | null;
   created_at: string;
   updated_at: string;
   project_name: string | null;
@@ -55,6 +56,7 @@ function markdownOf(m: MemoryRow): string {
     `scope: ${m.scope}`,
     `source: ${m.source}`,
     `pinned: ${m.pinned === 1}`,
+    ...(m.failed_why === null ? [] : [`failed_why: ${JSON.stringify(m.failed_why)}`]),
     `created: ${m.created_at}`,
     `updated: ${m.updated_at}`,
     `id: ${m.id}`,
@@ -68,7 +70,7 @@ function markdownOf(m: MemoryRow): string {
 
 /**
  * Writes `<dir>\<title-slug>-<id>.md` for each memory that is not archived (front matter with the
- * title, kind and project, then the body) and `<dir>\kepler-export.json` with everything: every
+ * title, kind, project and why it failed if it did, then the body) and `<dir>\kepler-export.json` with everything: every
  * memory including archived ones and each one's versions, projects with their folders, sessions
  * (without transcripts), links and documents with their current text. Returns how many files
  * it wrote.

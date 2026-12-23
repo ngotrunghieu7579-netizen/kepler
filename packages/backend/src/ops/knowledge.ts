@@ -8,7 +8,14 @@ import { type Connection, evidence } from "../knowledge/evidence.js";
 import { mentions } from "../knowledge/mentions.js";
 import { loadSources } from "../knowledge/sources.js";
 import { briefs, discover, subjects, suggestLinks } from "../knowledge/subjects.js";
-import { citation, excerpt, type Source, synthesize } from "../knowledge/synthesis.js";
+import {
+  citation,
+  ended,
+  excerpt,
+  ruledOut,
+  type Source,
+  synthesize,
+} from "../knowledge/synthesis.js";
 import { timeline } from "../knowledge/timeline.js";
 import { callScope } from "../provenance/scope.js";
 import type { Caller } from "../types.js";
@@ -144,11 +151,13 @@ export function knowledge(store: Store, caller: Caller, raw: Input) {
     const included = new Set(
       [...paths].filter(([, path]) => !section || path.has(section)).map(([id]) => id),
     );
-    const rows = loadSources(db, scope);
+    const saved = loadSources(db, scope);
+    const byId = new Map(saved.map((m) => [m.id, m]));
+    for (const { memoryId, topicId } of refs) byId.get(memoryId)?.also.push(topicId);
+    const rows = saved.filter((m) => !ended(m));
     const all = new Map(rows.map((m) => [m.id, m]));
-    for (const { memoryId, topicId } of refs) all.get(memoryId)?.also.push(topicId);
     let unfiled = 0;
-    const selected = rows.filter((m) => {
+    const filed = saved.filter((m) => {
       const trail = new Set<string>();
       for (const id of [m.home, ...m.also])
         if (id) for (const parent of paths.get(id) ?? []) trail.add(parent);
@@ -161,13 +170,16 @@ export function knowledge(store: Store, caller: Caller, raw: Input) {
       }
       return !section || (section === "unfiled" ? !m.home : trail.has(section));
     });
+    const selected = filed.filter((m) => !ended(m));
+    // A failed approach has its own statement; subjects and the timeline tell what the project did.
+    const facts = (list: Source[]) => list.filter((m) => m.failedWhy === null);
     const ids = new Set(selected.map((m) => m.id));
     const explicit = evidence(db, scope, all, readWork);
     const { items: leads, scan } = mentions(db, scope, all, readWork);
     const local = (e: Connection) =>
       ids.has(e.source.id) || (e.target.type === "memory" && ids.has(e.target.id));
-    const groups = subjects(rows, project);
-    const relevant = section ? subjects(selected, project) : groups;
+    const groups = subjects(facts(rows), project);
+    const relevant = section ? subjects(facts(selected), project) : groups;
     const focus = input.linkSources ? new Set(input.linkSources.filter((id) => ids.has(id))) : null;
     const linkSuggestions = [
       ...explicit.filter((e) => e.relation === "shared_evidence"),
@@ -186,6 +198,7 @@ export function knowledge(store: Store, caller: Caller, raw: Input) {
         reason: m.reason,
         home: m.home,
         also: m.also,
+        ...(m.failedWhy === null ? {} : { failedWhy: m.failedWhy }),
       }))
       .sort((a, b) => Number(a.status === "archived") - Number(b.status === "archived"));
     const review = records.filter((m) => m.status === "conflicting" || m.status === "review");
@@ -215,7 +228,7 @@ export function knowledge(store: Store, caller: Caller, raw: Input) {
         (at, m) => (m.status === "current" && m.revisedAt > (at ?? "") ? m.revisedAt : at),
         null,
       ),
-      timeline: timeline(db, scope, selected, connections, input.timelineLimit),
+      timeline: timeline(db, scope, facts(selected), connections, input.timelineLimit),
       facets: digest,
       subject: input.subject ?? null,
       briefs: briefs(relevant, input.briefOffset, 6),
@@ -249,7 +262,10 @@ export function knowledge(store: Store, caller: Caller, raw: Input) {
       previous: page(
         selected
           .filter((m) => m.status === "superseded")
-          .map((m) => ({ ...citation(m), text: excerpt(m.body) })),
+          .map((m) => ({
+            ...citation(m),
+            text: excerpt(m.failedWhy === null ? m.body : ruledOut(m)),
+          })),
         input.offset,
         input.limit,
       ),
@@ -259,9 +275,15 @@ export function knowledge(store: Store, caller: Caller, raw: Input) {
         nextOffset: events.length > input.limit ? input.offset + input.limit : null,
       },
       // Only the desktop needs the complete set of membership ids for its local records filter.
+      // Failed approaches that no longer apply stay in it: that list is where one is restored.
       membership:
         caller === "user"
-          ? records.map(({ id, home, also, status }) => ({ id, home, also, status }))
+          ? [...selected, ...filed.filter(ended)].map(({ id, home, also, status }) => ({
+              id,
+              home,
+              also,
+              status,
+            }))
           : undefined,
     };
   })();

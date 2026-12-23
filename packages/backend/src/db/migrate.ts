@@ -29,6 +29,7 @@ import m0026 from "./migrations/0026_ai_maintenance.sql";
 import m0027 from "./migrations/0027_reasonless_same.sql";
 import m0028 from "./migrations/0028_library_maintenance.sql";
 import m0029 from "./migrations/0029_memory_passages.sql";
+import m0030 from "./migrations/0030_failed_approaches.sql";
 
 /** A step is SQL, or code for a step that must look at the schema first. */
 type Migration = string | ((db: Db) => void);
@@ -53,6 +54,17 @@ function aiMaintenance(db: Db) {
       have.has(column) ? "" : sql,
     ),
   );
+}
+
+/** 0030 adds failed_why to two tables. As in topicHierarchy, a column that is there is skipped. */
+function failedApproaches(db: Db) {
+  let sql = m0030;
+  for (const table of ["memory", "memory_version"]) {
+    const columns = db.prepare("select name from pragma_table_info(?)").pluck().all(table);
+    if (columns.includes("failed_why"))
+      sql = sql.replace(`alter table ${table} add column failed_why text;`, "");
+  }
+  db.exec(sql);
 }
 
 /** Numbered migrations, in order. Index + 1 is the schema version it brings the database to. */
@@ -96,6 +108,7 @@ const MIGRATIONS: readonly Migration[] = [
     );
   },
   m0029,
+  failedApproaches,
 ];
 
 /** The schema version this code was written for. */

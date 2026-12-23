@@ -7,6 +7,7 @@
 
 import { z } from "zod";
 import type { Db } from "../db/connection.js";
+import { failedMark } from "../db/failures.js";
 import { lastAddition, recordLinkEvent, recordRemovals } from "../db/link-events.js";
 import { getMemory } from "../db/memory-rows.js";
 import { type Store, writeTx } from "../db/open.js";
@@ -47,6 +48,7 @@ export function listLinks(db: Db, memoryId: string): LinkView[] {
       id: r.to_id,
       type: r.to_type,
       title: targetOf(db, r.to_id)?.title ?? goneTitle(r.to_type),
+      ...failedMark(db, r.to_id),
     });
   }
   for (const r of incoming) {
@@ -57,6 +59,7 @@ export function listLinks(db: Db, memoryId: string): LinkView[] {
       id: r.from_id,
       type: "memory",
       title: targetOf(db, r.from_id)?.title ?? goneTitle("memory"),
+      ...failedMark(db, r.from_id),
     });
   }
   return views;
@@ -274,8 +277,16 @@ export function mergeMemories(
     if (keepMemory.archived)
       throw new KeplerError("invalid", "Cannot merge into an archived memory.");
 
-    if (body !== undefined) {
-      applyMemoryUpdate(db, caller, keep, { body }, reason ?? `merged ${other}`, reviewed);
+    // A live failed approach stays marked through the merge; an archived one no longer applies.
+    // A reviewed merge joins opposing claims, and a decision is what was chosen instead, so neither
+    // takes the other's marker.
+    const failedWhy =
+      reviewed || keepMemory.kind === "decision" || keepMemory.failedWhy || otherMemory.archived
+        ? undefined
+        : otherMemory.failedWhy;
+    if (body !== undefined || failedWhy) {
+      const changes = { body, failedWhy };
+      applyMemoryUpdate(db, caller, keep, changes, reason ?? `merged ${other}`, reviewed);
     }
 
     // Do not transfer a confirmed dispute to a different claim during a reviewed merge.
