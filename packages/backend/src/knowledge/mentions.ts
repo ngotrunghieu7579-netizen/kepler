@@ -49,7 +49,7 @@ export function mentions(
     .prepare(`select a.id,b.id oldId,b.title oldTitle,b.body old,
  ${revision("b")} version
  from memory a join link l on l.from_id=a.id join memory b on b.id=l.to_id where l.kind='supersedes'
- and a.project_id is ? and a.project_id is b.project_id and a.archived=0 and a.kind!='session_summary' and b.kind!='session_summary'
+ and a.project_id is ? and a.project_id is b.project_id and a.archived=0 and a.kind!='session_summary' and b.kind!='session_summary' and not (b.archived=1 and b.failed_why is not null)
  order by l.rowid desc limit ?`)
     .all(scope, windowSize + 1) as Change[];
   const queue = [];
@@ -79,6 +79,7 @@ export function mentions(
   const records =
     db.prepare(`select m.id,m.title,${memoryVersion} confirm from memory_fts join memory m on m.rowid=memory_fts.rowid
  where memory_fts match ? and m.project_id is ? and m.id!=? and m.archived=0 and m.kind!='session_summary'
+ and m.failed_why is null
  and ${unconfirmed("memory", "m.id", memoryVersion)}
  order by bm25(memory_fts,2.0,1.0),m.id limit ?`);
   const handoffs = db.prepare(

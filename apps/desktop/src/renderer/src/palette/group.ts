@@ -1,6 +1,7 @@
 // Turns what the palette knows (search hits, projects, sessions, commands, settings) into the
 // groups it shows. No React here: the order, the cap and the matching are tested on their own.
 import type { ProjectSummary, SearchHit, Session } from "@kepler/backend/protocol";
+import { FAILED } from "../panel/labels";
 import type { Command } from "./commands";
 
 export type PaletteGroup =
@@ -141,7 +142,7 @@ export function groupResults({
       key: `memory:${hit.id}`,
       group: "Memories",
       title: hit.title,
-      detail: hit.project?.name ?? "About me",
+      detail: `${hit.failedApproach ? `${FAILED} · ` : ""}${hit.project?.name ?? "About me"}`,
       planet: hit.project?.id ?? "sun",
       target: { type: "memory", id: hit.id },
     }));

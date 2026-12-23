@@ -2,6 +2,7 @@
 
 import { KeplerError } from "../errors.js";
 import type { Db } from "./connection.js";
+import { shownTitle } from "./failures.js";
 import { hasLiveReplacer } from "./supersedes.js";
 /** Whether AI upkeep is on. The mirror of config.json's ai.upkeep that SQL can read (ai/upkeep.ts). */
 export function upkeepOn(db: Db): boolean {
@@ -96,7 +97,7 @@ export function withWarnings(db: Db, items: { id: string }[]) {
 export function possiblePairs(db: Db, project: string | null, limit: number) {
   if (limit <= 0) return [];
   return db
-    .prepare(`select r.id,x.title as first,y.title as second,r.a,r.b ${disputes}
+    .prepare(`select r.id,${shownTitle("x")} as first,${shownTitle("y")} as second,r.a,r.b ${disputes}
  and r.state='possible' and (x.project_id is null or x.project_id is ?) order by r.strong desc,r.created desc limit ?`)
     .all(project, limit) as { id: string; first: string; second: string; a: string; b: string }[];
 }

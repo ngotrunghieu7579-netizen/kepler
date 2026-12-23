@@ -6,6 +6,7 @@ import { KeplerError } from "../errors.js";
 import { evidence } from "../knowledge/evidence.js";
 import { mentions } from "../knowledge/mentions.js";
 import { loadSources } from "../knowledge/sources.js";
+import { ended } from "../knowledge/synthesis.js";
 import { resolveProject } from "../ops/projects.js";
 import { insertLink } from "../references/link-write.js";
 import type { Caller, LinkKind } from "../types.js";
@@ -42,7 +43,8 @@ export function confirmImpact(
     if (project?.archived)
       throw new KeplerError("invalid", "This project is archived. Restore it to make changes.");
     const scope = project?.id ?? null;
-    const all = new Map(loadSources(db, scope).map((m) => [m.id, m]));
+    const sources = loadSources(db, scope).filter((m) => !ended(m));
+    const all = new Map(sources.map((m) => [m.id, m]));
     const { source, target, relation, previous, confirm } = input;
     // Evidence first: it settles each memory's status, which the text scan then reads.
     const links = evidence(db, scope, all, true);

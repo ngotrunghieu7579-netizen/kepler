@@ -7,6 +7,7 @@
 // project or removing the link brings the old memory back, because nothing is stored on it.
 // A pinned memory is never hidden: the pin is the user's word, so it stays and says what replaced it.
 import type { Db } from "./connection.js";
+import { shownTitle } from "./failures.js";
 
 /**
  * SQL that is true when the memory aliased `m` has a live replacer. Pair it with `not` to hide
@@ -37,7 +38,7 @@ export function liveReplacers(db: Db, ids: readonly string[]): Map<string, Repla
   if (ids.length === 0) return out;
   const rows = db
     .prepare(
-      `select l.to_id, n.id, n.title from link l
+      `select l.to_id, n.id, ${shownTitle("n")} as title from link l
        join memory n on n.id = l.from_id
        left join project p on p.id = n.project_id
        where l.kind = 'supersedes' and n.archived = 0 and coalesce(p.archived, 0) = 0

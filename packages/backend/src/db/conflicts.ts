@@ -7,6 +7,7 @@
 // from the winner resolves it, and removing that link brings it back. Nothing is stored on the
 // memories themselves, so archiving one, archiving its project or `memory_unlink` ends it too.
 import type { Db } from "./connection.js";
+import { shownBody, shownTitle } from "./failures.js";
 import { hasLiveReplacer } from "./supersedes.js";
 
 export interface ConflictSide {
@@ -49,8 +50,8 @@ export function liveConflicts(db: Db, ids: readonly string[]): Map<string, Confl
   const marks = ids.map(() => "?").join(", ");
   const rows = db
     .prepare(
-      `select a.id as a_id, a.title as a_title, a.body as a_body,
-              b.id as b_id, b.title as b_title, b.body as b_body
+      `select a.id as a_id, ${shownTitle("a")} as a_title, ${shownBody("a")} as a_body,
+              b.id as b_id, ${shownTitle("b")} as b_title, ${shownBody("b")} as b_body
        ${LIVE_CONFLICTS}
          and (a.id in (${marks}) or b.id in (${marks}))
        order by max(a.updated_at, b.updated_at) desc, l.rowid desc`,
@@ -92,8 +93,8 @@ export function conflictPairs(
 ): { pairs: ConflictPair[]; more: boolean } {
   const rows = db
     .prepare(
-      `select a.id as a_id, a.title as a_title, a.body as a_body,
-              b.id as b_id, b.title as b_title, b.body as b_body
+      `select a.id as a_id, ${shownTitle("a")} as a_title, ${shownBody("a")} as a_body,
+              b.id as b_id, ${shownTitle("b")} as b_title, ${shownBody("b")} as b_body
        ${LIVE_CONFLICTS}
          and (a.project_id is null or a.project_id is :projectId
               or b.project_id is null or b.project_id is :projectId)

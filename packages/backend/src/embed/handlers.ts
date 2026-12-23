@@ -1,5 +1,6 @@
 // Job handlers that fill the vector tables, and the model-change requeue.
 
+import { embeddedText } from "../db/memory-rows.js";
 import { type Store, writeTx } from "../db/open.js";
 import { upkeepOn } from "../db/reviews.js";
 import { placePending } from "../db/topics.js";
@@ -29,13 +30,16 @@ interface MemoryRow {
   rowid: number;
   title: string;
   body: string;
+  failedWhy: string | null;
   archived: number;
 }
 
 export const embedMemory: JobHandler = async (store, payload) => {
   const { memoryId } = payload as { memoryId: string };
   const row = store.db
-    .prepare("select rowid, title, body, archived from memory where id = ?")
+    .prepare(
+      "select rowid, title, body, failed_why as failedWhy, archived from memory where id = ?",
+    )
     .get(memoryId) as MemoryRow | undefined;
   if (!row || row.archived === 1) {
     if (row)
@@ -45,13 +49,13 @@ export const embedMemory: JobHandler = async (store, payload) => {
     return "done"; // a deleted memory's vector goes with it, by trigger
   }
   if (!embedderAvailable(store.dataDir)) return "wait";
-  const [v] = await embed(store.dataDir, [`${row.title}\n${row.body}`], "passage");
+  const [v] = await embed(store.dataDir, [embeddedText(row)], "passage");
   writeTx(store, () => {
     // The memory may have changed while embedding; a newer job is queued then, so only write if unchanged.
     const now = store.db
-      .prepare("select title, body, archived from memory where id = ?")
+      .prepare("select title, body, failed_why as failedWhy, archived from memory where id = ?")
       .get(memoryId) as Omit<MemoryRow, "rowid"> | undefined;
-    if (now && now.title === row.title && now.body === row.body && now.archived === 0) {
+    if (now && embeddedText(now) === embeddedText(row) && now.archived === 0) {
       setVector(store, "memory_vec", row.rowid, v as Float32Array);
       queuePassages(store.db, memoryId);
       if (
