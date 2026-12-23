@@ -45,7 +45,7 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### Fixed
 
-- **Small windows.** New memory no longer draws its choices over the text box and Save, and Save stays in view. The Skills header stays on one line. A session's page no longer scrolls sideways when its project has a long name.
+- **Small windows.** New memory no longer draws its choices over the text box and Save, and Save stays in view. The Skills header stays on one line. The undo message is no longer cut off, or drawn over an open memory. A session's page no longer scrolls sideways when its project has a long name.
 - Handoffs show the agent's name (Claude) instead of its internal id (claude-code).
 - Library maintenance checks for edits before skipping a duplicate or counting a replacement as resolved. Grouped repairs respect conflicts on either side. Permanently deleted notes leave no maintenance undo entry. Invalid sorting settings keep AI sorting off.
 - **Missing briefings.** A session that started while Memento's library was locked for a moment could get no memories. It now waits a little longer and shows them.
