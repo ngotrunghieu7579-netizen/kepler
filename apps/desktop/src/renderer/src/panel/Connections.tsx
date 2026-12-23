@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import controls from "../components/controls.module.css";
 import { ClearIcon, PlusIcon } from "../components/icons";
-import { useLinkMemories, useUnlinkMemories } from "../data/mutations";
+import { useForgetFile, useLinkMemories, useUnlinkMemories } from "../data/mutations";
 import { useMemoryTrace } from "../data/queries";
 import { useAppState } from "../state/app-state";
 import styles from "./Connections.module.css";
@@ -199,6 +199,7 @@ export function Connections({ detail }: { detail: MemoryDetail }) {
   const [error, setError] = useState<string | null>(null);
   const link = useLinkMemories();
   const unlink = useUnlinkMemories();
+  const forget = useForgetFile();
   const kindId = useId();
   /** A linked memory is lit by this list: leaving it, or the panel closing, clears the lighting. */
   const lit = useRef(false);
@@ -266,6 +267,7 @@ export function Connections({ detail }: { detail: MemoryDetail }) {
   // What this memory cites, from the trace; a link out finds its own by target and kind. A link in
   // is another memory's citation, so it has no state here.
   const references = trace.data?.references ?? [];
+  const files = trace.data?.files ?? [];
   const rows: Row[] = links.map((l) => ({
     link: l,
     ref:
@@ -338,7 +340,9 @@ export function Connections({ detail }: { detail: MemoryDetail }) {
           </button>
         )}
       </div>
-      {links.length === 0 && !adding && <p className={styles.empty}>No connections yet.</p>}
+      {links.length === 0 && files.length === 0 && !adding && (
+        <p className={styles.empty}>No connections yet.</p>
+      )}
       {trace.isError && links.length > 0 && (
         // Without the trace, references show by name only, and a PR, commit or web link sits
         // under Files: say why.
@@ -424,6 +428,39 @@ export function Connections({ detail }: { detail: MemoryDetail }) {
           })}
         </Group>
       ))}
+      {files.length > 0 && (
+        <Group name="Relies on these files">
+          {files.map((f) => (
+            <li key={f.path} className={styles.row}>
+              <span className={styles.kind}>Depends on</span>
+              <span className={styles.title} title={f.path}>
+                {f.title}
+              </span>
+              <button
+                type="button"
+                className={`${controls.icon} ${styles.remove}`}
+                aria-label={`Stop watching ${quoted(f.title)}`}
+                disabled={forget.isPending}
+                onClick={() => {
+                  setError(null);
+                  forget.mutate(
+                    { from: memory.id, path: f.path },
+                    { onError: (err) => setError(`Couldn't remove the file. ${err.message}`) },
+                  );
+                }}
+              >
+                <ClearIcon />
+              </button>
+              <p className={styles.state}>
+                <span className={styles.now} data-state={f.state}>
+                  {f.changed && <span className={styles.ring} aria-hidden="true" />}
+                  {f.text}
+                </span>
+              </p>
+            </li>
+          ))}
+        </Group>
+      )}
       {error && (
         <p className={controls.error} role="alert">
           {error}

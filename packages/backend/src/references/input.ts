@@ -2,9 +2,11 @@
 // memory rests on. Prepared before the write transaction (a file copy cannot run inside it), applied
 // inside it after the version is written, so each link_event carries the version they arrived with.
 // No network: a PR's state comes from the shared cache (Task 13's job fills what it lacks).
+import { resolve } from "node:path";
 import { z } from "zod";
 import type { Db } from "../db/connection.js";
 import { recordLinkEvent } from "../db/link-events.js";
+import { type FileFingerprint, relyOnFile } from "../db/memory-files.js";
 import type { Store } from "../db/open.js";
 import { KeplerError } from "../errors.js";
 import { enqueue } from "../jobs/queue.js";
@@ -58,7 +60,7 @@ export const referencesSchema = z
   .max(20)
   .optional()
   .describe(
-    "Evidence and other things this memory rests on: type memory, document, session, skill or handoff with its id; file with an absolute path (small files are copied into Memento, large ones are referenced); url; pr as a GitHub PR URL or owner/repo#number; commit as a sha. kind defaults to supports; depends_on only for a memory",
+    "Evidence and other things this memory rests on: type memory, document, session, skill or handoff with its id; file with an absolute path (small files are copied into Memento, large ones are referenced); url; pr as a GitHub PR URL or owner/repo#number; commit as a sha. kind defaults to supports. depends_on is for a memory, or for a file whose change could make this memory wrong: the memory is then flagged when that file changes, and naming it again records that you rechecked",
   );
 export type ReferenceInput = NonNullable<z.infer<typeof referencesSchema>>[number];
 
@@ -67,6 +69,8 @@ export interface PreparedReference {
   to: string;
   kind: LinkKind;
   attachment?: PreparedAttachment;
+  /** A file the memory relies on: watched where it is, never copied or linked. */
+  file?: FileFingerprint;
 }
 
 const KEPLER_TYPES = new Set<string>(["memory", "document", "session", "skill", "handoff"]);
@@ -102,6 +106,33 @@ function sameAttachment(a: AttachmentMatch, b: AttachmentMatch): boolean {
 }
 
 /**
+ * A file the memory relies on, as it is now. A small one is hashed here like evidence; a large one
+ * by the worker. Without a grant its path is kept and nothing about it is looked at.
+ */
+function reliedOn(path: string, granted: boolean): FileFingerprint {
+  let f: ReturnType<typeof inspectFile>;
+  try {
+    f = inspectFile(path, granted);
+  } catch (e) {
+    if (e instanceof KeplerError) throw e;
+    throw new KeplerError("invalid", `Couldn't read ${path}. Pass a file that is there.`);
+  }
+  const abs = resolve(path);
+  if ("bytes" in f)
+    return { path: abs, baseline: f.sha256, blocked: null, size: null, mtimeMs: null };
+  const { size, recorded } = f.row;
+  if (size === null)
+    return { path: abs, baseline: null, blocked: "no_access", size: null, mtimeMs: null };
+  return {
+    path: abs,
+    baseline: null,
+    blocked: null,
+    size,
+    mtimeMs: JSON.parse(recorded ?? "{}").mtimeMs,
+  };
+}
+
+/**
  * The attachment a reference cites again: one prepared earlier in this call, or one the memory
  * links to now. Reusing it makes no new row or copy, and its link is re-stamped with the version.
  */
@@ -132,8 +163,12 @@ function prepareOne(
   prepared: PreparedReference[],
 ): PreparedReference {
   const kind: LinkKind = ref.kind ?? "supports";
+  if (kind === "depends_on" && ref.type === "file") {
+    const file = reliedOn(ref.target, callScope().localAccess(projectId, ref.target));
+    return { toType: "attachment", to: file.path, kind, file };
+  }
   if (kind === "depends_on" && ref.type !== "memory")
-    throw new KeplerError("invalid", "depends_on points at a memory.");
+    throw new KeplerError("invalid", "depends_on points at a memory or a file.");
   // Checked here, before any file is copied, as insertLink would refuse it inside the write.
   if (kind === "derived_from" && !["memory", "document", "session"].includes(ref.type))
     throw new KeplerError("invalid", "derived_from points at a memory, document or session.");
@@ -207,6 +242,11 @@ export function applyReferences(
   reason: string | null,
 ): void {
   for (const p of prepared) {
+    if (p.file) {
+      relyOnFile(db, memoryId, caller, p.file);
+      if (p.file.baseline === null && !p.file.blocked) enqueue(db, "check_files", {});
+      continue;
+    }
     if (p.attachment) {
       insertAttachment(db, p.attachment.row);
       if (needsRecording(p.attachment.row))

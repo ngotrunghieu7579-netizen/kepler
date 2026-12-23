@@ -236,7 +236,7 @@ export type SearchHit = {
   conflictsWith?: { id: string; title: string; snippet: string }[];
   /** Memories only: it is an approach that was tried and ruled out, not advice. */
   failedApproach?: FailedApproach;
-  /** Memories only: a memory it depends on has evolved since this one was written or linked. */
+  /** Memories only: a memory or file it depends on has changed since this one was written or checked. */
   dependencyChanged?: true;
   /** Memory hits only: the memory's home topic, or null while it is loose (issue #29). */
   topic?: { id: string; name: string } | null;
@@ -299,6 +299,15 @@ export interface TraceSession {
   }[];
 }
 
+export interface TraceFile {
+  path: string;
+  title: string;
+  state: RefState;
+  text: string;
+  /** It changed or went missing since this memory was last checked. */
+  changed?: true;
+}
+
 export interface MemoryTrace {
   id: string;
   /** The title and version at atVersion, else the current ones. */
@@ -307,5 +316,7 @@ export interface MemoryTrace {
   atVersion: number | null;
   evolutions?: TraceEvolution[];
   references?: TraceReference[];
+  /** Files it relies on, with their state now. Left out when there are none. */
+  files?: TraceFile[];
   sessions?: TraceSession[];
 }

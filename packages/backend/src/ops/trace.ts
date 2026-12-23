@@ -5,6 +5,7 @@ import { briefedVersionsOf } from "../db/briefing-record.js";
 import { changedDependencies } from "../db/dependencies.js";
 import { failedMark } from "../db/failures.js";
 import { type LiveReference, liveReferencesAt } from "../db/link-events.js";
+import { fileState, fileTitle, memoryFiles } from "../db/memory-files.js";
 import { getMemory, listVersions } from "../db/memory-rows.js";
 import type { Store } from "../db/open.js";
 import { sessionCommitsOf } from "../db/session-commits.js";
@@ -217,6 +218,16 @@ export function memoryTrace(store: Store, _caller: Caller, raw: MemoryTraceInput
   ]);
   if (parts.has("evolutions")) trace.evolutions = evolutions(store, memory.id, shown);
   if (live) trace.references = references(store, memory.id, projectId, live, at, access);
+  // What it relies on now. Like "dependency changed", this is about the current memory only.
+  const files = live && at === undefined ? memoryFiles(store.db, [memory.id]) : [];
+  if (files.length)
+    trace.files = files.map((f) => ({
+      path: f.path,
+      title: fileTitle(f.path),
+      ...(access(projectId, f.path)
+        ? { ...fileState(f), ...(f.changed ? { changed: true as const } : {}) }
+        : { state: "unavailable" as const, text: "Not checked: no access granted" }),
+    }));
   if (rows) trace.sessions = sessions(store, memory.id, rows, access);
   return trace;
 }

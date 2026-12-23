@@ -1,6 +1,7 @@
 // "Still true": the user's answer to an item under "Possibly out of date". App-only: an agent can
 // read the checks through knowledge_get but must not answer them for the user.
 import { z } from "zod";
+import { acceptFile } from "../db/memory-files.js";
 import { type Store, writeTx } from "../db/open.js";
 import { KeplerError } from "../errors.js";
 import { evidence } from "../knowledge/evidence.js";
@@ -79,6 +80,7 @@ export function confirmImpact(
         confirm,
         new Date().toISOString(),
       );
+    else if (target.type === "file") acceptFile(db, source.id, target.id, confirm);
     else
       insertLink(db, caller, source.id, target.id, relation as LinkKind, false, { restamp: true });
     return { confirmed: true };
