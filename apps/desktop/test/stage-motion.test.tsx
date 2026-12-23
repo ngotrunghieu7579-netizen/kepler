@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const call = vi.hoisted(() => vi.fn());
 vi.mock("../src/renderer/src/host", () => ({ rpc: { call, onChanges: () => () => {} } }));
 
-import { Rail } from "../src/renderer/src/shell/Rail";
 import { Stage } from "../src/renderer/src/shell/Stage";
 import { useShortcuts } from "../src/renderer/src/shell/useShortcuts";
 import { AppStateProvider } from "../src/renderer/src/state/AppStateProvider";
@@ -17,6 +16,16 @@ import { initialState, useAppState } from "../src/renderer/src/state/app-state";
 function Shortcuts() {
   useShortcuts();
   return null;
+}
+
+/** A control outside the stage that opens a page, so there is something to take focus from. */
+function Opener() {
+  const [, dispatch] = useAppState();
+  return (
+    <button type="button" onClick={() => dispatch({ type: "openSheet", sheet: "projects" })}>
+      Projects
+    </button>
+  );
 }
 
 function SheetState() {
@@ -30,7 +39,7 @@ function renderStage(sheet: "projects" | null = "projects") {
     <QueryClientProvider client={client}>
       <AppStateProvider initial={{ ...initialState(true, true), sheet }}>
         <Shortcuts />
-        <Rail />
+        <Opener />
         <Stage />
         <SheetState />
         <input aria-label="elsewhere" />
@@ -74,10 +83,10 @@ describe("the stage with motion on", () => {
 
   it("doesn't take focus back from what the person moved to while it folded", () => {
     renderStage(null);
-    const dockButton = screen.getByRole("button", { name: "Projects" });
-    dockButton.focus();
+    const opener = screen.getByRole("button", { name: "Projects" });
+    opener.focus();
     act(() => {
-      fireEvent.click(dockButton);
+      fireEvent.click(opener);
     });
     expect(heading()).not.toBeNull();
     act(() => {

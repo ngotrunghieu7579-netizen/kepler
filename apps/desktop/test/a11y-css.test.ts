@@ -178,9 +178,7 @@ describe("focus is always visible", () => {
     expect(has("sheets/MemoryBrowser.module.css", /\.read:focus-visible/)).toBe(true);
     expect(has("sheets/MemoryBrowser.module.css", /\.search:focus-within/)).toBe(true);
     expect(has("panel/MoreMenu.module.css", /\.item:focus-visible/)).toBe(true);
-    expect(has("space/MoonMenu.module.css", /\.item:focus-visible/)).toBe(true);
     expect(has("sheets/project/tabs.module.css", /\.bar:focus-visible \.stack/)).toBe(true);
-    expect(has("shell/Rail.module.css", /\.button:focus-visible$/)).toBe(true);
     expect(has("components/ResizeHandle.module.css", /\.handle:focus-visible$/)).toBe(true);
   });
 

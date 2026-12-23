@@ -9,7 +9,6 @@ vi.mock("../src/renderer/src/host", () => ({ rpc: { call, onChanges: () => () =>
 
 import { resetConnectStore } from "../src/renderer/src/data/connect";
 import { invalidateFor } from "../src/renderer/src/data/queries";
-import { Rail } from "../src/renderer/src/shell/Rail";
 import { Shell } from "../src/renderer/src/shell/Shell";
 import { chipMessage, JobStatusChip, StatusChip } from "../src/renderer/src/shell/StatusChip";
 import { useShortcuts } from "../src/renderer/src/shell/useShortcuts";
@@ -38,8 +37,6 @@ function Shortcuts() {
   return null;
 }
 
-const current = (name: string) => screen.getByRole("button", { name }).getAttribute("aria-current");
-
 const shown = (): AppState => JSON.parse(screen.getByTestId("state").textContent ?? "{}");
 
 function renderIn(
@@ -64,87 +61,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   resetConnectStore();
-});
-
-describe("rail", () => {
-  it("opens the sheets from its buttons and Space closes the sheet", async () => {
-    const user = userEvent.setup();
-    renderIn(<Rail />);
-    expect(current("Space")).toBe("page");
-
-    for (const [name, sheet] of [
-      ["Sessions", "sessions"],
-      ["Projects", "projects"],
-      ["Settings", "settings"],
-    ] as const) {
-      await user.click(screen.getByRole("button", { name }));
-      expect(shown().sheet).toBe(sheet);
-      expect(current(name)).toBe("page");
-      expect(current("Space")).toBeNull();
-    }
-
-    await user.click(screen.getByRole("button", { name: "Space" }));
-    // Settings now restores the sheet underneath it.
-    expect(shown().sheet).toBe("projects");
-    await user.click(screen.getByRole("button", { name: "Space" }));
-    expect(shown().sheet).toBeNull();
-    expect(current("Space")).toBe("page");
-  });
-
-  it("Space goes back to the whole system when the space is already showing", async () => {
-    const user = userEvent.setup();
-    renderIn(<Rail />);
-    const before = shown().nav.seq;
-    await user.click(screen.getByRole("button", { name: "Space" }));
-    expect(shown().nav).toMatchObject({ seq: before + 1, to: { kind: "system" }, home: true });
-  });
-
-  it("starts a new memory", async () => {
-    const user = userEvent.setup();
-    renderIn(<Rail />);
-    await user.click(screen.getByRole("button", { name: "New memory" }));
-    expect(shown().editing).toBe("new");
-  });
-
-  it("marks New memory, and no place, while a new memory is being written", async () => {
-    const user = userEvent.setup();
-    renderIn(<Rail />, { ...initialState(true, true), sheet: "sessions" });
-    expect(current("Sessions")).toBe("page");
-    expect(current("New memory")).toBeNull();
-
-    await user.click(screen.getByRole("button", { name: "New memory" }));
-    expect(current("New memory")).toBe("page");
-    for (const name of ["Space", "Sessions", "Projects", "Settings"]) {
-      expect(current(name)).toBeNull();
-    }
-  });
-});
-
-describe("rail counts", () => {
-  it("names what each sheet holds and shows the number quietly", () => {
-    renderIn(<Rail counts={{ sessions: 128, projects: 0 }} />);
-    expect(screen.getByRole("button", { name: "Sessions, 128 sessions" }).textContent).toContain(
-      "128",
-    );
-    // The rail has no global list of memories.
-    expect(screen.queryByRole("button", { name: /^(List|Memories)/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Projects, 0 projects" })).toBeTruthy();
-    // Settings counts nothing.
-    expect(screen.getByRole("button", { name: "Settings" })).toBeTruthy();
-  });
-
-  it("shows the exact number, past any list limit", () => {
-    renderIn(<Rail counts={{ sessions: 5_000 }} />);
-    const shown = (5_000).toLocaleString(); // "5,000" in English
-    const button = screen.getByRole("button", { name: `Sessions, ${shown} sessions` });
-    expect(button.textContent).toContain(shown);
-    expect(button.textContent).not.toContain("+");
-  });
-
-  it("shows no number until there is one", () => {
-    renderIn(<Rail counts={{}} />);
-    expect(screen.getByRole("button", { name: "Sessions" }).textContent).toBe("Sessions");
-  });
 });
 
 describe("shell", () => {
