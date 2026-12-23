@@ -43,7 +43,7 @@ if (args[0] === "--version") {
   process.exit(0);
 }
 
-if (args[0] === "auth" && args[1] === "status") {
+if (args.at(-2) === "auth" && args.at(-1) === "status") {
   if (mode === "auth_hang") await hang();
   if (mode === "auth_garbage") {
     process.stdout.write("Welcome to Claude Code!\n");

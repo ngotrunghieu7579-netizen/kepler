@@ -5,6 +5,7 @@ wait under **Unreleased**; when you make a release, give that section the new ve
 Sort each release under `### New`, `### Changed` and `### Fixed` (also `### Removed`, `### Known
 issues`): the release workflow copies the section into the GitHub release, and the website turns
 those headings into coloured tags. A tag with no section here makes no release.
+- **Claude Code with an API key.** Setup no longer says Claude Code is signed out when it works with an API key or a cloud provider. It explains that Memento won't spend that key on session summaries, and what to do instead. A key kept in Claude Code's settings no longer shows as ready.
 
 ## Unreleased
 

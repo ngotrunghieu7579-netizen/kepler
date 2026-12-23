@@ -66,6 +66,9 @@ export const SUMMARIES_COPY = {
   ready: "Claude Code is ready to write your session summaries.",
   signedOut:
     "Claude Code isn't signed in, so it can't write your session summaries yet. Sign in to Claude Code, then check again.",
+  /** Claude Code works with a key or a cloud provider, which Memento never spends. */
+  keyOnly: (where: string) =>
+    `Claude Code is using an API key or a cloud provider. Memento won't spend that on session summaries. Sign in to Claude Code with a Claude plan, or choose another AI in ${where}.`,
   unknown:
     "The app couldn't tell whether Claude Code can write your session summaries. They start once it can.",
   locate: `Locate ${W.claudeProgram}…`,
@@ -131,6 +134,8 @@ export const DONE_COPY = {
     `The app didn't find any AI app on ${W.machine}. Connect one in ${where} once it's installed.`,
   unknown: (where: string) => `The app couldn't check which apps are connected. ${where} shows it.`,
   signIn: "Sign in to Claude Code so it can write your session summaries.",
+  keyOnly: (where: string) =>
+    `For session summaries, sign in to Claude Code with a Claude plan or choose another AI in ${where}.`,
   searchReady: "Search by meaning is ready",
   searchDownloading: "Search by meaning is downloading",
   searchWaiting: "Search by meaning installs by itself once Memento can reach Hugging Face",

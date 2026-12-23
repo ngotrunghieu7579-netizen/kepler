@@ -27,7 +27,8 @@ export function aiName(ai: AiSettings): string {
 /** Why the AI can't be used, and what to do about it. `name` is the provider's. */
 const PROBLEMS: Record<NotReady, (name: string, until?: string) => string> = {
   not_installed: () => "Claude Code wasn't found. Install it, or set its location under Summaries.",
-  signed_out: () => "Claude Code is signed out. Sign in to Claude Code.",
+  signed_out: () =>
+    "Claude Code is signed out. Sign in to Claude Code with a Claude plan, or choose another provider.",
   no_key: (name) => `No key is saved for ${name}. Add one under AI.`,
   key_rejected: (name) => `${name} rejected the key. Replace it under AI.`,
   no_credit: (name) => `The ${name} account has no credit. Add credit.`,

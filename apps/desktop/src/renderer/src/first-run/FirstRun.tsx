@@ -552,6 +552,7 @@ function SummariesLine() {
   if (data && !data.found && runSaysNotFound) return null;
   // Another provider was chosen (setup run again): Claude Code doesn't write the summaries.
   if (provider && provider !== "claude-code") return null;
+  const keyOnly = SUMMARIES_COPY.keyOnly(inSettings("ai"));
   const text = claude.isError
     ? SUMMARIES_COPY.unknown
     : !data
@@ -560,10 +561,13 @@ function SummariesLine() {
         ? SUMMARIES_COPY.notFound
         : data.signedIn === true
           ? SUMMARIES_COPY.ready
-          : data.signedIn === false
-            ? SUMMARIES_COPY.signedOut
-            : SUMMARIES_COPY.unknown;
-  const offerCheck = text === SUMMARIES_COPY.signedOut || text === SUMMARIES_COPY.unknown;
+          : data.keyOnly
+            ? keyOnly
+            : data.signedIn === false
+              ? SUMMARIES_COPY.signedOut
+              : SUMMARIES_COPY.unknown;
+  const offerCheck =
+    text === keyOnly || text === SUMMARIES_COPY.signedOut || text === SUMMARIES_COPY.unknown;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: focus is only watched here, so it can be kept when the focused button goes away
     <div
@@ -872,7 +876,10 @@ function Done({
       status.claudeCode.state === "connected" &&
       claude.data?.signedIn === false
     ) {
-      lines.push({ done: false, text: DONE_COPY.signIn });
+      lines.push({
+        done: false,
+        text: claude.data.keyOnly ? DONE_COPY.keyOnly(inSettings("ai")) : DONE_COPY.signIn,
+      });
     }
   }
   if (searchReady(smarter)) lines.push({ done: true, text: DONE_COPY.searchReady });

@@ -227,7 +227,10 @@ describe("the AI section", () => {
     ["key_rejected", "Claude Code rejected the key. Replace it under AI."],
     ["no_credit", "The Claude Code account has no credit. Add credit."],
     ["offline", "No connection. Check the network."],
-    ["signed_out", "Claude Code is signed out. Sign in to Claude Code."],
+    [
+      "signed_out",
+      "Claude Code is signed out. Sign in to Claude Code with a Claude plan, or choose another provider.",
+    ],
     ["not_installed", /Claude Code wasn't found/],
     ["daily_limit", "Daily limit reached. Raise it, or wait until tomorrow."],
     ["upkeep_off", /are off for this provider\. Turn them on under AI/],
