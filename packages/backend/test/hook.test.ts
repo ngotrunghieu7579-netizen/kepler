@@ -6,6 +6,7 @@ import { setMeta } from "../src/db/meta.js";
 import { openStore, type Store, writeTx } from "../src/db/open.js";
 import { guessProject } from "../src/db/project-guess.js";
 import { recordSessionStart } from "../src/db/session-writes.js";
+import { sessionStart } from "../src/hook/session-start.js";
 import { ignorePath, linkPath } from "../src/ops/folders.js";
 import { saveMemory, saveMemoryRow } from "../src/ops/memory.js";
 import { createProject } from "../src/ops/projects.js";
@@ -560,6 +561,41 @@ describe("session-start under trouble (task 6 review)", () => {
     expect(r.ms).toBeLessThan(1500);
     expect(r.stdout).toContain("Memento");
     expect(sessionRows(dir)).toEqual([]); // not recorded, but briefed
+  });
+
+  it("waits out a store that is locked for a moment instead of losing the briefing", async () => {
+    const { spawn } = await import("node:child_process");
+    const dir = freshDataDir();
+    const s = openStore({ dataDir: dir });
+    await saveMemory(s, "claude-desktop", { title: "Kept fact", body: "Kept.", pinned: true });
+    s.close();
+    // Another process owns the whole file, as a worker does while it opens or closes the store.
+    const holder = spawn(
+      process.execPath,
+      [
+        "-e",
+        `const db = new (require("better-sqlite3"))(process.argv[1]);
+         db.pragma("locking_mode = exclusive");
+         db.exec("begin exclusive; commit");
+         process.stdout.write("held");
+         setTimeout(() => db.close(), 500);`,
+        join(dir, "kepler.db"),
+      ],
+      { stdio: ["ignore", "pipe", "inherit"] },
+    );
+    const closed = new Promise((resolve) => holder.on("close", resolve));
+    const before = process.env.KEPLER_DATA_DIR;
+    try {
+      await new Promise((resolve) => holder.stdout.once("data", resolve));
+      process.env.KEPLER_DATA_DIR = dir;
+      expect(sessionStart({ session_id: "s1", cwd: dir, source: "startup" })).toContain(
+        "Kept fact",
+      );
+    } finally {
+      process.env.KEPLER_DATA_DIR = before;
+      await closed;
+    }
+    expect(sessionRows(dir)).toHaveLength(1);
   });
 
   it("exits within the limit even if Claude Code never closes stdin", async () => {

@@ -48,8 +48,10 @@ const checks = (store: Store) =>
     .prepare("select count(*) from job where kind='check_conflicts' and status='queued'")
     .pluck()
     .get() as number;
+// Database triggers stamp a job with SQLite's clock, which can read a few ms ahead of Date. Like the
+// real worker, wait for a job that is about to come due instead of leaving it queued.
 const run = (store: Store, ask: ReturnType<typeof fakeAsk>["ask"]) =>
-  drain({ store, handlers: { check_conflicts: checkConflicts(ask) } });
+  drain({ store, handlers: { check_conflicts: checkConflicts(ask) }, lingerMs: 100 });
 const claimOf = (m: { id: string; title: string; body: string }) => ({ ...m, projectId: null });
 
 describe("retrieval", () => {
