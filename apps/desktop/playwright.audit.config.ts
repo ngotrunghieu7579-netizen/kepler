@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import "./test/quiet-windows";
 
 // The beta audit's runs of the built app, kept out of `test:e2e`:
 //   pnpm --filter @kepler/desktop exec playwright test -c playwright.audit.config.ts <spec>

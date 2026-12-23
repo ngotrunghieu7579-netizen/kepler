@@ -50,7 +50,9 @@ export async function seedEnhanced(keplerJs: string, env: Record<string, string>
     const attachment = randomUUID();
     mkdirSync(join(env.KEPLER_DATA_DIR as string, "attachments"), { recursive: true });
     copyFileSync(png, join(env.KEPLER_DATA_DIR as string, "attachments", attachment));
-    const db = new DatabaseSync(join(env.KEPLER_DATA_DIR as string, "kepler.db"));
+    const db = new DatabaseSync(join(env.KEPLER_DATA_DIR as string, "kepler.db"), {
+      timeout: 5_000,
+    });
     try {
       db.prepare(
         "insert into attachment (id, kind, filename, mime, size, sha256, created_at, locator) values (?, 'managed', 'bug.png', 'image/png', ?, null, ?, ?)",
@@ -88,7 +90,7 @@ export async function seedSessionWithSkill(
     env,
     input: JSON.stringify({ session_id: SKILL_SESSION, cwd: dirname(dataDir), source: "startup" }),
   });
-  const db = new DatabaseSync(join(dataDir, "kepler.db"));
+  const db = new DatabaseSync(join(dataDir, "kepler.db"), { timeout: 5_000 });
   try {
     const insert = db.prepare(
       `insert into session_skill (session_id, tool_use_id, name, skill_id, skill_version, content_hash, invoked_at)

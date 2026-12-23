@@ -28,7 +28,7 @@ test("editing records the kind of change the user picks", async () => {
       await panel.getByPlaceholder("What changed (needed)").fill("Tokens replaced cookies");
       await save.click();
       await expect(panel.getByText("Logout revokes the token")).toBeVisible();
-      const db = new DatabaseSync(join(box.dataDir, "kepler.db"));
+      const db = new DatabaseSync(join(box.dataDir, "kepler.db"), { timeout: 5_000 });
       try {
         // The open editor holds the same text, so seeing it does not mean the save has landed.
         await expect

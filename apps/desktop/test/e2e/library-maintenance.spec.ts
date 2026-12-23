@@ -9,7 +9,7 @@ test("local preview, backup, reversible repair and mode controls", async () => {
   const appDir = resolve(__dirname, "..", "..");
   try {
     await seed(join(appDir, "..", "..", "packages", "backend", "dist", "kepler.js"), box.env);
-    const db = new DatabaseSync(join(box.dataDir, "kepler.db"));
+    const db = new DatabaseSync(join(box.dataDir, "kepler.db"), { timeout: 5_000 });
     try {
       db.exec(`insert into memory(id,title,body,kind,scope,source,created_at,updated_at)
  select value,'Build tools','The compiler is installed.','fact','general','codex','2026','2026' from json_each('["a-test","b-test"]');
