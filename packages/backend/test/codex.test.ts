@@ -197,6 +197,98 @@ describe("kepler connect codex", () => {
     expect(off?.text).toContain('[plugins."kepler@kepler"]\r\nenabled = false');
   });
 
+  /** What connect, then disconnect, make of a config.toml. */
+  const roundTrip = (text: string) => {
+    const path = join(freshDataDir(), "config.toml");
+    writeFileSync(path, text);
+    const connected = planCodex(input(path))[0]?.text ?? text;
+    writeFileSync(path, connected);
+    expect(planCodex(input(path))).toEqual([]); // connecting again changes nothing
+    const disconnected = planCodexDisconnect({ configPath: path })[0]?.text ?? connected;
+    return { connected, disconnected };
+  };
+
+  it("keeps the options and variables the user added to Kepler's entry", () => {
+    const { connected } = roundTrip(
+      [
+        "[mcp_servers.kepler]",
+        'command = "old.exe"',
+        "startup_timeout_sec = 60",
+        "enabled_tools = [",
+        '  "memory_search", # the one I use',
+        "]",
+        "enabled = false",
+        "",
+        "[mcp_servers.kepler.env]",
+        'KEPLER_DATA_DIR = "C:\\old"',
+        'MY_VAR = "1"',
+        "",
+      ].join("\n"),
+    );
+    expect(connected).toContain(
+      'startup_timeout_sec = 60\nenabled_tools = [\n  "memory_search", # the one I use\n]\n',
+    );
+    expect(connected).toMatch(/\[mcp_servers\.kepler\.env\][^[]*MY_VAR = "1"/);
+    expect(connected.match(/KEPLER_DATA_DIR/g)).toHaveLength(1);
+    expect(connected).not.toContain("old");
+    expect(connected).not.toContain("enabled = false"); // connecting turns it on
+  });
+
+  it("moves variables written inline or with dotted keys into the env table", () => {
+    const { connected } = roundTrip(
+      '[mcp_servers.kepler]\ncommand = "old"\nenv = { KEPLER_CLIENT = "codex", MY_VAR = "a, b" }\n',
+    );
+    expect(connected).toMatch(/\[mcp_servers\.kepler\.env\][^[]*MY_VAR = "a, b"/);
+    expect(connected).not.toContain("env = {");
+    const dotted = roundTrip('[mcp_servers.kepler]\ncommand = "old"\nenv.MY_VAR = "1"\n').connected;
+    expect(dotted).toMatch(/\[mcp_servers\.kepler\.env\][^[]*\nMY_VAR = "1"/);
+    expect(dotted).not.toContain("env.MY_VAR");
+  });
+
+  it("keeps a comment that belongs to the table after Kepler's", () => {
+    const { connected, disconnected } = roundTrip(
+      '[mcp_servers.kepler]\ncommand = "old"\n\n# my notes on a\n[projects.a]\ntrust_level = "trusted"\n',
+    );
+    const kept = '# my notes on a\n[projects.a]\ntrust_level = "trusted"\n';
+    expect(connected.startsWith(kept)).toBe(true);
+    expect(disconnected).toBe(kept);
+  });
+
+  it("does not take text inside a multi-line value for a table", () => {
+    const text = [
+      'notes = """',
+      "[mcp_servers.kepler]",
+      'say \\""" and go on',
+      '"""',
+      "other = '''",
+      '[plugins."kepler@kepler"]',
+      "enabled = true",
+      "'''",
+      "matrix = [",
+      "  [1, 2], # ] not the end",
+      "]",
+      'model = "x"',
+      "",
+    ].join("\n");
+    const { connected, disconnected } = roundTrip(text);
+    expect(connected.startsWith(text)).toBe(true);
+    expect(disconnected).toBe(text);
+  });
+
+  it("leaves a file alone when a multi-line value never ends", () => {
+    const path = join(freshDataDir(), "config.toml");
+    writeFileSync(path, 'notes = """\n[mcp_servers.kepler]\n');
+    expect(() => planCodex(input(path))).toThrow(/not valid TOML/);
+    expect(() => planCodexDisconnect({ configPath: path })).toThrow(/not valid TOML/);
+  });
+
+  it("keeps each line's own line end", () => {
+    const text = "a = 1\nb = 2\r\nc = 3\n";
+    const { connected, disconnected } = roundTrip(text);
+    expect(connected.startsWith(text)).toBe(true);
+    expect(disconnected).toBe(text);
+  });
+
   it("reads the state: plugin only, both, or Kepler's own entry", () => {
     const home = freshDataDir();
     const env = { KEPLER_CODEX_HOME: home };
