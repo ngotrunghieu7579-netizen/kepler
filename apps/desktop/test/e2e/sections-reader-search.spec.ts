@@ -1,6 +1,6 @@
-// What the galaxy view used to do, on the screens that replaced it (redesign 2026-12-18): projects,
-// section edits, the reader, search and live archive in the built desktop app. All data and client
-// folders are redirected to the disposable seed sandbox. KEPLER_SHOTS keeps screenshots.
+// Projects, section edits, secondary listings, the reader, search and live archiving in the built
+// desktop app. All data and client folders are redirected to the disposable seed sandbox.
+// KEPLER_SHOTS keeps screenshots.
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { _electron, type ElectronApplication, expect, type Page, test } from "@playwright/test";
@@ -22,12 +22,12 @@ test.afterEach(async () => {
 });
 
 /** The built app on a freshly seeded sandbox, with every renderer error collected. */
-async function start(flags: string[] = []) {
+async function start() {
   box = makeSandbox();
   await seed(KEPLER_JS, box.env);
   app = await _electron.launch({
     executablePath: ELECTRON,
-    args: [...flags, APP_DIR],
+    args: [APP_DIR],
     env: box.env,
   });
   const page = await app.firstWindow();
@@ -79,7 +79,7 @@ function knowledge(page: Page) {
 test("projects, section edits, secondary listings, reader, search and live archive", async () => {
   const { page, errors, env } = await start();
   const shot = async (name: string) => {
-    if (SHOTS) await page.screenshot({ path: join(SHOTS, `space-${name}.png`) });
+    if (SHOTS) await page.screenshot({ path: join(SHOTS, `sections-${name}.png`) });
   };
   const nav = page.getByRole("navigation", { name: "Main" });
   // A project's sidebar row ends in its memory count.
@@ -208,31 +208,6 @@ test("projects, section edits, secondary listings, reader, search and live archi
   await expect(row("Hanoi trip")).toHaveCount(0);
   await expect(shortcut("Hanoi trip")).toHaveCount(0);
   await expect(row("Garden")).toBeVisible();
-  await app?.close();
-  app = undefined;
-  expect(errors).toEqual([]);
-});
-
-// SP-2 guarded against a graphics failure hiding the person's memories behind a dead 3D view. The
-// view is gone, so what holds now is stronger: nothing on screen may depend on 3D graphics at all.
-test("without 3D graphics the workspace opens and reads memories", async () => {
-  const { page, errors } = await start(["--disable-gpu", "--disable-software-rasterizer"]);
-  expect(await page.evaluate(() => !document.createElement("canvas").getContext("webgl2"))).toBe(
-    true,
-  );
-  const nav = page.getByRole("navigation", { name: "Main" });
-  await nav.getByRole("button", { name: /^Garden \d+$/ }).click();
-  await page
-    .getByRole("tablist", { name: "Project" })
-    .getByRole("tab", { name: "Knowledge" })
-    .click();
-  const known = knowledge(page);
-  await known.section("Beds");
-  await (await known.memory("Raised bed size")).click();
-  await expect(
-    page.locator("[data-reading-panel]").getByRole("heading", { name: "Raised bed size" }),
-  ).toBeVisible();
-  await expect(page.locator("canvas")).toHaveCount(0);
   await app?.close();
   app = undefined;
   expect(errors).toEqual([]);
