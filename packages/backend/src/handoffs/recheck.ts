@@ -4,6 +4,7 @@
 import { liveConflicts } from "../db/conflicts.js";
 import { changedDependencies } from "../db/dependencies.js";
 import { shownTitle } from "../db/failures.js";
+import { fileTitle, memoryFiles } from "../db/memory-files.js";
 import { disputes, revision } from "../db/reviews.js";
 import { liveReplacers } from "../db/supersedes.js";
 import type { Caller } from "../types.js";
@@ -135,6 +136,24 @@ export function recheck(c: Context, d: Detail): Recheck | undefined {
         : `${rely} ${name(id)}, which changed.`,
       memories: named(direct ? [id, ...dependents] : dependents),
       ...(!direct && seen(id) ? { by: seen(id) } : {}),
+    });
+  }
+
+  const byFile = new Map<string, string[]>();
+  const missing = new Set<string>();
+  for (const f of memoryFiles(db, ids)) {
+    const m = rows.get(f.memoryId);
+    if (!f.changed || !m || m.archived || replacers.has(f.memoryId)) continue;
+    byFile.set(f.path, [...(byFile.get(f.path) ?? []), f.memoryId]);
+    if (f.found === "missing") missing.add(f.path);
+  }
+  for (const [path, group] of byFile) {
+    const what = group.some((id) => seen(id)) ? `“${fileTitle(path)}”` : "a file";
+    const who = group.length === 1 ? upper(name(group[0] as string)) : count(group.length);
+    items.push({
+      cause: "changed",
+      text: `${who} ${group.length === 1 ? "relies" : "rely"} on ${what}, which ${missing.has(path) ? "is missing" : "changed"}.`,
+      memories: named(group),
     });
   }
 

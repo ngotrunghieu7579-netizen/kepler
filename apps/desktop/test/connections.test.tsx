@@ -245,6 +245,40 @@ describe("Connections", () => {
     expect(screen.getByRole("button", { name: "Add link" })).toBeTruthy();
   });
 
+  it("shows the files it relies on with their state, and can stop watching one", async () => {
+    const path = "C:\\shop\\prices.ts";
+    host.handlers.memoryTrace = () => ({
+      id: memory.id,
+      title: memory.title,
+      version: 1,
+      atVersion: null,
+      files: [
+        {
+          path,
+          title: "prices.ts",
+          state: "changed",
+          text: "Changed since this memory was checked",
+          changed: true,
+        },
+        { path: "C:\\x.md", title: "x.md", state: "unavailable", text: "Couldn't be read" },
+      ],
+    });
+    host.handlers.unlinkMemories = () => ({ removed: 1 });
+    render(wrap(<Connections detail={detail([])} />));
+    const list = await screen.findByRole("list", { name: "Relies on these files" });
+    expect(screen.queryByText("No connections yet.")).toBeNull();
+    const state = within(list).getByText("Changed since this memory was checked");
+    expect(state.querySelector("[aria-hidden='true']")).not.toBeNull();
+    const unread = within(list).getByText("Couldn't be read");
+    expect(unread.querySelector("[aria-hidden='true']")).toBeNull();
+    await userEvent.click(within(list).getByRole("button", { name: "Stop watching “prices.ts”" }));
+    expect(calls("unlinkMemories")[0]?.params).toEqual({
+      from: memory.id,
+      to: path,
+      kind: "depends_on",
+    });
+  });
+
   it("a dependency that only has a newer revision keeps its words and loses the ring", async () => {
     host.handlers.memoryTrace = () => ({
       id: memory.id,

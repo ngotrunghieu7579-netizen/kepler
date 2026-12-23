@@ -123,6 +123,7 @@ import {
   reindexDocsBySlug,
 } from "../ops-app-only/docs.js";
 import { exportEverything } from "../ops-app-only/export.js";
+import { FILE_CHECK_EVERY_MS, queueFileChecks } from "../ops-app-only/file-checks.js";
 import { handoff } from "../ops-app-only/handoffs.js";
 import { confirmImpact } from "../ops-app-only/impacts.js";
 import { importBacklog, importStatus, outboundLog, scanNow } from "../ops-app-only/import.js";
@@ -742,6 +743,16 @@ export function createHost(
         onError(error instanceof Error ? error : new Error(String(error)));
       }
     };
+    const checkFiles = () => {
+      if (replacing || !store.db.open || store.readOnly) return;
+      try {
+        if (queueFileChecks(store)) kick();
+      } catch (error) {
+        onError(error instanceof Error ? error : new Error(String(error)));
+      }
+    };
+    setTimeout(checkFiles, kickCheckMs).unref();
+    setInterval(checkFiles, FILE_CHECK_EVERY_MS).unref();
     setTimeout(checkDelegations, kickCheckMs).unref();
     setInterval(checkDelegations, 30_000).unref();
     setTimeout(checkChildren, kickCheckMs).unref();

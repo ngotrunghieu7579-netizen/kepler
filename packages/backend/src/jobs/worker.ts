@@ -14,6 +14,7 @@ import { embedderAvailable } from "../embed/model.js";
 import { startPassageBackfill } from "../embed/passages.js";
 import { appendLog } from "../logs.js";
 import { backupIfDue } from "../ops-app-only/backup.js";
+import { checkFilesHandler, queueFileChecks } from "../ops-app-only/file-checks.js";
 import { recordReferenceHandler } from "../ops-app-only/reference-records.js";
 import { skillHandlers } from "../skills/handlers.js";
 import { sortMemories } from "../sorting/handler.js";
@@ -393,6 +394,7 @@ export async function runWorkerCli(): Promise<DrainResult> {
     try {
       sweepIfDue(store);
       syncDelegations(store);
+      queueFileChecks(store);
     } catch (error) {
       appendLog(store.dataDir, "worker.log", `sweep failed: ${String(error)}`);
     }
@@ -409,6 +411,7 @@ export async function runWorkerCli(): Promise<DrainResult> {
         embed_skill: atLowPriority(skillHandlers.embed_skill),
         review_skill: atLowPriority(skillHandlers.review_skill),
         record_reference: recordReferenceHandler,
+        check_files: checkFilesHandler,
         scan_session: atLowPriority(scanSessionHandler),
       },
       lingerMs: lingerMsFromEnv(),

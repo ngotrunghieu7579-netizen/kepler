@@ -135,6 +135,8 @@ const AFFECTED: Record<string, { byId: string[]; always: string[] }> = {
   // Links between projects draw arcs in the space.
   topic: { byId: [], always: ["spaceScene", "memories", "search"] },
   link: { byId: [], always: ["memory", "handoffs", "spaceScene", "memoryTrace"] },
+  // A file a memory relies on: added, removed, or found changed.
+  memory_file: { byId: [], always: ["memoryTrace", "handoffs", "search", "spaceScene"] },
   // A skill's text, category or state, and where it is installed (agents, removal).
   skill: { byId: ["skill"], always: ["skills", "skillStats", "skillSearch", "memoryTrace"] },
   skill_install: { byId: ["skill"], always: ["skills", "skillStats", "skillSearch"] },
@@ -149,6 +151,7 @@ export function queryKeysFor(changes: Change[]): QueryKey[] {
       [
         "memory",
         "link",
+        "memory_file",
         "topic",
         "impact_dismissal",
         "document",

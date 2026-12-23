@@ -1,10 +1,12 @@
 import type { Db } from "../db/connection.js";
 import { changedDependencies } from "../db/dependencies.js";
+import { fileState, fileTitle, memoryFiles } from "../db/memory-files.js";
 import { disputes as openDisputes } from "../db/reviews.js";
 import { hasLiveReplacer } from "../db/supersedes.js";
+import { callScope } from "../provenance/scope.js";
 import { type Citation, citation, type Source } from "./synthesis.js";
 
-type Destination = "memory" | "document" | "handoff" | "session" | "skill";
+type Destination = "memory" | "document" | "handoff" | "session" | "skill" | "file";
 export type Connection = {
   source: Citation;
   target: {
@@ -184,6 +186,25 @@ export function evidence(
       ...(confirm ? { confirm } : {}),
     });
   }
+  for (const f of memoryFiles(db, [...all.keys()])) {
+    const source = all.get(f.memoryId);
+    if (!source) continue;
+    const review = f.changed
+      ? f.found === "missing"
+        ? "A file it relies on is missing"
+        : "A file it relies on changed since it was checked"
+      : null;
+    if (review) flag(source, review);
+    // The file itself is shown only to a connection that may read it.
+    if (!callScope().localAccess(scope, f.path)) continue;
+    connections.push({
+      source: citation(source),
+      target: { id: f.path, title: fileTitle(f.path), type: "file", path: f.path },
+      relation: "depends_on",
+      review: review ?? (f.blocked ? fileState(f).text : null),
+      ...(f.changed && f.found && !disputed.has(source.id) ? { confirm: f.found } : {}),
+    });
+  }
   // A changed source can affect a decision which in turn informs another section.
   // Every node enters the work queue at most once, even for cyclic dependencies.
   const queue = [...all.values()].filter((m) => m.status !== "current");
@@ -234,7 +255,7 @@ export function evidence(
   const pairs = new Set<string>();
   const inferred: Connection[] = [];
   for (const e of connections) {
-    if (!supporting.has(e.relation) || e.review) continue;
+    if (!supporting.has(e.relation) || e.review || e.target.type === "file") continue;
     const source = all.get(e.source.id);
     if (source?.status !== "current") continue;
     const peer = first.get(e.target.id);

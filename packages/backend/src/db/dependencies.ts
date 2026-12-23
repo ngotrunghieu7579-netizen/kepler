@@ -5,6 +5,7 @@
 // The one rule for the briefing, search, memory_get's note, the space and memory_trace.
 // No zod: the session-start hook's briefing imports this.
 import type { Db } from "./connection.js";
+import { memoryFiles } from "./memory-files.js";
 
 export interface ChangedDependency {
   /** The dependent memory. */
@@ -37,6 +38,10 @@ export function changedDependencies(db: Db, ids: readonly string[]): ChangedDepe
     .all(JSON.stringify(ids)) as ChangedDependency[];
 }
 
+/** The memories to recheck: a memory or a file they rely on changed. */
 export function dependencyChanged(db: Db, ids: readonly string[]): Set<string> {
-  return new Set(changedDependencies(db, ids).map((r) => r.id));
+  return new Set([
+    ...changedDependencies(db, ids).map((r) => r.id),
+    ...memoryFiles(db, ids).flatMap((f) => (f.changed ? f.memoryId : [])),
+  ]);
 }
