@@ -740,8 +740,10 @@
 .columns,
 .editor {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 31%);
-  gap: 32px;
+  --side-gap: 32px;
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) var(--side-width, minmax(260px, 31%));
+  gap: var(--side-gap);
   align-items: start;
 }
 .aside,
@@ -823,6 +825,9 @@
   .columns,
   .editor {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .columns > [role="separator"] {
+    display: none;
   }
   .aside,
   .editor .footer {

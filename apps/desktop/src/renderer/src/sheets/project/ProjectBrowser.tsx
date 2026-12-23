@@ -166,6 +166,7 @@ export function ProjectBrowser({
   const narrow = width < 650 || !preview;
   const max = Math.max(254, Math.min(540, width - 365));
   const [size, resize, reset] = useStoredSize(`project.${name}`, { min: 254, max });
+  const listWidth = size ?? Math.round(Math.min(max, Math.max(278, width * 0.33)));
   const groups = new Map<string, Entry[]>();
   for (const entry of entries) {
     const group = groups.get(entry.group) ?? [];
@@ -290,10 +291,7 @@ export function ProjectBrowser({
             className={s.listPane}
             hidden={reading}
             style={{
-              width:
-                narrow || !entries.length
-                  ? "100%"
-                  : (size ?? Math.round(Math.min(max, Math.max(278, width * 0.33)))),
+              width: narrow || !entries.length ? "100%" : listWidth,
             }}
           >
             {slot && <div className={s.filters}>{tools}</div>}
@@ -409,6 +407,7 @@ export function ProjectBrowser({
                 label={`Resize ${name} list`}
                 onReset={reset}
                 x={{
+                  value: listWidth,
                   min: 254,
                   max: () => max,
                   grow: 1,

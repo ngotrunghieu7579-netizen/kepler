@@ -20,7 +20,7 @@ import { ChevronIcon, ClearIcon, FilterIcon, ProjectsIcon } from "../components/
 import { PaneToggle } from "../components/PaneToggle";
 import { ProjectIcon } from "../components/ProjectIcon";
 import { ResizeHandle } from "../components/ResizeHandle";
-import { useElementWidth, useStoredSize } from "../components/sizes";
+import { useElementWidth, useStoredOpen, useStoredSize } from "../components/sizes";
 import { useContentChange } from "../components/useContentChange";
 import { agentGroup, agentKey, DISPLAY_CLIENTS, sameAgent } from "../data/agents";
 import { clientStatus, getConnectStore } from "../data/connect";
@@ -142,7 +142,14 @@ function Browser({
   const [railPref, setRail, resetRail] = useStoredSize("sessions.projects");
   const [listPref, setList, resetList] = useStoredSize("sessions.list");
   const [showRail, reveal] = useState(railPref !== null);
-  const layout = sessionLayout(useElementWidth(grid) ?? 1200, railPref, listPref, showRail);
+  const [preview, setPreview] = useStoredOpen("sessions.preview");
+  const layout = sessionLayout(
+    useElementWidth(grid) ?? 1200,
+    railPref,
+    listPref,
+    showRail,
+    preview,
+  );
   const sessions = useSessions(archived ? { include_archived: true } : {});
   const projects = useProjects(true);
   // Read only: the status chip starts the store and keeps it current.
@@ -497,6 +504,9 @@ function Browser({
             {!empty && (
               <PaneToggle name="Session projects" side="left" open={showRail} toggle={reveal} />
             )}
+            {!empty && layout.roomForReader && (
+              <PaneToggle name="Session preview" open={preview} toggle={setPreview} />
+            )}
           </>
         }
         agents={chipAgents}
@@ -522,6 +532,7 @@ function Browser({
         <div
           ref={setGrid}
           className={styles.body}
+          data-list-only={!layout.showReader || undefined}
           style={
             {
               "--rail-size": `${layout.rail.width}px`,
@@ -601,6 +612,7 @@ function Browser({
                           goTo(at);
                           if (item.type === "group") toggleGroup(item.key);
                           else if (item.type === "fold") toggleFold(item.key);
+                          else if (!layout.showReader) return openPage(item.session.id);
                           focusList();
                         }}
                         onToggle={() => {

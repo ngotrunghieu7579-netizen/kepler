@@ -1,9 +1,12 @@
 import type { MemoryListRow } from "@kepler/backend/protocol";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { ActionMenu, type MenuEntry } from "../../../components/ActionMenu";
 import controls from "../../../components/controls.module.css";
 import { BackIcon, ChevronIcon, PlusIcon } from "../../../components/icons";
+import { PaneToggle } from "../../../components/PaneToggle";
+import { PaneSplitter } from "../../../components/ResizeHandle";
+import { useElementWidth, useStoredOpen, useStoredSize } from "../../../components/sizes";
 import { rpc } from "../../../host";
 import { errorSentence } from "../../../rpc";
 import { useBackStep } from "../../../shell/back-steps";
@@ -23,6 +26,10 @@ const NAMES: Record<Exclude<View, "Overview">, string> = {
   History: "History",
   Records: "All memories",
 };
+
+/** How far the edge beside the sections may be dragged, and what the page beside them keeps. */
+const TREE = { min: 150, max: 400 };
+const PAGE_MIN = 420;
 
 /** The way back from a list to the page. Esc does the same. */
 function Back({ title, focus, back }: { title: string; focus: boolean; back: () => void }) {
@@ -72,6 +79,16 @@ export function Knowledge({
   // Changing the view removes the control that had focus, so the new view takes it. Opening the
   // tab or choosing a section leaves focus where it is.
   const [arrived, arrive] = useState(false);
+  const [workspace, measure] = useState<HTMLDivElement | null>(null);
+  const width = useElementWidth(workspace) ?? 1200;
+  const treePane = useRef<HTMLElement>(null);
+  const treeMax = Math.max(TREE.min, Math.min(TREE.max, width - PAGE_MIN));
+  const [treeSize, resizeTree, resetTree] = useStoredSize("knowledge.sections", {
+    min: TREE.min,
+    max: treeMax,
+  });
+  const treeWidth = treeSize ?? Math.round(Math.min(248, Math.max(174, width * 0.2)));
+  const [showTree, revealTree] = useStoredOpen("knowledge.sections");
   const [edit, organize] = useState<Edit | null>(null);
   const [undo, setUndo] = useProjectValue<string | null>(project, "knowledge.undo", null);
   const [error, warn] = useState("");
@@ -206,8 +223,13 @@ export function Knowledge({
     </button>
   );
   return (
-    <div className={s.workspace}>
-      <nav className={s.tree} aria-label="Knowledge sections">
+    <div
+      ref={measure}
+      className={s.workspace}
+      data-tree={showTree ? undefined : "closed"}
+      style={{ "--pane-width": `${treeWidth}px` } as CSSProperties}
+    >
+      <nav ref={treePane} className={s.tree} aria-label="Knowledge sections">
         <header>
           Sections
           {!data.archived && (
@@ -253,8 +275,21 @@ export function Knowledge({
         )}
         {choose("unfiled", "Unfiled", data.unfiled)}
       </nav>
+      <PaneSplitter
+        pane={treePane}
+        width={treeWidth}
+        min={TREE.min}
+        max={treeMax}
+        onChange={resizeTree}
+        onReset={resetTree}
+        label="Resize the sections"
+        className={s.splitter}
+      />
       <div className={s.body}>
         <header className={s.toolbar}>
+          <span className={s.treeToggle}>
+            <PaneToggle name="Sections list" side="left" open={showTree} toggle={revealTree} />
+          </span>
           {view !== "Overview" && (
             <>
               <Back title={title} focus={arrived} back={() => show("Overview")} />

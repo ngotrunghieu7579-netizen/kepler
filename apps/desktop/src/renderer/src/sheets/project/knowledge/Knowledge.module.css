@@ -14,6 +14,7 @@
   container-type: inline-size;
 }
 .workspace {
+  position: relative;
   container-name: workspace;
   color: var(--body);
   font: 13px / 1.5 var(--font-sans);
@@ -22,7 +23,9 @@
   flex-direction: column;
 }
 .tree {
-  width: clamp(174px, 20cqi, 248px);
+  flex: none;
+  box-sizing: border-box;
+  width: var(--pane-width);
   padding: 12px 8px;
   overflow: auto;
   scrollbar-width: thin;
@@ -360,8 +363,21 @@
 .choices small {
   display: block;
 }
+.treeToggle {
+  display: contents;
+}
+/* With the sections closed, the menu that names them stands in. */
+.workspace[data-tree="closed"] > .tree,
+.workspace[data-tree="closed"] > .splitter[role="separator"] {
+  display: none;
+}
+.workspace[data-tree="closed"] .compact:not([hidden]) {
+  display: block;
+}
 @container workspace (max-width: 760px) {
   .tree,
+  .splitter[role="separator"],
+  .treeToggle,
   .path {
     display: none;
   }

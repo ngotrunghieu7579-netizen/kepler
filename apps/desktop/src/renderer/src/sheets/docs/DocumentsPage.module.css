@@ -148,6 +148,13 @@
 .split > .splitter[role="separator"] {
   left: calc(var(--pane-width) - 4px);
 }
+.split[data-tree="closed"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.split[data-tree="closed"] > .side,
+.split[data-tree="closed"] > .splitter[role="separator"] {
+  display: none;
+}
 @container (max-width: 680px) {
   .split > .splitter[role="separator"] {
     display: none;
@@ -155,8 +162,14 @@
 
   .split {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(120px, 34%) minmax(0, 1fr);
-    gap: 12px;
+    grid-template-rows: minmax(200px, 40%) minmax(0, 1fr);
+  }
+  .split[data-tree="closed"] {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .side {
+    border-right: 0;
+    border-bottom: 1px solid var(--divider);
   }
 }
 

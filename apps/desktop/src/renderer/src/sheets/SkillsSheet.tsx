@@ -15,6 +15,7 @@ import controls from "../components/controls.module.css";
 import {
   AllSkillsIcon,
   ArchiveIcon,
+  BackIcon,
   ChevronIcon,
   ChosenIcon,
   ClockIcon,
@@ -33,13 +34,14 @@ import {
 import { PaneToggle } from "../components/PaneToggle";
 import { PaneSplitter } from "../components/ResizeHandle";
 import { SelectionGlide } from "../components/SelectionGlide";
-import { fitSize, useElementWidth, useStoredSize } from "../components/sizes";
+import { fitSize, useElementWidth, useStoredOpen, useStoredSize } from "../components/sizes";
 import { useContentChange } from "../components/useContentChange";
 import { SortMenu } from "../components/ViewOptions";
 import { keys, useSessions, useSkill, useSkillSearch, useSkills } from "../data/queries";
 import { useUndo } from "../data/undo";
 import { rpc } from "../host";
 import { errorSentence } from "../rpc";
+import { useBackStep } from "../shell/back-steps";
 import { reducedMotion } from "../shell/useLinger";
 import { useAppState } from "../state/app-state";
 import lb from "./MemoryBrowser.module.css";
@@ -75,7 +77,8 @@ import { type SharedSkill, SkillSharing, SyncMark, useSkillSharing } from "./ski
 
 /**
  * The Skills sheet: the skills every coding agent has installed, sorted by what they do. Places |
- * skills | the skill, like the List sheet. The places pane folds to icons when dragged narrow
+ * skills | the skill, like the List sheet. With the skill's pane closed (or no room for it), a
+ * chosen skill opens over the list and Back returns to it. The places pane folds to icons when dragged narrow
  * (or with Ctrl+B); both splitters remember their place. Only Skill sync writes to personal folders.
  * archive, restore and Delete forever change Kepler's copy, never a file.
  */
@@ -84,8 +87,10 @@ import { type SharedSkill, SkillSharing, SyncMark, useSkillSharing } from "./ski
 const NAV = { start: 212, min: 165, max: 340 };
 const RAIL = 60;
 const SNAP = 150;
-const LIST = { start: 380, min: 280, max: 620 };
-const READ_MIN = 360;
+const LIST = { start: 300, min: 280, max: 620 };
+const READ_MIN = 300;
+/** The skill sits beside the list from this width; under it, a skill opens over the list. */
+const BESIDE = 700;
 const UNMEASURED = 1200;
 const FOLD_KEY = "kepler.skills.folded";
 
@@ -102,6 +107,8 @@ export function SkillsSheet() {
   const [showWeak, setShowWeak] = useState(false);
   const [{ sheetTarget }] = useAppState();
   const [chosen, setChosen] = useState<string | null>(sheetTarget ?? null);
+  /** Read over the list, while the skill has no pane of its own. */
+  const [reading, setReading] = useState(!!sheetTarget);
   const [agent, setAgent] = useState("");
   const [order, setOrder] = useState("used");
   const sessions = useSessions().data;
@@ -116,6 +123,7 @@ export function SkillsSheet() {
   useEffect(() => {
     if (sheetTarget) {
       setChosen(sheetTarget);
+      setReading(true);
       setQuery("");
       setAgent("");
       setPlace({ type: "all" });
@@ -173,23 +181,29 @@ export function SkillsSheet() {
   const width = useElementWidth(browser) ?? UNMEASURED;
   const [folded, setFoldedState] = useState(() => localStorage.getItem(FOLD_KEY) === "1");
   const [folding, setFolding] = useState(false);
+  const [preview, setPreview] = useStoredOpen("skills.preview");
+  const beside = preview && width >= BESIDE;
+  const solo = !beside && reading && entry !== null;
+  /** No room for the places' names: they show as icons whatever was chosen. */
+  const tight = width < (beside ? 800 : 560);
   const setFolded = (f: boolean, animate = false) => {
-    setFolding(animate && width >= 800 && !reducedMotion());
+    setFolding(animate && !tight && !reducedMotion());
     localStorage.setItem(FOLD_KEY, f ? "1" : "0");
     setFoldedState(f);
   };
   const [navStored, setNav, resetNav] = useStoredSize("skills.places");
   const [listStored, setList, resetList] = useStoredSize("skills.list");
-  const navW = folded || width < 800 ? RAIL : fitSize(navStored ?? NAV.start, NAV.min, NAV.max);
+  // The places may grow until the list and the skill are at their narrowest; the list gives way.
+  const navMax = Math.max(NAV.min, Math.min(NAV.max, width - LIST.min - (beside ? READ_MIN : 0)));
+  const navW = folded || tight ? RAIL : fitSize(navStored ?? NAV.start, NAV.min, navMax);
   const listMax = Math.max(LIST.min, Math.min(LIST.max, width - navW - READ_MIN));
-  const listW =
-    width < 700
-      ? Math.max(175, Math.round(width * 0.36))
-      : fitSize(
-          listStored ?? Math.max(LIST.start, Math.round((width - navW) * 0.4)),
-          LIST.min,
-          listMax,
-        );
+  const listW = beside
+    ? fitSize(
+        listStored ?? Math.max(LIST.start, Math.round((width - navW) * 0.4)),
+        LIST.min,
+        listMax,
+      )
+    : width - navW;
   const navPane = useRef<HTMLElement>(null);
   const listPane = useRef<HTMLElement>(null);
 
@@ -198,6 +212,15 @@ export function SkillsSheet() {
       setChosen(id);
       if (tab === "history") setTab("file");
     }
+  };
+
+  const backToList = () => {
+    setReading(false);
+    requestAnimationFrame(() => {
+      const row = listPane.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+      row?.focus();
+      row?.scrollIntoView?.({ block: "nearest" });
+    });
   };
 
   // ---- Actions (each one through the back end) ----
@@ -441,12 +464,22 @@ export function SkillsSheet() {
         ))}
         <SelectionGlide />
         <span className={styles.spacer} />
-        {width >= 800 && (
+        {!tight && (
           <PaneToggle
             name="Skill categories"
             side="left"
             open={!folded}
             toggle={(show) => setFolded(!show, true)}
+          />
+        )}
+        {width >= BESIDE && (
+          <PaneToggle
+            name="Skill preview"
+            open={preview}
+            toggle={(show) => {
+              setReading(false);
+              setPreview(show);
+            }}
           />
         )}
         <SortMenu
@@ -477,7 +510,9 @@ export function SkillsSheet() {
           {
             "--nav-w": `${navW}px`,
             "--list-w": `${listW}px`,
-            gridTemplateColumns: `${navW}px ${listW}px minmax(0, 1fr)`,
+            gridTemplateColumns: beside
+              ? `${navW}px ${listW}px minmax(0, 1fr)`
+              : `${navW}px minmax(0, 1fr)`,
           } as CSSProperties
         }
         onKeyDown={onKeyDown}
@@ -486,33 +521,41 @@ export function SkillsSheet() {
           paneRef={navPane}
           skills={skills}
           place={place}
-          folded={folded || width < 800}
+          folded={folded || tight}
           onPlace={(p) => {
+            setReading(false);
             setPlace(p);
             setChosen(null);
           }}
         />
-        <PaneSplitter
-          pane={navPane}
-          width={navW}
-          min={RAIL}
-          max={Math.min(NAV.max, width - listW - READ_MIN)}
-          onChange={(px) => {
-            if (px < SNAP) {
-              if (!folded) setFolded(true);
-            } else {
-              if (folded) setFolded(false);
-              setNav(Math.max(NAV.min, px));
-            }
-          }}
-          onReset={() => {
-            setFolded(false);
-            resetNav();
-          }}
-          label="Resize the places"
-          className={lb.navSplitter}
-        />
-        <section ref={listPane} className={`${lb.list} ${styles.list}`} aria-label="Skills">
+        {!tight && (
+          <PaneSplitter
+            pane={navPane}
+            width={navW}
+            min={RAIL}
+            max={navMax}
+            onChange={(px) => {
+              if (px < SNAP) {
+                if (!folded) setFolded(true);
+              } else {
+                if (folded) setFolded(false);
+                setNav(Math.max(NAV.min, px));
+              }
+            }}
+            onReset={() => {
+              setFolded(false);
+              resetNav();
+            }}
+            label="Resize the places"
+            className={lb.navSplitter}
+          />
+        )}
+        <section
+          ref={listPane}
+          className={`${lb.list} ${styles.list}`}
+          aria-label="Skills"
+          hidden={solo}
+        >
           <header className={lb.listHeader}>
             <div className={lb.listTitle}>
               <h2>{heading}</h2>
@@ -566,7 +609,10 @@ export function SkillsSheet() {
                       used={usage.get(s.id) ?? 0}
                       selected={s.id === current}
                       query={searching ? query : ""}
-                      onChoose={() => choose(s.id)}
+                      onChoose={() => {
+                        choose(s.id);
+                        setReading(true);
+                      }}
                       onMenu={(x, y) => {
                         choose(s.id);
                         setMenu({ items: moreItems(s, s.id === current ? detail : null), x, y });
@@ -587,30 +633,35 @@ export function SkillsSheet() {
             )}
           </div>
         </section>
-        <PaneSplitter
-          pane={listPane}
-          width={listW}
-          min={LIST.min}
-          max={listMax}
-          onChange={setList}
-          onReset={resetList}
-          label="Resize the skill list"
-          className={lb.listSplitter}
-        />
-        <SkillPane
-          entry={entry}
-          sync={shared(entry)}
-          detail={detail && detail.id === entry?.id ? detail : null}
-          tab={tab}
-          onTab={setTab}
-          onCategoryMenu={(el) => entry && setMenu({ items: categoryItems(entry), anchor: el })}
-          onMoreMenu={(el) =>
-            entry && setMenu({ items: moreItems(entry, detail), anchor: el, align: "end" })
-          }
-          onOpenFolder={() => void openFolder(detail)}
-          onRestore={() => entry && void restore(entry)}
-          onCopy={copy}
-        />
+        {beside && (
+          <PaneSplitter
+            pane={listPane}
+            width={listW}
+            min={LIST.min}
+            max={listMax}
+            onChange={setList}
+            onReset={resetList}
+            label="Resize the skill list"
+            className={lb.listSplitter}
+          />
+        )}
+        {(beside || solo) && (
+          <SkillPane
+            entry={entry}
+            sync={shared(entry)}
+            detail={detail && detail.id === entry?.id ? detail : null}
+            tab={tab}
+            onTab={setTab}
+            onBack={solo ? backToList : undefined}
+            onCategoryMenu={(el) => entry && setMenu({ items: categoryItems(entry), anchor: el })}
+            onMoreMenu={(el) =>
+              entry && setMenu({ items: moreItems(entry, detail), anchor: el, align: "end" })
+            }
+            onOpenFolder={() => void openFolder(detail)}
+            onRestore={() => entry && void restore(entry)}
+            onCopy={copy}
+          />
+        )}
       </div>
       {menu && <Menu state={menu} onClose={() => setMenu(null)} />}
       {confirm && (
@@ -925,6 +976,7 @@ function SkillPane({
   detail: d,
   tab,
   onTab,
+  onBack,
   onCategoryMenu,
   onMoreMenu,
   onOpenFolder,
@@ -936,6 +988,8 @@ function SkillPane({
   detail: SkillDetail | null;
   tab: Tab;
   onTab: (t: Tab) => void;
+  /** Given while the skill is read over the list. */
+  onBack?: () => void;
   onCategoryMenu: (el: HTMLElement) => void;
   onMoreMenu: (el: HTMLElement) => void;
   onOpenFolder: () => void;
@@ -953,6 +1007,7 @@ function SkillPane({
   const cat = s.category ?? UNSORTED;
   return (
     <article ref={pane} className={`${lb.read} ${styles.read}`} aria-label="Skill" tabIndex={-1}>
+      {onBack && <BackToList back={onBack} />}
       <div className={styles.head}>
         <div className={lb.readTop}>
           <button
@@ -1046,6 +1101,24 @@ function SkillPane({
         )}
       </div>
     </article>
+  );
+}
+
+/** The way back from a skill read over the list. Esc does the same. */
+function BackToList({ back }: { back: () => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  useBackStep(back);
+  useEffect(() => button.current?.focus({ preventScroll: true }), []);
+  return (
+    <button
+      ref={button}
+      type="button"
+      className={`${controls.button} ${styles.back}`}
+      onClick={back}
+    >
+      <BackIcon />
+      Back to skills
+    </button>
   );
 }
 

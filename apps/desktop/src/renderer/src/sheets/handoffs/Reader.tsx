@@ -1,6 +1,6 @@
 import type { HandoffDetail, HandoffInputs, HandoffResults } from "@kepler/backend/protocol";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { type CSSProperties, useRef, useState } from "react";
 import { ActionMenu } from "../../components/ActionMenu";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import controls from "../../components/controls.module.css";
@@ -24,7 +24,9 @@ import {
   SummarizedIcon,
 } from "../../components/icons";
 import { ProjectIcon } from "../../components/ProjectIcon";
+import { SideHandle } from "../../components/ResizeHandle";
 import { SelectionGlide } from "../../components/SelectionGlide";
+import { useElementWidth, useStoredSize } from "../../components/sizes";
 import { useMemory, useProjects, useSkill } from "../../data/queries";
 import { date, message, relativeTime, request, useHandoff, useHandoffs } from "./api";
 import { Continuation } from "./Continuation";
@@ -558,6 +560,13 @@ export function Reader({
   now: number;
 }) {
   const sections = useRef<HTMLElement>(null);
+  const aside = useRef<HTMLElement>(null);
+  const [columns, measure] = useState<HTMLDivElement | null>(null);
+  const sideMax = Math.max(220, Math.min(520, (useElementWidth(columns) ?? 1000) - 380));
+  const [side, resizeSide, resetSide] = useStoredSize("handoffs.progress", {
+    min: 220,
+    max: sideMax,
+  });
   const query = useHandoff(id),
     client = useQueryClient(),
     d = query.data;
@@ -740,7 +749,11 @@ export function Reader({
           ))}
         <SelectionGlide />
       </nav>
-      <div className={s.columns}>
+      <div
+        ref={measure}
+        className={s.columns}
+        style={side ? ({ "--side-width": `${side}px` } as CSSProperties) : undefined}
+      >
         <div key={tab} data-arrive="page" className={s.content}>
           {tab === "Overview" && (
             <section className={s.nextAction}>
@@ -796,7 +809,15 @@ export function Reader({
             </>
           )}
         </div>
-        <aside className={s.aside}>
+        <SideHandle
+          pane={aside}
+          min={220}
+          max={sideMax}
+          onChange={resizeSide}
+          onReset={resetSide}
+          label="Resize the handoff progress"
+        />
+        <aside ref={aside} className={s.aside}>
           {active && (
             <>
               <h3>Who has it</h3>

@@ -11,10 +11,12 @@ export function sessionLayout(
   rail: number | null,
   list: number | null,
   showRail = true,
+  preview = true,
 ) {
   const room = width - 20;
   const compact = width <= 960;
-  const showReader = width > 640;
+  const roomForReader = width > 640;
+  const showReader = roomForReader && preview;
   const railWidth = !showRail
     ? 0
     : compact
@@ -25,10 +27,12 @@ export function sessionLayout(
     ? fitSize(list ?? (compact ? 320 : 400), LIST_MIN, listMax)
     : Math.max(0, room - railWidth);
   return {
+    roomForReader,
+    showReader,
     rail: {
       width: railWidth,
       min: RAIL_MIN,
-      max: Math.min(340, room - READER_MIN - listWidth),
+      max: Math.min(340, room - (showReader ? READER_MIN + listWidth : LIST_MIN)),
       resizable: showRail && !compact,
     },
     list: { width: listWidth, min: LIST_MIN, max: listMax, resizable: showReader },

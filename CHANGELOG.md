@@ -32,6 +32,7 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### Changed
 
+- **Resize and close the side panels.** Drag the edge of the lists and side columns in Skills, Knowledge, Documents, a project's overview, New memory and a handoff. Buttons hide the preview in Skills, Sessions and memory lists, the document list, and Knowledge's section list. With a preview hidden, choosing an item opens it over the list or on its own page. Memento remembers each size and what you closed.
 - **Claude is one agent.** Claude Code and Claude Desktop now show as Claude in Settings, session and memory lists, filters, charts, Skills and "Saved by" lines. In Connected agents, each Claude app keeps its own row under Claude, so you still connect, restart or disconnect each one separately. Claude counts as connected when either app is. Your saved memories and sessions are unchanged.
 - **Fewer stops, fuller handoffs.** When memories disagree, agents still show you both and ask, but carry on with work that does not depend on the answer. Handoffs now keep every finding, decision and open problem instead of trimming them for length.
 - **Copy prompt leads an open handoff.** Edit it, tick tasks, attach files or mark it complete directly. Once an agent picks it up, only that agent changes it.
@@ -40,6 +41,8 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### Fixed
 
+- **Small windows.** New memory no longer draws its choices over the text box and Save, and Save stays in view. The Skills header stays on one line. A session's page no longer scrolls sideways when its project has a long name.
+- Handoffs show the agent's name (Claude) instead of its internal id (claude-code).
 - Library maintenance checks for edits before skipping a duplicate or counting a replacement as resolved. Grouped repairs respect conflicts on either side. Permanently deleted notes leave no maintenance undo entry. Invalid sorting settings keep AI sorting off.
 - **Missing briefings.** A session that started while Memento's library was locked for a moment could get no memories. It now waits a little longer and shows them.
 - **Codex settings on Connect and Disconnect.** Connect keeps the options and variables you added to Memento's entry in Codex's config.toml. Both leave neighbouring comments, multi-line text and line endings alone, and refuse a file whose text never ends.

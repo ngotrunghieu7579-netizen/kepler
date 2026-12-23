@@ -227,3 +227,34 @@ export function PaneSplitter({
     />
   );
 }
+
+/**
+ * The edge of a column on the right of a two-column grid (the grid is `position: relative`): the
+ * project's resources, a handoff's progress, a new memory's choices. It sits in the gap, whose
+ * width the grid gives as `--side-gap`; the grid takes the column's width from `--side-width`.
+ */
+export function SideHandle({
+  pane,
+  min,
+  max,
+  onChange,
+  onReset,
+  label,
+}: {
+  pane: RefObject<HTMLElement | null>;
+  min: number;
+  max: number;
+  onChange: (px: number) => void;
+  onReset: () => void;
+  label: string;
+}) {
+  return (
+    <ResizeHandle
+      edge="left"
+      label={label}
+      className={styles.side}
+      onReset={onReset}
+      x={{ measure: measureOf(pane, "width"), min, max: () => max, onChange, grow: -1 }}
+    />
+  );
+}

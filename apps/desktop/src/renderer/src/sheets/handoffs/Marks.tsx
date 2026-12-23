@@ -20,7 +20,7 @@ export function Author({ name: agentName }: { name?: string }) {
   return (
     <span className={s.author} title={name}>
       {agent ? <AgentMark agent={agent} size={15} /> : <Monogram name={name} size={16} />}
-      <span>{name}</span>
+      <span>{agent ? AGENT_NAME[agent] : name}</span>
     </span>
   );
 }

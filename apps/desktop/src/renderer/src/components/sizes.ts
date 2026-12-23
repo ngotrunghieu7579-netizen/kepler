@@ -11,6 +11,9 @@ import { useCallback, useLayoutEffect, useState, useSyncExternalStore } from "re
  */
 const PREFIX = "kepler.size.";
 
+/** Whether a pane is shown, kept beside its size. Only the choice away from "shown" is stored. */
+const CLOSED = "kepler.closed.";
+
 /** No surface is ever this wide: a larger stored value is damage, not a size. */
 const LARGEST = 8192;
 
@@ -74,6 +77,30 @@ export function useElementWidth(el: HTMLElement | null): number | null {
     return () => observer.disconnect();
   }, [el]);
   return width;
+}
+
+/** One pane's remembered open state: shown until the person closes it, on every start after. */
+export function useStoredOpen(key: string) {
+  const [open, setOpen] = useState(() => {
+    try {
+      return globalThis.localStorage?.getItem(CLOSED + key) !== "1";
+    } catch {
+      return true;
+    }
+  });
+  const set = useCallback(
+    (next: boolean) => {
+      try {
+        if (next) globalThis.localStorage?.removeItem(CLOSED + key);
+        else globalThis.localStorage?.setItem(CLOSED + key, "1");
+      } catch {
+        // Storage may be full or off; the choice still holds for this run.
+      }
+      setOpen(next);
+    },
+    [key],
+  );
+  return [open, set] as const;
 }
 
 /**

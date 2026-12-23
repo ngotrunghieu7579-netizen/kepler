@@ -3,17 +3,20 @@ import {
   type CSSProperties,
   type DragEvent,
   type FormEvent,
+  useContext,
   useEffect,
   useId,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import controls from "../../components/controls.module.css";
 import { ChevronIcon, DocIcon, FolderIcon, PlusIcon, SearchIcon } from "../../components/icons";
+import { PaneToggle } from "../../components/PaneToggle";
 import { PaneSplitter } from "../../components/ResizeHandle";
-import { useStoredSize } from "../../components/sizes";
+import { useElementWidth, useStoredOpen, useStoredSize } from "../../components/sizes";
 import {
   isDocChangedElsewhere,
   useEmptyDocRecycle,
@@ -23,7 +26,7 @@ import {
 } from "../../data/mutations";
 import { useDocs } from "../../data/queries";
 import { formatDay } from "../../panel/labels";
-import { useProjectValue } from "../project/ProjectBrowser";
+import { ToolSlot, useProjectValue } from "../project/ProjectBrowser";
 import { DocPane } from "./DocPane";
 import styles from "./DocumentsPage.module.css";
 import { flushDocEditors, moveDocDrafts } from "./doc-drafts";
@@ -62,6 +65,8 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const TREE_WIDTH = 264;
 const TREE_MIN = 180;
 const TREE_MAX = 480;
+/** The document keeps at least this much. */
+const DOC_MIN = 360;
 
 export function DocumentsPage({
   projectId,
@@ -74,11 +79,18 @@ export function DocumentsPage({
   const docs = useDocs(projectId);
   // Esc goes back to the project page; an open editor saves as it closes (DocEditor).
 
+  const [split, setSplit] = useState<HTMLDivElement | null>(null);
+  const treeMax = Math.max(
+    TREE_MIN,
+    Math.min(TREE_MAX, (useElementWidth(split) ?? 1200) - DOC_MIN),
+  );
   const [storedTreeWidth, setTreeWidth, resetTreeWidth] = useStoredSize("documents.tree", {
     min: TREE_MIN,
-    max: TREE_MAX,
+    max: treeMax,
   });
-  const treeWidth = storedTreeWidth ?? TREE_WIDTH;
+  const treeWidth = storedTreeWidth ?? Math.min(TREE_WIDTH, treeMax);
+  const [showTree, setShowTree] = useStoredOpen("documents.tree");
+  const slot = useContext(ToolSlot);
   const treePane = useRef<HTMLElement>(null);
   const write = useWriteDoc();
   const move = useMoveDoc();
@@ -293,12 +305,31 @@ export function DocumentsPage({
 
   return (
     <div className={styles.page}>
-      <div className={styles.split} style={{ "--pane-width": `${treeWidth}px` } as CSSProperties}>
+      {slot &&
+        createPortal(
+          <PaneToggle
+            name="Documents list"
+            side="left"
+            open={showTree}
+            toggle={(show) => {
+              // The name form is in the list, so it goes with it.
+              setNaming(null);
+              setShowTree(show);
+            }}
+          />,
+          slot,
+        )}
+      <div
+        ref={setSplit}
+        className={styles.split}
+        data-tree={showTree ? undefined : "closed"}
+        style={{ "--pane-width": `${treeWidth}px` } as CSSProperties}
+      >
         <PaneSplitter
           pane={treePane}
           width={treeWidth}
           min={TREE_MIN}
-          max={TREE_MAX}
+          max={treeMax}
           onChange={setTreeWidth}
           onReset={resetTreeWidth}
           label="Resize the documents list"

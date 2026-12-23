@@ -158,10 +158,10 @@ export function HandoffsSheet({
         subtitle: (
           <span className={s.meta}>
             {all && (
-              <>
+              <span>
                 <ProjectIcon project={origin ?? null} size="sm" />
                 {origin?.name ?? (h.project_id ? "Project" : "General")}
-              </>
+              </span>
             )}
             <Author name={h.claimant?.agent ?? h.origin?.agent} />
             {h.attention}
