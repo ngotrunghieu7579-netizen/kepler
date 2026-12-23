@@ -233,6 +233,15 @@ export function useUnlinkMemories() {
       }),
   });
 }
+/** Stops watching a file a memory relies on. */
+export function useForgetFile() {
+  const { notify } = useUndo();
+  return useMutation<HostResult<"unlinkMemories">, Error, { from: string; path: string }>({
+    mutationFn: ({ from, path }) =>
+      rpc.call("unlinkMemories", { from, to: path, kind: "depends_on" }),
+    onSuccess: () => notify("Memento no longer watches this file for this memory."),
+  });
+}
 export const useMergeMemories = () => useHostMutation("mergeMemories");
 /** App only. Archived memories only. Cannot be undone. */
 export const useDeleteMemoryForever = () => useHostMutation("deleteMemoryForever");

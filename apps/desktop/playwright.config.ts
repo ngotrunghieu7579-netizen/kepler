@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import "./test/quiet-windows";
 
 // The smoke test runs the built app (`pnpm build` first): `pnpm --filter @kepler/desktop test:e2e`.
 // It is kept out of `pnpm test`: Vitest only picks up `*.test.ts(x)`.

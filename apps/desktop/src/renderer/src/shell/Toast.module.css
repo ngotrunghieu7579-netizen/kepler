@@ -18,6 +18,7 @@
     0 0 0 var(--line-width) var(--edge-2),
     var(--lift-3);
   color: var(--text);
+  pointer-events: auto; /* its slot lets clicks through beside it */
   opacity: 1;
   transform: none;
   transition:
@@ -46,6 +47,27 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Beside the reading panel in a small window there is no room for one line: the message wraps, with
+   its action under it. */
+@container (max-width: 260px) {
+  .toast {
+    flex-wrap: wrap;
+    gap: 6px;
+    height: auto;
+    margin-right: 8px;
+    padding: 8px;
+  }
+
+  .text {
+    display: -webkit-box;
+    flex: 1 0 100%;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
 }
 
 /* The toast's one action: link text on a quiet button. */

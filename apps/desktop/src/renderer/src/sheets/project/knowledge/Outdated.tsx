@@ -90,15 +90,19 @@ function Compare({ edge, go }: { edge: Link; go: Navigate }) {
       <Passage label={gone ?? "Now"}>
         {change.type === "memory"
           ? text(now, (body) => (before ? differs(body, before.body) : 0))
-          : `Open the ${change.type} to see what changed.`}
+          : change.type === "file"
+            ? change.path
+            : `Open the ${change.type} to see what changed.`}
       </Passage>
       <div className={s.actions}>
         <button type="button" className={controls.button} onClick={() => open(item)}>
           Open {item.type}
         </button>
-        <button type="button" className={controls.button} onClick={() => open(change)}>
-          Open what changed
-        </button>
+        {change.type !== "file" && (
+          <button type="button" className={controls.button} onClick={() => open(change)}>
+            Open what changed
+          </button>
+        )}
       </div>
     </div>
   );

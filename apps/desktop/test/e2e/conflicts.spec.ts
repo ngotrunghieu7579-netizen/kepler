@@ -34,7 +34,7 @@ test("a delayed review persists in Kepler until the user records a reason", asyn
     try {
       const page = await app.firstWindow();
       await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
-      const db = new DatabaseSync(join(box.dataDir, "kepler.db"));
+      const db = new DatabaseSync(join(box.dataDir, "kepler.db"), { timeout: 5_000 });
       db.exec("pragma busy_timeout = 10000");
       try {
         db.exec(`insert into conflict_review(id,a,b,av,bv,model,score,similarity,strong,created)
@@ -54,7 +54,7 @@ test("a delayed review persists in Kepler until the user records a reason", asyn
       await expect(keepBoth).toHaveAttribute("aria-disabled", "true");
       await dialog.getByRole("textbox", { name: "Reason" }).fill("Check with the project owner");
       // Another report arrives while the user types: the pair on screen stays.
-      const later = new DatabaseSync(join(box.dataDir, "kepler.db"));
+      const later = new DatabaseSync(join(box.dataDir, "kepler.db"), { timeout: 5_000 });
       later.exec("pragma busy_timeout = 10000");
       try {
         later.exec(`insert into conflict_review(id,a,b,av,bv,model,score,similarity,strong,created)
@@ -103,7 +103,7 @@ test("an AI suggestion across two projects names both, and Keep newer replaces t
     try {
       const page = await app.firstWindow();
       await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
-      const db = new DatabaseSync(join(box.dataDir, "kepler.db"));
+      const db = new DatabaseSync(join(box.dataDir, "kepler.db"), { timeout: 5_000 });
       db.exec("pragma busy_timeout = 10000");
       try {
         const meta = db.prepare("select value from meta where key='conflict_model'");
