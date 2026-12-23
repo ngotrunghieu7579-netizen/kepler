@@ -57,13 +57,8 @@
   bottom: 16px;
   left: 16px;
   right: var(--panel-room, 16px);
-  display: flex;
-  justify-content: center;
+  container-type: inline-size;
   pointer-events: none;
-}
-
-.toastSlot > * {
-  pointer-events: auto;
 }
 
 /* The update notice: bottom left, clear of the toast in the middle and the reading panel on the right. */
