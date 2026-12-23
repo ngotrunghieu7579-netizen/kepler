@@ -41,6 +41,7 @@ those headings into coloured tags. A tag with no section here makes no release.
 ### Fixed
 
 - Library maintenance checks for edits before skipping a duplicate or counting a replacement as resolved. Grouped repairs respect conflicts on either side. Permanently deleted notes leave no maintenance undo entry. Invalid sorting settings keep AI sorting off.
+- **Missing briefings.** A session that started while Memento's library was locked for a moment could get no memories. It now waits a little longer and shows them.
 - **Selection in the light theme.** Selected and hovered rows were white on white in Sessions, Handoffs, Skills, Documents and memory lists. They now stand out.
 - **Outcomes in the session list.** Sessions with a recorded model show their project and summary or status again. Search still finds a model by name, and subagents still name theirs.
 - **The Get started card.** It had stopped appearing after setup. It is back on All projects, and opening a project ticks its last item.

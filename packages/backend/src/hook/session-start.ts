@@ -41,6 +41,12 @@ export function parseHookInput(raw: string): SessionStartInput {
 
 /** The briefing has a 300 ms target: a locked database means a briefing without recording, not a stall. */
 const BUSY_TIMEOUT_MS = 250;
+/**
+ * Opening is different: without a store there is no briefing at all. A worker opening or closing the
+ * store on a slow disk can own the file for longer than the target, so opening gets a second, longer
+ * wait. Both waits stay inside the hook's 1.5 s limit.
+ */
+const OPEN_RETRY_MS = 750;
 const SWEEP_EVERY_MS = 60 * 60_000;
 /**
  * Embed jobs need the model, which the hook can't check without loading embed/. MCP writes start
@@ -73,8 +79,20 @@ export function sessionStart(input: SessionStartInput, options: SessionStartOpti
   }
 }
 
+function openForBriefing(): Store {
+  try {
+    return openStore({ busyTimeoutMs: BUSY_TIMEOUT_MS });
+  } catch (error) {
+    const code = (error as { code?: unknown } | null)?.code;
+    if (typeof code !== "string" || !code.startsWith("SQLITE_BUSY")) throw error;
+  }
+  const store = openStore({ busyTimeoutMs: OPEN_RETRY_MS });
+  store.db.pragma(`busy_timeout = ${BUSY_TIMEOUT_MS}`); // writes still give up early
+  return store;
+}
+
 function run(input: SessionStartInput, options: SessionStartOptions): string {
-  const store = openStore({ busyTimeoutMs: BUSY_TIMEOUT_MS });
+  const store = openForBriefing();
   try {
     const now = options.now ?? new Date();
     const cwd = text(input.cwd);
