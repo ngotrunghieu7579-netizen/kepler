@@ -1,5 +1,9 @@
 // platform.ts answers for Windows and macOS from any host: every case names its platform.
+import { spawnSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { findGitBash } from "../src/claude-paths.js";
 import { keplerMcpEntry, pluginContentFor } from "../src/connect/claude-code.js";
 import { connectWarnings } from "../src/connect/plan.js";
 import { folderContains, normalizeFolder } from "../src/db/folders.js";
@@ -18,6 +22,7 @@ import {
   shellWords,
   terminalName,
 } from "../src/platform.js";
+import { freshDataDir } from "./helpers.js";
 
 const WIN = { platform: "win32" as const, home: "C:\\Users\\me" };
 const MAC = { platform: "darwin" as const, home: "/Users/me" };
@@ -113,6 +118,44 @@ describe("hook commands", () => {
       }),
     ).toBe('"C:\\node\\node.exe" "C:\\k\\kepler.js" hook session-end --data-dir "C:\\d"');
   });
+
+  it("Windows: a $ or backtick in a path reaches the program as it is", () => {
+    for (const name of ["a$HOME b", "a`b", "o'neil $x"]) {
+      const input = {
+        nodeExe: `C:\\${name}\\Kepler.exe`,
+        keplerJs: `C:\\${name}\\kepler.js`,
+        sub: "session-start",
+        dataDir: `C:\\${name}\\data`,
+        electronAsNode: true,
+      };
+      const command = hookCommand("win32", input);
+      expect(command).not.toContain('"'); // double quotes would let the shell expand it
+      expect(KEPLER_HOOK_PATTERN.test(command)).toBe(true);
+      expect(hookScriptOf(command)).toBe(input.keplerJs);
+      expect(hookCommandParts(command)).toEqual({
+        files: [input.nodeExe, input.keplerJs],
+        dataDir: input.dataDir,
+      });
+    }
+  });
+
+  it.skipIf(process.platform !== "win32" || !findGitBash())(
+    "Windows: Git Bash runs a hook whose folders hold a $ and a backtick",
+    () => {
+      const dir = join(freshDataDir(), "a$HOME `b");
+      mkdirSync(dir);
+      const keplerJs = join(dir, "kepler.js");
+      writeFileSync(keplerJs, "process.stdout.write(process.argv.at(-1))");
+      const command = hookCommand("win32", {
+        nodeExe: process.execPath,
+        keplerJs,
+        sub: "session-start",
+        dataDir: dir,
+      });
+      const ran = spawnSync(findGitBash() as string, ["-c", command], { encoding: "utf8" });
+      expect(ran.stdout).toBe(dir);
+    },
+  );
 
   it("macOS: POSIX single quotes, a quote inside escaped", () => {
     expect(

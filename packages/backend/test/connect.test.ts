@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { findGitBash } from "../src/claude-paths.js";
@@ -906,6 +906,96 @@ describe("connect from the app: plan, then apply", () => {
     expect(r.backups(r.desktop)).toHaveLength(0);
     expect(JSON.parse(readFileSync(r.desktop, "utf8"))).toEqual({ somebody: "else" });
     expect(existsSync(join(r.dataDir, "claude-plugin"))).toBe(false);
+  });
+
+  /** A plan's file change, then a claude step that runs `meanwhile` on the file and fails. */
+  const failAfter = async (
+    path: string,
+    before: string | null,
+    after: string,
+    meanwhile: string,
+  ) => {
+    if (before !== null) writeFileSync(path, before);
+    const script = join(dirname(path), "failing-claude.cjs");
+    writeFileSync(
+      script,
+      `const fs = require("node:fs"); const path = ${JSON.stringify(path)}; ${meanwhile}; process.exit(1);`,
+    );
+    const json = (text: string) => JSON.stringify(JSON.parse(text), null, 2);
+    const changes: Change[] = [
+      {
+        kind: "file",
+        path,
+        label: "settings",
+        before: before === null ? null : json(before),
+        after,
+        text: after,
+      },
+      {
+        kind: "mcp",
+        path: join(dirname(path), ".claude.json"),
+        label: "entry",
+        before: { command: "old", args: [], env: {} },
+        after: null,
+      },
+    ];
+    await expect(
+      applyChanges(changes, {
+        claude: { command: process.execPath, prefixArgs: [script], env: {} },
+        now: NOW,
+      }),
+    ).rejects.toThrow(/failed/);
+  };
+  const backupsIn = (path: string) =>
+    readdirSync(dirname(path)).filter((f) => f.includes(".kepler-backup-"));
+  const WITH_HOOK = '{\n\t"model": "opus",\n\t"hooks": {\n\t\t"SessionStart": ["ours"]\n\t}\n}\n';
+  const NO_HOOK = '{\n\t"model": "opus"\n}\n';
+
+  it("a failed connect puts its own change back and keeps one made meanwhile", async () => {
+    const path = join(freshDataDir(), "settings.json");
+    await failAfter(
+      path,
+      WITH_HOOK,
+      NO_HOOK,
+      'const j = JSON.parse(fs.readFileSync(path, "utf8")); j.model = "sonnet"; j.theirs = true; fs.writeFileSync(path, JSON.stringify(j, null, "\\t"))',
+    );
+    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({
+      model: "sonnet",
+      hooks: { SessionStart: ["ours"] },
+      theirs: true,
+    });
+    expect(readFileSync(path, "utf8")).toContain('\n\t"model"'); // the file's own layout
+    expect(backupsIn(path)).toHaveLength(0);
+  });
+
+  it("a failed connect keeps the backup when the same setting was changed meanwhile", async () => {
+    const path = join(freshDataDir(), "settings.json");
+    const theirs = '{"hooks":{"SessionStart":["theirs"]}}';
+    await failAfter(path, WITH_HOOK, NO_HOOK, `fs.writeFileSync(path, ${JSON.stringify(theirs)})`);
+    expect(JSON.parse(readFileSync(path, "utf8")).hooks).toEqual({ SessionStart: ["theirs"] });
+    const [backup] = backupsIn(path);
+    expect(readFileSync(join(dirname(path), backup as string), "utf8")).toBe(WITH_HOOK);
+  });
+
+  it("a failed connect leaves a file that no longer parses as it is, with the backup beside it", async () => {
+    const path = join(freshDataDir(), "settings.json");
+    await failAfter(path, WITH_HOOK, NO_HOOK, 'fs.writeFileSync(path, "{ half")');
+    expect(readFileSync(path, "utf8")).toBe("{ half");
+    expect(backupsIn(path)).toHaveLength(1);
+  });
+
+  it("a failed connect removes a file it made, but not what was added to it", async () => {
+    const path = join(freshDataDir(), "settings.json");
+    const ours = '{\n  "mcpServers": {\n    "kepler": {}\n  }\n}\n';
+    await failAfter(path, null, ours, "");
+    expect(existsSync(path)).toBe(false);
+    await failAfter(
+      path,
+      null,
+      ours,
+      "fs.writeFileSync(path, JSON.stringify({ ...JSON.parse(fs.readFileSync(path)), theirs: 1 }))",
+    );
+    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ theirs: 1 });
   });
 
   it("if the plugin can't be installed, the old hooks and MCP entry are put back", async () => {

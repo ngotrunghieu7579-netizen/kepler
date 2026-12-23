@@ -14,6 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { ClaudeBin } from "../claude-paths.js";
 import { KeplerError } from "../errors.js";
 import { type BindingChange, commitBinding, redactHandoffKeys } from "../handoffs/access.js";
@@ -596,15 +597,56 @@ export interface ApplyResult {
   manual: string[];
 }
 
-/** Puts a file back as it was: from its backup, or gone when it was new. Best effort. */
-function restore(path: string, backup: string | null): void {
+/**
+ * Takes the change from `before` to `after` back out of `current`, in place, and leaves every other
+ * key alone. False when a key Kepler changed holds something else by now: that one is left as it is.
+ */
+function undoJson(current: JsonObject, before: JsonObject, after: JsonObject): boolean {
+  let clean = true;
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    const [now, was, wrote] = [current[key], before[key], after[key]];
+    if (isDeepStrictEqual(was, wrote) || isDeepStrictEqual(now, was)) continue;
+    if (isDeepStrictEqual(now, wrote)) {
+      if (was === undefined) delete current[key];
+      else current[key] = was;
+    } else if (isPlainObject(now) && isPlainObject(was ?? {}) && isPlainObject(wrote ?? {})) {
+      clean = undoJson(now, (was ?? {}) as JsonObject, (wrote ?? {}) as JsonObject) && clean;
+    } else clean = false;
+  }
+  return clean;
+}
+
+/**
+ * Takes a written change back. A file that still holds what was written becomes what it was: its
+ * backup, or gone when it was new. One somebody wrote since (`claude` itself, or the user) keeps
+ * their changes: only Kepler's are undone. What can't be undone that way is left as it is, with the
+ * backup beside it. Best effort.
+ */
+function restore(change: FileChange, backup: string | null): void {
+  const { path } = change;
+  const temp = `${path}.kepler-tmp-${process.pid}`;
   try {
-    if (backup) {
-      copyFileSync(backup, path);
-      unlinkSync(backup);
-    } else unlinkSync(path);
+    const current = existsSync(path) ? readFileSync(path, "utf8") : null;
+    if (current === null || current === change.text) {
+      if (backup) {
+        copyFileSync(backup, path);
+        unlinkSync(backup);
+      } else if (current !== null) unlinkSync(path);
+      return;
+    }
+    if (change.raw) return;
+    const { value, format } = readJsonObject(path);
+    const clean = undoJson(
+      value,
+      change.before === null ? {} : JSON.parse(change.before),
+      JSON.parse(change.after),
+    );
+    writeFileSync(temp, serializeJson(value, format), { encoding: "utf8", mode: 0o600 });
+    renameSync(temp, path);
+    if (clean && backup) unlinkSync(backup);
   } catch {
     // Nothing more can be done; the backup, if any, is still next to the file.
+    removeQuietly(temp);
   }
 }
 
@@ -612,7 +654,8 @@ function restore(path: string, backup: string | null): void {
  * Writes all the changes or none. Every file is checked first, and one that changed since the plan
  * stops everything. Then the files, then Claude Code's MCP entry, then its plugin: the plugin goes
  * last because `claude plugin` itself writes Claude Code's settings.json. If a step fails, the
- * files already written are put back from their backups and a removed MCP entry is added back.
+ * files already written are put back, keeping what somebody else changed in them since, and a
+ * removed MCP entry is added back.
  * Without `claude` the MCP entry is skipped, the plugin's files are written but not installed, and
  * the commands to finish by hand are returned in `manual`. Never blocks the caller's loop.
  */
@@ -626,13 +669,13 @@ export async function applyChanges(
   for (const change of files) assertUnchanged(change);
 
   const result: ApplyResult = { written: [], backups: [], backupFolders: [], manual: [] };
-  const done: { path: string; backup: string | null }[] = [];
+  const done: { change: FileChange; backup: string | null }[] = [];
   const mcpDone: McpChange[] = [];
   try {
     for (const change of files) {
       onStep?.("write_config");
       const backup = await writeFile(change, now);
-      done.push({ path: change.path, backup });
+      done.push({ change, backup });
       result.written.push(change.path);
       if (backup) result.backups.push(backup);
     }
@@ -667,7 +710,7 @@ export async function applyChanges(
         // Best effort: the message below still says what failed.
       }
     }
-    for (const { path, backup } of done.reverse()) restore(path, backup);
+    for (const { change, backup } of done.reverse()) restore(change, backup);
     throw error;
   }
   result.backupFolders = [...new Set(result.backups.map((b) => dirname(b)))];

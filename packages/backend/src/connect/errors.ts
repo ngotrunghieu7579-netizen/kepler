@@ -133,7 +133,7 @@ export const CONNECT_MESSAGES: Record<ConnectErrorCode, string> = {
   claude_too_old: "This Claude Code is too old to install Memento's plugin.",
   claude_failed: "Claude Code couldn't finish the change.",
   claude_timeout: "Claude Code took too long to answer.",
-  config_invalid: "A Claude settings file can't be read, so nothing was changed.",
+  config_invalid: "A settings file can't be read, so nothing was changed.",
   config_locked: "A Claude settings file is in use or protected, so nothing was changed.",
   config_changed:
     "A Claude settings file changed while Memento was connecting, so nothing was written.",

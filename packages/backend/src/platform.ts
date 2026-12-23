@@ -147,7 +147,8 @@ export interface HookCommandInput {
  * other way to learn it.
  *   Windows: ELECTRON_RUN_AS_NODE=1 "<exe>" "<kepler.js>" hook <sub> --data-dir "<dir>"
  *            (double quotes, unchanged since milestone 3: a changed string would make every
- *            connected PC see its plugin as out of date)
+ *            connected PC see its plugin as out of date). When a path holds a $ or a backtick,
+ *            which the shell would expand inside double quotes: single quotes, as on macOS.
  *   macOS:   ELECTRON_RUN_AS_NODE=1 '<exe>' '<kepler.js>' hook <sub> --data-dir '<dir>'
  *            (single quotes: nothing inside is expanded, and a quote is escaped)
  * A trailing separator is taken off the data folder: on Windows it would escape the closing quote.
@@ -155,7 +156,8 @@ export interface HookCommandInput {
 export function hookCommand(platform: NodeJS.Platform, input: HookCommandInput): string {
   const prefix = input.electronAsNode ? "ELECTRON_RUN_AS_NODE=1 " : "";
   const dataDir = input.dataDir.replace(/[\\/]+$/, "");
-  const q = platform === "win32" ? (v: string) => `"${v}"` : posixQuote;
+  const expands = [input.nodeExe, input.keplerJs, dataDir].some((v) => /[$`]/.test(v));
+  const q = platform === "win32" && !expands ? (v: string) => `"${v}"` : posixQuote;
   return `${prefix}${q(input.nodeExe)} ${q(input.keplerJs)} hook ${input.sub} --data-dir ${q(dataDir)}`;
 }
 
