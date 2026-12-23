@@ -1,5 +1,5 @@
 // What `kepler connect claude-code` changes. Kepler reaches Claude Code as a plugin (claude-plugin.ts)
-// that holds its MCP server and its two session hooks. Before the plugin, Kepler wrote its hooks
+// that holds its MCP server and its hooks. Before the plugin, Kepler wrote its hooks
 // straight into <claude home>\settings.json and its MCP entry into ~/.claude.json (through
 // `claude mcp`); connecting takes those out, so nothing runs twice.
 import { dirname, join, resolve } from "node:path";
@@ -142,13 +142,19 @@ function sameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** What Kepler's plugin should hold for this copy of Kepler: its MCP server and its two hooks. */
+/** What Kepler's plugin should hold for this copy of Kepler: its MCP server and its hooks. */
 export function pluginContentFor(input: ClaudeCodePlanInput): PluginContent {
   return {
     mcpServers: { kepler: keplerMcpEntry(input) },
     hooks: {
       SessionStart: [{ hooks: [keplerHook(input, "session-start")] }],
       SessionEnd: [{ hooks: [keplerHook(input, "session-end", 10)] }],
+      Stop: [{ hooks: [keplerHook(input, "stop", 10)] }],
+      // Only after a commit: a hook on every command would start a process each time.
+      PostToolUse: ["Bash", "PowerShell"].map((tool) => ({
+        matcher: tool,
+        hooks: [{ ...keplerHook(input, "progress", 10), if: `${tool}(git commit *)` }],
+      })),
     },
   };
 }

@@ -8,7 +8,7 @@ import { killTree } from "../summarize/run-claude.js";
 import type { ConfigAgent } from "../types.js";
 import { readAgentEntry } from "./agents.js";
 import { isPlainObject, readJsonObject } from "./apply.js";
-import { readInstalledPlugin } from "./claude-plugin.js";
+import { pluginHookCommands, readInstalledPlugin } from "./claude-plugin.js";
 
 type Env = Record<string, string | undefined>;
 
@@ -192,10 +192,9 @@ export async function verifyClaudeCode(
       code: "plugin_missing",
       detail: plugin ? "installed but turned off or unreadable" : "not installed",
     };
-  const hooks = [...plugin.content.hooks.SessionStart, ...plugin.content.hooks.SessionEnd].flatMap(
-    (g) => g.hooks.map((h) => h.command),
-  );
-  const missing = hooks.flatMap(hookFiles).filter((f) => isAbsolute(f) && !existsSync(f));
+  const missing = pluginHookCommands(plugin.content)
+    .flatMap(hookFiles)
+    .filter((f) => isAbsolute(f) && !existsSync(f));
   if (missing.length > 0)
     return { ok: false, code: "program_missing", detail: `hooks run ${missing.join(", ")}` };
   const entry = plugin.content.mcpServers.kepler;

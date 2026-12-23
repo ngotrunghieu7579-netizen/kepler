@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { type Store, writeTx } from "../db/open.js";
 import { findProject } from "../db/project-rows.js";
 import { KeplerError } from "../errors.js";
+import { callScope } from "../provenance/scope.js";
 import { attachmentReferenced } from "../references/referenced.js";
 import {
   type Detail,
@@ -34,7 +35,9 @@ export function actor(c: Context, i: ActorInput): Identity {
     connection: c.connection,
     agent: c.desktop ? "You" : (i.agent ?? c.client),
     platform: c.desktop ? "Memento" : (i.platform ?? c.client),
-    session_id: i.session_id,
+    // The session the call really came from wins over what the agent typed: the Stop hook finds a
+    // session's own handoffs by it.
+    session_id: callScope().automaticSession ?? i.session_id,
   };
 }
 export function missing(): never {

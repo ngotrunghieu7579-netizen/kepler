@@ -40,7 +40,7 @@ import {
   readJsonObject,
 } from "../connect/apply.js";
 import { isKeplerHookCommand, keplerMcpEntry, readKeplerMcpEntry } from "../connect/claude-code.js";
-import { readInstalledPlugin } from "../connect/claude-plugin.js";
+import { pluginHookCommands, readInstalledPlugin } from "../connect/claude-plugin.js";
 import { codexConfigPath, codexKeplerScript } from "../connect/codex.js";
 import {
   CONNECT_ACTIONS,
@@ -657,9 +657,7 @@ export function keplerEntryPaths(client: ConnectClient, env: Env): string[] {
   if (client === "claude-code") {
     const plugin = readInstalledPlugin(claudeHome(env));
     if (!plugin?.content) return [];
-    const hooks = [...plugin.content.hooks.SessionStart, ...plugin.content.hooks.SessionEnd]
-      .flatMap((g) => g.hooks.map((h) => h.command))
-      .flatMap(fromHook);
+    const hooks = pluginHookCommands(plugin.content).flatMap(fromHook);
     // The entries from before the plugin, which a repair would remove, count too: one that runs
     // anything but this install's or this data folder's copies waits for the tap.
     const legacy: string[] = [];
@@ -716,8 +714,7 @@ export function keplerEntryDataDirs(client: ConnectClient, env: Env): string[] {
     const plugin = readInstalledPlugin(claudeHome(env));
     if (plugin?.content) {
       dirs.push(fromEntry(plugin.content.mcpServers.kepler));
-      for (const g of [...plugin.content.hooks.SessionStart, ...plugin.content.hooks.SessionEnd])
-        for (const h of g.hooks) dirs.push(fromHook(h.command));
+      dirs.push(...pluginHookCommands(plugin.content).map(fromHook));
     }
     const old = readKeplerMcpEntry(claudeJsonFile(env));
     if (old) dirs.push(fromEntry(old));
