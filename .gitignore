@@ -42,3 +42,4 @@ apps/desktop/stage/
 
 # Raw texture downloads and the extracted toktx (only processed files are committed)
 assets-src/
+graphify-out/

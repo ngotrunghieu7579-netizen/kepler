@@ -7,3 +7,5 @@ Use the existing checkout for development, builds, tests and previews. Preserve 
 Follow [AGENT.md](./AGENT.md) for the 99% Linear visual similarity target and review checklist.
 
 Use [AGENT.md](AGENT.md) for workspace behaviour, compatibility, verification and release checks. The current desktop opens on All projects. See [Appearance](docs/specs/2026-12-20-appearance-design.md) for theme and zoom behaviour.
+
+Optional: for caller and impact questions you may use [Graphify](https://github.com/Graphify-Labs/graphify) if the `graphify` command is installed (`graphify callers NAME`, `graphify tests NAME`). Build its local graph with `graphify extract . --code-only`. Searching and reading files directly is just as good.
