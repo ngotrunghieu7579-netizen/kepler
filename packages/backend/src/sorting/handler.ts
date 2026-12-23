@@ -16,7 +16,7 @@ import {
 import type { Db } from "../db/connection.js";
 import { clearMeta, getMeta, setMeta } from "../db/meta.js";
 import { type Store, writeTx } from "../db/open.js";
-import { eligible, upkeepOn } from "../db/reviews.js";
+import { eligible, sortingOn } from "../db/reviews.js";
 import { topicRows } from "../db/topics.js";
 import type { JobHandler } from "../jobs/worker.js";
 import { queueRest } from "./queue.js";
@@ -224,7 +224,7 @@ async function askSections(store: Store, ask: Ask, sections: Section[], memories
 export function sortMemories(ask: Ask = realAsk): JobHandler {
   return async (store) => {
     const { db } = store;
-    if (!upkeepOn(db)) return "done";
+    if (!sortingOn(db)) return "done";
     const work = nextWork(db);
     if (!work) return "done";
     let call = await askSections(store, ask, work.sections, work.memories);
@@ -244,7 +244,7 @@ export function sortMemories(ask: Ask = realAsk): JobHandler {
       }
       // Ask for half as much next time, until the memory that causes it is alone.
       const blamed = writeTx(store, () => {
-        if (!upkeepOn(db)) return true;
+        if (!sortingOn(db)) return true;
         const takeBack = (since: string) => {
           db.prepare("delete from sort_attempt where at>=?").run(since);
           writeParts(db, []);
@@ -269,7 +269,7 @@ export function sortMemories(ask: Ask = realAsk): JobHandler {
     }
 
     writeTx(store, () => {
-      if (!upkeepOn(db)) return;
+      if (!sortingOn(db)) return;
       usableReply(db, "sorting");
       writeParts(db, work.parts.slice(1));
       const now = db.prepare(`${looseRow} and m.id=?`);

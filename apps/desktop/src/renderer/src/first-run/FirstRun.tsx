@@ -16,6 +16,7 @@ import { presence, useConnect } from "../data/connect";
 import { CLIENT_NAMES, type ConnectClient } from "../data/connect-copy";
 import { useHostMutation } from "../data/mutations";
 import {
+  keys,
   useAiSettings,
   useClaudeStatus,
   useImportStatus,
@@ -29,7 +30,9 @@ import { errorSentence } from "../rpc";
 import { AgentsSection, useLocate } from "../sheets/settings/AgentsSection";
 import { clientStatus } from "../sheets/settings/connect-notes";
 import { DesktopInstructionsSection } from "../sheets/settings/DesktopInstructionsSection";
+import { MaintenanceMode } from "../sheets/settings/MaintenanceMode";
 import { ErrorText } from "../sheets/settings/Section";
+import { COMPANY } from "../sheets/settings/settings-copy";
 import { openFolderOrSay, useAppInfo } from "../sheets/settings/useAppInfo";
 import { useReducedMotion } from "../space/motion";
 import { type FirstRunState, useAppState } from "../state/app-state";
@@ -470,11 +473,45 @@ function SaveFailure({
  * The lead, then the same agents list as Settings, then whether Claude Code can write session
  * summaries. Claude Desktop's preferences paragraph follows once it is connected.
  */
+function SetupMaintenance() {
+  const ai = useAiSettings().data;
+  const cache = useQueryClient();
+  const save = useHostMutation("setUpkeep");
+  const id = useId();
+  if (!ai) return null;
+  return (
+    <div className={styles.more}>
+      <label htmlFor={id}>Library maintenance </label>
+      <MaintenanceMode
+        id={id}
+        ai={ai}
+        saving={save.isPending}
+        choose={(mode) =>
+          save.mutate(
+            {
+              on: mode !== "local",
+              expectedProvider: ai.provider,
+              autonomous: mode === "automatic",
+              sorting: !!ai.sorting,
+            },
+            { onSuccess: (next) => cache.setQueryData(keys.aiSettings(), next) },
+          )
+        }
+      />
+      <p>
+        AI-assisted and Autonomous send saved notes to {COMPANY[ai.provider]}. Autonomous can retire
+        exact duplicates and verified version changes. You can undo these changes in Settings → AI.
+      </p>
+      <ErrorText error={save.error} />
+    </div>
+  );
+}
 function Connect({ status }: { status: ConnectionStatus | null }) {
   return (
     <>
       <p className={styles.lead}>{FIRST_RUN_COPY.connectLead}</p>
       <AgentsSection bare firstRun />
+      <SetupMaintenance />
       {presence(status, "claude-code") === true && <SummariesLine />}
       {status?.claudeDesktop.state === "connected" && (
         <div className={styles.more}>

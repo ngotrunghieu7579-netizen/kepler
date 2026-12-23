@@ -118,7 +118,7 @@ test("an AI suggestion across two projects names both, and Keep newer replaces t
            values('cross',?,?,1,1,'ai',1,0.9,1,'2026-12-16T12:00:00Z','replaced',?,'The newer note replaces the older one.')`,
         ).run(a, b, newer);
 
-        const alert = page.getByRole("button", { name: "1 to review" });
+        const alert = page.getByRole("button", { name: "Review memories" });
         await alert.click();
         const window = await app.browserWindow(page);
         // Windows can drop a resize while the machine is busy, so ask until the page has it. A
@@ -148,7 +148,7 @@ test("an AI suggestion across two projects names both, and Keep newer replaces t
           { from_id: newer, to_id: older },
         ]);
         await page.keyboard.press("Escape");
-        await expect(alert).toHaveCount(0);
+        await expect(alert).toBeVisible();
       } finally {
         db.close();
       }

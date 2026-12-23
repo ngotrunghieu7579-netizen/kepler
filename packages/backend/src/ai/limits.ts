@@ -3,7 +3,7 @@
 import { readConfig } from "../config.js";
 import type { Db } from "../db/connection.js";
 import type { Store } from "../db/open.js";
-import { upkeepOn } from "../db/reviews.js";
+import { sortingOn, upkeepOn } from "../db/reviews.js";
 import type { JobKind } from "../jobs/queue.js";
 import { claudeNotReadyUntil, summariesPaused } from "../jobs/state.js";
 
@@ -12,14 +12,14 @@ export function localDay(now: Date, days = 0): Date {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
 }
 
-/** Calls that count against the daily limit. Summaries, their memories and the connection test never do. */
+/** Calls that count against the daily limit. Summaries and the connection test never do. */
 export function callsToday(db: Db, now: Date = new Date()): number {
   return db
     .prepare(
-      "select count(*) from ai_run where at >= ? and task not in ('summary','memories','test')",
+      "select (select count(*) from ai_run where at >= @start and task not in ('summary','test')) + (select count(*) from maintenance_reservation where at >= @start)",
     )
     .pluck()
-    .get(localDay(now).toISOString()) as number;
+    .get({ start: localDay(now).toISOString() }) as number;
 }
 
 export function overDailyLimit(store: Store, now: Date = new Date()): boolean {
@@ -34,5 +34,9 @@ export function blockedUpkeepKinds(store: Store, now: Date = new Date()): JobKin
     summariesPaused(store.db) ||
     claudeNotReadyUntil(store.db, now) !== null ||
     overDailyLimit(store, now);
-  return blocked ? ["check_conflicts", "sort_memories"] : [];
+  return blocked
+    ? ["check_conflicts", "sort_memories"]
+    : sortingOn(store.db)
+      ? []
+      : ["sort_memories"];
 }

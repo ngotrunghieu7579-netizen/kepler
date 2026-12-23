@@ -3,6 +3,7 @@ import type { Db } from "../db/connection.js";
 
 export type JobKind =
   | "embed_memory"
+  | "embed_passages"
   | "embed_doc"
   | "capture_session"
   | "summarize_session"
@@ -18,6 +19,7 @@ export const DEFAULT_PRIORITY: Record<JobKind, number> = {
   capture_session: 30,
   summarize_session: 20,
   embed_memory: 10,
+  embed_passages: 8,
   embed_doc: 10,
   embed_skill: 10,
   check_conflicts: 4,

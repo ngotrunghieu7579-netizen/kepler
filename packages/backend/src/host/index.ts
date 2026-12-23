@@ -8,6 +8,7 @@ import { realDesktopProcessDeps } from "../connect/desktop-process.js";
 import { openStore } from "../db/open.js";
 import { DB_FILE, resolveDataDir } from "../db/paths.js";
 import { runDoctor } from "../doctor.js";
+import { startPassageBackfill } from "../embed/passages.js";
 import { kickWorkerIfRunnable } from "../jobs/kick.js";
 import { liveWorkerPid } from "../jobs/state.js";
 import { removeLeftovers } from "../ops-app-only/leftovers.js";
@@ -105,6 +106,7 @@ function recover(found: HostProblem): void {
 }
 
 function serve(store: ReturnType<typeof openStore>): void {
+  startPassageBackfill(store);
   // kepler.js is built next to host.js. Electron's executable runs it as plain Node with ELECTRON_RUN_AS_NODE.
   const KEPLER_JS = fileURLToPath(new URL("./kepler.js", import.meta.url));
   // Connecting points Claude at this build's kepler.js: the installed one in resources/kepler (no frozen

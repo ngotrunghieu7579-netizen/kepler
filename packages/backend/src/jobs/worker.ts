@@ -11,6 +11,7 @@ import { NewerSchemaError, openStore, type Store, writeTx } from "../db/open.js"
 import { resolveDataDir } from "../db/paths.js";
 import { embedHandlers, requeueIfModelChanged } from "../embed/handlers.js";
 import { embedderAvailable } from "../embed/model.js";
+import { startPassageBackfill } from "../embed/passages.js";
 import { appendLog } from "../logs.js";
 import { backupIfDue } from "../ops-app-only/backup.js";
 import { recordReferenceHandler } from "../ops-app-only/reference-records.js";
@@ -413,6 +414,7 @@ export async function runWorkerCli(): Promise<DrainResult> {
       lingerMs: lingerMsFromEnv(),
       // The daily backup happens with the window closed too: every worker checks it, under the lease.
       afterLease: async () => {
+        startPassageBackfill(store);
         try {
           await backupIfDue(store);
         } catch (error) {

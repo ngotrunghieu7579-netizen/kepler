@@ -150,7 +150,7 @@ export function buildPrompt(input: PromptInput): string {
   ];
   if (input.savedTitles?.length) {
     lines.push(
-      "Already saved from this session; do not return these again:",
+      "Already saved from this session; return a new fact under the same title only if its content has changed:",
       "<saved-memories>",
       ...input.savedTitles.map((t) => `- ${fenced(oneLine(t))}`),
       "</saved-memories>",

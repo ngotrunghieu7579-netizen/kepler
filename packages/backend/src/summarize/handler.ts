@@ -9,6 +9,7 @@ import { oneLine } from "../db/fold.js";
 import { getMemory } from "../db/memory-rows.js";
 import { getMeta, setMeta } from "../db/meta.js";
 import { type Store, writeTx } from "../db/open.js";
+import { eligible } from "../db/reviews.js";
 import { resolveInsideDataDir } from "../db/safe-ids.js";
 import type { SessionRow } from "../db/session-rows.js";
 import { claudeNotReadyUntil } from "../jobs/state.js";
@@ -189,7 +190,7 @@ export function summarizeHandler(options: SummarizeHandlerOptions = {}): JobHand
       title: answer.title,
       summary: answer.summary,
     });
-    await saveMemories(store, ask, open, answer.memories, options.comparer, log);
+    await saveMemories(store, ask, open, answer.memories, options.comparer, log, isContinuation);
     writeTx(store, () => markSummarized(store, sessionId, endByte));
     return "done";
   };
@@ -201,14 +202,6 @@ const same = (text: string) => oneLine(text).trim().toLowerCase();
 const FROM_SESSION = `(session_id = @id or id in (select memory_id from memory_version where session_id = @id))
   and kind != 'session_summary'`;
 
-/** Did this session already save this one (a run that stopped halfway)? */
-function alreadySaved(store: Store, sessionId: string, m: { title: string; body: string }) {
-  const rows = store.db
-    .prepare(`select title, body from memory where ${FROM_SESSION}`)
-    .all({ id: sessionId }) as { title: string; body: string }[];
-  return rows.some((r) => same(r.title) === same(m.title) || r.body === m.body);
-}
-
 async function saveMemories(
   store: Store,
   ask: Ask,
@@ -217,31 +210,51 @@ async function saveMemories(
   memories: SummaryReply["memories"],
   comparer: Comparer | undefined,
   log: (line: string) => void,
+  continuation: boolean,
 ): Promise<void> {
   let session = open();
   if (!session) return;
   const sessionId = session.id;
+  const initialProject = session.project_id;
   // A decision belongs to the session's project even when the model did not say so.
   const projectOf = (m: SummaryReply["memories"][number]) =>
     m.project_only || m.kind === "decision" ? (session?.project_id ?? null) : null;
-  const fresh = memories.filter((m) => !alreadySaved(store, sessionId, m));
+  // First-run crash retries can repeat a saved fact with a new title or wording.
+  // On a continuation, compare changed content even under the same heading.
+  const prior = store.db.prepare(`select title,body from memory where ${FROM_SESSION}
+    and kind=@kind and project_id is @project`);
+  const alreadySaved = (m: SummaryReply["memories"][number]) => {
+    const rows = prior.all({ id: sessionId, kind: m.kind, project: projectOf(m) }) as {
+      title: string;
+      body: string;
+    }[];
+    return rows.some((r) =>
+      continuation
+        ? same(r.title) === same(m.title) && r.body === m.body
+        : same(r.title) === same(m.title) || r.body === m.body,
+    );
+  };
+  const fresh = memories.filter((m) => !alreadySaved(m));
   const compared = await compare(
     store,
     ask,
     fresh.map((m) => ({ title: m.title, body: m.body, kind: m.kind, projectId: projectOf(m) })),
     comparer,
+    () => open()?.project_id === initialProject,
   );
   // The compare call takes time too.
   session = open();
   if (!session) return;
-  if (compared?.same.size) {
-    const known = [...compared.same.values()].join(", ");
-    log(`not saved: ${compared.same.size} already known (same as ${known})`);
-  }
+  const known: string[] = [];
   const saved = new Map<number, string>();
   for (const [i, m] of fresh.entries()) {
-    if (compared?.same.has(i) || alreadySaved(store, sessionId, m)) continue;
+    if (alreadySaved(m)) continue;
     const projectId = projectOf(m);
+    const duplicate = compared?.same.get(i);
+    if (duplicate && compared?.current(duplicate, i, projectId)) {
+      known.push(duplicate);
+      continue;
+    }
     const input = {
       title: m.title,
       body: m.body,
@@ -253,13 +266,37 @@ async function saveMemories(
     const save = (force: boolean) =>
       saveMemory(store, "summarizer", { ...input, force }, { boundSessionId: sessionId });
     let outcome = await save(false);
-    // The local near-duplicate check loses to the AI, which read both and found them different.
-    if (outcome.status === "duplicate" && compared?.different.get(i)?.has(outcome.existing.id)) {
-      outcome = await save(true);
+    if (outcome.status === "duplicate") {
+      const other = outcome.existing;
+      // Preserve a revised session fact even without a vector or an AI reply.
+      // Never force a replay or replace the earlier record.
+      const revised =
+        continuation &&
+        same(other.title) === same(m.title) &&
+        other.body !== m.body &&
+        store.db
+          .prepare(`select 1 from memory where ${FROM_SESSION} and ${eligible("memory")}
+          and id=@other and title=@title and body=@body and kind=@kind and project_id is @project`)
+          .get({
+            id: sessionId,
+            other: other.id,
+            title: other.title,
+            body: other.body,
+            kind: m.kind,
+            project: projectId,
+          });
+      if (
+        revised ||
+        (duplicate === other.id && other.body !== m.body) ||
+        (compared?.different.get(i)?.has(other.id) && compared.current(other.id, i, projectId))
+      ) {
+        outcome = await save(true);
+      }
     }
     if (outcome.status === "saved") saved.set(i, outcome.memory.id);
     else log(`not saved: a near-duplicate of memory ${outcome.existing.id}`);
   }
+  if (known.length) log(`not saved: ${known.length} already known (same as ${known.join(", ")})`);
   compared?.record(saved);
 }
 

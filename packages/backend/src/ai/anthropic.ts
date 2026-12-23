@@ -35,7 +35,10 @@ export function anthropicProvider(options: ProviderOptions = {}): AskProvider {
         system: input.system,
         messages: [{ role: "user" as const, content: input.prompt }],
         output_config: {
-          effort: "low" as const,
+          effort:
+            input.task === "conflicts" || input.task === "memories"
+              ? ("medium" as const)
+              : ("low" as const),
           format: { type: "json_schema" as const, schema: input.schema },
         },
       };

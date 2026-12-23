@@ -43,6 +43,9 @@ export function deleteMemoryForever(store: Store, raw: DeleteMemoryForeverInput)
     // A session whose summary this was shows no summary. Its summarized_bytes stay, so nothing
     // summarizes it again by itself; Summarize now (retrySummary) does, when the user asks.
     db.prepare("update session set summary_memory_id = null where summary_memory_id = ?").run(id);
+    // A replacement explanation can contain part of the removed fact. Keep only the
+    // unresolved inventory marker, never the derived text or a broken undo action.
+    db.prepare("delete from maintenance_change where keep_id=? or other_id=?").run(id, id);
     db.prepare("delete from memory where id = ?").run(id);
     const unreferenced = files.filter((f) => !attachmentReferenced(db, f.id));
     const drop = db.prepare("delete from attachment where id = ? and kind <> 'managed'");

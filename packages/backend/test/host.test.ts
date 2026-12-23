@@ -25,7 +25,7 @@ import { markClaudeNotReady } from "../src/jobs/state.js";
 import { ignorePath } from "../src/ops/folders.js";
 import { knowledge } from "../src/ops/knowledge.js";
 import { linkMemories } from "../src/ops/links.js";
-import { forgetMemory, saveMemory, updateMemory } from "../src/ops/memory.js";
+import { forgetMemory, saveMemory, saveMemoryRow, updateMemory } from "../src/ops/memory.js";
 import { createProject } from "../src/ops/projects.js";
 import { saveSessionSummary } from "../src/ops/sessions.js";
 import { listBackups } from "../src/ops-app-only/backup.js";
@@ -250,6 +250,25 @@ describe("host API: every screen's calls", () => {
   // One valid call per method, run in this order. Adding a HostApi method without a row here
   // is a type error, and the test below fails if the table and the host's method list differ.
   const calls: Record<HostMethod, (f: Fixture) => unknown> = {
+    maintenanceReport: () => ({}),
+    captureMaintenance: ({ store }) => {
+      const add = () =>
+        saveMemoryRow(store.db, "codex", {
+          title: "Duplicate",
+          body: "Same",
+          kind: "fact",
+          projectId: null,
+          pinned: false,
+        }).id;
+      store.db
+        .prepare(
+          "insert into conflict_review(id,a,b,av,bv,model,score,similarity,strong,state,created,verdict,point) values('pair',?,?,1,1,'ai',1,1,0,'possible','2026','same','Repeated')",
+        )
+        .run(...[add(), add()].sort());
+      return {};
+    },
+    repairMaintenance: () => ({ items: [{ id: "pair", ax: 1, bx: 1 }] }),
+    undoMaintenance: () => ({ id: 1 }),
     reviewCounts: () => ({}),
     reviewPage: () => ({ offset: 0 }),
     reviewConflict: ({ store, a, b }) => {

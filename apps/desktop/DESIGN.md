@@ -208,3 +208,7 @@ destination immediately, including when a shortcut interrupts an exit. Use a cri
 spring beneath stationary labels to follow selection. Retain velocity when redirecting. Use a
 short fade when a reader changes records and leave typing, data refreshes and dragging alone.
 With reduced motion, skip travel and scaling and keep feedback through focus, selection and fades.
+
+## Library maintenance
+
+Settings → AI keeps the mode, sorting consent, token usage and daily allowance together. The library preview opens on demand, even in Local mode. Separate questions, suggestions and activity. Use the existing two-memory dialog for individual decisions. Keep tracked comparisons visible in progress even after another decision hides them. Only confirmed disputes, working-copy checks and important disagreements contribute to the alert badge.

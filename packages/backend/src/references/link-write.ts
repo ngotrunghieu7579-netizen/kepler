@@ -17,7 +17,7 @@ import { targetOf } from "./targets.js";
  */
 export function insertLink(
   db: Db,
-  caller: Caller,
+  caller: Caller | "system",
   from: string,
   to: string,
   kind: LinkKind,

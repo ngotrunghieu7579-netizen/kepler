@@ -58,8 +58,6 @@ export const AI_COPY = {
     `Key saved in ${currentPlatform() === "darwin" ? "the system keychain" : "Windows Credential Manager"}`,
   keyMissing: "Work waits until you add a key.",
   keyPending: (current: string) => `Add a key to switch. ${current} is used until then.`,
-  upkeepTitle: "Check for conflicts and sort memories",
-  upkeep: (company: string) => `Sends saved memories to ${company}.`,
   upkeepTurnedOff: (company: string) =>
     `Conflict checks and sorting are now off. Turn them on to send saved memories to ${company}.`,
 };

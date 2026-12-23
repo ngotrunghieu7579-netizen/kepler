@@ -316,7 +316,7 @@ it("waits for a vector, coalesces rapid edits and never compares a stale one", a
   setEmbedderForTests(conceptEmbedder);
   await embedMemory(store, { memoryId: a.id });
   expect(queued(store)).toBe(1);
-  expect(await check(store, a.id)).toHaveLength(1);
+  expect(await check(store, a.id)).toHaveLength(2);
 });
 it("marks every disputed claim even when details are capped, including decisions in a briefing", async () => {
   const store = freshStore();
@@ -338,7 +338,7 @@ it("marks every disputed claim even when details are capped, including decisions
   await drain({ store, handlers: { embed_memory: embedMemory } });
   const fake = fakeAsk(verdicts("conflict"));
   await drain({ store, handlers: { check_conflicts: checkConflicts(fake.ask) } });
-  expect(fake.calls).toHaveLength(1);
+  expect(fake.calls).toHaveLength(2);
   const ids = store.db.prepare("select id from conflict_review").pluck().all() as string[];
   expect(ids).toHaveLength(28);
   for (const id of ids)

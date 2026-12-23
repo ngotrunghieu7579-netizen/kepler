@@ -165,7 +165,7 @@ describe("migrations", () => {
     setUserVersion(dir, 25);
 
     const store = openStore({ dataDir: dir });
-    expect(store.db.pragma("user_version", { simple: true })).toBe(27);
+    expect(store.db.pragma("user_version", { simple: true })).toBe(29);
     expect(store.db.prepare("select id from conflict_review order by id").pluck().all()).toEqual([
       "decided",
       "rule",
@@ -263,7 +263,7 @@ describe("migrations", () => {
         "topic_ref",
       ]),
     );
-    expect(SCHEMA_VERSION).toBe(27);
+    expect(SCHEMA_VERSION).toBe(29);
   });
 
   it("clears undecided AI suggestions that repeat without a reason (0027), and nothing else", () => {

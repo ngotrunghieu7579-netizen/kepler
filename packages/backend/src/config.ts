@@ -49,6 +49,9 @@ export interface AiConfig {
   model: string;
   /** The company the user agreed to send saved memories to, for conflict checks and sorting. Null: off. */
   upkeep: Provider | null;
+  autonomous?: boolean;
+  sorting?: boolean;
+  consentId?: string;
   /** Conflict, sorting and skill calls per local day; null: no limit. Summaries are not counted. */
   callsPerDay: number | null;
 }
@@ -108,6 +111,10 @@ function readAi(raw: unknown, summaryModel: string): AiConfig {
     model: text(a.model) ?? fallback,
     // Agreement is per company: after a change of provider it no longer matches, so upkeep is off.
     upkeep: isProvider(a.upkeep) && a.upkeep === provider ? a.upkeep : null,
+    autonomous: a.autonomous === true && a.upkeep === provider,
+    // Only the absent field represents a legacy combined grant.
+    sorting: (a.sorting === undefined || a.sorting === true) && a.upkeep === provider,
+    consentId: text(a.consentId) ?? "",
     callsPerDay: calls === null ? null : inRange ? (calls as number) : CALLS_PER_DAY.default,
   };
 }
@@ -303,9 +310,12 @@ export function writeAiConfig(dataDir: string, change: Partial<AiConfig>): AiCon
   }
   const next: AiConfig = { ...before, ...change };
   // Another company's model name means nothing to the new one, and the agreement was for the old one.
+  if (change.upkeep && change.sorting === undefined && !before.upkeep) next.sorting = true;
   if (next.provider !== before.provider) {
     next.model = change.model ?? DEFAULT_MODEL[next.provider];
     next.upkeep = change.upkeep ?? null;
+    next.autonomous = false;
+    next.sorting = false;
   }
   updateConfigFile(dataDir, (existing) => ({ ...existing, ai: next }));
   return readConfig(dataDir).ai;

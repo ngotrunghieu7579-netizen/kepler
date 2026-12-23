@@ -24,7 +24,7 @@ export function kickWorkerIfRunnable(
   const now = new Date();
   const except: JobKind[] = embedderAvailable(store.dataDir)
     ? []
-    : ["embed_memory", "embed_doc", "check_conflicts"];
+    : ["embed_memory", "embed_passages", "embed_doc", "check_conflicts"];
   if (summariesPaused(store.db) || claudeNotReadyUntil(store.db, now)) {
     except.push("summarize_session");
   }
