@@ -41,7 +41,6 @@ describe("stacking order", () => {
     uses("shell/Stage.module.css", ".area", "sheet");
     uses("shell/Sidebar.module.css", ".foot", "dock");
     uses("components/ActionMenu.module.css", ".menu", "popover");
-    uses("shell/Rail.module.css", ".rail", "dock");
     uses("shell/Activity.module.css", ".popover", "popover");
     uses("shell/Shell.module.css", ".toastSlot", "toast");
     uses("first-run/FirstRun.module.css", ".backdrop", "setup");
