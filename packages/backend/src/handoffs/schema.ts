@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Caller } from "../types.js";
 
 const key = z.string().trim().min(1).max(256);
 const note = z.string().trim().min(1).max(16000);
@@ -162,6 +163,24 @@ export type Resource = {
   state: "current" | "changed" | "unavailable" | "archived";
   name?: string;
 };
+export type RecheckMemory = {
+  id: string;
+  title: string;
+  /** On a disagreement: who saved it, and in which session when known. */
+  saved_by?: Caller;
+  session?: { id: string; title: string };
+};
+export type RecheckItem = {
+  cause: "disagreement" | "replaced" | "changed" | "archived";
+  /** The whole item in one plain sentence. The app and agents show the same words. */
+  text: string;
+  /** The memories affected. One that this connection cannot read is left out. */
+  memories: RecheckMemory[];
+  /** What replaced them, or the changed memory they depend on. */
+  by?: RecheckMemory;
+};
+/** What may no longer hold in a handoff. Worked out on read (recheck.ts), never saved. */
+export type Recheck = { instruction: string; items: RecheckItem[] };
 export type Detail = Summary &
   Work & {
     schema_version: 1;

@@ -26,6 +26,7 @@ import {
   list,
   ownsClaim,
 } from "../handoffs/core.js";
+import { recheck } from "../handoffs/recheck.js";
 import {
   type Detail,
   type EventRow,
@@ -33,6 +34,7 @@ import {
   type Inputs,
   type Page,
   type Receipt,
+  type Recheck,
   type Summary,
 } from "../handoffs/schema.js";
 import { githubPulls, type Pull, type PullStatus, pullStatus } from "./handoff-pulls.js";
@@ -55,7 +57,7 @@ export type HandoffResults = {
     counts: { project_id: string | null; status: Summary["status"]; count: number }[];
   };
   pullStatus: PullStatus;
-  get: Detail & { ownsClaim: boolean; pulls: Pull[] };
+  get: Detail & { ownsClaim: boolean; pulls: Pull[]; recheck?: Recheck };
   history: Page<EventRow> & { snapshot?: Detail };
   attachment_get: FileInfo;
   attachment_add: UploadResult;
@@ -149,7 +151,13 @@ export function handoff(
     }
     case "get": {
       const d = get(c, r.input);
-      return { ...d, pulls: githubPulls(d), ownsClaim: ownsClaim(c, d, r.input.claim_token) };
+      const stale = recheck(c, d);
+      return {
+        ...d,
+        ...(stale ? { recheck: stale } : {}),
+        pulls: githubPulls(d),
+        ownsClaim: ownsClaim(c, d, r.input.claim_token),
+      };
     }
     case "create":
       return create(c, r.input);

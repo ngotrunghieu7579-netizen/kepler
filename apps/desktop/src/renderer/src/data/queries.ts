@@ -94,11 +94,13 @@ const AFFECTED: Record<string, { byId: string[]; always: string[] }> = {
   // a commit as the project's folders have it. So changes to those tables refresh every trace, not
   // only the changed row's own; nothing else does (a project's own row is not in a trace).
   handoff: { always: ["handoffs", "memoryTrace"], byId: [] },
-  // A memory is also shown inside projects (count, pinned), session detail and search results.
+  // A memory is also shown inside projects (count, pinned), session detail and search results. A
+  // handoff says which of its linked memories no longer hold.
   memory: {
     byId: ["memory", "memoryHistory"],
     always: [
       "memories",
+      "handoffs",
       "counts",
       "projects",
       "project",
@@ -132,7 +134,7 @@ const AFFECTED: Record<string, { byId: string[]; always: string[] }> = {
   },
   // Links between projects draw arcs in the space.
   topic: { byId: [], always: ["spaceScene", "memories", "search"] },
-  link: { byId: [], always: ["memory", "spaceScene", "memoryTrace"] },
+  link: { byId: [], always: ["memory", "handoffs", "spaceScene", "memoryTrace"] },
   // A skill's text, category or state, and where it is installed (agents, removal).
   skill: { byId: ["skill"], always: ["skills", "skillStats", "skillSearch", "memoryTrace"] },
   skill_install: { byId: ["skill"], always: ["skills", "skillStats", "skillSearch"] },
