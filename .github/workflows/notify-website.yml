@@ -1,7 +1,7 @@
-# When a release is published (or edited, or deleted), tells the Kepler website to fetch the releases
+# When a release is published (or edited, or deleted), tells the Memento website to fetch the releases
 # again, so its download button, version number and changelog change at once. Without this, the site
 # still catches up within the hour. Set up on this repo:
-# - variable WEBSITE_URL: the site's address, for example https://kepler.example (no trailing slash)
+# - variable WEBSITE_URL: the site's address, for example https://memento.example (no trailing slash)
 # - secret RELEASES_REFRESH_SECRET: the same value as on the website
 # Without them the job is skipped.
 name: Notify website

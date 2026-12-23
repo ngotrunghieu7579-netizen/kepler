@@ -246,6 +246,18 @@ describe("session-start: recording and matching", () => {
     expect(existsSync(join(dir, "kepler.db"))).toBe(false);
   });
 
+  it("says Memento could not read its store when the database is broken", () => {
+    const dir = freshDataDir();
+    writeFileSync(join(dir, "kepler.db"), "this is not a database, only text");
+    const r = runKepler(["hook", "session-start"], {
+      dataDir: dir,
+      stdin: startInput({ cwd: dir }),
+    });
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("# Memento briefing\n\nMemento could not read its store just now.");
+    expect(r.stdout).not.toContain("Kepler could not");
+  });
+
   it("still briefs, without recording, when the session id is missing", () => {
     const dir = freshDataDir();
     const r = runKepler(["hook", "session-start"], {

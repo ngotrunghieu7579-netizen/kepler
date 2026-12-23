@@ -23,7 +23,7 @@ setInterval(() => {
 
 app.whenReady().then(() => {
   const host = utilityProcess.fork(HOST_JS, [], {
-    serviceName: "Kepler back end (dev bridge)",
+    serviceName: "Memento back end (dev bridge)",
     stdio: "pipe",
     env: process.env,
   });
