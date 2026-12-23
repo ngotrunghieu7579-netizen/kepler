@@ -68,6 +68,12 @@ async function main(): Promise<number> {
         sessionEnd(parseSessionEndInput(await readStdin()), process.argv[1] as string);
         return 0;
       }
+      if (subcommand === "stop") {
+        const { parseHookInput } = await import("../hook/session-start.js");
+        const { stopHook } = await import("../hook/stop.js");
+        process.stdout.write(stopHook(parseHookInput(await readStdin())));
+        return 0;
+      }
       break;
     }
     case "worker": {
@@ -111,7 +117,7 @@ async function main(): Promise<number> {
     }
   }
   process.stderr.write(
-    "Usage: kepler <mcp | migrate-data | hook session-start | hook session-end | worker --drain | model <download [--yes] [--force] | status | install> | connect|disconnect <claude-code | claude-desktop | codex> | import [--yes] | skills <sync | list [--json]> | doctor>\n",
+    "Usage: kepler <mcp | migrate-data | hook session-start | hook session-end | hook stop | worker --drain | model <download [--yes] [--force] | status | install> | connect|disconnect <claude-code | claude-desktop | codex> | import [--yes] | skills <sync | list [--json]> | doctor>\n",
   );
   return command ? 1 : 0;
 }

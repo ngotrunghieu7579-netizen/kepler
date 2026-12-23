@@ -495,6 +495,7 @@ describe("jobStatus: Claude connections", () => {
         hooks: {
           SessionStart: [hookGroup(keplerJs, "session-start")],
           SessionEnd: [hookGroup(keplerJs, "session-end")],
+          Stop: [hookGroup(keplerJs, "stop")],
         },
       }),
     );

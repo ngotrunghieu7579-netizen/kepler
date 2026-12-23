@@ -125,6 +125,8 @@ export function claudeCodeState(
   const scripts = [
     hookScript({ hooks }, "SessionStart"),
     hookScript({ hooks }, "SessionEnd"),
+    // Missing in a plugin from before this hook: out of date, so the app installs it again.
+    hookScript({ hooks }, "Stop"),
     scriptOfMcp(plugin.content.mcpServers?.kepler ?? null) ?? "",
   ];
   return combine(scripts, join(dataDir, "app"), installedKeplerJs);

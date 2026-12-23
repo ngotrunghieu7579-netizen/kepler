@@ -26,7 +26,11 @@ import {
 } from "../src/connect/apply.js";
 import { planClaudeCode, planClaudeCodeDisconnect } from "../src/connect/claude-code.js";
 import { planDesktop } from "../src/connect/claude-desktop.js";
-import { type PluginContent, readInstalledPlugin } from "../src/connect/claude-plugin.js";
+import {
+  pluginHookCommands as allHookCommands,
+  type PluginContent,
+  readInstalledPlugin,
+} from "../src/connect/claude-plugin.js";
 import { type ConnectDeps, runConnectCommand } from "../src/connect/command.js";
 import { type DeployInput, type FrozenCopy, pruneOldCopies } from "../src/connect/deploy.js";
 import { renderDiff } from "../src/connect/diff.js";
@@ -185,9 +189,7 @@ function installed(claudeHome: string) {
 /** The commands of Kepler's hooks in a plugin's content. */
 function pluginHookCommands(content: PluginContent | null | undefined): string[] {
   if (!content) return [];
-  return [...content.hooks.SessionStart, ...content.hooks.SessionEnd].flatMap((g) =>
-    g.hooks.map((h) => h.command),
-  );
+  return allHookCommands(content);
 }
 
 describe("renderDiff", () => {
@@ -230,7 +232,7 @@ describe("planClaudeCode", () => {
     platform: "win32" as const,
   });
 
-  it("plans only the plugin, with Kepler's server and both hooks, and leaves settings.json alone", () => {
+  it("plans only the plugin, with Kepler's server and its hooks, and leaves settings.json alone", () => {
     rig();
     const changes = planClaudeCode(input());
     expect(changes.map((c) => c.kind)).toEqual(["plugin"]);
@@ -264,6 +266,17 @@ describe("planClaudeCode", () => {
               {
                 type: "command",
                 command: `"C:\\node\\node.exe" "${keplerJs}" hook session-end --data-dir "C:\\Users\\me\\Kepler"`,
+                timeout: 10,
+              },
+            ],
+          },
+        ],
+        Stop: [
+          {
+            hooks: [
+              {
+                type: "command",
+                command: `"C:\\node\\node.exe" "${keplerJs}" hook stop --data-dir "C:\\Users\\me\\Kepler"`,
                 timeout: 10,
               },
             ],
@@ -353,9 +366,13 @@ describe("kepler connect claude-code", () => {
       KEPLER_HANDOFF_KEY: expect.stringMatching(/^kh1_[a-f0-9]{64}$/),
     });
     const commands = pluginHookCommands(plugin?.content);
-    expect(commands).toHaveLength(2);
+    expect(commands.map((c) => /hook ([a-z-]+)/.exec(c)?.[1])).toEqual([
+      "session-start",
+      "session-end",
+      "stop",
+    ]);
     expect(commands[0]).toContain('kepler.js" hook session-start');
-    expect(plugin?.content?.hooks.SessionEnd[0]?.hooks[0]?.timeout).toBe(10);
+    expect(plugin?.content?.hooks.SessionEnd?.[0]?.hooks[0]?.timeout).toBe(10);
 
     // Kepler's own copy of the plugin is a marketplace Claude Code can read.
     expect(r.json(join(marketplace, ".claude-plugin", "marketplace.json")).plugins[0].source).toBe(
@@ -1199,9 +1216,22 @@ describe("connect from the app: plan, then apply", () => {
     const { token } = await r.plan("claude-code", "connect");
     await applyConnection(token);
     const ours = pluginHookCommands(installed(r.claudeHome)?.content);
-    expect(ours).toHaveLength(2);
+    expect(ours).toHaveLength(3);
     const q = process.platform === "win32" ? `"${r.dataDir}"` : `'${r.dataDir}'`;
     for (const c of ours) expect(c).toContain(` --data-dir ${q}`);
+  });
+
+  it("a plugin from before the end-of-turn hook is out of date, and still reads", async () => {
+    const r = appRig();
+    const { token } = await r.plan("claude-code", "connect");
+    await applyConnection(token);
+    const file = join(installed(r.claudeHome)?.installPath as string, "hooks", "hooks.json");
+    const saved = JSON.parse(readFileSync(file, "utf8"));
+    delete saved.hooks.Stop;
+    writeFileSync(file, JSON.stringify(saved));
+    expect(claudeCodeState(r.dataDir, r.env)).toBe("out_of_date");
+    expect(pluginHookCommands(installed(r.claudeHome)?.content)).toHaveLength(2);
+    expect((await r.plan("claude-code", "connect")).token).toBeTruthy();
   });
 
   it("the hook uses the folder it was given, whatever KEPLER_DATA_DIR says", async () => {
@@ -1469,7 +1499,7 @@ describe("the installed app (Kepler.exe acting as Node)", () => {
     const plugin = changes.find((c) => c.kind === "plugin");
     if (plugin?.kind !== "plugin") throw new Error("no plugin change");
     const commands = pluginHookCommands(plugin.after);
-    expect(commands).toHaveLength(2);
+    expect(commands).toHaveLength(3);
     for (const command of commands) {
       expect(command).toMatch(
         new RegExp(`^ELECTRON_RUN_AS_NODE=1 "${APP_EXE.replaceAll("\\", "\\\\")}" "`),

@@ -31,6 +31,8 @@ those headings into coloured tags. A tag with no section here makes no release.
 - **AI sorting.** With the same switch, memories that local sorting left unsorted are filed into your existing sections when the model is sure. **Undo** takes a sort back.
 - **Summarize all.** **Settings → Summaries** shows how many finished sessions have a summary and can queue the rest, whatever their age.
 
+- **Handoffs that stay up to date.** When Claude Code finishes a turn that changed files or made a commit, Memento asks it to bring the handoff for that work up to date before it stops. Turns that change nothing end as before. If Claude Code shows as out of date in **Settings → Connected agents**, reconnect it, then start a new session.
+
 ### Changed
 
 - **Resize and close the side panels.** Drag the edge of the lists and side columns in Skills, Knowledge, Documents, a project's overview, New memory and a handoff. Buttons hide the preview in Skills, Sessions and memory lists, the document list, and Knowledge's section list. With a preview hidden, choosing an item opens it over the list or on its own page. Memento remembers each size and what you closed.

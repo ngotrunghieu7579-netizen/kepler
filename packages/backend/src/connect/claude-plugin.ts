@@ -1,5 +1,5 @@
 // Kepler as a Claude Code plugin: a local marketplace in the data folder that holds one plugin,
-// `kepler@kepler`, with Kepler's MCP server and its two session hooks. Claude Code installs it with its
+// `kepler@kepler`, with Kepler's MCP server and its hooks. Claude Code installs it with its
 // own `claude plugin` commands and keeps a copy in its plugin cache, so the plugin names Kepler's
 // files by absolute path, and Kepler installs it again whenever one of those paths changes.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -17,13 +17,24 @@ export interface HookCommand {
   timeout?: number;
 }
 
+interface HookGroup {
+  hooks: HookCommand[];
+}
+
+export type HookEvent = "SessionStart" | "SessionEnd" | "Stop";
+
 /** What the plugin does: its MCP server and its hooks, as its `.mcp.json` and `hooks/hooks.json` say. */
 export interface PluginContent {
   mcpServers: { kepler: McpEntry };
-  hooks: {
-    SessionStart: { hooks: HookCommand[] }[];
-    SessionEnd: { hooks: HookCommand[] }[];
-  };
+  /** Memento writes every event. A plugin an older version installed has only the session ones. */
+  hooks: Partial<Record<HookEvent, HookGroup[]>>;
+}
+
+/** Every hook command in a plugin's content, whichever events it has. */
+export function pluginHookCommands(content: PluginContent): string[] {
+  return Object.values(content.hooks).flatMap((groups) =>
+    (Array.isArray(groups) ? groups : []).flatMap((g) => (g.hooks ?? []).map((h) => h.command)),
+  );
 }
 
 /** The local marketplace Kepler writes the plugin into. */
@@ -163,14 +174,14 @@ export function writePluginFiles(
         name: PLUGIN_NAME,
         version,
         description:
-          "Memento's memory server, a briefing when a session starts, and a record of each session. Written by the Memento app; connect, reconnect or disconnect it from Memento's Settings.",
+          "Memento's memory server, a briefing when a session starts, a record of each session, and a reminder to keep handoffs up to date. Written by the Memento app; connect, reconnect or disconnect it from Memento's Settings.",
         author: { name: "Memento" },
       },
     ],
     [join(plugin, ".mcp.json"), { mcpServers: content.mcpServers }],
     [
       join(plugin, "hooks", "hooks.json"),
-      { description: "Memento's session hooks.", hooks: content.hooks },
+      { description: "Memento's hooks.", hooks: content.hooks },
     ],
   ];
   for (const [path, value] of files) {
