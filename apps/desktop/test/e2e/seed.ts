@@ -38,6 +38,22 @@ const DROP = [
   "ELECTRON_RENDERER_URL",
 ];
 
+/**
+ * Deletes a test's folder, waiting up to 5 s for a worker that still has the database open. Node
+ * 24's rmSync ignores maxRetries on Windows and fails at once.
+ */
+function removeFolder(root: string): void {
+  for (let left = 20; ; left--) {
+    try {
+      rmSync(root, { recursive: true, force: true });
+      return;
+    } catch (e) {
+      if (left === 0) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+    }
+  }
+}
+
 export function makeSandbox(): Sandbox {
   const root = mkdtempSync(join(tmpdir(), "kepler-e2e-"));
   const dataDir = join(root, "data");
@@ -69,7 +85,7 @@ export function makeSandbox(): Sandbox {
     root,
     dataDir,
     env,
-    remove: () => rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }),
+    remove: () => removeFolder(root),
   };
 }
 

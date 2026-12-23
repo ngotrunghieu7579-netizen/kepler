@@ -32,7 +32,7 @@ function Shot($name) {
 # Before: what runs from the install folder (Claude's kepler mcp servers and the app).
 $before = FromInstall
 $bg = @($before | Where-Object { $_.MainWindowHandle -eq 0 } | ForEach-Object { $_.Id })
-"before: $($before.Count) Kepler processes ($($bg.Count) without a window): $($before | ForEach-Object { "$($_.Id)@$($_.StartTime.ToString('HH:mm:ss'))" })" | Tee-Object -Variable pre | Write-Host
+"before: $($before.Count) Memento processes ($($bg.Count) without a window): $($before | ForEach-Object { "$($_.Id)@$($_.StartTime.ToString('HH:mm:ss'))" })" | Tee-Object -Variable pre | Write-Host
 
 # Close the window, as the app does before it hands over to the installer.
 $sw.Start()
@@ -40,7 +40,7 @@ $win = @($before | Where-Object { $_.MainWindowHandle -ne 0 })
 foreach ($p in $win) { [void]$p.CloseMainWindow() }
 if ($win.Count) {
   $win | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
-  Note "Kepler window closed (was $($win.Id -join ','))"
+  Note "Memento window closed (was $($win.Id -join ','))"
 }
 Start-Sleep -Milliseconds 500
 
@@ -68,14 +68,14 @@ while ($sw.Elapsed.TotalSeconds -lt 360) {
   }
   if (-not $bgGone -and $bg.Count) {
     $alive = @(Get-Process -Id $bg -ErrorAction SilentlyContinue)
-    if ($alive.Count -eq 0) { $bgGone = $true; Note "all $($bg.Count) background Kepler processes from before have ended" }
+    if ($alive.Count -eq 0) { $bgGone = $true; Note "all $($bg.Count) background Memento processes from before have ended" }
   }
   $new = FromInstall | Where-Object { $_.StartTime -gt $t0 -and $_.MainWindowHandle -ne 0 }
-  if ($new -and -not $appUp) { $appUp = $true; Note "new Kepler window up (pid $($new[0].Id), '$($new[0].MainWindowTitle)')"; Shot ('{0:D3}-app-up' -f $n); break }
+  if ($new -and -not $appUp) { $appUp = $true; Note "new Memento window up (pid $($new[0].Id), '$($new[0].MainWindowTitle)')"; Shot ('{0:D3}-app-up' -f $n); break }
   if ($sw.Elapsed.TotalSeconds -ge $nextShot -and -not $installerDone) { Shot ('{0:D3}' -f $n); $n++; $nextShot += 1.0 }
   Start-Sleep -Milliseconds 250
 }
-if (-not $appUp) { Note 'timed out waiting for the Kepler window' }
+if (-not $appUp) { Note 'timed out waiting for the Memento window' }
 
 # After: when the new files were written, and which processes from before survived.
 $files = Get-ChildItem $inst -Recurse -File -Force
