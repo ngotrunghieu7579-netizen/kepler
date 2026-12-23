@@ -48,6 +48,8 @@ const query = `select r.id,r.a,r.b,r.av,r.bv,r.state,r.model,r.newer,r.verdict,r
  (${eligible("x")} and ${eligible("y")} and ${revision("x")}=r.av and ${revision("y")}=r.bv) live,
  (x.project_id is y.project_id and x.pinned=0 and y.pinned=0 and x.kind='fact' and y.kind='fact'
  and x.source!='user' and y.source!='user'
+ -- Replacing either side of these would hide why an approach failed.
+ and x.failed_why is null and y.failed_why is null
  and not exists(select 1 from memory_version v where v.memory_id in (r.a,r.b) and v.changed_by='user')
  and not exists(select 1 from maintenance_change c where c.review=r.id)
  and not exists(select 1 from conflict_action h where h.review=r.id)

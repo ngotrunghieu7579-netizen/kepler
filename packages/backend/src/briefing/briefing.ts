@@ -105,6 +105,15 @@ const safeLines = (text: string): string[] =>
     .map(safeLine);
 
 /**
+ * A memory's name and its one line of text. A failed approach says so first and leads with why, so
+ * it never reads as something to do.
+ */
+export const memoryLabel = (m: Memory, maxTitle = MAX_TITLE): string =>
+  `${m.failedWhy ? "Failed approach: " : ""}${nameText(m.title, maxTitle)}`;
+export const memoryText = (m: Memory): string =>
+  m.failedWhy ? `Why it failed: ${firstLine(m.failedWhy)}` : firstLine(m.body);
+
+/**
  * One memory as a list item. A pinned memory that a newer one replaces stays in the briefing (the pin
  * is the user's word) but names its replacement, so Claude reads the newer one.
  */
@@ -114,7 +123,7 @@ const memoryItem =
     const newest = replacers.get(m.id)?.[0];
     const replaced = newest ? `, replaced by ${nameText(newest.title, 80)} id ${newest.id}` : "";
     return [
-      `- ${nameText(m.title)} (id ${m.id}${replaced}${disputed.has(m.id) ? ", disputed — read memory_get and tell the user before relying on this" : ""}${changed.has(m.id) ? ", dependency changed — read memory_trace before relying on this" : ""}): ${clip(firstLine(m.body), MAX_LINE)}`,
+      `- ${memoryLabel(m)} (id ${m.id}${replaced}${disputed.has(m.id) ? ", disputed — read memory_get and tell the user before relying on this" : ""}${changed.has(m.id) ? ", dependency changed — read memory_trace before relying on this" : ""}): ${clip(memoryText(m), MAX_LINE)}`,
     ];
   };
 

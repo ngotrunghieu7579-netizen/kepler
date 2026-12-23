@@ -13,6 +13,7 @@ import { useLinger } from "../shell/useLinger";
 import { useAppState } from "../state/app-state";
 import { Connections, SupersedesNotice } from "./Connections";
 import { loadDraft } from "./drafts";
+import { FailedWhy } from "./FailedWhy";
 import { History } from "./History";
 import { BY, CHOOSABLE_KINDS, formatDay, KIND } from "./labels";
 import { MemoryEditor } from "./MemoryEditor";
@@ -347,6 +348,7 @@ function Reading({ detail }: { detail: MemoryDetail }) {
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: the Edit button and E are the keyboard way in; a click on the text is a shortcut */}
       <article className={styles.text} onClick={editOnClick}>
         <h2 className={styles.title}>{memory.title}</h2>
+        {memory.failedWhy && <FailedWhy why={memory.failedWhy} tag />}
         <MemoryBody className={styles.body} body={memory.body} />
       </article>
       <Details detail={detail} />

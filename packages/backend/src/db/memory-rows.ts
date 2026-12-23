@@ -14,9 +14,14 @@ interface MemoryRow {
   session_id: string | null;
   pinned: 0 | 1;
   archived: 0 | 1;
+  failed_why: string | null;
   created_at: string;
   updated_at: string;
 }
+
+/** The text that stands for a memory in meaning search: the title, why it failed, the body. */
+export const embeddedText = (m: { title: string; body: string; failedWhy?: string | null }) =>
+  [m.title, ...(m.failedWhy ? [m.failedWhy] : []), m.body].join("\n");
 
 export function rowToMemory(r: MemoryRow): Memory {
   return {
@@ -30,6 +35,7 @@ export function rowToMemory(r: MemoryRow): Memory {
     sessionId: r.session_id,
     pinned: r.pinned === 1,
     archived: r.archived === 1,
+    ...(r.failed_why ? { failedWhy: r.failed_why } : {}),
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -76,9 +82,9 @@ export function writeVersion(
 ): void {
   db.prepare(
     `insert into memory_version
-       (memory_id, version, title, body, kind, scope, project_id, pinned, archived, changed_by, reason, change, session_id, attribution, tool_use_id, created_at)
+       (memory_id, version, title, body, kind, scope, project_id, pinned, archived, failed_why, changed_by, reason, change, session_id, attribution, tool_use_id, created_at)
      select m.id, (select coalesce(max(version), 0) + 1 from memory_version where memory_id = m.id),
-            m.title, m.body, m.kind, m.scope, m.project_id, m.pinned, m.archived, :caller, :reason, :change, :sessionId, :attribution, :toolUseId, :now
+            m.title, m.body, m.kind, m.scope, m.project_id, m.pinned, m.archived, m.failed_why, :caller, :reason, :change, :sessionId, :attribution, :toolUseId, :now
      from memory m where m.id = :id`,
   ).run({
     id: memoryId,
@@ -115,6 +121,7 @@ export function listVersions(
     project_id: string | null;
     pinned: 0 | 1;
     archived: 0 | 1;
+    failed_why: string | null;
     changed_by: Caller;
     reason: string | null;
     change: ChangeTag;
@@ -130,6 +137,7 @@ export function listVersions(
     projectId: r.project_id,
     pinned: r.pinned === 1,
     archived: r.archived === 1,
+    ...(r.failed_why ? { failedWhy: r.failed_why } : {}),
     changedBy: r.changed_by,
     reason: r.reason,
     change: r.change,

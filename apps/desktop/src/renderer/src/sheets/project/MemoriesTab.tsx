@@ -1,7 +1,7 @@
 import type { Memory, MemoryListRow, SessionRowView } from "@kepler/backend/protocol";
 import { useId, useMemo, useState } from "react";
 import { ClearIcon, PinIcon, SearchIcon } from "../../components/icons";
-import { KIND } from "../../panel/labels";
+import { FAILED, KIND } from "../../panel/labels";
 import { useAppState } from "../../state/app-state";
 import {
   AGENT_NAME,
@@ -179,6 +179,7 @@ export function MemoriesTab({
                     {m.snippet && <span className={styles.memSnippet}>{m.snippet}</span>}
                   </span>
                   <span className={styles.memMeta}>
+                    {m.failedWhy && <span className={styles.tag}>{FAILED}</span>}
                     <span className={styles.tag}>{KIND[m.kind]}</span>
                     <span>{sinceLabel(m.updatedAt)}</span>
                   </span>

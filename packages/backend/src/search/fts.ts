@@ -22,10 +22,20 @@ export interface SearchFilter {
   projectId?: string;
   section?: string;
   kinds?: readonly MemoryKind[];
+  /** Only memories marked as failed approaches, in exactly this project (null: general memory). */
+  failedIn?: string | null;
 }
 
 /** Scope before ranking so unrelated projects or sections cannot crowd out a body match. */
-export function memoryScope(f: SearchFilter, where: string[], args: (string | number | Buffer)[]) {
+export function memoryScope(
+  f: SearchFilter,
+  where: string[],
+  args: (string | number | Buffer | null)[],
+) {
+  if (f.failedIn !== undefined) {
+    where.push("m.failed_why is not null", "m.project_id is ?");
+    args.push(f.failedIn);
+  }
   if (f.section) {
     if (f.projectId === undefined) where.push("m.project_id is null");
     else {
@@ -71,10 +81,10 @@ export interface ChunkCandidate {
   snippet: string;
 }
 
-/** Up to 50 memories matching the expression, best first (title weighs double). */
+/** Up to 50 memories matching the expression, best first (title weighs double; body and why it failed the same). */
 export function ftsMemories(db: Db, match: string, f: SearchFilter): MemoryCandidate[] {
   const where = ["memory_fts match ?"];
-  const args: (string | number)[] = [match];
+  const args: (string | number | null)[] = [match];
   if (!f.includeArchived) {
     where.push("m.archived = 0", "coalesce(p.archived, 0) = 0", "coalesce(s.archived, 0) = 0");
   }
@@ -93,7 +103,7 @@ export function ftsMemories(db: Db, match: string, f: SearchFilter): MemoryCandi
        left join project p on p.id = m.project_id
        left join session s on s.summary_memory_id = m.id
        where ${where.join(" and ")}
-       order by bm25(memory_fts, 2.0, 1.0)
+       order by bm25(memory_fts, 2.0, 1.0, 1.0)
        limit ${CANDIDATES}`,
     )
     .all(...args) as {
@@ -150,7 +160,7 @@ const likeEvery = (terms: string[], columns: string[]): string =>
     .join(" and ");
 
 /**
- * Memories whose title or body holds every term anywhere, newest first: the CJK fallback (B-18).
+ * Memories whose title, body or failure reason holds every term anywhere, newest first: the CJK fallback (B-18).
  * Same filters as ftsMemories, at most `limit` rows, and none of `skip`.
  */
 export function likeMemories(
@@ -160,8 +170,8 @@ export function likeMemories(
   limit: number,
   skip: ReadonlySet<string>,
 ): MemoryCandidate[] {
-  const where = [likeEvery(terms, ["m.title", "m.body"])];
-  const args: (string | number)[] = terms.flatMap((t) => [t, t]);
+  const where = [likeEvery(terms, ["m.title", "m.body", "m.failed_why"])];
+  const args: (string | number | null)[] = terms.flatMap((t) => [t, t, t]);
   if (!f.includeArchived) {
     where.push("m.archived = 0", "coalesce(p.archived, 0) = 0", "coalesce(s.archived, 0) = 0");
   }
@@ -173,7 +183,7 @@ export function likeMemories(
   }
   const rows = db
     .prepare(
-      `select m.id, m.title, m.body, m.kind, m.project_id, p.name as project_name,
+      `select m.id, m.title, m.body, m.failed_why, m.kind, m.project_id, p.name as project_name,
               s.id as session_id, m.pinned, m.updated_at
        from memory m
        left join project p on p.id = m.project_id
@@ -186,6 +196,7 @@ export function likeMemories(
     id: string;
     title: string;
     body: string;
+    failed_why: string | null;
     kind: MemoryKind;
     project_id: string | null;
     project_name: string | null;
@@ -206,7 +217,10 @@ export function likeMemories(
       sessionId: r.kind === "session_summary" ? r.session_id : null,
       pinned: r.pinned === 1,
       updatedAt: r.updated_at,
-      snippet: snippetAround(r.body.includes(first) ? r.body : r.title, first),
+      snippet: snippetAround(
+        [r.body, r.title, r.failed_why].find((text) => text?.includes(first)) ?? r.title,
+        first,
+      ),
     }));
 }
 

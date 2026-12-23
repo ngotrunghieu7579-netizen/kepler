@@ -11,7 +11,7 @@ export function loadSources(db: Db, scope: string | null): Source[] {
      coalesce((select max(v.version) from memory_version v where v.memory_id=m.id),0) version,
      case when m.archived=1 then 'archived' when ${hasLiveReplacer("m")} then 'superseded' else 'current' end status,
      coalesce(r.version,0) revised,coalesce(r.created_at,m.updated_at) revisedAt,
-     null reason from memory m left join topic_member t on t.memory_id=m.id
+     null reason,m.failed_why failedWhy from memory m left join topic_member t on t.memory_id=m.id
      left join memory_version r on r.memory_id=m.id and r.version=${revision("m")}
      where m.project_id is ? and m.kind!='session_summary' order by m.updated_at desc,m.id`)
     .all(scope) as Source[];

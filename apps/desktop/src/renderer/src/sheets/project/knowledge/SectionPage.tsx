@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import controls from "../../../components/controls.module.css";
-import { formatDay } from "../../../panel/labels";
+import { FAILED, formatDay } from "../../../panel/labels";
 import { ConflictReview } from "../../../shell/ConflictReview";
 import { useAppState } from "../../../state/app-state";
 import { type KnowledgeView, labels, type Navigate, type View } from "./api";
@@ -353,7 +353,10 @@ export function SectionPage({
                 <button type="button" onClick={() => dispatch({ type: "selectMemory", id: m.id })}>
                   <i>{numbers.known(m.id)}</i>
                   <span>{m.title}</span>
-                  <small>{STATUS[m.status]}</small>
+                  <small>
+                    {m.failedWhy ? `${FAILED} · ` : ""}
+                    {STATUS[m.status]}
+                  </small>
                 </button>
               </li>
             ))}

@@ -18,7 +18,14 @@ export type Source = {
   also: string[];
   status: Validity;
   reason: string | null;
+  /** Set on a failed approach: it is shown as ruled out, never as what the project does. */
+  failedWhy: string | null;
 };
+/** A failed approach that no longer applies. It is nobody's source, and nothing rests on it. */
+export const ended = (m: Source) => m.archived === 1 && m.failedWhy !== null;
+/** How a page words a failed approach, so it can't be read as advice. */
+export const ruledOut = (m: Source) =>
+  `Ruled out: ${m.title.replace(/[.!]+$/, "")}. Why it failed: ${m.failedWhy}`;
 export function citation({ id, title, version }: Source) {
   return { id, title, version };
 }
@@ -97,6 +104,7 @@ export function synthesize(sources: Source[], connections: Connection[], subject
   for (const edge of connections) {
     if (
       edge.review ||
+      edge.target.failedWhy ||
       !["derived_from", "depends_on", "supports", "supersedes"].includes(edge.relation)
     )
       continue;
@@ -112,6 +120,21 @@ export function synthesize(sources: Source[], connections: Connection[], subject
   for (const m of sources) {
     if (m.status !== "current") continue;
     const inTitle = needle && m.title.toLowerCase().includes(needle);
+    if (m.failedWhy !== null) {
+      // One statement that says it failed. Its body would read as what the project does.
+      if (needle && !`${m.title}\n${m.body}\n${m.failedWhy}`.toLowerCase().includes(needle))
+        continue;
+      const group = groups.get("limitations") ?? new Map<string, Candidate>();
+      groups.set("limitations", group);
+      group.set(m.id, {
+        text: excerpt(ruledOut(m), 360),
+        sources: [citation(m)],
+        support: 1,
+        home: m.home,
+        score: (inTitle ? 5 : 0) + m.pinned * 4 + 2,
+      });
+      continue;
+    }
     if (needle && !inTitle && !m.body.toLowerCase().includes(needle)) continue;
     const seen = new Set<string>();
     const parts = sentences(m.body);

@@ -7,7 +7,15 @@ import { type Citation, citation, type Source } from "./synthesis.js";
 type Destination = "memory" | "document" | "handoff" | "session" | "skill";
 export type Connection = {
   source: Citation;
-  target: { id: string; title: string; type: Destination; version?: number; path?: string };
+  target: {
+    id: string;
+    title: string;
+    type: Destination;
+    version?: number;
+    path?: string;
+    /** The target is a failed approach: the source was decided because of it, not on its strength. */
+    failedWhy?: string;
+  };
   relation: string;
   via?: string;
   reviewId?: string;
@@ -65,7 +73,8 @@ export function evidence(
  from link_event e where e.from_id=l.from_id and e.to_id=l.to_id and e.kind=l.kind and e.event='added'
  order by e.id desc limit 1) stamp
  from memory m join link l on l.from_id=m.id
- where m.project_id is ? and l.to_type in ('memory','document','session','handoff','skill')`)
+ where m.project_id is ? and l.to_type in ('memory','document','session','handoff','skill')
+ and not exists(select 1 from memory f where f.id=l.to_id and f.archived=1 and f.failed_why is not null)`)
     .all(scope) as Edge[];
   const connections: Connection[] = [];
   const dependents = new Map<string, Source[]>();
@@ -163,6 +172,7 @@ export function evidence(
         title: other.title,
         type: edge.type,
         ...(dest ? { version: dest.version } : {}),
+        ...(dest?.failedWhy ? { failedWhy: dest.failedWhy } : {}),
         ...("path" in other ? { path: other.path } : {}),
       },
       relation: edge.kind,
