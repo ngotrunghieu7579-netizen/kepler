@@ -8,7 +8,7 @@
 //   hang_auth  like hang, for `auth status` only
 //   result     exits 0 with FAKE_CLAUDE_RESULT as the model's answer (the skill review tests)
 // `auth status` (the sign-in check) prints {"loggedIn": ...} and exits at once: false in logged_out mode,
-// otherwise true with an email and an org, which Kepler must never pass on.
+// and no key, otherwise true with an email and an org, which Kepler must never pass on.
 // Each line it appends to FAKE_CLAUDE_LOG is JSON: first {argv, cwd, stdin, summarizerEnv},
 // The output is shaped like the real CLI's
 // `--output-format json`. Like the real one, it writes a transcript .jsonl under
@@ -57,9 +57,14 @@ log({
   otherVar: process.env.OTHER_VAR_KEPT,
 });
 
-if (argv[0] === "auth" && argv[1] === "status") {
+if (argv.at(-2) === "auth" && argv.at(-1) === "status") {
   if (mode === "hang_auth") await new Promise(() => setInterval(() => {}, 1_000));
-  const loggedIn = mode !== "logged_out";
+  // Like the real one: a key counts as a login, from the environment or (FAKE_CLAUDE_SETTINGS_KEY)
+  // the user's settings, which --setting-sources project,local leaves out.
+  const key =
+    process.env.ANTHROPIC_API_KEY !== undefined ||
+    (process.env.FAKE_CLAUDE_SETTINGS_KEY !== undefined && !argv.includes("--setting-sources"));
+  const loggedIn = mode !== "logged_out" || key;
   process.stdout.write(
     `${JSON.stringify(
       loggedIn

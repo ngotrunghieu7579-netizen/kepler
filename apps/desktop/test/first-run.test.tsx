@@ -656,6 +656,16 @@ describe("the Claude Code summaries line on the Connect step", () => {
     await waitFor(() => expect(document.activeElement).toBe(within(line).getByRole("status")));
   });
 
+  it("working with a key only: says why it doesn't count, not that it is signed out (CF-41)", async () => {
+    claude = { ...claude, signedIn: false, keyOnly: true };
+    renderApp();
+    const line = await summaries(userEvent.setup());
+    await waitFor(() => expect(line.textContent).toMatch(/using an API key or a cloud provider/));
+    expect(line.textContent).toMatch(/choose another AI in Settings, under AI/);
+    expect(line.textContent).not.toMatch(/isn't signed in/);
+    expect(within(line).getByRole("button", { name: "Check again" })).toBeTruthy();
+  });
+
   it("Claude Code not found: no summaries line, and Locate is offered once (CF-14, CF-36)", async () => {
     claude = { ...claude, found: false, signedIn: null };
     renderApp();

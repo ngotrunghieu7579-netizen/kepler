@@ -182,7 +182,7 @@ export function setCallsPerDay(store: Store, raw: { calls: number | null }): AiS
 
 const WHY: Record<NotReady, string> = {
   not_installed: "Claude Code wasn't found on this computer.",
-  signed_out: "Claude Code isn't signed in.",
+  signed_out: "Claude Code isn't signed in with a Claude plan.",
   no_key: "No key is saved for this provider.",
   key_rejected: "The provider didn't accept the key.",
   no_credit: "The provider says the account has no credit left.",

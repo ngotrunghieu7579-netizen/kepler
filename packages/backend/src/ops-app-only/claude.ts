@@ -1,8 +1,9 @@
 // Whether `claude` is there and signed in, for first-run setup and Settings → Summaries.
 // App-only (the MCP server never imports this folder): Claude does not check its own sign-in.
 // It runs `claude auth status`, which reads the local login and sends no request, so it costs
-// nothing from the subscription. It is the same program, with the same environment, as the
-// summarizer's.
+// nothing from the subscription. It is the same program, with the same environment and settings
+// files, as the summarizer's. A second run asks as the user's own Claude Code would be: it tells
+// "signed out" from "works, but only with a key", which the summarizer never uses.
 import { execFile, spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { basename, extname, isAbsolute } from "node:path";
@@ -20,8 +21,10 @@ export interface ClaudeStatus {
   path: string | null;
   /** It was found because the user chose it (`summarizer.claudePath`). */
   chosen: boolean;
-  /** The login: true or false as `claude auth status` says, null when it wasn't found or couldn't be read. */
+  /** The login a summary would use: true or false as `claude auth status` says, null when it wasn't found or couldn't be read. */
   signedIn: boolean | null;
+  /** Not signed in, though Claude Code works for the user: with an API key or a cloud provider. */
+  keyOnly?: true;
   /** Claude Desktop is on this PC: one of its config files exists, or its install does (`desktopPresence`). */
   desktopFound: boolean;
   /** Claude Desktop is installed (MSIX) but has never started: Connect asks to open it once first. */
@@ -43,6 +46,7 @@ export type ClaudeProbe = (
   bin: ClaudeBin,
   env: Record<string, string | undefined>,
   timeoutMs: number,
+  args: readonly string[],
 ) => Promise<{ stdout: string; exitCode: number | null } | null>;
 
 export interface ClaudeStatusOptions {
@@ -59,10 +63,14 @@ export interface ClaudeStatusOptions {
 const DEFAULT_TIMEOUT_MS = 5_000;
 const MAX_OUTPUT_CHARS = 100_000;
 
+const STATUS = ["auth", "status"];
+/** With the settings files the summarizer reads, so a key kept in the user's settings doesn't count. */
+const SUMMARIZER_STATUS = ["--setting-sources", "project,local", ...STATUS];
+
 const isShim = (bin: ClaudeBin) =>
   [bin.command, ...bin.prefixArgs].some((a) => /\.(cmd|bat)$/i.test(a));
 
-const probe: ClaudeProbe = (bin, env, timeoutMs) =>
+const probe: ClaudeProbe = (bin, env, timeoutMs, args) =>
   new Promise((resolve) => {
     let stdout = "";
     let done = false;
@@ -72,7 +80,7 @@ const probe: ClaudeProbe = (bin, env, timeoutMs) =>
       clearTimeout(timer);
       resolve(value);
     };
-    const child = spawn(bin.command, [...bin.prefixArgs, "auth", "status"], {
+    const child = spawn(bin.command, [...bin.prefixArgs, ...args], {
       env: { ...env, ...bin.env },
       shell: false,
       windowsHide: true,
@@ -126,18 +134,30 @@ export async function claudeStatus(
     };
   const chosen = location.source === "chosen";
   let signedIn: boolean | null = null;
+  let keyOnly = false;
   // A shim's program is run directly (never through cmd.exe), so it can be asked like any other.
   if (!isShim(location.bin)) {
-    try {
-      const result = await (options.run ?? probe)(
-        location.bin,
-        { ...childEnv(env), ...location.bin.env },
-        options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-      );
-      if (result) signedIn = loggedIn(result.stdout);
-    } catch {
-      // Not knowing is an answer: the window says it couldn't check.
-    }
+    // Not knowing is an answer: the window says it couldn't check.
+    const ask = async (runEnv: Record<string, string | undefined>, args: readonly string[]) => {
+      try {
+        const result = await (options.run ?? probe)(
+          location.bin,
+          { ...runEnv, ...location.bin.env },
+          options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+          args,
+        );
+        return result && loggedIn(result.stdout);
+      } catch {
+        return null;
+      }
+    };
+    // Both at once: one after the other could pass the window's 10 s limit for a call.
+    const [summarizer, own] = await Promise.all([
+      ask(childEnv(env), SUMMARIZER_STATUS),
+      ask(env, STATUS),
+    ]);
+    signedIn = summarizer;
+    keyOnly = summarizer === false && own === true;
   }
   return {
     found: true,
@@ -145,6 +165,7 @@ export async function claudeStatus(
     chosen,
     ...base,
     signedIn,
+    ...(keyOnly ? { keyOnly } : {}),
     cmdShim: false,
     viaShim: location.shim !== null,
   };

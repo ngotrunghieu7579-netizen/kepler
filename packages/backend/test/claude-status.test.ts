@@ -49,6 +49,21 @@ describe("claudeStatus", () => {
     expect(await claudeStatus(store, { env })).toMatchObject({ found: true, signedIn: false });
   });
 
+  it.each([
+    ["the environment", { ANTHROPIC_API_KEY: "sk-test" }],
+    ["the user's settings", { FAKE_CLAUDE_SETTINGS_KEY: "1" }],
+  ])("tells a key in %s from being signed out: a summary never uses it (CF-41)", async (_, key) => {
+    const store = freshStore();
+    const env = { KEPLER_CLAUDE_BIN: FAKE, ...key };
+    expect(
+      await claudeStatus(store, { env: { ...env, FAKE_CLAUDE_MODE: "logged_out" } }),
+    ).toMatchObject({ found: true, signedIn: false, keyOnly: true });
+    // Signed in with a plan too: summaries use that.
+    const both = await claudeStatus(store, { env });
+    expect(both.signedIn).toBe(true);
+    expect(both.keyOnly).toBeUndefined();
+  });
+
   it("does not know when the answer cannot be read, or the run fails or hangs", async () => {
     const store = freshStore();
     const env = { KEPLER_CLAUDE_BIN: FAKE };
@@ -80,8 +95,8 @@ describe("claudeStatus", () => {
     const env = { KEPLER_CLAUDE_BIN: FAKE, ANTHROPIC_API_KEY: "sk-test", Keep_Me: "yes" };
     await claudeStatus(store, {
       env,
-      run: async (_bin, runEnv) => {
-        seen = runEnv;
+      run: async (_bin, runEnv, _timeout, args) => {
+        if (args.includes("--setting-sources")) seen = runEnv;
         return { stdout: '{"loggedIn":true}', exitCode: 0 };
       },
     });
