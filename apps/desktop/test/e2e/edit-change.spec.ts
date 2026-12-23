@@ -30,13 +30,16 @@ test("editing records the kind of change the user picks", async () => {
       await expect(panel.getByText("Logout revokes the token")).toBeVisible();
       const db = new DatabaseSync(join(box.dataDir, "kepler.db"));
       try {
-        expect(
-          db
-            .prepare(
-              "select change, reason, changed_by from memory_version where memory_id = ? order by version desc limit 1",
-            )
-            .get(dependent),
-        ).toEqual({ change: "evolution", reason: "Tokens replaced cookies", changed_by: "user" });
+        // The open editor holds the same text, so seeing it does not mean the save has landed.
+        await expect
+          .poll(() =>
+            db
+              .prepare(
+                "select change, reason, changed_by from memory_version where memory_id = ? order by version desc limit 1",
+              )
+              .get(dependent),
+          )
+          .toEqual({ change: "evolution", reason: "Tokens replaced cookies", changed_by: "user" });
       } finally {
         db.close();
       }

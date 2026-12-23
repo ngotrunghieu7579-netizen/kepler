@@ -713,3 +713,35 @@ it("closes a linked preview when permission is revoked and keeps it closed when 
     Reflect.deleteProperty(proto, "close");
   }
 });
+
+it("starts with what to recheck, and says nothing when all is well", async () => {
+  const item = { ...active, status: "open", objective: "Plant seeds" };
+  const recheck = {
+    instruction: "For agents",
+    items: [
+      {
+        cause: "disagreement",
+        text: "“Use tabs” disagrees with “Use spaces”. Ask the user which holds.",
+        memories: [
+          { id: "m1", title: "Use tabs", saved_by: "user" },
+          { id: "m2", title: "Use spaces", saved_by: "codex", session: { id: "s", title: "Lint" } },
+        ],
+      },
+    ],
+  };
+  let shown: object = { ...item, recheck };
+  host.mockImplementation((p) =>
+    p.action === "list" ? { items: [item], total: 1, next_offset: null } : shown,
+  );
+  const client = show();
+  const section = await screen.findByRole("region", { name: "Check before continuing" });
+  expect(section.textContent).toContain("Use tabs, saved by you");
+  expect(section.textContent).toContain("Use spaces, saved by Codex in “Lint”");
+  const objective = screen.getByRole("heading", { name: "Objective" });
+  expect(section.compareDocumentPosition(objective)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  shown = item;
+  await client.invalidateQueries({ queryKey: ["handoffs"] });
+  await waitFor(() =>
+    expect(screen.queryByRole("region", { name: "Check before continuing" })).toBeNull(),
+  );
+});

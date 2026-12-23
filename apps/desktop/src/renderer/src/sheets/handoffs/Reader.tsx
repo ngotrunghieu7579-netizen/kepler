@@ -28,6 +28,7 @@ import { SideHandle } from "../../components/ResizeHandle";
 import { SelectionGlide } from "../../components/SelectionGlide";
 import { useElementWidth, useStoredSize } from "../../components/sizes";
 import { useMemory, useProjects, useSkill } from "../../data/queries";
+import { BY } from "../../panel/labels";
 import { date, message, relativeTime, request, useHandoff, useHandoffs } from "./api";
 import { Continuation } from "./Continuation";
 import { continuationPrompt } from "./continuation-prompt";
@@ -125,6 +126,40 @@ function Resource({ r }: { r: HandoffDetail["resources"][number] }) {
         </pre>
       )}
     </div>
+  );
+}
+/** What may no longer hold, in the same words agents read. */
+function Recheck({ items }: { items: NonNullable<HandoffResults["get"]["recheck"]>["items"] }) {
+  return (
+    <section className={s.next} aria-label="Check before continuing">
+      <h3>Check before continuing</h3>
+      <ul>
+        {items.map((item) => (
+          <li key={item.text}>
+            {item.text}
+            {item.cause === "disagreement" ? (
+              <ul>
+                {item.memories.map((m) => (
+                  <li key={m.id}>
+                    {m.title}
+                    {m.saved_by && `, saved by ${BY[m.saved_by]}`}
+                    {m.session?.title && ` in “${m.session.title}”`}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              item.memories.length > 1 && (
+                <ul>
+                  {item.memories.map((m) => (
+                    <li key={m.id}>{m.title}</li>
+                  ))}
+                </ul>
+              )
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 function FilePath({ path }: { path: string }) {
@@ -785,6 +820,7 @@ export function Reader({
               </p>
             </section>
           )}
+          {tab === "Overview" && d.recheck && <Recheck items={d.recheck.items} />}
           {tab === "History" ? (
             <History d={d} select={select} />
           ) : (

@@ -99,7 +99,8 @@ describe("listMemoryRows", () => {
     expect(rows.some((r) => "body" in r)).toBe(false);
     // What crosses to the renderer is small: no row carries its multi-kilobyte body.
     expect(JSON.stringify(rows).length).toBeLessThan(5_000 * 400);
-  });
+    // Seeding 5,000 indexed memories takes most of the time on a busy PC. The read has its own limit above.
+  }, 60_000);
 
   it("cuts the snippet to the first line, at most 160 characters, CRLF or not", async () => {
     const store = freshStore();
