@@ -20,6 +20,7 @@ import { guardedFetch } from "../src/ai/shared.js";
 import type { AskInput, AskProvider, AskResult, Provider } from "../src/ai/types.js";
 import { setUpkeep, syncUpkeep } from "../src/ai/upkeep.js";
 import { readConfig, writeAiConfig } from "../src/config.js";
+import { judge } from "../src/contradictions/judge.js";
 import { setMeta } from "../src/db/meta.js";
 import { type Store, writeTx } from "../src/db/open.js";
 import { upkeepOn } from "../src/db/reviews.js";
@@ -121,10 +122,33 @@ describe("consent", () => {
     );
   });
 
+  it.each([null, "false", 0, {}, []].map((sorting) => ({ sorting })))(
+    "malformed sorting consent $sorting does not grant access",
+    async ({ sorting }) => {
+      const store = freshStore();
+      config(
+        store,
+        JSON.stringify({ ai: { provider: "claude-code", upkeep: "claude-code", sorting } }),
+      );
+      syncUpkeep(store);
+      const { called, map } = providers();
+      expect(await ask(store, input(), map)).toMatchObject({ why: "upkeep_off" });
+      expect(called).toEqual([]);
+    },
+  );
+  it("a legacy grant with no sorting preference retains the existing permission", async () => {
+    const store = freshStore();
+    config(store, JSON.stringify({ ai: { provider: "claude-code", upkeep: "claude-code" } }));
+    syncUpkeep(store);
+    const { called, map } = providers();
+    await ask(store, input(), map);
+    expect(called).toHaveLength(1);
+  });
   it("a restored backup with upkeep on sends nothing, and the job does not loop", async () => {
     const store = freshStore();
     writeTx(store, () => {
       setMeta(store.db, "conflict_model", "ai");
+      setMeta(store.db, "ai_sorting", "on");
       enqueue(store.db, "sort_memories", {});
     });
     const { called, map } = providers();
@@ -277,6 +301,35 @@ describe("retries and timeouts, as in production", () => {
     );
   });
 
+  it.each([1, 2])("charges verification to the same daily budget of %i", async (callsPerDay) => {
+    const store = freshStore();
+    writeAiConfig(store.dataDir, { provider: "claude-code", upkeep: "claude-code", callsPerDay });
+    const fake = providers(async () => ok({ pairs: ["m1.0 revised m2.0"] }));
+    const note = (id: string) => ({ id, title: id, body: id, kind: "fact", createdAt: "2026" });
+    const result = await judge(
+      store,
+      (s, input) => ask(s, input, fake.map),
+      [{ claim: note("old"), neighbours: [note("new")] }],
+      "conflicts",
+    );
+    expect(fake.called).toHaveLength(callsPerDay);
+    expect(callsToday(store.db)).toBe(callsPerDay);
+    expect(result).toMatchObject(
+      callsPerDay === 1
+        ? {
+            kind: "ok",
+            complete: false,
+            judgements: [
+              {
+                verdict: "conflict",
+                newer: null,
+                point: expect.stringContaining("Review manually"),
+              },
+            ],
+          }
+        : { kind: "ok", complete: true, judgements: [{ verdict: "replaced", newer: "new" }] },
+    );
+  });
   it("a timed-out call is recorded and counts toward the daily limit", async () => {
     const store = freshStore();
     writeAiConfig(store.dataDir, { provider: "openai" });

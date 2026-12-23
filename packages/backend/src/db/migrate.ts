@@ -27,6 +27,8 @@ import m0024 from "./migrations/0024_checkout_reviews.sql";
 import m0025 from "./migrations/0025_impact_dismissals.sql";
 import m0026 from "./migrations/0026_ai_maintenance.sql";
 import m0027 from "./migrations/0027_reasonless_same.sql";
+import m0028 from "./migrations/0028_library_maintenance.sql";
+import m0029 from "./migrations/0029_memory_passages.sql";
 
 /** A step is SQL, or code for a step that must look at the schema first. */
 type Migration = string | ((db: Db) => void);
@@ -85,6 +87,15 @@ const MIGRATIONS: readonly Migration[] = [
   m0025,
   aiMaintenance,
   m0027,
+  (db) => {
+    const hasDuration = db
+      .prepare("select 1 from pragma_table_info('ai_run') where name='duration_ms'")
+      .get();
+    db.exec(
+      hasDuration ? m0028.replace("alter table ai_run add column duration_ms integer;", "") : m0028,
+    );
+  },
+  m0029,
 ];
 
 /** The schema version this code was written for. */

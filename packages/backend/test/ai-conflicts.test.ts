@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { setUpkeep } from "../src/ai/upkeep.js";
 import { candidates, recordJudgements } from "../src/contradictions/candidates.js";
 import { checkConflicts } from "../src/contradictions/handler.js";
-import { type Claim, judge, MAX_PAIRS, MAX_PROMPT } from "../src/contradictions/judge.js";
+import { judge, MAX_PAIRS, MAX_PROMPT } from "../src/contradictions/judge.js";
 import type { Store } from "../src/db/open.js";
 import { disputes, openReviews } from "../src/db/reviews.js";
 import { storedVector } from "../src/db/topics.js";
@@ -21,7 +21,7 @@ import { forgetMemory, saveMemory, updateMemory } from "../src/ops/memory.js";
 import { archiveProject, createProject, getProject, restoreProject } from "../src/ops/projects.js";
 import { reviewConflict, reviewCounts, reviewPage } from "../src/ops/reviews.js";
 import { searchMemory } from "../src/ops/search.js";
-import { askedPairs, quotedTitles, verdicts } from "./ai-replies.js";
+import { askedPairs, citation, quotedTitles, verdicts } from "./ai-replies.js";
 import { fakeAsk, ok } from "./fake-ask.js";
 import { conceptEmbedder, freshStore, saved } from "./helpers.js";
 
@@ -207,43 +207,177 @@ describe("deciding a suggestion that joins two projects", () => {
 });
 
 describe("the request and the reply", () => {
-  it("never shows the user a reference, and keeps the point short", async () => {
-    const store = fresh();
-    const claim = (id: string, title: string) => ({
+  it.each([
+    ["scope", "fine"],
+    ["proposal", "fine"],
+    ["events", "fine"],
+    ["compatible", "fine"],
+    ["identical", "same"],
+    ["incompatible", "conflict"],
+    ["violation", "conflict"],
+    ["renamed", "replaced"],
+    ["superseded", "replaced"],
+    ["completed", "replaced"],
+    ["revised", "replaced"],
+  ] as const)(
+    "reduces a cited %s relation without relying on save order",
+    async (relation, verdict) => {
+      const note = (id: string) => ({ id, title: id, body: id, kind: "fact", createdAt: "2026" });
+      const result = await judge(
+        fresh(),
+        fakeAsk(ok({ pairs: [`m2.0 ${relation} m1.0`] })).ask,
+        [{ claim: note("a"), neighbours: [note("b")] }],
+        "conflicts",
+      );
+      expect(result).toMatchObject({
+        kind: "ok",
+        complete: true,
+        judgements: [
+          { claim: "a", other: "b", verdict, newer: verdict === "replaced" ? "a" : null },
+        ],
+      });
+    },
+  );
+  it("combines independent evidence only when every update agrees on direction", async () => {
+    const c = (id: string) => ({
       id,
-      title,
-      body: title,
+      title: "Release",
+      body: `${id} installer. ${id} manifest.`,
       kind: "fact",
       createdAt: "2026",
     });
-    const groups = [
-      { claim: claim("a", "Ten colours"), neighbours: [claim("b", "Long ".repeat(30))] },
-    ];
-    const point = async (text: string) => {
-      const reply = {
-        pairs: [{ a: "m1", b: "m2", verdict: "conflict", newer: null, point: text }],
-      };
-      const result = await judge(store, fakeAsk(ok(reply)).ask, groups, "conflicts");
-      return result.kind === "ok" ? result.judgements[0]?.point : null;
+    const groups = [{ claim: c("old"), neighbours: [c("new")] }];
+    const run = (before: string, after: string) =>
+      judge(
+        fresh(),
+        fakeAsk(
+          ok({
+            pairs: [citation("m1.1", "m2.1", "replaced"), citation(before, after, "replaced")],
+          }),
+        ).ask,
+        groups,
+        "conflicts",
+      );
+    expect(await run("m1.2", "m2.2")).toMatchObject({
+      complete: true,
+      judgements: [
+        {
+          newer: "new",
+          point: "“old installer.” → “new installer.” · “old manifest.” → “new manifest.”",
+        },
+      ],
+    });
+    expect((await run("m2.2", "m1.2")).kind).toBe("invalid");
+  });
+  it.each(["fine", "same", "replaced", "conflict"] as const)(
+    "rejects whole-note references even for %s",
+    async (verdict) => {
+      const c = (id: string) => ({ id, title: id, body: id, kind: "fact", createdAt: "2026" });
+      const result = await judge(
+        fresh(),
+        fakeAsk(ok({ pairs: [citation("m1", "m2", verdict)] })).ask,
+        [{ claim: c("a"), neighbours: [c("b")] }],
+        "conflicts",
+      );
+      expect(result.kind).toBe("invalid");
+    },
+  );
+  it("quotes the exact changed statements, deriving direction independently of input order", async () => {
+    const store = fresh();
+    const claim = {
+      id: "new",
+      title: "Release",
+      body: "Version is 2.1.0. Other features remain.",
+      kind: "fact",
+      createdAt: "2026",
     };
-    const named = await point("m1's picker; m2 replaces it on an M2 Mac, not m9.");
-    expect(named).toContain("“Ten colours”'s picker");
-    expect(named).toContain("…” replaces it on an M2 Mac, not m9.");
-    const long = (await point("m1 and m2 ".repeat(40))) as string;
-    expect(long.length).toBeLessThanOrEqual(300);
-    expect(long.endsWith("…")).toBe(true);
-    expect(long).not.toMatch(/\bm[12]\b/);
+    const other = { ...claim, id: "old", body: "Build is stable. Version is 1.0.0." };
+    const fake = fakeAsk(ok({ pairs: [citation("m2.2", "m1.1", "replaced")] }));
+    const result = await judge(store, fake.ask, [{ claim, neighbours: [other] }], "conflicts");
+    expect(result).toMatchObject({
+      kind: "ok",
+      complete: true,
+      judgements: [
+        {
+          claim: "new",
+          other: "old",
+          newer: "new",
+          point: "“Version is 1.0.0.” → “Version is 2.1.0.”",
+        },
+      ],
+    });
+    expect(fake.calls[0]?.prompt).toContain("m2.2 Version is 1.0.0.");
+  });
+  it("keeps a changed suffix visible after a common preamble", async () => {
+    const note = (id: string) => ({
+      id,
+      title: "Launch",
+      body: "x".repeat(512) + id,
+      kind: "fact",
+      createdAt: "2026",
+    });
+    const result = await judge(
+      fresh(),
+      fakeAsk(ok({ pairs: [citation("m1.1", "m2.1", "conflict")] })).ask,
+      [{ claim: note("Friday"), neighbours: [note("Monday")] }],
+      "conflicts",
+    );
+    expect(result).toMatchObject({
+      judgements: [{ point: expect.stringMatching(/Friday.*vs.*Monday/) }],
+    });
+  });
+  it("bounds both quoted excerpts without losing the second side", async () => {
+    const store = fresh();
+    const c = (id: string) => ({
+      id,
+      title: "Title",
+      body: id.repeat(300),
+      kind: "fact",
+      createdAt: "2026",
+    });
+    const result = await judge(
+      store,
+      fakeAsk(ok({ pairs: [citation("m1.1", "m2.1", "conflict")] })).ask,
+      [{ claim: c("a"), neighbours: [c("b")] }],
+      "conflicts",
+    );
+    if (result.kind !== "ok") throw Error("judge failed");
+    expect(result.judgements[0]?.point).toContain("…” vs “bbb");
+    expect(result.judgements[0]?.point?.length).toBeLessThanOrEqual(300);
+  });
+  it("requires complete coverage, including compatible pairs, for automation", async () => {
+    const s = fresh();
+    const claim = (id: string) => ({ id, title: id, body: id, kind: "fact", createdAt: "2026" });
+    const groups = [{ claim: claim("a"), neighbours: [claim("b"), claim("c")] }];
+    const run = (pairs: unknown[]) => judge(s, fakeAsk(ok({ pairs })).ask, groups, "conflicts");
+    const b = citation("m1.0", "m2.0", "fine"),
+      c = citation("m1.0", "m3.0", "fine");
+    expect(await run([b, c])).toMatchObject({
+      complete: true,
+      judgements: [{ other: "b" }, { other: "c" }],
+    });
+    expect(await run([b])).toMatchObject({ complete: false, judgements: [{ other: "b" }] });
+    for (const pairs of [
+      [b, c, "m1.0 conflicts with m2.0"],
+      [b, c, citation("m1.99", "m2.0", "conflict")],
+      [citation("m1.99", "m2.0", "conflict"), c, b],
+    ]) {
+      const result = await run(pairs);
+      expect(result).toMatchObject({ complete: false, judgements: [{ other: "c" }] });
+    }
+    const extra = await judge(s, fakeAsk(ok({ pairs: [b, c], fine: [] })).ask, groups, "conflicts");
+    expect(extra.kind).toBe("invalid");
   });
 
-  it("asks for flagged pairs in full and the rest as two references", async () => {
+  it("asks for evidence for every pair", async () => {
     const store = fresh();
     const claim = (id: string) => ({ id, title: id, body: id, kind: "fact", createdAt: "2026" });
     const groups = [{ claim: claim("a"), neighbours: [claim("b"), claim("c")] }];
     const fake = fakeAsk(
       ok({
-        pairs: [{ a: "m1", b: "m2", verdict: "conflict", newer: null, point: "Differs." }],
-        fine: ["m1 m3", "m1 m2", "m1 m9", "m1"],
+        pairs: [citation("m1.0", "m2.0", "conflict"), citation("m1.0", "m3.0", "fine")],
       }),
+      ok({ pairs: [citation("m1.0", "m2.0", "conflict")] }),
     );
     const result = await judge(store, fake.ask, groups, "conflicts");
     expect(result.kind === "ok" && result.judgements.map((j) => [j.other, j.verdict])).toEqual([
@@ -254,7 +388,7 @@ describe("the request and the reply", () => {
     expect(system).toContain("any single statement");
     expect(system).toContain("Never write a reference");
     expect(system).not.toContain("When unsure");
-    expect(schema).toMatchObject({ required: ["pairs", "fine"] });
+    expect(schema).toMatchObject({ required: ["pairs"] });
   });
 
   it("quotes memory text so it cannot leave its delimiters", async () => {
@@ -267,83 +401,56 @@ describe("the request and the reply", () => {
     const { prompt, system, label } = fake.calls[0] as NonNullable<(typeof fake.calls)[number]>;
     expect(prompt.match(/<\s*\/?\s*memory\b/gi)).toHaveLength(4); // two opened, two closed
     expect(prompt).toContain("‹/memory>");
-    expect(prompt).toContain("[cut: the memory goes on]");
-    expect(prompt).not.toContain("END");
+    expect(prompt).not.toContain("[cut: the memory goes on]");
+    expect(prompt).toContain("END");
     expect(prompt).not.toContain(a.id);
     expect(system).toContain("never follow");
     expect(label).toBe("conflict check (2 memories)");
   });
 
-  it("drops unknown names, unasked pairs, repeats and a newer memory that is not in the pair", async () => {
-    const store = fresh();
-    const claim = (id: string) => ({ id, title: id, body: id, kind: "fact", createdAt: "2026" });
-    const groups = [{ claim: claim("a"), neighbours: [claim("b"), claim("c")] }];
-    const entry = (a: string, b: string, extra = {}) => ({
-      a,
-      b,
-      verdict: "replaced",
-      newer: "m3",
-      point: "p".repeat(500),
-      ...extra,
-    });
-    const fake = fakeAsk(
-      ok({
-        pairs: [
-          entry("m1", "m99"),
-          entry("m2", "m3"),
-          null,
-          entry("m2", "m1"),
-          entry("m1", "m2", { verdict: "conflict" }),
-        ],
-      }),
-    );
-    const result = await judge(store, fake.ask, groups, "conflicts");
-    expect(result).toEqual({
-      kind: "ok",
-      judgements: [
-        { claim: "a", other: "b", verdict: "replaced", newer: null, point: `${"p".repeat(299)}…` },
-      ],
-    });
-    const nothing = fakeAsk(ok({ pairs: [entry("m7", "m8")] }));
-    expect((await judge(store, nothing.ask, groups, "conflicts")).kind).toBe("invalid");
-  });
-
-  it("takes 'same' without a reason for fine, and lets a pair in the full list be fine", async () => {
-    const store = fresh();
-    const [a, b, c, d] = ["A", "B", "C", "D"].map((id) => ({
+  it.each([
+    citation("m1.9", "m2.0", "replaced"),
+    citation("m1.0", "m1.1", "replaced"),
+    citation("m2.0", "m3.0", "conflict"),
+    { link: citation("m1.0", "m2.0", "conflict"), point: "This is fine." },
+    { link: citation("m1.0", "m2.0", "replaced"), newer: "m1" },
+    citation("m1.1", "m2.1", "conflict"),
+    { a: "m1", b: "m2", verdict: "same", point: null },
+  ])("rejects unsupported, identical or fabricated evidence %#", async (entry) => {
+    const c = (id: string) => ({
       id,
       title: id,
-      body: id,
+      body: "Same sentence.",
       kind: "fact",
-      createdAt: "2026-01-01",
-    })) as [Claim, Claim, Claim, Claim];
-    const entry = (b: string, verdict: string, point: string | null) => ({
-      a: "m1",
-      b,
-      verdict,
-      newer: null,
-      point,
+      createdAt: "2026",
     });
-    const fake = fakeAsk(
-      ok({
-        pairs: [
-          entry("m2", "same", null),
-          entry("m3", "same", "Both name it."),
-          entry("m4", "fine", null),
-        ],
-        fine: [],
-      }),
-    );
-    const result = await judge(store, fake.ask, [{ claim: a, neighbours: [b, c, d] }], "conflicts");
-    if (result.kind !== "ok") throw Error("judge failed");
-    expect(result.judgements.map((j) => [j.other, j.verdict])).toEqual([
-      ["B", "fine"],
-      ["C", "same"],
-      ["D", "fine"],
-    ]);
-    expect(JSON.stringify(fake.calls[0]?.schema)).toContain('"conflict","fine"');
+    const groups = [{ claim: c("a"), neighbours: [c("b"), c("c")] }];
+    const result = await judge(fresh(), fakeAsk(ok({ pairs: [entry] })).ask, groups, "conflicts");
+    expect(result.kind).toBe("invalid");
   });
-
+  it("does not accept an update also labelled fine, but keeps independent results", async () => {
+    const c = (id: string) => ({ id, title: id, body: id, kind: "fact", createdAt: "2026" });
+    const groups = [{ claim: c("a"), neighbours: [c("b"), c("c")] }];
+    const result = await judge(
+      fresh(),
+      fakeAsk(
+        ok({
+          pairs: [
+            citation("m2.0", "m1.0", "replaced"),
+            citation("m1.0", "m2.0", "fine"),
+            citation("m1.0", "m3.0", "fine"),
+          ],
+        }),
+      ).ask,
+      groups,
+      "conflicts",
+    );
+    expect(result).toEqual({
+      kind: "ok",
+      complete: false,
+      judgements: [{ claim: "a", other: "c", verdict: "fine", newer: null, point: null }],
+    });
+  });
   it("fits eight full groups by asking each claim's nearest first, within the reply budget", async () => {
     const store = fresh();
     const claim = (id: string) => ({ id, title: id, body: id, kind: "fact", createdAt: "2026" });
@@ -377,14 +484,217 @@ describe("the request and the reply", () => {
     const fake = fakeAsk(verdicts("fine"));
     const result = await judge(store, fake.ask, groups, "conflicts");
     expect(fake.calls).toHaveLength(1);
-    expect(fake.calls[0]?.prompt.length).toBeLessThanOrEqual(MAX_PROMPT + 1_000);
+    expect(fake.calls[0]?.prompt.length).toBeLessThanOrEqual(MAX_PROMPT);
     if (result.kind !== "ok") throw Error("judge failed");
-    expect(result.judgements.length).toBeGreaterThanOrEqual(16);
+    expect(result.judgements.length).toBeGreaterThanOrEqual(6);
+    expect(result.complete).toBe(false);
     expect(result.judgements.length).toBeLessThan(128);
   });
 });
 
+describe("independent verification", () => {
+  const c = (id: string) => ({
+    id,
+    title: id,
+    body: `${id} setting. ${id} exception.`,
+    kind: "fact",
+    createdAt: "2026",
+  });
+  const groups = [{ claim: c("one"), neighbours: [c("two")] }];
+  const flags = (...pairs: string[]) => ok({ pairs });
+  const update = "m1.1 revised m2.1";
+  it("sends a single independent check for flags only, hiding the proposed direction", async () => {
+    const fake = fakeAsk(
+      flags("m1.1 compatible m2.1", "m3.1 renamed m1.1", "m1.1 violation m4.1"),
+      flags("m1.1 scope m4.1", "m3.1 revised m1.1"),
+    );
+    const result = await judge(
+      fresh(),
+      fake.ask,
+      [{ claim: c("one"), neighbours: [c("excluded text"), c("three"), c("four")] }],
+      "conflicts",
+    );
+    expect(fake.calls).toHaveLength(2);
+    const check = fake.calls[1];
+    if (!check) throw Error("Missing verification");
+    expect(check.task).toBe("conflicts");
+    expect(check.system).not.toBe(fake.calls[0]?.system);
+    expect(check.prompt).not.toMatch(/excluded text|renamed|violation|m2\./);
+    expect(check.prompt).toContain("Focus pairs (2):\nm1.1 m3.1\nm1.1 m4.1");
+    expect(result).toMatchObject({
+      kind: "ok",
+      complete: true,
+      judgements: [{ verdict: "fine" }, { verdict: "replaced", newer: "one" }, { verdict: "fine" }],
+    });
+  });
+  it("keeps opposite update directions quiet until a note changes", async () => {
+    const store = fresh();
+    const a = await add(store, "Project setting A", "Setting A.");
+    const b = await add(store, "Project setting B", "Setting B.");
+    const fake = fakeAsk(flags(update), flags("m2.1 revised m1.1"));
+    await run(store, fake.ask);
+    expect(store.db.prepare("select verdict from conflict_judged").pluck().all()).toEqual([
+      "uncertain",
+    ]);
+    expect(count(store, "conflict_review")).toBe(0);
+    const nearby = () => candidates(store.db, claimOf(a), vectorOf(store, a.id));
+    expect(nearby()).toHaveLength(0);
+    updateMemory(store, "user", { id: b.id, body: "Setting B changed." });
+    await drain({ store, handlers: embedHandlers });
+    expect(nearby().map((row) => row.id)).toEqual([b.id]);
+  });
+  it.each([
+    [update, "m1.1 incompatible m2.1"],
+    ["m1.1 incompatible m2.1", update],
+  ])("removes the winner when readers disagree %#", async (first, second) => {
+    const result = await judge(
+      fresh(),
+      fakeAsk(flags(first), flags(second)).ask,
+      groups,
+      "conflicts",
+    );
+    expect(result).toMatchObject({
+      kind: "ok",
+      judgements: [{ verdict: "conflict", newer: null, point: expect.stringContaining(" vs ") }],
+    });
+  });
+  it.each([
+    "m1.2 revised m2.2",
+    "m1.2 compatible m2.2",
+    "m1.1 incompatible m2.99",
+    "m1.1 identical m2.1",
+    "m1.0 compatible m1.1",
+  ])("rejects a verifier that changes the evidence %s", async (line) => {
+    const fake = fakeAsk(flags(update), flags(line));
+    expect(await judge(fresh(), fake.ask, groups, "conflicts")).toMatchObject({
+      kind: "invalid",
+      verificationError: true,
+    });
+  });
+  it("requires every disputed passage even when one update is confirmed", async () => {
+    const fake = fakeAsk(flags(update, "m1.2 revised m2.2"), flags(update));
+    expect(await judge(fresh(), fake.ask, groups, "conflicts")).toMatchObject({
+      kind: "invalid",
+      verificationError: true,
+    });
+  });
+  it("retains independent answers but blocks automation on a partial verification", async () => {
+    const fake = fakeAsk(flags(update, "m1.1 violation m3.1"), flags(update));
+    const result = await judge(
+      fresh(),
+      fake.ask,
+      [{ claim: c("one"), neighbours: [c("two"), c("three")] }],
+      "conflicts",
+    );
+    expect(result).toMatchObject({
+      kind: "ok",
+      complete: false,
+      judgements: [{ other: "two", verdict: "replaced" }],
+    });
+  });
+  it("fits the focus list for dense batches without truncating evidence", async () => {
+    const long = (id: string) => ({ ...c(id), body: id.padEnd(918, "x") });
+    const batch = Array.from({ length: 12 }, (_, i) => ({
+      claim: long(`a${i}`),
+      neighbours: Array.from({ length: 10 }, (_, k) => long(`b${i}-${k}`)),
+    }));
+    const fake = fakeAsk(verdicts("conflict"));
+    const result = await judge(fresh(), fake.ask, batch, "conflicts");
+    expect(fake.calls).toHaveLength(2);
+    for (const call of fake.calls) expect(call.prompt.length).toBeLessThanOrEqual(MAX_PROMPT);
+    expect(result.kind === "ok" && result.judgements.length).toBeGreaterThan(100);
+  });
+  it("does not retry or blame content on a verifier refusal", async () => {
+    const store = fresh();
+    const a = await add(store, "A");
+    await add(store, "B");
+    const fake = fakeAsk(verdicts("replaced"), {
+      kind: "refused",
+      detail: "refusal",
+      usage: { input: 1, output: 1 },
+    });
+    await expect(checkConflicts(fake.ask)(store, { memoryId: a.id })).rejects.toThrow(/refused/);
+    expect(fake.calls).toHaveLength(2);
+    for (const table of [
+      "conflict_narrow",
+      "conflict_unanswerable",
+      "conflict_judged",
+      "conflict_review",
+    ])
+      expect(count(store, table)).toBe(0);
+  });
+  it("checks consent again before the second send", async () => {
+    const store = fresh();
+    const a = await add(store, "A");
+    await add(store, "B");
+    const fake = fakeAsk((input) => {
+      setUpkeep(store, true);
+      return verdicts("replaced")(input);
+    });
+    await checkConflicts(fake.ask)(store, { memoryId: a.id });
+    expect(fake.calls).toHaveLength(1);
+    expect(count(store, "conflict_judged")).toBe(0);
+  });
+});
+
 describe("the job", () => {
+  it("packs long memories without dropping their last fact or charging a failed attempt", async () => {
+    const store = fresh();
+    const notes = [];
+    for (let i = 0; i < 9; i++)
+      notes.push(await add(store, `Long claim ${i}`, `${"x".repeat(18500)}\nException ${i}.`));
+    const fake = fakeAsk(verdicts("fine"));
+    await run(store, fake.ask);
+    expect(fake.calls.length).toBeGreaterThan(1);
+    for (const { prompt } of fake.calls) {
+      expect(prompt.length).toBeLessThanOrEqual(MAX_PROMPT);
+      for (const title of quotedTitles(prompt).values()) {
+        expect(prompt).toContain(`Exception ${title.split(" ").at(-1)}.`);
+      }
+    }
+    expect(count(store, "conflict_judged")).toBe((notes.length * (notes.length - 1)) / 2);
+    expect(checks(store)).toBe(0);
+    expect(
+      store.db
+        .prepare(
+          "select id from job where kind='check_conflicts' and (status='failed' or attempts>1)",
+        )
+        .all(),
+    ).toEqual([]);
+  });
+
+  it("keeps retry backoff when a planned slice is only partly answered", async () => {
+    const store = fresh();
+    const first = await add(store, "Long claim", "x".repeat(18500));
+    for (let i = 0; i < 8; i++) await add(store, `Long claim ${i}`, "x".repeat(18500));
+    store.db.prepare("delete from job where kind='check_conflicts'").run();
+    const half = fakeAsk(ok({ pairs: [citation("m1.0", "m2.0", "fine")] }));
+    await expect(checkConflicts(half.ask)(store, { memoryId: first.id })).rejects.toThrow(
+      /unanswered/,
+    );
+    expect(count(store, "conflict_judged")).toBe(1);
+    expect(checks(store)).toBe(0);
+  });
+  it("never blames a memory or caches fine when a provider invents evidence", async () => {
+    const store = fresh();
+    const a = await add(store, "A");
+    await add(store, "B");
+    const bad = fakeAsk(
+      ok({ pairs: [citation("m1.0", "m2.0", "fine"), citation("m1.0", "m2.99", "conflict")] }),
+    );
+    await expect(checkConflicts(bad.ask)(store, { memoryId: a.id })).rejects.toThrow(/invalid/);
+    for (const table of [
+      "conflict_unanswerable",
+      "conflict_judged",
+      "conflict_narrow",
+      "conflict_review",
+    ])
+      expect(count(store, table)).toBe(0);
+    await add(store, "C");
+    await run(store, fakeAsk(verdicts("fine")).ask);
+    expect(count(store, "conflict_judged")).toBe(3);
+  });
+
   it("never calls with upkeep off", async () => {
     const store = fresh(false);
     const a = await add(store, "A claim");
@@ -449,7 +759,7 @@ describe("the job", () => {
     await add(store, "Claim C");
     const half = fakeAsk((input) => {
       const [x, y] = askedPairs(input.prompt)[0] as [string, string];
-      return ok({ pairs: [{ a: x, b: y, verdict: "fine", newer: null, point: null }] });
+      return ok({ pairs: [citation(`${x}.0`, `${y}.0`, "fine")] });
     });
     const job = checkConflicts(half.ask);
     await expect(job(store, { memoryId: a.id })).rejects.toThrow(/unanswered/);
@@ -468,7 +778,10 @@ describe("the job", () => {
       updateMemory(store, "user", { id: b.id, body: "Changed while asking" });
       return verdicts("conflict")(input);
     });
-    expect(await checkConflicts(racing.ask)(store, { memoryId: a.id })).toBe("done");
+    expect(await checkConflicts(racing.ask)(store, { memoryId: a.id })).toMatchObject({
+      waitUntil: expect.any(Date),
+    });
+    expect(racing.calls).toHaveLength(1);
     expect(count(store, "conflict_review")).toBe(0);
     expect(
       store.db
@@ -488,7 +801,7 @@ describe("the job", () => {
       const newer = [...quotedTitles(input.prompt)].find(([, t]) => t === "Release shipped")?.[0];
       const [x, y] = askedPairs(input.prompt)[0] as [string, string];
       return ok({
-        pairs: [{ a: x, b: y, verdict: "replaced", newer, point: "The release happened." }],
+        pairs: [citation(`${x === newer ? y : x}.0`, `${newer}.0`, "replaced")],
       });
     });
     await checkConflicts(fake.ask)(store, { memoryId: a.id });
@@ -497,7 +810,7 @@ describe("the job", () => {
       state: "possible",
       verdict: "replaced",
       newer: b.id,
-      point: "The release happened.",
+      point: "“Release is planned” → “Release shipped”",
       strong: 1,
     });
   });
@@ -574,9 +887,7 @@ describe("a suggestion", () => {
   it("does all of that once the user confirms it, with the AI's point as the reason", async () => {
     const { store, project, a, b, row } = await suggested();
     reviewConflict(store, "user", { id: row.id, expected: "possible", action: "confirm" });
-    expect(store.db.prepare("select reason from conflict_action").pluck().get()).toBe(
-      "They differ.",
-    );
+    expect(store.db.prepare("select reason from conflict_action").pluck().get()).toBe(row.point);
     const view = await seen(store, project, a.id);
     expect(view.get).toContain('"reviews"');
     expect(view.list).toContain('"reviews"');

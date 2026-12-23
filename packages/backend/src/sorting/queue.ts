@@ -1,6 +1,6 @@
 // When a sorting run is asked for. The embed handler loads this: no AI here.
 import type { Db } from "../db/connection.js";
-import { eligible, upkeepOn } from "../db/reviews.js";
+import { eligible, sortingOn } from "../db/reviews.js";
 import { enqueue } from "../jobs/queue.js";
 
 /** Long enough for a burst of saves to become one call. */
@@ -8,7 +8,7 @@ const DELAY_MS = 10 * 60_000;
 
 /** Queues one sorting run, a little later, when this memory is loose and there is somewhere to file it. */
 export function queueLoose(db: Db, memoryId: string): void {
-  if (!upkeepOn(db)) return;
+  if (!sortingOn(db)) return;
   const loose = db
     .prepare(
       `select 1 from memory m where m.id=? and ${eligible("m")}

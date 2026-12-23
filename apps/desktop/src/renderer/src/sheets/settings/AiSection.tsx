@@ -14,6 +14,8 @@ import {
 } from "../../data/queries";
 import { rpc } from "../../host";
 import { errorSentence, GENERIC_ERROR } from "../../rpc";
+import { MaintenanceMode } from "./MaintenanceMode";
+import { MaintenancePanel } from "./MaintenancePanel";
 import {
   ErrorText,
   formatWhen,
@@ -206,6 +208,7 @@ function AiRows({ ai }: { ai: AiSettings }) {
       <Upkeep ai={ai} apply={apply} />
       <Result>{turnedOff}</Result>
       <Status ai={ai} />
+      <MaintenancePanel />
     </>
   );
 }
@@ -387,6 +390,7 @@ function KeyRow({
 
 function Upkeep({ ai, apply }: { ai: AiSettings; apply(next: AiSettings): void }) {
   const upkeepId = useId();
+  const sortingId = useId();
   const limitId = useId();
   const noLimitId = useId();
   const setUpkeep = useHostMutation("setUpkeep");
@@ -419,24 +423,65 @@ function Upkeep({ ai, apply }: { ai: AiSettings; apply(next: AiSettings): void }
     <>
       <Rows>
         <SettingRow
-          title={AI_COPY.upkeepTitle}
+          title="Library maintenance"
           titleFor={upkeepId}
-          help={AI_COPY.upkeep(COMPANY[ai.provider])}
+          help={
+            ai.upkeep
+              ? ai.autonomous
+                ? "Automatically retire exact duplicates and verified version changes. You decide the rest."
+                : "Review suggested corrections before anything changes."
+              : "Local tools only. Summaries have their own settings."
+          }
         >
-          <input
+          <MaintenanceMode
             id={upkeepId}
-            className={styles.check}
-            type="checkbox"
-            role="switch"
-            aria-checked={ai.upkeep}
-            checked={ai.upkeep}
-            aria-disabled={setUpkeep.isPending || undefined}
-            onChange={(event) => {
-              if (setUpkeep.isPending) return;
-              setUpkeep.mutate({ on: event.target.checked }, { onSuccess: apply });
-            }}
+            ai={ai}
+            saving={setUpkeep.isPending}
+            choose={(mode) =>
+              setUpkeep.mutate(
+                {
+                  on: mode !== "local",
+                  expectedProvider: ai.provider,
+                  autonomous: mode === "automatic",
+                  sorting: !!ai.sorting,
+                },
+                { onSuccess: apply },
+              )
+            }
           />
         </SettingRow>
+        <SettingRow
+          title="Automatic sorting"
+          titleFor={sortingId}
+          help={`AI modes send saved memories to ${COMPANY[ai.provider]}. Sorting can file them into existing sections.`}
+        >
+          <input
+            type="checkbox"
+            className={styles.check}
+            role="switch"
+            aria-checked={!!ai.upkeep && !!ai.sorting}
+            id={sortingId}
+            disabled={!ai.upkeep || setUpkeep.isPending}
+            checked={!!ai.upkeep && !!ai.sorting}
+            onChange={(event) =>
+              setUpkeep.mutate(
+                {
+                  on: true,
+                  expectedProvider: ai.provider,
+                  autonomous: !!ai.autonomous,
+                  sorting: event.target.checked,
+                },
+                { onSuccess: apply },
+              )
+            }
+          />
+        </SettingRow>
+        {ai.usage && (
+          <SettingRow
+            title="Maintenance today"
+            help={`${ai.usage.calls} calls · ${ai.usage.input.toLocaleString()} input tokens · ${ai.usage.output.toLocaleString()} output tokens${ai.usage.calls && ai.usage.estimate != null ? ` · ~${ai.usage.estimate.toFixed(3)} USD at listed rates` : ""}`}
+          />
+        )}
         <SettingRow
           title="Daily limit"
           titleFor={limitId}

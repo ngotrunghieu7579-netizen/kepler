@@ -7,6 +7,8 @@ import type { Store } from "../db/open.js";
 import { instruction, reviewWarnings } from "../db/reviews.js";
 import { liveReplacers } from "../db/supersedes.js";
 import { topicLabels } from "../db/topics.js";
+import { passageMode } from "../embed/passages.js";
+import { appendLog } from "../logs.js";
 import {
   type ChunkCandidate,
   cjkTerms,
@@ -21,7 +23,7 @@ import {
 
 import { embedQuery } from "../search/query-vector.js";
 import { boost, rrf } from "../search/rank.js";
-import { vectorChunks, vectorMemories } from "../search/vector.js";
+import { passageMemories, vectorChunks, vectorMemories } from "../search/vector.js";
 import { type Caller, MEMORY_KINDS, type SearchHit } from "../types.js";
 import { resolveProject } from "./projects.js";
 
@@ -128,14 +130,40 @@ export async function searchMemory(
       }
     : { memories: [], chunks: [] };
 
+  const mode = passageMode("search");
+  let passages: MemoryCandidate[] = [];
+  if (queryVec && mode !== "off") {
+    try {
+      const start = performance.now();
+      const matches = passageMemories(store.db, queryVec, filter);
+      if (mode === "on") passages = matches;
+      else {
+        const existing = new Set([...near.memories, ...found.memories].map((m) => m.id));
+        appendLog(
+          store.dataDir,
+          "retrieval.log",
+          `search matches=${matches.length} additional=${matches.filter((m) => !existing.has(m.id)).length} ms=${Math.round(performance.now() - start)}`,
+        );
+      }
+    } catch {
+      appendLog(
+        store.dataDir,
+        "retrieval.log",
+        "Passage search unavailable. Using ordinary search.",
+      );
+    }
+  }
   const scores = rrf([
     found.memories.map((m) => `m:${m.id}`),
     found.chunks.map((c) => `d:${c.docId}`),
     near.memories.map((m) => `m:${m.id}`),
     near.chunks.map((c) => `d:${c.docId}`),
+    passages.map((m) => `m:${m.id}`),
   ]);
   // One entry per item; the keyword version wins because its snippet marks the matched words.
-  const memories = new Map([...near.memories, ...found.memories].map((m) => [m.id, m]));
+  const memories = new Map(
+    [...near.memories, ...passages, ...found.memories].map((m) => [m.id, m]),
+  );
   const chunks = new Map([...near.chunks, ...found.chunks].map((c) => [c.docId, c]));
   const now = new Date();
   const hits: SearchHit[] = [

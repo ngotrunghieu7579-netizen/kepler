@@ -7,6 +7,12 @@ import { hasLiveReplacer } from "./supersedes.js";
 export function upkeepOn(db: Db): boolean {
   return db.prepare("select value from meta where key='conflict_model'").pluck().get() === "ai";
 }
+export function sortingOn(db: Db): boolean {
+  return (
+    upkeepOn(db) &&
+    db.prepare("select value from meta where key='ai_sorting'").pluck().get() === "on"
+  );
+}
 const activeClaim = (m: string) => `${m}.kind!='session_summary' and ${m}.archived=0
  and not ${hasLiveReplacer(m)}`;
 const visibleProject = (m: string) =>
@@ -18,9 +24,11 @@ export const revision = (m: string) =>
  and prev.title=v.title and prev.body=v.body and prev.kind=v.kind and prev.project_id is v.project_id
  and prev.archived=v.archived) order by v.version desc limit 1),0)`;
 // Hiding a project pauses alerts. It must never give an agent permission to edit a disputed claim.
-const unresolved = `from conflict_review r join memory x on x.id=r.a join memory y on y.id=r.b
+const pending = `from conflict_review r join memory x on x.id=r.a join memory y on y.id=r.b
  where (x.project_id is y.project_id or r.model='ai') and ${activeClaim("x")} and ${activeClaim("y")}
- and (r.state='confirmed' or (r.state='possible' and (r.model='checkout' or r.model=(select value from meta where key='conflict_model'))))`;
+ and r.state in ('possible','confirmed')`;
+export const manualReviews = `${pending} and ${visibleProject("x")} and ${visibleProject("y")} and (r.state='confirmed' or r.model in ('ai','checkout'))`;
+const unresolved = `${pending} and (r.state='confirmed' or r.model='checkout' or r.model=(select value from meta where key='conflict_model'))`;
 /** Everything the user can decide in the app: disputes, and what the AI only suggests. */
 export const openReviews = `${unresolved} and ${visibleProject("x")} and ${visibleProject("y")}`;
 /**

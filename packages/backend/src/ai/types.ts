@@ -40,7 +40,7 @@ export const PROVIDER_NAME: Record<Provider, string> = {
 };
 
 /**
- * What a call is for. `summary`, `memories` and `test` (Settings' connection test, which the user
+ * What a call is for. `summary` and `test` (Settings' connection test, which the user
  * starts) are outside the daily limit.
  */
 export type AiTask = "summary" | "memories" | "conflicts" | "sorting" | "skills" | "test";

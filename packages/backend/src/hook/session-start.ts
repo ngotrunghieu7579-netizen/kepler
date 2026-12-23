@@ -48,6 +48,7 @@ const SWEEP_EVERY_MS = 60 * 60_000;
  */
 const NOT_FOR_THE_HOOK: JobKind[] = [
   "embed_memory",
+  "embed_passages",
   "embed_doc",
   "embed_skill",
   "review_skill",

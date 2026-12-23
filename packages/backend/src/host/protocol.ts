@@ -42,6 +42,7 @@ import type {
   SessionView,
   SummaryState,
 } from "../jobs/summary-state.js";
+import type { maintenanceReport } from "../maintenance/library.js";
 import type { Counts } from "../ops/counts.js";
 import type {
   DocCurrent,
@@ -308,6 +309,17 @@ export interface HostApi {
   /** The undo of a removal: each link back with its last recorded stamp, not today's. App only. */
   restoreLinks(params: RestoreLinksInput): { restored: number };
   mergeMemories(params: MergeMemoriesInput): Memory;
+  maintenanceReport(params: NoParams): ReturnType<typeof maintenanceReport>;
+  captureMaintenance(params: NoParams): Promise<ReturnType<typeof maintenanceReport>>;
+  repairMaintenance(
+    params:
+      | { verify: string; reason: string }
+      | {
+          keep?: string;
+          items: { id: string; ax: number; bx: number }[];
+        },
+  ): ReturnType<typeof maintenanceReport>;
+  undoMaintenance(params: { id: number }): ReturnType<typeof maintenanceReport>;
   reviewCounts(params: NoParams): ReturnType<typeof reviewCounts>;
   reviewPage(params: { offset: number; id?: string }): ReturnType<typeof reviewPage>;
   reviewConflict(params: ReviewInput): ReturnType<typeof reviewConflict>;
@@ -322,7 +334,12 @@ export interface HostApi {
   /** One tiny request to the chosen model, to show that it works. */
   testAi(params: NoParams): Promise<AiTest>;
   /** Conflict checks and sorting: sends saved memories to the chosen provider. */
-  setUpkeep(params: { on: boolean }): AiSettings;
+  setUpkeep(params: {
+    on: boolean;
+    expectedProvider?: AiSettings["provider"];
+    autonomous?: boolean;
+    sorting?: boolean;
+  }): AiSettings;
   setCallsPerDay(params: { calls: number | null }): AiSettings;
   /** The newest batch the AI filed and can still be undone, or null. */
   lastSort(params: NoParams): SortBatch | null;

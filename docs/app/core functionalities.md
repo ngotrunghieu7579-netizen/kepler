@@ -18,7 +18,7 @@ Kept out of Claude's reach, on purpose *(Proposed)*:
 - **Managing the skill library:** archiving and restoring a skill, rescanning the skill folders and sorting all skills again. Claude can read skills and set a category, nothing more.
 - **App setup:** connecting Claude Code and Claude Desktop from the app (the `kepler connect` command is the terminal version), moving the data folder, restoring a backup.
 - **Re-summarizing and queue controls:** Summarize again, retrying and pausing background jobs. Claude can rewrite a summary itself with `session_update` instead. (The automatic first summary when Claude opens an old unsummarized session is allowed; that was agreed.)
-- **AI settings:** the provider, model, keys, daily limit, the switch for conflict checks and sorting, and undoing a sort. Unconfirmed AI suggestions are never shown to agents.
+- **AI settings:** the provider, model, keys, daily limit, the maintenance mode and separate sorting control, and undoing a sort. Unconfirmed AI suggestions are never shown to agents.
 
 ## How to read this
 
@@ -200,9 +200,9 @@ Runs without the app open, as a separate worker process started by the hooks, MC
 |---|---|---|---|
 | Capture session | Copies a Claude Code transcript (again whenever it has grown) and updates the session row. | Proposed, done | 2 |
 | Summarize session | Sends the condensed transcript to the chosen AI (Claude Code `haiku` by default) in one call without tools. It returns a title, a summary and memories, and Memento saves them. Backlog sessions are paced at least 2 minutes apart. Subagent sessions are covered by their parent, and sessions with no text need no summary. | Agreed 2026-12-03, done; any provider 2026-12-22 | 2 |
-| Extract memories | Saves up to 12 lasting facts, preferences and decisions from the summary reply, under the session, after the local duplicate check. With AI checks on, they are first compared with saved memories: a repeat is skipped, and a disagreement or outdated fact becomes a suggestion. The summarizer only adds. | Agreed 2026-12-03, done; changed 2026-12-22 | 2 |
-| Check conflicts | Off until the user turns it on. One call judges up to 8 new or changed memories against their closest ones, at most 120 pairs, and records [suggestions](conflicting-memories.md). | Agreed 2026-12-22, done | 5 |
-| Sort memories | Same switch. One call files up to 25 unsorted memories of a project into its existing sections, only when the model is sure. It never creates a section or moves a filed memory. **Settings → AI** can undo the last sort. | Agreed 2026-12-22, done | 5 |
+| Extract memories | Saves up to 12 lasting facts, preferences and decisions from the summary reply, under the session, after the local duplicate check. With AI checks on, they are first compared with saved memories: a repeat with identical title, body and kind can be skipped. Other overlaps are preserved for review. The summarizer only adds. | Agreed 2026-12-03, done; changed 2026-12-22 | 2 |
+| Check conflicts | Off until the user turns it on. One call compares up to 12 new or changed memories against their closest ones, at most 120 pairs. One further call checks proposed replacements and conflicts before Memento records [suggestions](conflicting-memories.md#second-check). Both calls count toward the daily limit. | Agreed 2026-12-22, done | 5 |
+| Sort memories | Optional in either AI mode. One call files up to 25 unsorted memories of a project into its existing sections, only when the model is sure. It never creates a section or moves a filed memory. **Settings → AI** can undo the last sort. | Agreed 2026-12-22, done | 5 |
 | Embed | Gives a memory or document chunk its meaning-vector when the model is ready. | Proposed, done | 1 |
 | Re-index documents | Re-reads Markdown files changed outside the app: a new file becomes a document, an edit becomes a version by "outside editor". Runs in the app's back end when the folder watcher reports a change, once at start, and before the Documents view lists a project (not a queued job). | Proposed, done | 5 |
 | Galaxy layout | The renderer computes positions from projects, topics, active memories and explicit links. | Built |
@@ -215,7 +215,7 @@ Runs without the app open, as a separate worker process started by the hooks, MC
 |---|---|---|
 | **The AI isn't ready** (Claude Code not found or signed out, no key, key rejected, no credit, offline): the work waits and is tried again later. Nothing is lost, nothing goes to another provider, and Settings says why. | Proposed, done; any provider 2026-12-22 | 2 |
 | **Usage limit reached:** the work waits until the reset time the provider gives, or a default time when it gives none, and no other AI job starts meanwhile. Waiting doesn't count as a failed attempt. | Proposed, done | 2 |
-| **Daily limit reached** (200 calls by default; **Settings → AI**): conflict checks, sorting and skill checks wait until the next day. Summaries are not counted. | Builder 2026-12-22, done | 5 |
+| **Daily limit reached** (200 calls by default; **Settings → AI**): conflict checks, pre-save comparisons, sorting and skill checks wait until the next day. Summaries are not counted. | Builder 2026-12-22, done | 5 |
 | **Run failed or the reply was unusable:** the job is retried later with growing gaps; after several failures it's marked failed and shown in Settings with a Retry button. A summary run is stopped after 10 minutes. | Proposed, done (Retry button: milestone 3) | 2 |
 | Every job is stored before it runs, so closing the app or the terminal loses nothing. | Proposed, done | 1 |
 | Memento's own Claude Code runs are never captured or summarized: they run no hooks, save no transcript and start in a folder the sweep skips. | Proposed, done | 2 |
@@ -409,7 +409,7 @@ Real Markdown files in the project's folder. Claude reads and writes them with t
 | Section | Controls | Status | M |
 |---|---|---|---|
 | **Appearance** | Choose a theme, interface size and pointer behaviour. | Built | 2026-12-20 |
-| **AI** | One **Provider** (Claude Code, Anthropic, OpenAI, Google) and **Model** for every AI job. An **API key** field for the three that need one, kept in the operating system's credential store. **Test**, the switch **Check for conflicts and sort memories** (off by default), **Daily limit**, what is waiting and why, and **Undo** for the last sort. | Agreed 2026-12-22, done | 5 |
+| **AI** | One **Provider** (Claude Code, Anthropic, OpenAI, Google) and **Model** for every AI job. An **API key** field for the three that need one, kept in the operating system's credential store. **Test**, **Library maintenance** (Local by default), **Automatic sorting**, repair history and undo, **Daily limit**, what is waiting and why, and **Undo** for the last sort. | Agreed 2026-12-22, done | 5 |
 | **Summaries** | How many finished sessions have a summary, **Summarize all**, what is waiting and why, and where Claude Code is. | Agreed 2026-12-22, done | 5 |
 | **Connected agents** | Choose an agent to review its connection. For Claude apps, look for a row each for Claude Code and Claude Desktop with its status (connected, not connected, needs reconnecting, not found on this PC) and its own **Disconnect**. One click on **Connect to Claude** connects every app found that needs it: Memento's plugin in Claude Code, Memento's server in Claude Desktop's config (wherever that install reads it); each file is backed up. **Review the changes** shows the exact diff first. When Claude Code can't be found: **Locate claude.exe…** and **Check again**. Afterwards it says to start a new Claude Code session and to restart Claude Desktop. | Agreed 2026-12-05, done | 3 |
 | **Instructions for Claude Desktop** | The paragraph to paste into Claude's personal preferences, with **Copy**. | Proposed, done | 3 |

@@ -4,19 +4,30 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Ask, AskResult } from "../src/ai/types.js";
 import { setUpkeep } from "../src/ai/upkeep.js";
 import type { Candidate } from "../src/contradictions/candidates.js";
-import type { Judgement } from "../src/contradictions/judge.js";
+import type { Judgement, Verdict } from "../src/contradictions/judge.js";
 import { writeTx } from "../src/db/open.js";
 import { embedHandlers } from "../src/embed/handlers.js";
 import { setEmbedderForTests } from "../src/embed/model.js";
 import { enqueue } from "../src/jobs/queue.js";
 import { drain } from "../src/jobs/worker.js";
-import { saveMemory } from "../src/ops/memory.js";
+import { forgetMemory, saveMemory, updateMemory } from "../src/ops/memory.js";
 import { createProject } from "../src/ops/projects.js";
-import type { Comparer } from "../src/summarize/compare.js";
+import { type Comparer, compare } from "../src/summarize/compare.js";
 import { summarizeHandler } from "../src/summarize/handler.js";
 import { buildPrompt, SUMMARY_SCHEMA, SUMMARY_SYSTEM } from "../src/summarize/prompt.js";
+import { citation } from "./ai-replies.js";
 import { fakeAsk, ok } from "./fake-ask.js";
-import { answer, entry, facts, memory, row, type Setup, seed, setup } from "./summary-helpers.js";
+import {
+  answer,
+  entry,
+  facts,
+  grow,
+  memory,
+  row,
+  type Setup,
+  seed,
+  setup,
+} from "./summary-helpers.js";
 
 afterEach(() => setEmbedderForTests(null));
 
@@ -84,6 +95,7 @@ function comparer(verdicts: Record<string, Judgement["verdict"]>) {
     recordJudgements: (_db, judgements, versions, similarity) => {
       const [j] = judgements;
       recorded.push({ judgements, versions, similarity: j ? similarity(j.claim, j.other) : 0 });
+      return [];
     },
   };
   return { value, recorded };
@@ -92,7 +104,11 @@ function comparer(verdicts: Record<string, Judgement["verdict"]>) {
 async function withUpkeep(s: Setup) {
   setEmbedderForTests(oneVector);
   setUpkeep(s.store, true);
-  const old = await saveMemory(s.store, "user", { title: "Ships Monday", body: "Monday." });
+  const old = await saveMemory(s.store, "user", {
+    title: "Ships Monday",
+    body: "Monday.",
+    kind: "fact",
+  });
   if (old.status !== "saved") throw new Error("not saved");
   // Stored vector: without it the local near-duplicate check sees nothing.
   await drain({ store: s.store, handlers: { embed_memory: embedHandlers.embed_memory } });
@@ -191,6 +207,61 @@ describe("the summary call", () => {
 });
 
 describe("what the session already saved", () => {
+  it("retains a changed session fact with upkeep off and distinguishes equal values across subjects", async () => {
+    const s = setup();
+    try {
+      const id = seed(s);
+      await run(
+        s,
+        fakeAsk(ok(answer("Schedule", [memory("Launch day", { body: "Friday." })]))).ask,
+      );
+      grow(s, id, entry("user", "Launch and pickup are both Monday."));
+      const fake = fakeAsk(
+        ok(
+          answer("Schedule", [
+            memory("Launch day", { body: "Monday." }),
+            memory("Pickup day", { body: "Monday." }),
+          ]),
+        ),
+      );
+      await run(s, fake.ask);
+      expect(fake.calls.map((c) => c.task)).toEqual(["summary"]);
+      expect(facts(s).map((m) => [m.title, m.body])).toEqual([
+        ["Launch day", "Friday."],
+        ["Launch day", "Monday."],
+        ["Pickup day", "Monday."],
+      ]);
+    } finally {
+      s.store.close();
+    }
+  });
+  it("compares changed facts in a continuation even when the heading is unchanged", async () => {
+    const s = setup();
+    try {
+      const id = seed(s);
+      setEmbedderForTests(oneVector);
+      setUpkeep(s.store, true);
+      const launch = (body: string) => ok(answer("Schedule", [memory("Launch day", { body })]));
+      await run(s, fakeAsk(launch("Friday.")).ask);
+      await drain({ store: s.store, handlers: embedHandlers });
+      grow(s, id, entry("user", "Launch day is now Monday."));
+      const fake = fakeAsk(
+        launch("Monday."),
+        ok({ pairs: [citation("m2.1", "m1.1", "replaced")] }),
+      );
+      await run(s, fake.ask);
+      expect(fake.calls.map((c) => c.task)).toEqual(["summary", "memories", "memories"]);
+      expect(facts(s).map((m) => m.body)).toEqual(["Friday.", "Monday."]);
+      expect(s.store.db.prepare("select newer from conflict_review").pluck().get()).toBe(
+        facts(s)[1]?.id,
+      );
+      grow(s, id, entry("user", "Still Monday."));
+      await run(s, fakeAsk(launch("Monday.")).ask);
+      expect(facts(s)).toHaveLength(2);
+    } finally {
+      s.store.close();
+    }
+  });
   it("lists what a live agent saved, stamped on the version, and saves no copy of it", async () => {
     const s = setup();
     seed(s);
@@ -383,16 +454,16 @@ describe("tracing and later checks", () => {
     const old = await withUpkeep(s);
     await run(
       s,
-      fakeAsk(ok(answer("x", [memory("Again")]))).ask,
-      comparer({ Again: "same" }).value,
+      fakeAsk(ok(answer("x", [memory("Ships Monday", { body: "Monday." })]))).ask,
+      comparer({ "Ships Monday": "same" }).value,
     );
     const log = readFileSync(join(s.dataDir, "logs", "summarizer.log"), "utf8");
     expect(log).toContain(`not saved: 1 already known (same as ${old})`);
-    expect(log).not.toContain("Again");
+    expect(log).not.toContain("Ships Monday");
     s.store.close();
   });
 
-  it("queues a conflict check for every saved memory, past the 8 judged here", async () => {
+  it("queues a conflict check for every saved memory, including the twelfth claim", async () => {
     const s = setup();
     seed(s);
     setUpkeep(s.store, true);
@@ -417,6 +488,32 @@ describe("tracing and later checks", () => {
 });
 
 describe("compare before saving", () => {
+  it("binds a shared neighbour to the revision actually sent", async () => {
+    const s = setup();
+    try {
+      seed(s);
+      const old = await withUpkeep(s);
+      const c = comparer({ A: "conflict", B: "conflict" });
+      const candidates = c.value.candidates;
+      let reads = 0;
+      c.value.candidates = (...args) => {
+        reads++;
+        if (reads === 2) updateMemory(s.store, "user", { id: old, body: "Wednesday." });
+        return candidates(...args).map((n) => ({ ...n, version: reads }));
+      };
+      const compared = await compare(
+        s.store,
+        fakeAsk(ok({})).ask,
+        ["A", "B"].map((title) => ({ title, body: title, kind: "fact", projectId: null })),
+        c.value,
+      );
+      expect(reads).toBe(2);
+      expect(compared?.current(old, 0, null)).toBe(false);
+      expect(compared?.current(old, 1, null)).toBe(false);
+    } finally {
+      s.store.close();
+    }
+  });
   it("upkeep off makes exactly one call", async () => {
     const s = setup();
     setEmbedderForTests(oneVector);
@@ -436,8 +533,14 @@ describe("compare before saving", () => {
     const s = setup();
     seed(s);
     const old = await withUpkeep(s);
-    const c = comparer({ Again: "same", "Ships Friday": "replaced" });
-    await run(s, fakeAsk(ok(answer("x", [memory("Again"), memory("Ships Friday")]))).ask, c.value);
+    const c = comparer({ "Ships Monday": "same", "Ships Friday": "replaced" });
+    await run(
+      s,
+      fakeAsk(
+        ok(answer("x", [memory("Ships Monday", { body: "Monday." }), memory("Ships Friday")])),
+      ).ask,
+      c.value,
+    );
     expect(facts(s).map((m) => m.title)).toEqual(["Ships Monday", "Ships Friday"]);
     const added = facts(s)[1]?.id as string;
     expect(c.recorded).toHaveLength(1);
@@ -500,23 +603,87 @@ describe("compare before saving", () => {
 });
 
 describe("compare before saving, with the real conflict parts", () => {
-  const verdict = (v: string) => (input: { task: string }) =>
+  it.each(["invalid", "failed"])(
+    "preserves the new claim without caching a %s verification",
+    async (kind) => {
+      const s = setup();
+      try {
+        seed(s);
+        await withUpkeep(s);
+        const fake = fakeAsk(
+          ok(answer("Schedule", [memory("Ships Friday")])),
+          ok({ pairs: ["m2.1 revised m1.1"] }),
+          kind === "failed"
+            ? { kind: "failed", detail: "timeout" }
+            : ok({ pairs: ["m2.0 revised m1.0"] }),
+        );
+        await run(s, fake.ask);
+        expect(fake.calls.map((c) => c.task)).toEqual(["summary", "memories", "memories"]);
+        expect(facts(s).map((m) => m.title)).toEqual(["Ships Monday", "Ships Friday"]);
+        for (const table of ["conflict_review", "conflict_judged", "maintenance_change"])
+          expect(s.store.db.prepare(`select count(*) from ${table}`).pluck().get()).toBe(0);
+      } finally {
+        s.store.close();
+      }
+    },
+  );
+  it("does not resend the comparison if the session was archived during detection", async () => {
+    const s = setup();
+    try {
+      seed(s);
+      await withUpkeep(s);
+      const fake = fakeAsk(ok(answer("Schedule", [memory("Ships Friday")])), () => {
+        s.store.db.prepare("update session set archived=1").run();
+        return ok({ pairs: ["m2.1 revised m1.1"] });
+      });
+      await run(s, fake.ask);
+      expect(fake.calls.map((c) => c.task)).toEqual(["summary", "memories"]);
+      expect(facts(s).map((m) => m.title)).toEqual(["Ships Monday"]);
+    } finally {
+      s.store.close();
+    }
+  });
+  const verdict = (v: Verdict) => (input: { task: string }) =>
     input.task === "summary"
       ? ok(answer("x", [memory("Ships Friday")]))
       : ok({
-          pairs: [
-            { a: "m1", b: "m2", verdict: v, newer: v === "replaced" ? "m1" : null, point: "day" },
-          ],
+          pairs: [citation("m2.1", "m1.1", v)],
         });
 
-  it("`same` is not saved, with one extra call", async () => {
+  it.each(["archive", "edit"] as const)(
+    "rechecks a duplicate after a concurrent %s during comparison",
+    async (change) => {
+      const s = setup();
+      seed(s);
+      const old = await withUpkeep(s);
+      try {
+        const fake = fakeAsk((input) => {
+          if (input.task === "memories") {
+            if (change === "archive") forgetMemory(s.store, "user", { id: old });
+            else
+              updateMemory(s.store, "user", {
+                id: old,
+                body: "The shop is closed.",
+                title: "Shop hours",
+              });
+          }
+          return verdict("same")(input);
+        });
+        await run(s, fake.ask);
+        expect(facts(s).map((m) => m.title)).toContain("Ships Friday");
+      } finally {
+        s.store.close();
+      }
+    },
+  );
+  it("a matching fact cannot discard a different incoming claim", async () => {
     const s = setup();
     seed(s);
     await withUpkeep(s);
     const fake = fakeAsk(verdict("same"));
     await run(s, fake.ask);
     expect(fake.calls.map((c) => c.task)).toEqual(["summary", "memories"]);
-    expect(facts(s).map((m) => m.title)).toEqual(["Ships Monday"]);
+    expect(facts(s).map((m) => m.title)).toEqual(["Ships Monday", "Ships Friday"]);
     s.store.close();
   });
 

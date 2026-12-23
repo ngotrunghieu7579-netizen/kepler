@@ -94,7 +94,8 @@ beforeEach(() => {
     setAi: (p) => change({ ...(p as Pick<AiSettings, "provider" | "model">), upkeep: false }),
     setAiKey: (p) => change({ providers: withKey(p.provider as string, true) }),
     removeAiKey: (p) => change({ providers: withKey(p.provider as string, false) }),
-    setUpkeep: (p) => change({ upkeep: p.on as boolean }),
+    setUpkeep: (p) =>
+      change({ upkeep: p.on as boolean, autonomous: !!p.autonomous, sorting: !!p.sorting }),
     setCallsPerDay: (p) => change({ callsPerDay: p.calls as number | null }),
     lastSort: () => null,
   };
@@ -186,19 +187,22 @@ describe("the AI section", () => {
   it("names the company the memories go to, and says when changing it turned upkeep off", async () => {
     const user = userEvent.setup();
     show(<AiSection />);
-    const toggle = (await screen.findByRole("switch", {
-      name: "Check for conflicts and sort memories",
-    })) as HTMLInputElement;
-    expect(toggle.checked).toBe(false);
-    expect(screen.getByText("Sends saved memories to Anthropic.")).toBeTruthy();
-    await user.click(toggle);
-    await waitFor(() => expect(toggle.checked).toBe(true));
-    expect(called("setUpkeep")[0]?.params).toEqual({ on: true });
-
+    const mode = (await screen.findByLabelText("Library maintenance")) as HTMLSelectElement;
+    expect(mode.value).toBe("local");
+    expect(screen.getByText(/AI modes send saved memories to Anthropic/)).toBeTruthy();
+    await user.selectOptions(mode, "assisted");
+    await waitFor(() => expect(mode.value).toBe("assisted"));
+    expect(called("setUpkeep")[0]?.params).toEqual({
+      on: true,
+      expectedProvider: "claude-code",
+      autonomous: false,
+      sorting: false,
+    });
+    await user.selectOptions(mode, "automatic");
+    await waitFor(() => expect(mode.value).toBe("automatic"));
     await user.selectOptions(await provider(), "google");
     expect(await screen.findByText(/Turn them on to send saved memories to Google\./)).toBeTruthy();
-    expect(screen.getByText("Sends saved memories to Google.")).toBeTruthy();
-    expect(toggle.checked).toBe(false);
+    expect(mode.value).toBe("local");
   });
 
   it("saves a daily limit, refuses one out of range, and offers no limit", async () => {

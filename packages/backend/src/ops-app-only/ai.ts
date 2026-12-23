@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { ask } from "../ai/ask.js";
 import { deleteKey, hasKey, writeKey } from "../ai/keys.js";
-import { callsToday } from "../ai/limits.js";
+import { callsToday, localDay } from "../ai/limits.js";
 import {
   type Ask,
   DEFAULT_MODEL,
@@ -27,7 +27,12 @@ export const setAiKeyInput = z.object({
   key: z.string().trim().min(1).max(500),
 });
 export const aiKeyInput = z.object({ provider: keyProvider });
-export const setUpkeepInput = z.object({ on: z.boolean() });
+export const setUpkeepInput = z.object({
+  on: z.boolean(),
+  expectedProvider: provider.optional(),
+  autonomous: z.boolean().optional(),
+  sorting: z.boolean().optional(),
+});
 export const setCallsPerDayInput = z.object({
   calls: z.number().int().min(CALLS_PER_DAY.min).max(CALLS_PER_DAY.max).nullable(),
 });
@@ -48,6 +53,9 @@ export interface AiSettings {
     hasKey: boolean;
   }[];
   upkeep: boolean;
+  autonomous?: boolean;
+  sorting?: boolean;
+  usage?: { calls: number; input: number; output: number; estimate: number | null };
   callsPerDay: number | null;
   callsToday: number;
   /** ISO time. Null when the AI is ready as far as Memento knows. */
@@ -60,6 +68,34 @@ export type AiTest =
   /** `until`: ISO time the wait ends, when the reason is a wait. */
   | { ok: false; why: NotReady | "failed"; detail: string; until?: string };
 
+function maintenanceUsage(store: Store) {
+  const rows = store.db
+    .prepare(
+      "select provider,model,count(*) calls,sum(input_tokens) input,sum(output_tokens) output,min(input_tokens+output_tokens) minimum from ai_run where task in ('conflicts','memories','sorting') and at>=? group by provider,model",
+    )
+    .all(localDay(new Date()).toISOString()) as {
+    provider: Provider;
+    model: string;
+    calls: number;
+    input: number;
+    output: number;
+    minimum: number;
+  }[];
+  let estimate: number | null = 0;
+  let calls = 0,
+    input = 0,
+    output = 0;
+  for (const row of rows) {
+    const price = MODELS[row.provider]?.find((model) => model.id === row.model)?.price;
+    if (!price || !row.minimum) estimate = null;
+    else if (estimate !== null)
+      estimate += (price[0] * row.input + price[1] * row.output) / 1_000_000;
+    calls += row.calls;
+    input += row.input;
+    output += row.output;
+  }
+  return { calls, input, output, estimate };
+}
 export function aiSettings(store: Store): AiSettings {
   const { ai, unreadable } = readAiChoice(store.dataDir);
   const marked = notReadyWhy(store.db);
@@ -87,6 +123,9 @@ export function aiSettings(store: Store): AiSettings {
     })),
     // The file, not the database's copy: after a restore the two differ until a worker starts.
     upkeep: ai.upkeep !== null,
+    autonomous: !!ai.autonomous,
+    sorting: !!ai.sorting,
+    usage: maintenanceUsage(store),
     callsPerDay: ai.callsPerDay,
     callsToday: callsToday(store.db),
     notReady: waiting && { why: waiting.why, until: waiting.until.toISOString() },

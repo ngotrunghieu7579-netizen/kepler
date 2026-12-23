@@ -35,6 +35,12 @@ import {
   withSummaryStates,
 } from "../jobs/summary-state.js";
 import { appendLog } from "../logs.js";
+import {
+  captureMaintenance,
+  maintenanceReport,
+  repairMaintenance,
+  undoMaintenance,
+} from "../maintenance/library.js";
 import { countAll } from "../ops/counts.js";
 import {
   deleteDoc,
@@ -455,7 +461,8 @@ const methods: MethodTable = {
   removeAiKey: ({ store }, p) => removeAiKey(store, p),
   testAi: ({ store }) => testAi(store),
   setUpkeep: queuesJobs(({ store }, p) => {
-    setUpkeep(store, setUpkeepInput.parse(p).on);
+    const choice = setUpkeepInput.parse(p);
+    setUpkeep(store, choice.on, choice.autonomous, choice.sorting, choice.expectedProvider);
     return aiSettings(store);
   }),
   setCallsPerDay: queuesJobs(({ store }, p) => setCallsPerDay(store, p)),
@@ -467,6 +474,13 @@ const methods: MethodTable = {
     kick({ force: true });
     return queued;
   },
+  maintenanceReport: ({ store }) => store.db.transaction(() => maintenanceReport(store))(),
+  captureMaintenance: async ({ store }) => {
+    await backupNow(store, { prune: false, verify: true });
+    return captureMaintenance(store);
+  },
+  repairMaintenance: ({ store }, p) => repairMaintenance(store, p),
+  undoMaintenance: queuesJobs(({ store }, p) => undoMaintenance(store, p)),
   reviewCounts: ({ store }) => reviewCounts(store),
   reviewPage: ({ store }, p) => store.db.transaction(() => reviewPage(store, p))(),
   reviewConflict: queuesJobs(({ store }, p) => reviewConflict(store, CALLER, p)),

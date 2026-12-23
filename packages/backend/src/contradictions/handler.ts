@@ -1,4 +1,5 @@
-// The conflict job: one call judges this memory and up to seven more that are waiting.
+// The conflict job compares up to twelve claims and verifies the flagged pairs together.
+
 import { ask as realAsk } from "../ai/ask.js";
 import { waitOrThrow } from "../ai/outcome.js";
 import type { Ask } from "../ai/types.js";
@@ -8,12 +9,14 @@ import { eligible, revision, upkeepOn } from "../db/reviews.js";
 import { storedVector } from "../db/topics.js";
 import { enqueue } from "../jobs/queue.js";
 import type { JobHandler } from "../jobs/worker.js";
+import { autoMaintain } from "../maintenance/library.js";
 import { type Candidate, candidates, recordJudgements } from "./candidates.js";
+import { comparisonGuard } from "./guard.js";
 import { buildRequest, type Group, judge, MAX_GROUPS } from "./judge.js";
 import { blameContent, doubtful, halves, unusable, usableReply } from "./unusable.js";
 
 /** How many waiting jobs are looked at to fill one call. */
-const SCAN = 40;
+const SCAN = 128;
 
 interface Loaded {
   group: Group & { claim: { version: number }; neighbours: Candidate[] };
@@ -151,7 +154,7 @@ function narrowDown(db: Db, first: Loaded, narrow: Narrow, asked: string[]): voi
 }
 
 /** A memory with its neighbours, or null when it cannot be compared (gone, hidden, no vector). */
-function load(db: Db, id: string): Loaded | null {
+function load(db: Db, id: string, dataDir: string): Loaded | null {
   const claim = db
     .prepare(
       `select m.id,m.title,m.body,m.kind,m.created_at as createdAt,m.project_id as projectId,
@@ -161,7 +164,7 @@ function load(db: Db, id: string): Loaded | null {
     .get(id) as (Loaded["group"]["claim"] & { projectId: string | null }) | undefined;
   const vector = claim && storedVector(db, id);
   if (!claim || !vector) return null;
-  const neighbours = candidates(db, claim, vector, true);
+  const neighbours = candidates(db, claim, vector, true, { dataDir });
   return { group: { claim, neighbours }, pairs: neighbours.map((n) => key(claim.id, n.id)) };
 }
 
@@ -171,7 +174,7 @@ export function checkConflicts(ask: Ask = realAsk): JobHandler {
     const { memoryId } = payload as { memoryId: string };
     if (!upkeepOn(db)) return "done";
     // No vector yet: the embed job queues another check once it has one.
-    const first = load(db, memoryId);
+    const first = load(db, memoryId, store.dataDir);
     if (!first?.pairs.length) return "done";
     const { claim } = first.group;
 
@@ -184,9 +187,22 @@ export function checkConflicts(ask: Ask = realAsk): JobHandler {
       if (!part.length) narrow.queue.shift();
     }
     const narrowing = part.length > 0;
-    const batch = narrowing
-      ? [{ group: { claim, neighbours: part }, pairs: part.map((n) => key(claim.id, n.id)) }]
-      : [first];
+    // Pack whole notes. A planned split must not burn a failed attempt, or
+    // cache a "fine" answer about a prefix of a longer note.
+    const pending = narrowing ? part : neighbours;
+    const plan = buildRequest([{ claim, neighbours: pending }]);
+    if (!plan.asked.size) throw new Error("No conflict pair fits the request.");
+    part = pending.filter((n) => plan.asked.has(key(claim.id, n.id)));
+    if (narrowing && narrow && plan.trimmed) {
+      const rest = pending.filter((n) => !plan.asked.has(key(claim.id, n.id)));
+      narrow.queue.splice(
+        0,
+        1,
+        part.map((n) => n.id),
+        rest.map((n) => n.id),
+      );
+    }
+    const batch = [{ group: { claim, neighbours: part }, pairs: [...plan.asked.keys()] }];
     const extras: { job: number; loaded: Loaded }[] = [];
     const waiting = db
       .prepare(
@@ -194,14 +210,22 @@ export function checkConflicts(ask: Ask = realAsk): JobHandler {
  order by priority desc,run_after,id limit ${SCAN}`,
       )
       .all(new Date().toISOString()) as { id: number; payload: string }[];
-    for (const job of narrowing ? [] : waiting) {
-      const id = (JSON.parse(job.payload) as { memoryId: string }).memoryId;
+    // Prefer neighbours of this claim. Their shared text is sent once in a batch.
+    // Always process the queue head first, so unrelated jobs cannot starve.
+    const nearby = new Set(neighbours.map((n) => n.id));
+    // Rank cheap IDs first. Limit the expensive vector/FTS lookups as before.
+    const ranked = narrowing
+      ? []
+      : waiting
+          .map((job) => ({ job, id: JSON.parse(job.payload).memoryId as string }))
+          .sort((a, b) => Number(nearby.has(b.id)) - Number(nearby.has(a.id)));
+    for (const { job, id } of ranked.slice(0, 40)) {
       if (id === memoryId) continue;
-      const loaded = load(db, id);
+      if (batch.length >= MAX_GROUPS) break;
+      const loaded = load(db, id, store.dataDir);
       // Its own run ends it, or narrows it.
       if (!loaded || readNarrow(db, id, loaded.group.claim.version)) continue;
       if (loaded.pairs.length) {
-        if (batch.length >= MAX_GROUPS) continue;
         if (buildRequest([...batch, loaded].map((b) => b.group)).trimmed) continue;
         batch.push(loaded);
       }
@@ -210,14 +234,28 @@ export function checkConflicts(ask: Ask = realAsk): JobHandler {
     }
 
     const groups = batch.map((b) => b.group);
-    let result = await judge(store, ask, groups, "conflicts");
+    const versions = new Map<string, number>();
+    const similarity = new Map<string, number>();
+    for (const { group } of batch) {
+      for (const c of [group.claim, ...group.neighbours])
+        if (!versions.has(c.id)) versions.set(c.id, (c as { version: number }).version);
+      for (const n of group.neighbours) similarity.set(key(group.claim.id, n.id), n.similarity);
+    }
+    const guard = comparisonGuard(store, ask, versions);
+    let result = await judge(store, guard.ask, groups, "conflicts");
     // The next unusable reply writes something off. One that could not be read may be a slip.
     const final =
       batch.length === 1 &&
       ((batch[0] as Loaded).pairs.length === 1 ||
         (narrowing && !narrow?.cleared && (narrow?.failures ?? 0) + 1 >= BLAME_AFTER));
-    if (result.kind === "invalid" && final) result = await judge(store, ask, groups, "conflicts");
+    if (result.kind === "invalid" && !result.verificationError && final)
+      result = await judge(store, guard.ask, groups, "conflicts");
+    if (!upkeepOn(db)) return "done";
     if (result.kind !== "ok") {
+      if (result.verificationError) return waitOrThrow(result);
+      // Bad citations are a model error. Do not mark an entire memory as
+      // unanswerable, which would also suppress its other comparisons.
+      if (result.kind === "invalid" && "evidenceError" in result) return waitOrThrow(result);
       if (!unusable(result)) return waitOrThrow(result);
       if (doubtful(db, "conflicts")) {
         const sample = await judge(store, ask, SAMPLE, "conflicts");
@@ -231,13 +269,19 @@ export function checkConflicts(ask: Ask = realAsk): JobHandler {
         const now = db.prepare(`select ${revision("m")} from memory m where m.id=?`).pluck();
         if (now.get(memoryId) !== claim.version) return true;
         const state = narrowing ? (narrow as Narrow) : alone(first.group);
+        if (!narrowing && plan.trimmed) {
+          state.queue = [
+            part.map((n) => n.id),
+            neighbours.filter((n) => !plan.asked.has(key(claim.id, n.id))).map((n) => n.id),
+          ];
+        }
         // A call for this memory alone already was the first part: splitting it is next.
         if (narrowing || batch.length === 1)
           narrowDown(
             db,
             first,
             state,
-            (narrowing ? part : first.group.neighbours).map((n) => n.id),
+            part.map((n) => n.id),
           );
         else {
           // Any memory in the call may be the cause, so each of them is next asked by itself.
@@ -251,19 +295,20 @@ export function checkConflicts(ask: Ask = realAsk): JobHandler {
       return blamed ? "done" : waitOrThrow(result);
     }
 
-    const versions = new Map<string, number>();
-    const similarity = new Map<string, number>();
-    for (const { group } of batch) {
-      // The first read wins: a memory that changed between two reads is not recorded.
-      for (const c of [group.claim, ...group.neighbours])
-        if (!versions.has(c.id)) versions.set(c.id, (c as { version: number }).version);
-      for (const n of group.neighbours) similarity.set(key(group.claim.id, n.id), n.similarity);
-    }
+    if (!guard.current()) return { waitUntil: new Date(Date.now() + 5000) };
     const answered = new Set(result.judgements.map((j) => key(j.claim, j.other)));
+    const missing = (batch[0] as Loaded).pairs.filter((p) => !answered.has(p)).length;
     writeTx(store, () => {
       if (!upkeepOn(db)) return;
       usableReply(db, "conflicts");
-      recordJudgements(db, result.judgements, versions, (a, b) => similarity.get(key(a, b)) ?? 0);
+      const created = recordJudgements(
+        db,
+        result.judgements,
+        versions,
+        (a, b) => similarity.get(key(a, b)) ?? 0,
+      );
+      if (result.complete) autoMaintain(store, created, guard.grant);
+      if (!missing && plan.trimmed && !narrowing && exists(db, memoryId)) again(db, memoryId);
       const now = db.prepare(`select ${revision("m")} from memory m where m.id=?`).pluck();
       const done = db.prepare("delete from job where id=? and status='queued'");
       for (const { job, loaded } of extras) {
@@ -274,7 +319,6 @@ export function checkConflicts(ask: Ask = realAsk): JobHandler {
     });
     // Unanswered pairs are not 'fine'. The retry asks only for them; after five tries the job fails.
     // Extras keep their own jobs.
-    const missing = (batch[0] as Loaded).pairs.filter((p) => !answered.has(p)).length;
     if (missing) throw new Error(`AI call invalid: ${missing} pairs left unanswered.`);
     if (narrow) {
       writeTx(store, () => {

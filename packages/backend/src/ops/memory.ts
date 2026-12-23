@@ -23,6 +23,7 @@ import {
   unassigned,
 } from "../db/topics.js";
 import { embed, embedderAvailable } from "../embed/model.js";
+import { queuePassages } from "../embed/passages.js";
 import { KeplerError } from "../errors.js";
 import { enqueue } from "../jobs/queue.js";
 import { appendLog } from "../logs.js";
@@ -510,6 +511,8 @@ export function applyMemoryUpdate(
   if (!next.archived) checkCheckoutClaims(db, { id, ...next, project_id: next.projectId });
   if (textChanged || next.archived !== current.archived)
     enqueue(db, "embed_memory", { memoryId: id });
+  else if (next.projectId !== current.projectId || next.kind !== current.kind)
+    queuePassages(db, id);
   return requireMemory(db, id);
 }
 

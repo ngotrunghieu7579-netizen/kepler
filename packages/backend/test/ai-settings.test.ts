@@ -180,6 +180,26 @@ describe("settings", () => {
 });
 
 describe("ask", () => {
+  it("charges a request spanning local midnight to its reserved day exactly once", async () => {
+    const { store, call } = setup();
+    setUpkeep(store, true);
+    await call("setCallsPerDay", { calls: 1 });
+    const { map } = providers(ok({ ok: true }));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 22, 23, 59, 59));
+      const yesterday = ask(store, input, map);
+      expect(callsToday(store.db)).toBe(1);
+      vi.setSystemTime(new Date(2026, 11, 23, 0, 0, 1));
+      const today = ask(store, input, map);
+      expect((await yesterday).kind).toBe("ok");
+      expect((await today).kind).toBe("ok");
+      expect(callsToday(store.db)).toBe(1);
+      expect(store.db.prepare("select count(*) from ai_run").pluck().get()).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   function providers(result: AskResult | Error) {
     const called: Provider[] = [];
     const one =
@@ -228,6 +248,55 @@ describe("ask", () => {
     expect(called).toHaveLength(3);
     expect(callsToday(store.db)).toBe(1);
   });
+
+  it("reserves the last slot before sending, counts pre-save comparisons, and drops late replies", async () => {
+    const { store, call } = setup();
+    await call("setCallsPerDay", { calls: 1 });
+    setUpkeep(store, true, false, false);
+    const { called, map } = providers(ok({ ok: true }));
+    expect(await ask(store, input, map)).toMatchObject({ why: "upkeep_off" });
+    const pending = ask(store, { ...input, task: "memories" }, map);
+    const extra = ask(store, { ...input, task: "conflicts" }, map);
+    setUpkeep(store, false);
+    expect(await extra).toMatchObject({ why: "daily_limit" });
+    expect(await pending).toMatchObject({ why: "upkeep_off" });
+    expect(callsToday(store.db)).toBe(1);
+    expect(called).toHaveLength(1);
+  });
+
+  it("shares five slots across forty concurrent calls and all upkeep tasks", async () => {
+    const { store, call } = setup();
+    await call("setCallsPerDay", { calls: 5 });
+    setUpkeep(store, true);
+    const { called, map } = providers(ok({ ok: true }));
+    const tasks = ["conflicts", "memories", "sorting", "skills"] as const;
+    const answers = await Promise.all(
+      Array.from({ length: 40 }, (_, i) =>
+        ask(store, { ...input, task: tasks[i % 4] ?? "sorting" }, map),
+      ),
+    );
+    expect(answers.filter((r) => r.kind === "ok")).toHaveLength(5);
+    expect(answers.filter((r) => r.kind === "not_ready" && r.why === "daily_limit")).toHaveLength(
+      35,
+    );
+    expect(called).toHaveLength(5);
+    expect(callsToday(store.db)).toBe(5);
+    expect(store.db.prepare("select count(*) from maintenance_reservation").pluck().get()).toBe(0);
+  });
+
+  it.each(["memories", "sorting", "conflicts"] as const)(
+    "a revoked and restored grant rejects the old %s answer",
+    async (task) => {
+      const { store } = setup();
+      setUpkeep(store, true, true);
+      const { map } = providers(ok({ ok: true }));
+      const pending = ask(store, { ...input, task }, map);
+      setUpkeep(store, false);
+      setUpkeep(store, true, true);
+      expect(await pending).toMatchObject({ kind: "not_ready", why: "upkeep_off" });
+      expect(callsToday(store.db)).toBe(1);
+    },
+  );
 
   it("testAi asks once as a test, and a reply that fails is explained", async () => {
     const { store } = setup();

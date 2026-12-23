@@ -1,5 +1,6 @@
 // The one way Memento reaches an AI model. It reads the user's single choice, applies the daily
 // limit, and records what left the PC: one network.log line and one ai_run row, never any text.
+import { randomUUID } from "node:crypto";
 import { readAiChoice } from "../config.js";
 import { type Store, writeTx } from "../db/open.js";
 import { clearClaudeNotReady, markNotReady } from "../jobs/state.js";
@@ -56,7 +57,10 @@ export async function ask(
     return { kind: "not_ready", why: "settings_unreadable", retryAt };
   }
   const { provider, model } = ai;
-  if (UPKEEP_TASKS.includes(input.task) && ai.upkeep !== provider) {
+  if (
+    UPKEEP_TASKS.includes(input.task) &&
+    (ai.upkeep !== provider || (input.task === "sorting" && ai.sorting === false))
+  ) {
     try {
       // The database still said on (a restored backup, a file edited by hand).
       syncUpkeep(store);
@@ -65,7 +69,7 @@ export async function ask(
     }
     return { kind: "not_ready", why: "upkeep_off", retryAt: inMs(UPKEEP_OFF_RETRY_MS) };
   }
-  const counted = !["summary", "memories", "test"].includes(input.task);
+  const counted = !["summary", "test"].includes(input.task);
   if (counted && overDailyLimit(store)) {
     return { kind: "not_ready", why: "daily_limit", retryAt: localDay(new Date(), 1) };
   }
@@ -78,6 +82,25 @@ export async function ask(
       return { kind: "not_ready", why: "no_key", retryAt };
     }
   }
+  // Hold a slot across the asynchronous send. A crashed request costs a slot until midnight.
+  const ticket = randomUUID();
+  // Keep the reservation and its completed usage on the same local day.
+  let started = new Date();
+  if (
+    counted &&
+    !writeTx(store, () => {
+      started = new Date();
+      if (overDailyLimit(store, started)) return false;
+      store.db
+        .prepare("delete from maintenance_reservation where at < ?")
+        .run(localDay(started).toISOString());
+      store.db
+        .prepare("insert into maintenance_reservation(id,at) values(?,?)")
+        .run(ticket, started.toISOString());
+      return true;
+    })
+  )
+    return { kind: "not_ready", why: "daily_limit", retryAt: localDay(new Date(), 1) };
   appendLog(
     store.dataDir,
     "network.log",
@@ -96,10 +119,16 @@ export async function ask(
     now.unreadable ||
     now.ai.provider !== provider ||
     now.ai.model !== model ||
+    (UPKEEP_TASKS.includes(input.task) &&
+      (now.ai.upkeep !== provider ||
+        now.ai.consentId !== ai.consentId ||
+        now.ai.sorting !== ai.sorting ||
+        now.ai.autonomous !== ai.autonomous)) ||
     (provider !== "claude-code" && readKey(provider) !== key);
   if (changed && result.kind === "not_ready")
     result = { ...result, retryAt: inMs(CHANGED_RETRY_MS) };
   writeTx(store, () => {
+    if (counted) store.db.prepare("delete from maintenance_reservation where id=?").run(ticket);
     if (result.kind === "not_ready") {
       if (!changed) markNotReady(store.db, result.retryAt, result.why);
       return;
@@ -108,7 +137,7 @@ export async function ask(
     const usage = "usage" in result ? result.usage : { input: 0, output: 0 };
     store.db
       .prepare(
-        "insert into ai_run(task,provider,model,outcome,input_tokens,output_tokens,at) values(?,?,?,?,?,?,?)",
+        "insert into ai_run(task,provider,model,outcome,input_tokens,output_tokens,at,duration_ms) values(?,?,?,?,?,?,?,?)",
       )
       .run(
         input.task,
@@ -117,8 +146,11 @@ export async function ask(
         result.kind,
         usage.input,
         usage.output,
-        new Date().toISOString(),
+        started.toISOString(),
+        Math.max(0, Date.now() - started.getTime()),
       );
   });
+  if (changed && UPKEEP_TASKS.includes(input.task))
+    return { kind: "not_ready", why: "upkeep_off", retryAt: inMs(CHANGED_RETRY_MS) };
   return result;
 }

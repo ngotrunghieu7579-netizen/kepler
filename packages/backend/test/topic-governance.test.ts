@@ -33,7 +33,7 @@ import { saveSessionSummary } from "../src/ops/sessions.js";
 import { editTopic, listTopics } from "../src/ops/topics.js";
 import { setTopicSettings, topicSettings } from "../src/ops-app-only/topic-settings.js";
 import type { Caller } from "../src/types.js";
-import { askedPairs, verdicts } from "./ai-replies.js";
+import { askedPairs, citation, verdicts } from "./ai-replies.js";
 import { KEPLER_JS } from "./cli.js";
 import { fakeAsk, ok } from "./fake-ask.js";
 import { dropProvenance, freshDataDir, freshStore, saved } from "./helpers.js";
@@ -672,7 +672,7 @@ describe("topic placement and local conflict review", () => {
           const both = `${texts.get(a)} ${texts.get(b)}`;
           const clash = both.includes("never requires") && both.includes("Login requires");
           const verdict = clash ? "conflict" : "fine";
-          return { a, b, verdict, newer: null, point: clash ? "PIN or not." : null };
+          return citation(`${a}.0`, `${b}.0`, verdict);
         }),
       });
     });

@@ -10,6 +10,14 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### New
 
+- **Experimental passage search.** Agent search and maintenance can find individual statements inside long memories. Both use a shared local index and keep the original notes intact. Each feature is off by default during evaluation.
+
+- **Second check for memory conflicts.** When AI maintenance flags conflicts or replacements, a separate call checks whether the facts can coexist. If the checks pick opposite winners, Memento keeps both notes without asking you to review them until one changes. Verification counts toward the daily call limit.
+
+- **Evidence for memory reviews.** AI checks now compare complete notes, including the ends of long memories. Memento validates citations for both sides, shows the changed passage in reviews and keeps unsupported answers out of the comparison history. A resumed session can save a changed fact under its original heading.
+
+- **Library maintenance.** Choose Local, AI-assisted or Autonomous in Settings → AI. Preview existing reviews locally, back up and track repairs, or undo a verified duplicate or version change. Automatic sorting has a separate switch. Pre-save comparisons now count toward the daily limit.
+
 - **Project knowledge.** Start blank, edit a developer blueprint or review a proposal from your own agent. Organize nested sections and follow a local summary back to the exact memory versions that support it. Review emerging subjects, disputed claims and the impact of changed evidence. Connected agents can read the same view with `knowledge_get`.
 - **Safer workspace updates.** Checkout comparisons preserve spaces in folder names. When another client changes the project, refresh the organization dialog in place and review your selections before saving.
 - **Subject summaries and evidence review.** Focus a digest on a phrase across filed and unfiled memories, compare conflicting checkout instructions, and confirm suggested links. Review every proposed filing and see which items overlap. Changes to evidence appear before possible text matches, with a warning when a scan is incomplete.
@@ -29,6 +37,7 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### Fixed
 
+- Library maintenance checks for edits before skipping a duplicate or counting a replacement as resolved. Grouped repairs respect conflicts on either side. Permanently deleted notes leave no maintenance undo entry. Invalid sorting settings keep AI sorting off.
 - **Sessions that were never summarized.** A session whose Codex file was archived before it closed is now closed from Memento's own copy. Only Memento's own AI runs are skipped, not every session inside the data folder. A session with no messages is no longer counted as missing a summary.
 
 ### Removed
