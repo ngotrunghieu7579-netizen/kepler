@@ -8,6 +8,10 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ## Unreleased
 
+## 0.1.0-beta-3 (2026-12-24)
+
+**Project knowledge you can read as pages, your choice of AI, and handoffs that stay up to date.** Beta 2 does not offer this update by itself, so install this installer over your existing Memento. Your library stays in place.
+
 ### New
 
 - **Experimental passage search.** Agent search and maintenance can find individual statements inside long memories. Both use a shared local index and keep the original notes intact. Each feature is off by default during evaluation.
@@ -64,6 +68,11 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 - **The Claim and Release buttons on a handoff.** Agents still claim a handoff themselves, so two never work on the same one.
 - **The local conflict-detection model.** It is no longer downloaded or run. In testing it found none of 31 known pairs. Its unconfirmed suggestions are cleared. Confirmed conflicts stay.
+
+### Known issues
+
+- **Beta 2 does not offer beta 3.** Its update check says it is up to date. Download the beta 3 installer and run it over your existing Memento.
+- **Connect and Disconnect changed in this release.** Automated tests cover them, but they have not been tried by hand in the installed app. Tell us if a client's settings look wrong afterwards.
 
 ## 0.1.0-beta-2 (2026-12-20)
 
