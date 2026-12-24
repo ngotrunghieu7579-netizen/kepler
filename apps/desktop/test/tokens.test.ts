@@ -108,17 +108,17 @@ describe("tokens.css", () => {
       hairline: "#303030",
       divider: "#202020",
       focus: "#ffffff",
-      accent: "#a7afff",
-      "accent-strong": "#c2c7ff",
-      link: "#a7afff",
-      success: "#62c38c",
-      primary: "#5e6ad3",
+      accent: "#8f99f2",
+      "accent-strong": "#aab2fa",
+      link: "#8f99f2",
+      success: "#3fa267",
+      primary: "#4f5bc9",
       "on-primary": "#ffffff",
-      "workflow-active": "#f6bf00",
-      "workflow-complete": "#6977e3",
-      "dev-positive": "#54cf8b",
-      "dev-merged": "#bc99fa",
-      "dev-negative": "#f26d6d",
+      "workflow-active": "#d99a1c",
+      "workflow-complete": "#5966d6",
+      "dev-positive": "#3fa267",
+      "dev-merged": "#9b78e0",
+      "dev-negative": "#e65d62",
       sun: "#f3f3f3",
       "sun-bright": "#dedede",
       "sun-mid": "#b6b6b6",
@@ -127,16 +127,16 @@ describe("tokens.css", () => {
     };
     for (const [name, value] of Object.entries(spec)) expect(norm(base[name]), name).toBe(value);
     const icons: Record<string, string> = {
-      "slate-blue": "#5e9cdd",
-      sage: "#61a34f",
-      mauve: "#e77546",
-      "steel-teal": "#49a98d",
-      "dusty-rose": "#e46263",
-      iris: "#8d82d6",
-      "deep-ocean": "#5e9cdd",
-      plum: "#d96490",
-      moss: "#f0a931",
-      glacier: "#a4a4a4",
+      "slate-blue": "#2f74c8",
+      sage: "#3f8a3a",
+      mauve: "#cc5a26",
+      "steel-teal": "#1f8a72",
+      "dusty-rose": "#cf3f46",
+      iris: "#6a5acd",
+      "deep-ocean": "#2f74c8",
+      plum: "#bd3f74",
+      moss: "#b97f10",
+      glacier: "#7d7d85",
     };
     expect(Object.keys(icons).sort()).toEqual([...PROJECT_RAMPS].sort());
     for (const [ramp, icon] of Object.entries(icons)) {
@@ -146,6 +146,21 @@ describe("tokens.css", () => {
       );
       expect(mid).toBeGreaterThan(dark ?? 1);
       expect(light).toBeGreaterThan(mid ?? 1);
+    }
+  });
+
+  it("project colours reach 3:1 on the surfaces of both themes", () => {
+    const light = { ...base, ...all.get(':root[data-theme="light"]') };
+    for (const [theme, tokens] of [
+      ["dark", base],
+      ["light", light],
+    ] as const) {
+      for (const ramp of PROJECT_RAMPS) {
+        for (const bg of ["side", "panel", "sheet", "group"]) {
+          const ratio = contrast(tokens[`ramp-${ramp}-icon`] ?? "", tokens[bg] ?? "");
+          expect(ratio, `${theme} ${ramp} on ${bg}`).toBeGreaterThanOrEqual(3);
+        }
+      }
     }
   });
 

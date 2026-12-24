@@ -208,15 +208,15 @@ test("project workspace, knowledge, sessions, handoffs and icon choices", async 
   expect(
     await colours.evaluateAll((buttons) => buttons.map((b) => getComputedStyle(b).color)),
   ).toEqual([
-    "rgb(228, 98, 99)",
-    "rgb(231, 117, 70)",
-    "rgb(240, 169, 49)",
-    "rgb(97, 163, 79)",
-    "rgb(73, 169, 141)",
-    "rgb(94, 156, 221)",
-    "rgb(141, 130, 214)",
-    "rgb(217, 100, 144)",
-    "rgb(164, 164, 164)",
+    "rgb(207, 63, 70)",
+    "rgb(204, 90, 38)",
+    "rgb(185, 127, 16)",
+    "rgb(63, 138, 58)",
+    "rgb(31, 138, 114)",
+    "rgb(47, 116, 200)",
+    "rgb(106, 90, 205)",
+    "rgb(189, 63, 116)",
+    "rgb(125, 125, 133)",
   ]);
   await page.getByRole("button", { name: "Yellow" }).click();
   const searchIcon = page.getByRole("searchbox", { name: "Search icons" });
@@ -232,10 +232,10 @@ test("project workspace, knowledge, sessions, handoffs and icon choices", async 
   await section("Backend");
   await shot("new-project");
   const icon = nav.getByRole("button", { name: "Change the icon of Atlas" });
-  await expect(icon.locator("[data-project-icon=book]")).toHaveCSS("color", "rgb(240, 169, 49)");
+  await expect(icon.locator("[data-project-icon=book]")).toHaveCSS("color", "rgb(185, 127, 16)");
   await icon.click();
   await page.getByRole("button", { name: "No colour" }).click();
-  await expect(icon.locator("[data-project-icon=book]")).toHaveCSS("color", "rgb(164, 164, 164)");
+  await expect(icon.locator("[data-project-icon=book]")).toHaveCSS("color", "rgb(125, 125, 133)");
   await shot("4-picker");
   expect(errors).toEqual([]);
 });

@@ -37,6 +37,7 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### Changed
 
+- **Deeper colours.** Project colours, buttons, links and status colours use a richer, darker palette that stays clear in both Dark and Light. Your projects keep the colours you picked, in their new shades.
 - **Resize and close the side panels.** Drag the edge of the lists and side columns in Skills, Knowledge, Documents, a project's overview, New memory and a handoff. Buttons hide the preview in Skills, Sessions and memory lists, the document list, and Knowledge's section list. With a preview hidden, choosing an item opens it over the list or on its own page. Memento remembers each size and what you closed.
 - **Claude is one agent.** Claude Code and Claude Desktop now show as Claude in Settings, session and memory lists, filters, charts, Skills and "Saved by" lines. In Connected agents, each Claude app keeps its own row under Claude, so you still connect, restart or disconnect each one separately. Claude counts as connected when either app is. Your saved memories and sessions are unchanged.
 - **Fewer stops, fuller handoffs.** When memories disagree, agents still show you both and ask, but carry on with work that does not depend on the answer. Handoffs now keep every finding, decision and open problem instead of trimming them for length.

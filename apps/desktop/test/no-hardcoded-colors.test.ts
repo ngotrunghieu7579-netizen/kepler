@@ -37,8 +37,8 @@ it("reserves colour for identity, actions and named states", () => {
   const css = readFileSync(join(RENDERER, "tokens.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   expect(css).toContain("--void: #000000;");
   expect(css).toContain("--brand-claude: #d97757;");
-  expect(css).toContain("--ramp-sage-icon: #61a34f;");
-  expect(css).toContain("--dev-merged: #bc99fa;");
+  expect(css).toContain("--ramp-sage-icon: #3f8a3a;");
+  expect(css).toContain("--dev-merged: #9b78e0;");
   const [dark, light] = css.split(':root[data-theme="light"]');
   expect(light).toBeTruthy();
   for (const [theme, section] of [
