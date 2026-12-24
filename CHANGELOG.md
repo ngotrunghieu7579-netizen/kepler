@@ -5,7 +5,6 @@ wait under **Unreleased**; when you make a release, give that section the new ve
 Sort each release under `### New`, `### Changed` and `### Fixed` (also `### Removed`, `### Known
 issues`): the release workflow copies the section into the GitHub release, and the website turns
 those headings into coloured tags. A tag with no section here makes no release.
-- **Claude Code with an API key.** Setup no longer says Claude Code is signed out when it works with an API key or a cloud provider. It explains that Memento won't spend that key on session summaries, and what to do instead. A key kept in Claude Code's settings no longer shows as ready.
 
 ## Unreleased
 
@@ -37,6 +36,7 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### Changed
 
+- **Deeper colours.** Project colours, buttons, links and status colours use a richer, darker palette that stays clear in both Dark and Light. Your projects keep the colours you picked, in their new shades.
 - **Resize and close the side panels.** Drag the edge of the lists and side columns in Skills, Knowledge, Documents, a project's overview, New memory and a handoff. Buttons hide the preview in Skills, Sessions and memory lists, the document list, and Knowledge's section list. With a preview hidden, choosing an item opens it over the list or on its own page. Memento remembers each size and what you closed.
 - **Claude is one agent.** Claude Code and Claude Desktop now show as Claude in Settings, session and memory lists, filters, charts, Skills and "Saved by" lines. In Connected agents, each Claude app keeps its own row under Claude, so you still connect, restart or disconnect each one separately. Claude counts as connected when either app is. Your saved memories and sessions are unchanged.
 - **Fewer stops, fuller handoffs.** When memories disagree, agents still show you both and ask, but carry on with work that does not depend on the answer. Handoffs now keep every finding, decision and open problem instead of trimming them for length.
@@ -46,6 +46,7 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### Fixed
 
+- **Claude Code with an API key.** Setup no longer says Claude Code is signed out when it works with an API key or a cloud provider. It explains that Memento won't spend that key on session summaries, and what to do instead. A key kept in Claude Code's settings no longer shows as ready.
 - **Small windows.** New memory no longer draws its choices over the text box and Save, and Save stays in view. The Skills header stays on one line. The undo message is no longer cut off, or drawn over an open memory. A session's page no longer scrolls sideways when its project has a long name.
 - Handoffs show the agent's name (Claude) instead of its internal id (claude-code).
 - Library maintenance checks for edits before skipping a duplicate or counting a replacement as resolved. Grouped repairs respect conflicts on either side. Permanently deleted notes leave no maintenance undo entry. Invalid sorting settings keep AI sorting off.

@@ -15,31 +15,31 @@ colors:
   text-secondary: "#bcbcbc"
   tertiary: "#a2a2a2"
   muted: "#969696"
-  primary: "#5e6ad3"
-  primary-hover: "#5763c7"
+  primary: "#4f5bc9"
+  primary-hover: "#4450b8"
   on-primary: "#ffffff"
-  accent: "#a7afff"
-  warn: "#f5c451"
+  accent: "#8f99f2"
+  warn: "#d99a1c"
   handoff-green: "#f5f5f5"
   handoff-purple: "#b0b0b0"
-  failure: "#f26d6d"
+  failure: "#e65d62"
   group: "#171717"
   nav-active: "#1a1a1a"
-  workflow-active: "#f6bf00"
-  workflow-complete: "#6977e3"
-  success: "#62c38c"
+  workflow-active: "#d99a1c"
+  workflow-complete: "#5966d6"
+  success: "#3fa267"
   danger: "#b53840"
   switch-off: "#717171"
   swatch-selected: "#454545"
-  ramp-dusty-rose-icon: "#e46263"
-  ramp-mauve-icon: "#e77546"
-  ramp-moss-icon: "#f0a931"
-  ramp-sage-icon: "#61a34f"
-  ramp-steel-teal-icon: "#49a98d"
-  ramp-slate-blue-icon: "#5e9cdd"
-  ramp-iris-icon: "#8d82d6"
-  ramp-plum-icon: "#d96490"
-  ramp-glacier-icon: "#a4a4a4"
+  ramp-dusty-rose-icon: "#cf3f46"
+  ramp-mauve-icon: "#cc5a26"
+  ramp-moss-icon: "#b97f10"
+  ramp-sage-icon: "#3f8a3a"
+  ramp-steel-teal-icon: "#1f8a72"
+  ramp-slate-blue-icon: "#2f74c8"
+  ramp-iris-icon: "#6a5acd"
+  ramp-plum-icon: "#bd3f74"
+  ramp-glacier-icon: "#7d7d85"
 typography:
   home:
     fontFamily: "Geist, Segoe UI Variable, Segoe UI, system-ui, sans-serif"
@@ -142,6 +142,8 @@ Use the [Linear reference catalogue](../../docs/plans/kepler-desktop-references/
 All projects opens on a table of projects, activity, counts and last session dates. Switch between all, active and open-work views, filter by agent and order by recent session, name or memory count. Requests for attention and recent sessions have separate collapsible groups. Each project keeps its chosen symbol and colour in every view.
 
 ## Colors
+
+Project, action and status colours share one deep jewel palette. Project colours use the same values in both themes and keep at least 3:1 contrast on their main surfaces. Accent text is lighter in Dark so it stays readable.
 
 Dark is the default. Light uses cool neutral surfaces and darker foregrounds. System follows the operating system. Test both themes at 80%, 100% and 150%, including the narrow Settings tab strip. See [Appearance](../../docs/specs/2026-12-20-appearance-design.md).
 

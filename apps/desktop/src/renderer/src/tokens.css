@@ -75,10 +75,10 @@
   --line-strong: #626262;
 
   /* Indigo actions on a neutral selection hierarchy. */
-  --accent: #a7afff;
-  --accent-strong: #c2c7ff;
-  --accent-tint: #272944;
-  --accent-line: #939bf3;
+  --accent: #8f99f2;
+  --accent-strong: #aab2fa;
+  --accent-tint: #22264a;
+  --accent-line: #7a85ea;
 
   /* Scene extras. A faint edge on the planets, from behind; what the bodies cast on the plane. */
   --rim: rgba(236, 236, 236, 0.12);
@@ -97,15 +97,15 @@
   /* States. Brightness, rings and tints carry state; the accent only adds to them. */
   --focus: #ffffff;
   --link: var(--accent); /* links: the accent, with an underline */
-  --primary: #5e6ad3;
-  --primary-hover: #5763c7;
+  --primary: #4f5bc9;
+  --primary-hover: #4450b8;
   --on-primary: #ffffff;
   --selected: #282828;
   --selected-ring: #858585;
   --mark: #494949;
 
   /* Verified connection or successful operation, paired with text or an icon. */
-  --success: #62c38c;
+  --success: #3fa267;
 
   /* Agents' data colours, on the project page only (its chart and agent table): neutral grey
      steps, brightest first, so the series read by lightness alone (Agreed 2026-12-14: agent
@@ -124,16 +124,16 @@
   --brand-zed: #3d7bff;
 
   /* Warnings and failures keep their explanatory text */
-  --conflict-attention: #f5c451;
+  --conflict-attention: #d99a1c;
   --conflict-surface: #232323;
   --conflict-outline: #838383;
   --conflict-confirmed: var(--success);
   /* Pull requests, test outcomes and file changes only. */
-  --dev-positive: #54cf8b;
-  --dev-merged: #bc99fa;
-  --dev-negative: #f26d6d;
-  --workflow-active: #f6bf00;
-  --workflow-complete: #6977e3;
+  --dev-positive: #3fa267;
+  --dev-merged: #9b78e0;
+  --dev-negative: #e65d62;
+  --workflow-active: #d99a1c;
+  --workflow-complete: #5966d6;
   --danger: #b53840;
   --danger-hover: #a22f37;
   --group: #171717;
@@ -142,10 +142,10 @@
   --switch-off: #717171;
   --handoff-green: #f5f5f5;
   --handoff-purple: #b0b0b0;
-  --failure: #f26d6d;
-  --failure-text: #ff9898;
+  --failure: #e65d62;
+  --failure-text: #f08585;
   --failure-fill: #321b1b;
-  --failure-line: #ab5252;
+  --failure-line: #a34449;
 
   /* Scene. The sun is the only light and monochrome: a Photosphere, core to limb. */
   --sun: #f3f3f3; /* the core */
@@ -331,16 +331,16 @@
   --merged: var(--dev-merged);
   /* Project icon colours, one per ramp (the ramp stays the stored value). */
   --swatch-selected: #454545;
-  --ramp-slate-blue-icon: #5e9cdd;
-  --ramp-sage-icon: #61a34f;
-  --ramp-mauve-icon: #e77546;
-  --ramp-steel-teal-icon: #49a98d;
-  --ramp-dusty-rose-icon: #e46263;
-  --ramp-iris-icon: #8d82d6;
+  --ramp-slate-blue-icon: #2f74c8;
+  --ramp-sage-icon: #3f8a3a;
+  --ramp-mauve-icon: #cc5a26;
+  --ramp-steel-teal-icon: #1f8a72;
+  --ramp-dusty-rose-icon: #cf3f46;
+  --ramp-iris-icon: #6a5acd;
   --ramp-deep-ocean-icon: var(--ramp-slate-blue-icon);
-  --ramp-plum-icon: #d96490;
-  --ramp-moss-icon: #f0a931;
-  --ramp-glacier-icon: #a4a4a4;
+  --ramp-plum-icon: #bd3f74;
+  --ramp-moss-icon: #b97f10;
+  --ramp-glacier-icon: #7d7d85;
 }
 
 :root[data-theme="light"] {
@@ -378,8 +378,8 @@
   --accent-strong: #35409a;
   --accent-tint: #eceeff;
   --accent-line: #6570cc;
-  --primary: #515ec4;
-  --primary-hover: #4551b5;
+  --primary: #4f5bc9;
+  --primary-hover: #4450b8;
   --success: #187044;
   --dev-positive: #187044;
   --dev-negative: #b32936;
