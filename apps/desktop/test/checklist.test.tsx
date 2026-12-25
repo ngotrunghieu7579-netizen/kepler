@@ -284,6 +284,12 @@ describe("Get started", () => {
     const about = (await screen.findByRole("heading", { name: "About", level: 2 })).closest(
       "section",
     ) as HTMLElement;
+    // Let the opening animation frame focus the heading before interacting with the page.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(about).getByRole("heading", { name: "About", level: 2 }),
+      ),
+    );
     const again = await within(about).findByRole("button", { name: "Show it again" });
     await user.click(again);
     await waitFor(() => expect(setOnboarding).toHaveBeenCalledWith({ checklistDismissed: false }));

@@ -14,6 +14,7 @@ import {
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 import { KeplerError } from "../errors.js";
+import { macSystemPath } from "../references/canonical.js";
 
 /** Reject URLs, network shares, traversal, Windows device names and alternate streams
  * before doing any file system lookup. The approved canonical path must also be local. */
@@ -64,10 +65,12 @@ function below(folder: string, file: string) {
 
 /** Whether a grant of this connection covers the path for that project (null: General). */
 export function pathGranted(grants: Grant[], projectId: string | null, path: string): boolean {
-  return grants.some(
-    (g) =>
-      g.project === projectId && (g.folder ? below(g.path, path) : relative(g.path, path) === ""),
-  );
+  const candidate = macSystemPath(path);
+  return grants.some((g) => {
+    if (g.project !== projectId) return false;
+    const approved = macSystemPath(g.path);
+    return g.folder ? below(approved, candidate) : relative(approved, candidate) === "";
+  });
 }
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");

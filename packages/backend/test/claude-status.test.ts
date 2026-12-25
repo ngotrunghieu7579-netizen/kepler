@@ -9,13 +9,16 @@ import { freshStore } from "./helpers.js";
 
 const FAKE = fileURLToPath(new URL("./fixtures/fake-claude.mjs", import.meta.url));
 
+// Keep the sandbox override when supplying a custom environment on Macs with Claude installed.
+const noDesktop = { KEPLER_DESKTOP_CONFIG: process.env.KEPLER_DESKTOP_CONFIG };
+
 /** The fields every answer has that these tests don't look at. */
 const QUIET = { desktopNeedsFirstStart: false, cmdShim: false, viaShim: false };
 
 describe("claudeStatus", () => {
   it("is not found when the program the environment names does not exist", async () => {
     const store = freshStore();
-    const env = { KEPLER_CLAUDE_BIN: join(store.dataDir, "no-claude.exe") };
+    const env = { ...noDesktop, KEPLER_CLAUDE_BIN: join(store.dataDir, "no-claude.exe") };
     expect(await claudeStatus(store, { env })).toEqual({
       ...QUIET,
       found: false,
@@ -29,7 +32,7 @@ describe("claudeStatus", () => {
 
   it("says signed in when `claude auth status` does, and passes on nothing else it prints", async () => {
     const store = freshStore();
-    const status = await claudeStatus(store, { env: { KEPLER_CLAUDE_BIN: FAKE } });
+    const status = await claudeStatus(store, { env: { ...noDesktop, KEPLER_CLAUDE_BIN: FAKE } });
     expect(status).toEqual({
       ...QUIET,
       found: true,
@@ -158,7 +161,7 @@ describe("claudeStatus", () => {
       connect: {
         keplerJs: "C:\\kepler-test\\dist\\kepler.js",
         nodeExe: "C:\\kepler-test\\node.exe",
-        env: { KEPLER_CLAUDE_BIN: FAKE, FAKE_CLAUDE_MODE: "logged_out" },
+        env: { ...noDesktop, KEPLER_CLAUDE_BIN: FAKE, FAKE_CLAUDE_MODE: "logged_out" },
       },
     });
     expect(await host.handle({ id: 1, method: "claudeStatus", params: {} })).toEqual({
@@ -231,7 +234,7 @@ describe("setClaudePath (Locate claude.exe…)", () => {
     await setClaudePath(store, { path: exe }, async () => "2.1.336 (Claude Code)\n", "win32");
     expect(readConfig(store.dataDir).summarizer.claudePath).toBe(exe);
     const run: ClaudeProbe = async () => ({ stdout: '{"loggedIn":true}', exitCode: 0 });
-    expect(await claudeStatus(store, { env: {}, run, locate: undefined })).toEqual({
+    expect(await claudeStatus(store, { env: noDesktop, run, locate: undefined })).toEqual({
       ...QUIET,
       found: true,
       path: exe,

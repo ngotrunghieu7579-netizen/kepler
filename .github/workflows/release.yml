@@ -1,8 +1,9 @@
-# Version tags publish a Windows GitHub release. Manual branch builds only upload artifacts.
+# Version tags publish a Windows and Mac GitHub release. Manual branch builds only upload artifacts.
 name: Release
 
 on:
   push:
+    branches: ["release/**"]
     tags: ["v*.*.*"]
   workflow_dispatch:
 
@@ -93,9 +94,6 @@ jobs:
           retention-days: 14
 
   build-mac:
-    # Off for good (2026-12-17): Memento ships for Windows only for now. Remove this line to build the Mac app again
-    # and restore the Mac files in the release job below.
-    if: false
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -174,7 +172,7 @@ jobs:
           retention-days: 14
 
   release:
-    needs: [build]
+    needs: [build, build-mac]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
@@ -207,14 +205,35 @@ jobs:
           ls -l dist
           # Exactly one of each main file (nullglob only here: a glob that matches nothing counts 0).
           shopt -s nullglob
-          for want in 'dist/Memento-Setup-*.exe'; do
+          for want in 'dist/Memento-Setup-*.exe' 'dist/Memento-*-mac-arm64.dmg' 'dist/Memento-*-mac-arm64.zip'; do
             matches=($want)
             (( ${#matches[@]} == 1 )) || { echo "::error::Expected exactly one $want, found ${#matches[@]}."; exit 1; }
           done
           shopt -u nullglob
-          for f in dist/latest.yml dist/Memento-Setup-*.exe.sha256 dist/Memento-Setup-*.exe.blockmap; do
-            [[ -f "$f" ]] || { echo "::error::Missing $f in the downloaded artifacts."; exit 1; }
-          done
+          (
+            cd dist
+            version=${TAG#v}
+            for asset in "Memento-Setup-$version.exe" "Memento-$version-mac-arm64.dmg" "Memento-$version-mac-arm64.zip"; do
+              test -s "$asset.blockmap"
+              sha256sum --check "$asset.sha256"
+            done
+            ruby -ryaml -rdigest -rbase64 - "$version" <<'RUBY'
+          version = ARGV.fetch(0)
+          {"latest.yml" => ["Memento-Setup-#{version}.exe"],
+           "latest-mac.yml" => ["Memento-#{version}-mac-arm64.zip", "Memento-#{version}-mac-arm64.dmg"]}.each do |file, names|
+            manifest = YAML.safe_load(File.read(file))
+            abort "Wrong version or path in #{file}" unless manifest["version"] == version && manifest["path"] == names.first
+            files = manifest.fetch("files")
+            abort "Unexpected files in #{file}" unless files.map { |entry| entry["url"] }.sort == names.sort
+            files.each do |entry|
+              name = entry.fetch("url")
+              hash = Base64.strict_encode64(Digest::SHA512.file(name).digest)
+              abort "Wrong size or hash for #{name}" unless entry["size"] == File.size(name) && entry["sha512"] == hash
+              abort "Wrong primary hash in #{file}" if name == names.first && manifest["sha512"] != hash
+            end
+          end
+          RUBY
+          )
           # The notes are this version's section of CHANGELOG.md ("## 0.1.0-beta.2.2 (date)" up to the
           # next "## "), then the install notes. Its "### New", "### Changed", "### Fixed" headings
           # become the coloured tags on the website's changelog, so a release without a section fails.
@@ -224,7 +243,9 @@ jobs:
           cat changes.md > notes.md
           printf '\n---\n\n' >> notes.md
           cat >> notes.md <<'NOTES'
-          **Windows 11 x64** — Download the Memento installer and verify its SHA-256 checksum before running it. The installer is unsigned. The blockmap and latest.yml are for in-app updates. No macOS or Linux installer is included.
+          **Windows 11 x64** — Download the Memento installer and verify its SHA-256 checksum before running it. The installer is unsigned. The blockmap and latest.yml are for in-app updates.
+
+          **macOS on Apple silicon** — Download the DMG or ZIP and verify its SHA-256 checksum. Drag Memento to Applications. The app is signed ad hoc and has not been notarized by Apple. macOS may block it from opening.
           NOTES
           prerelease=()
           if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi

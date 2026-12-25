@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { resolveDataDir } from "../src/db/paths.js";
 import { runDoctor } from "../src/doctor.js";
@@ -25,9 +26,16 @@ describe("runDoctor", () => {
     expect(report.node).toBe(process.versions.node);
     expect(report.sqlite).toMatch(/^3\.\d+\.\d+$/);
     expect(report.sqliteVec).toBe("v0.1.9");
-    // A macOS CI runner has no default keychain; a person's Mac has one.
-    if (process.platform === "darwin" && process.env.CI)
-      expect(report.keyring).toMatch(/^ok$|keychain/);
+    // The test home can lack a default keychain even on a developer's Mac.
+    const missingKeychain =
+      process.platform === "darwin" &&
+      spawnSync("/usr/bin/security", ["default-keychain", "-d", "user"], {
+        encoding: "utf8",
+      }).stderr?.includes("A default keychain could not be found");
+    if (missingKeychain)
+      expect(report.keyring).toBe(
+        "failed: Platform failure: A default keychain could not be found.",
+      );
     else expect(report.keyring).toBe("ok");
     expect(report.embedding).toEqual({ loads: true, model: { present: false, ok: false } });
   });

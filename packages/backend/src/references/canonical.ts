@@ -8,12 +8,17 @@ import { dirname, relative } from "node:path";
 
 // macOS exposes temporary files through /var and /tmp. Accept only the
 // exact system mapping, never a further redirect within an approved path.
+export function macSystemPath(path: string): string {
+  return process.platform === "darwin" &&
+    /^\/(var|tmp)\//.test(path) &&
+    !path.split("/").includes("..")
+    ? `/private${path}`
+    : path;
+}
+
 export function canonicalFile(path: string): boolean {
   const actual = realpathSync.native(path);
-  return (
-    relative(path, actual) === "" ||
-    (process.platform === "darwin" && /^\/(var|tmp)\//.test(path) && actual === `/private${path}`)
-  );
+  return relative(path, actual) === "" || actual === macSystemPath(path);
 }
 
 /**

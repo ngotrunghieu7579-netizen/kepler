@@ -153,3 +153,16 @@ describe("a granted folder with a junction inside (final review I3)", () => {
     ).toBeNull();
   });
 });
+
+it.runIf(process.platform === "darwin")(
+  "matches only the Mac system aliases within a grant",
+  () => {
+    for (const root of ["/tmp", "/var"]) {
+      const grants = [{ project: "shop", path: `/private${root}/notes`, folder: true }];
+      expect(pathGranted(grants, "shop", `${root}/notes/item`)).toBe(true);
+      expect(pathGranted(grants, "shop", `${root}/notes-other/item`)).toBe(false);
+      expect(pathGranted(grants, "other", `${root}/notes/item`)).toBe(false);
+      expect(pathGranted(grants, "shop", `${root}/notes/../outside`)).toBe(false);
+    }
+  },
+);

@@ -194,11 +194,14 @@ function renderSheet(over: Partial<AppState> = {}, withShell = false) {
 /** One section of the sheet, by its heading: each is its own page, opened from the index. */
 async function section(name: string): Promise<HTMLElement> {
   const entry = SETTINGS.find((s) => s.title === name);
-  if (entry && !screen.queryByRole("heading", { name, level: 2 })) {
+  const navigate = entry && !screen.queryByRole("heading", { name, level: 2 });
+  if (navigate) {
     const index = await screen.findByRole("navigation", { name: "Settings sections" });
     fireEvent.click(within(index).getByRole("button", { name: entry.short ?? entry.title }));
   }
   const heading = await screen.findByRole("heading", { name, level: 2 });
+  // Settings moves focus on the next frame. Wait before typing into a field.
+  if (navigate) await waitFor(() => expect(document.activeElement).toBe(heading));
   return heading.closest("section") as HTMLElement;
 }
 
