@@ -22,6 +22,7 @@ import {
 } from "../components/icons";
 import { ProjectIcon } from "../components/ProjectIcon";
 import { SelectionGlide } from "../components/SelectionGlide";
+import { useToggled } from "../components/useTravel";
 import { AGENT_INFO, agentKey, agentName, sameAgent } from "../data/agents";
 import { useDockCounts, useProjects, useReviewCounts, useSessions } from "../data/queries";
 import { ConflictReview } from "../shell/ConflictReview";
@@ -105,6 +106,8 @@ export function HomePage() {
   const [scope, filter] = useState("all");
   const [needsClosed, foldNeeds] = useState(false);
   const [sessionsClosed, foldSessions] = useState(false);
+  const foldedNeeds = useToggled(needsClosed);
+  const foldedSessions = useToggled(sessionsClosed);
   const [hideDetails, toggleDetails] = useState(false);
   const [symbol, setSymbol] = useState("");
   const agents = Array.from(new Set(sessions.map((r) => agentKey(r.client))));
@@ -319,7 +322,7 @@ export function HomePage() {
                 {needs.length + alerts}
               </span>
             </h2>
-            <ul className={styles.needs} hidden={needsClosed}>
+            <ul className={styles.needs} data-fold={foldedNeeds} hidden={needsClosed}>
               {alerts > 0 && (
                 <li>
                   <button type="button" className={styles.need} onClick={() => setReviewing(true)}>
@@ -396,7 +399,7 @@ export function HomePage() {
                 All sessions
               </button>
             </div>
-            <ul className={styles.sessions} hidden={sessionsClosed}>
+            <ul className={styles.sessions} data-fold={foldedSessions} hidden={sessionsClosed}>
               {families(sessions)
                 .slice(0, LATEST)
                 .map(({ session: s }) => {

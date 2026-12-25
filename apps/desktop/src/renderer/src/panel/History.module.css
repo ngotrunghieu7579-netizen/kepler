@@ -258,3 +258,24 @@
     outline-offset: -2px;
   }
 }
+
+:root[data-platform="darwin"] .chevron {
+  transition: transform calc(var(--dur-fast) * var(--motion)) var(--ease);
+}
+
+/* Page glass: the same light and edge as the menus (tokens.css). */
+:root[data-platform="darwin"] :is(.list, .revisions, .compare) {
+  background: var(--mac-card);
+  box-shadow: var(--mac-page-edge);
+}
+:root[data-platform="darwin"] .actions button:not([aria-expanded="true"]) {
+  background: var(--mac-button);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] .actions button:not([aria-expanded="true"]):hover:not(:disabled) {
+  background: var(--mac-reflection) var(--mac-selection);
+}
+:root[data-platform="darwin"] .actions button[aria-expanded="true"] {
+  background: var(--mac-chosen);
+  box-shadow: var(--mac-control);
+}

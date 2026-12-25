@@ -2,16 +2,19 @@ import type { SearchHit } from "@kepler/backend/protocol";
 import type { Dispatch, KeyboardEvent, ReactNode } from "react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
+  ClearIcon,
   DocIcon,
   EnterIcon,
   MemoryIcon,
   ProjectsIcon,
   SearchIcon,
   SessionsIcon,
+  SettingsIcon,
 } from "../components/icons";
 import { ProjectIcon } from "../components/ProjectIcon";
 import { SelectionGlide } from "../components/SelectionGlide";
 import { CommandIcon, SectionIcon } from "../components/section-icons";
+import { currentPlatform } from "../data/platform";
 import { useProjects, useSearch, useSessions } from "../data/queries";
 import { rpc } from "../host";
 import { docTarget } from "../sheets/docs/tree-model";
@@ -103,6 +106,41 @@ const SCOPE_LABEL: Record<PaletteScope, string> = {
   Settings: "Settings",
 };
 
+const scopeIcon = {
+  All: SearchIcon,
+  Memories: MemoryIcon,
+  Projects: ProjectsIcon,
+  Sessions: SessionsIcon,
+  Documents: DocIcon,
+  Settings: SettingsIcon,
+};
+
+const commandDetail: Record<string, string> = {
+  "manage-projects": "Active and archived projects",
+  "browse-sessions": "Conversations across projects",
+  "new-memory": "Save a note, fact, or preference",
+  "open-settings": "Appearance, agents, and data",
+  "connect-agents": "Share memories with your agents",
+  tour: "Explore Memento",
+};
+
+function resultDetail(item: PaletteItem) {
+  switch (item.target.type) {
+    case "command":
+      return commandDetail[item.target.command.id] ?? "Command";
+    case "setting":
+      return "Settings";
+    case "project":
+      return item.detail ?? "Project";
+    case "memory":
+      return item.detail ? `Memory · ${item.detail}` : "Memory";
+    case "document":
+      return item.detail ? `Document · ${item.detail}` : "Document";
+    case "session":
+      return item.detail ? `Session · ${item.detail}` : "Session";
+  }
+}
+
 function countMessage(total: number, query: string, searching: boolean): string {
   if (total > 0) return `${total} ${total === 1 ? "result" : "results"}`;
   if (searching) return "Searching";
@@ -143,6 +181,8 @@ function PaletteBody({ open, returnTo }: { open: boolean; returnTo: Element | nu
   const inputRef = useRef<HTMLInputElement>(null);
   const id = useId();
   const typed = query.trim() !== "";
+  const mac = currentPlatform() === "darwin";
+  const FieldIcon = mac ? scopeIcon[scope] : SearchIcon;
 
   const search = useSearch(query);
   const projects = useProjects();
@@ -222,9 +262,16 @@ function PaletteBody({ open, returnTo }: { open: boolean; returnTo: Element | nu
     if (next) setActiveKey(next.key);
   };
 
+  const changeQuery = (text: string) => {
+    setQuery(text);
+    setActiveKey(null);
+    setEnterWaiting(false);
+  };
+
   const narrow = (next: PaletteScope) => {
     setScope(next);
     setActiveKey(null);
+    if (mac) setEnterWaiting(false);
   };
 
   // Esc is not handled here: the window's one shortcut hook closes the palette first.
@@ -287,7 +334,7 @@ function PaletteBody({ open, returnTo }: { open: boolean; returnTo: Element | nu
       >
         <div className={styles.surface}>
           <div className={styles.field}>
-            <SearchIcon />
+            <FieldIcon />
             <input
               ref={inputRef}
               className={styles.input}
@@ -304,14 +351,39 @@ function PaletteBody({ open, returnTo }: { open: boolean; returnTo: Element | nu
               autoComplete="off"
               spellCheck={false}
               value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setActiveKey(null); // a new search starts at its top
-                setEnterWaiting(false);
-              }}
+              onChange={(event) => changeQuery(event.target.value)}
               onKeyDown={onKeyDown}
             />
-            <kbd className={styles.key}>Esc</kbd>
+            {mac && query && (
+              <button
+                type="button"
+                className={styles.clear}
+                aria-label="Clear search"
+                title="Clear search"
+                tabIndex={-1}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  changeQuery("");
+                  inputRef.current?.focus();
+                }}
+              >
+                <ClearIcon />
+              </button>
+            )}
+            {mac && !query && (
+              <button
+                type="button"
+                className={styles.close}
+                aria-label="Close search"
+                aria-keyshortcuts="Escape"
+                tabIndex={-1}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => dispatch({ type: "closePalette" })}
+              >
+                <kbd className={styles.key}>Esc</kbd>
+              </button>
+            )}
+            {!mac && <kbd className={styles.key}>Esc</kbd>}
           </div>
           {/* biome-ignore lint/a11y/useSemanticElements: a row of toggle buttons, not a form fieldset */}
           <div className={styles.scopes} role="group" aria-label="Search in">
@@ -330,10 +402,12 @@ function PaletteBody({ open, returnTo }: { open: boolean; returnTo: Element | nu
               </button>
             ))}
             <SelectionGlide />
-            <span className={styles.scopeHint} aria-hidden="true">
-              <kbd className={styles.key}>Tab</kbd>
-              to narrow
-            </span>
+            {!mac && (
+              <span className={styles.scopeHint} aria-hidden="true">
+                <kbd className={styles.key}>Tab</kbd>
+                to narrow
+              </span>
+            )}
           </div>
           {flat.length > 0 && (
             <div
@@ -369,17 +443,37 @@ function PaletteBody({ open, returnTo }: { open: boolean; returnTo: Element | nu
                         onMouseDown={(event) => event.preventDefault()}
                         onClick={() => activate(item, dispatch)}
                       >
-                        <span className={styles.icon}>{itemIcon(item)}</span>
-                        <span
-                          className={item.group === "Memories" ? styles.memoryTitle : styles.title}
-                        >
-                          <Title text={item.title} query={query} />
-                        </span>
-                        {item.detail && (
-                          <span className={styles.detail}>
-                            {swatch(item.planet)}
-                            {item.detail}
-                          </span>
+                        {mac ? (
+                          <>
+                            <span className={styles.icon}>
+                              {item.target.type === "project"
+                                ? (swatch(item.planet) ?? itemIcon(item))
+                                : itemIcon(item)}
+                            </span>
+                            <span className={styles.match}>
+                              <span className={styles.title}>
+                                <Title text={item.title} query={query} />
+                              </span>
+                              <span className={styles.subtitle}>{resultDetail(item)}</span>
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span className={styles.icon}>{itemIcon(item)}</span>
+                            <span
+                              className={
+                                item.group === "Memories" ? styles.memoryTitle : styles.title
+                              }
+                            >
+                              <Title text={item.title} query={query} />
+                            </span>
+                            {item.detail && (
+                              <span className={styles.detail}>
+                                {swatch(item.planet)}
+                                {item.detail}
+                              </span>
+                            )}
+                          </>
                         )}
                         <span className={styles.enter}>
                           <EnterIcon />
@@ -392,7 +486,51 @@ function PaletteBody({ open, returnTo }: { open: boolean; returnTo: Element | nu
               <SelectionGlide shape="result" />
             </div>
           )}
-          {flat.length === 0 && typed && !searching && (
+          {mac && flat.length === 0 && (
+            <div className={styles.empty}>
+              <p className={styles.emptyTitle}>
+                {searching
+                  ? search.isError
+                    ? "Search unavailable"
+                    : "Searching…"
+                  : typed
+                    ? "No results"
+                    : `Search ${SCOPE_LABEL[scope].toLowerCase()}`}
+              </p>
+              {!searching && (
+                <p className={styles.emptyHint}>
+                  {!typed
+                    ? "Enter a word or phrase to get started."
+                    : scope === "All"
+                      ? "Try a shorter search or a different spelling."
+                      : "Try searching across all categories."}
+                </p>
+              )}
+              {typed && !searching && (
+                <div className={styles.emptyActions}>
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => changeQuery("")}
+                  >
+                    Clear text
+                  </button>
+                  {scope !== "All" && (
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => narrow("All")}
+                    >
+                      Search all
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+          {!mac && flat.length === 0 && typed && !searching && (
             <div className={styles.empty}>
               <p className={styles.emptyTitle}>Nothing matches “{query.trim()}”</p>
               <p className={styles.emptyHint}>
@@ -402,27 +540,35 @@ function PaletteBody({ open, returnTo }: { open: boolean; returnTo: Element | nu
               </p>
             </div>
           )}
-          {flat.length === 0 && !typed && scope !== "All" && (
+          {!mac && flat.length === 0 && !typed && scope !== "All" && (
             <div className={styles.empty}>
               <p className={styles.emptyHint}>Type to search {SCOPE_LABEL[scope].toLowerCase()}.</p>
             </div>
           )}
-          <div className={styles.footer} aria-hidden="true">
-            <span className={styles.hint}>
-              <kbd className={styles.key}>↑</kbd>
-              <kbd className={styles.key}>↓</kbd>
-              to move
-            </span>
-            <span className={styles.hint}>
-              <kbd className={styles.key}>↵</kbd>
-              to open
-            </span>
-            <span className={styles.count}>
-              {flat.length > 0 || searching
-                ? countMessage(flat.length, query.trim(), searching)
-                : ""}
-            </span>
-          </div>
+          {(!mac || flat.length > 0) && (
+            <div className={styles.footer} aria-hidden="true">
+              {mac && (
+                <span className={styles.hint}>
+                  <kbd className={styles.key}>Tab</kbd>
+                  Switch category
+                </span>
+              )}
+              <span className={styles.hint}>
+                <kbd className={styles.key}>↑</kbd>
+                <kbd className={styles.key}>↓</kbd>
+                {mac ? "Navigate" : "to move"}
+              </span>
+              <span className={styles.hint}>
+                <kbd className={styles.key}>↵</kbd>
+                {mac ? "Open" : "to open"}
+              </span>
+              <span className={styles.count}>
+                {flat.length > 0 || searching
+                  ? countMessage(flat.length, query.trim(), searching)
+                  : ""}
+              </span>
+            </div>
+          )}
           <div className={styles.live} role="status" aria-live="polite">
             {countMessage(flat.length, query.trim(), searching)}
           </div>

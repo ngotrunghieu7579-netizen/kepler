@@ -2,6 +2,8 @@ import type { ProjectRamp, ProjectSummary } from "@kepler/backend/protocol";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useUpdateProject } from "../data/mutations";
+import { currentPlatform } from "../data/platform";
+import { useMenuPresence } from "../shell/useMenuPresence";
 
 import styles from "./IconPicker.module.css";
 import {
@@ -36,10 +38,12 @@ export function IconPicker({
   project,
   anchor,
   onDraft,
+  leaving = false,
   onClose,
 }: {
   project: Target;
   anchor: HTMLElement;
+  leaving?: boolean;
   onDraft?: (color: ProjectRamp, icon: string) => void;
   onClose: () => void;
 }) {
@@ -56,18 +60,22 @@ export function IconPicker({
   const symbols = PROJECT_ICON_NAMES.filter((name) =>
     name.toLowerCase().includes(query.toLowerCase().trim()),
   );
-  const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
+  const [place, setPlace] = useState<{ left: number; top: number; origin?: string } | null>(null);
 
   useLayoutEffect(() => {
     const placePicker = () => {
       const r = anchor.getBoundingClientRect();
       const width = box.current?.offsetWidth ?? 272;
+      const height = box.current?.offsetHeight ?? 300;
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+      const top = Math.max(8, Math.min(r.bottom + 6, window.innerHeight - height - 8));
+      // Moved to stay inside the window, it still grows from the icon that opened it.
+      const x = Math.max(0, Math.min(width, r.left + r.width / 2 - left));
+      const y = Math.max(0, Math.min(height, r.bottom - top));
       setPlace({
-        left: Math.max(8, Math.min(r.left, window.innerWidth - width - 8)),
-        top: Math.max(
-          8,
-          Math.min(r.bottom + 6, window.innerHeight - (box.current?.offsetHeight ?? 300) - 8),
-        ),
+        left,
+        top,
+        ...(currentPlatform() === "darwin" ? { origin: `${x}px ${y}px` } : {}),
       });
     };
     placePicker();
@@ -76,9 +84,10 @@ export function IconPicker({
   }, [anchor]);
 
   useEffect(() => {
-    box.current?.querySelector<HTMLElement>("[aria-pressed='true']")?.focus();
-  }, []);
+    if (!leaving) box.current?.querySelector<HTMLElement>("[aria-pressed='true']")?.focus();
+  }, [leaving]);
   useEffect(() => {
+    if (leaving) return;
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node;
       if (!box.current?.contains(t) && !anchor.contains(t)) onClose();
@@ -125,7 +134,7 @@ export function IconPicker({
       document.removeEventListener("pointerdown", onDown, true);
       document.removeEventListener("keydown", onKey, true);
     };
-  }, [anchor, onClose]);
+  }, [anchor, onClose, leaving]);
 
   const save = (next: { color?: ProjectRamp; icon?: string }) => {
     const c = next.color ?? color;
@@ -145,9 +154,16 @@ export function IconPicker({
     <div
       ref={box}
       className={styles.picker}
+      data-glass="menu"
+      inert={leaving || undefined}
+      data-leaving={leaving || undefined}
       role="dialog"
       aria-label={`Icon and colour for ${project.name}`}
-      style={place ? { left: place.left, top: place.top } : { visibility: "hidden" }}
+      style={
+        place
+          ? { left: place.left, top: place.top, transformOrigin: place.origin }
+          : { visibility: "hidden" }
+      }
     >
       {/* biome-ignore lint/a11y/useSemanticElements: a row of toggle buttons, not a form fieldset */}
       <div className={styles.colours} role="group" aria-label="Colour">
@@ -221,8 +237,15 @@ export function IconPicker({
 /** Opens the picker from a button: `open(project, button)`; render `picker` once. */
 export function useIconPicker() {
   const [open, setOpen] = useState<{ project: Target; anchor: HTMLElement } | null>(null);
-  const picker = open ? (
-    <IconPicker project={open.project} anchor={open.anchor} onClose={() => setOpen(null)} />
+  const shown = useMenuPresence(open);
+  const picker = shown ? (
+    <IconPicker
+      key={currentPlatform() === "darwin" ? shown.project.id : undefined}
+      leaving={!open}
+      project={shown.project}
+      anchor={shown.anchor}
+      onClose={() => setOpen(null)}
+    />
   ) : null;
   return {
     picker,

@@ -981,3 +981,61 @@ input.check:checked::before {
 .updateGroup input {
   margin-right: 8px;
 }
+
+/* The page heading and divider follow the field at the top of Search.
+   A translucent fill groups related rows without a second backdrop filter. */
+:root[data-platform="darwin"] .section {
+  --group: var(--tint-1);
+  --action-radius: var(--radius-pill);
+}
+:root[data-platform="darwin"] .section .heading {
+  width: 100%;
+  margin: 0 0 18px;
+  padding-block: 19px 15px;
+  border-bottom: 1px solid var(--mac-line);
+  font-size: clamp(19px, 5cqi, 23px);
+  font-weight: 600;
+}
+:root[data-platform="darwin"]
+  .section
+  :is(.rows, .list, .empty, .update, .updateFacts, .updateGroup) {
+  border-radius: var(--radius-island);
+  box-shadow: inset 0 0 0 1px var(--mac-rim);
+}
+:root[data-platform="darwin"] .section .rowLabel {
+  font-size: 14px;
+}
+:root[data-platform="darwin"] .section :is(.rowHelp, .hint) {
+  font-size: 13px;
+  line-height: 1.45;
+}
+:root[data-platform="darwin"] .section .segmented {
+  background: var(--well);
+  border-radius: var(--radius-row);
+}
+:root[data-platform="darwin"] .option span {
+  border-radius: var(--radius-button);
+}
+:root[data-platform="darwin"] .option input:checked + span {
+  background: var(--mac-reflection) var(--mac-active);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] input.check {
+  box-shadow: var(--mac-sheen);
+}
+:root[data-platform="darwin"] .section .slider {
+  grid-template-columns: minmax(60px, 200px) 44px auto;
+}
+@media (max-height: 550px) {
+  :root[data-platform="darwin"] .section .heading {
+    padding-block: 12px;
+    margin-bottom: 12px;
+  }
+}
+
+:root[data-platform="darwin"] .heading:focus-visible {
+  outline-offset: -2px;
+}
+:root[data-platform="darwin"] .moreToggle[aria-expanded="true"] {
+  border-radius: var(--radius-island) var(--radius-island) 0 0;
+}

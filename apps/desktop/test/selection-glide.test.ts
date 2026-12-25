@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { spring } from "../src/renderer/src/components/SelectionGlide";
+import { adjacent, spring } from "../src/renderer/src/components/SelectionGlide";
 
 describe("selection motion", () => {
+  it("joins neighbouring controls of different sizes in either direction", () => {
+    const tab = [10, 4, 110, 26] as const;
+    expect(adjacent(tab, [123, 4, 70, 26])).toBe(true);
+    expect(adjacent([31, 33, 75, 30], tab)).toBe(true);
+    expect(adjacent(tab, [202, 4, 110, 26])).toBe(false);
+    expect(adjacent([10, 74, 110, 26], tab)).toBe(false);
+    expect(adjacent(tab, [123, 33, 75, 30])).toBe(false);
+  });
+
   it("arrives at the same position even if a frame is dropped", () => {
     const direct = spring(15, 120, 94, 0.1);
     const first = spring(15, 120, 94, 0.024);

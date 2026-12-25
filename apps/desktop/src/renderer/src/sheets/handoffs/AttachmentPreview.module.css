@@ -174,3 +174,8 @@ canvas.thumbnail {
     outline: 1px solid CanvasText;
   }
 }
+
+/* A reading surface: solid, over a plain dim, with the corners of the other windows. */
+:root[data-platform="darwin"] .viewer {
+  border-radius: var(--mac-window-radius);
+}

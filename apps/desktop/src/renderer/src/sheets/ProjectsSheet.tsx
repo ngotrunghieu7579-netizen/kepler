@@ -4,9 +4,13 @@ import controls from "../components/controls.module.css";
 import { IconPicker } from "../components/IconPicker";
 import { ChevronIcon, ClearIcon, PlusIcon, ProjectsIcon, SearchIcon } from "../components/icons";
 import { ProjectIcon } from "../components/ProjectIcon";
+import { SelectionGlide } from "../components/SelectionGlide";
 import { SortMenu } from "../components/ViewOptions";
 import { useCreateProject, useRestoreProject } from "../data/mutations";
+import { currentPlatform } from "../data/platform";
 import { useMemories, useProjects, useRefreshProjects, useSessions } from "../data/queries";
+import { leaveBehind } from "../shell/leaveBehind";
+import { useMenuPresence } from "../shell/useMenuPresence";
 import { projectStarIndex } from "../space/galaxy/stellar";
 import { NEW_PROJECT, useAppState } from "../state/app-state";
 import { RAMP_NAMES } from "../theme/tokens";
@@ -310,6 +314,7 @@ function Views({
   };
   return (
     <div className={styles.views} role="tablist" aria-label="Projects shown">
+      {currentPlatform() === "darwin" && <SelectionGlide />}
       {VIEWS.map((v, i) => {
         const on = view === v.id;
         return (
@@ -356,7 +361,10 @@ function NewProject({
     if (node.showModal) node.showModal();
     else node.open = true;
     node.querySelector("input")?.focus();
-    return () => node.close?.();
+    return () => {
+      leaveBehind(node);
+      node.close?.();
+    };
   }, []);
   const nameId = useId();
   const descriptionId = useId();
@@ -372,6 +380,7 @@ function NewProject({
     "slate-blue";
   const [icon, setIcon] = useState("folder");
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const pickerAnchor = useMenuPresence(anchor);
   const draft = { name: name || "New project", surface: icon, color: ramp, id: "" };
   // Starting topics: blank by default, so a plain project is created exactly as before.
   const [start, setStart] = useState(initialStart);
@@ -401,6 +410,7 @@ function NewProject({
     <dialog
       ref={dialog}
       data-arrive="dialog"
+      data-glass-pane=""
       className={styles.dialog}
       aria-modal="true"
       aria-label="New project"
@@ -447,9 +457,10 @@ function NewProject({
           >
             <ProjectIcon project={draft} size="lg" />
           </button>
-          {anchor && (
+          {pickerAnchor && (
             <IconPicker
-              anchor={anchor}
+              leaving={!anchor}
+              anchor={pickerAnchor}
               project={draft}
               onClose={() => setAnchor(null)}
               onDraft={(c, i) => {

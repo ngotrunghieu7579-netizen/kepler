@@ -27,6 +27,7 @@ import { ProjectIcon } from "../../components/ProjectIcon";
 import { SideHandle } from "../../components/ResizeHandle";
 import { SelectionGlide } from "../../components/SelectionGlide";
 import { useElementWidth, useStoredSize } from "../../components/sizes";
+import { useTravel } from "../../components/useTravel";
 import { useMemory, useProjects, useSkill } from "../../data/queries";
 import { BY } from "../../panel/labels";
 import { date, message, relativeTime, request, useHandoff, useHandoffs } from "./api";
@@ -610,6 +611,7 @@ export function Reader({
   const [tab, setTab] = useState<Tab>("Overview"),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const from = useTravel(tabs.indexOf(tab));
   const [confirm, setConfirm] = useState<{ action: Action; version: number }>();
   const [editing, setEditing] = useState<{ original: HandoffDetail; successor: boolean }>();
   if (editing)
@@ -789,7 +791,7 @@ export function Reader({
         className={s.columns}
         style={side ? ({ "--side-width": `${side}px` } as CSSProperties) : undefined}
       >
-        <div key={tab} data-arrive="page" className={s.content}>
+        <div key={tab} data-arrive="page" data-from={from} className={s.content}>
           {tab === "Overview" && (
             <section className={s.nextAction}>
               <strong>

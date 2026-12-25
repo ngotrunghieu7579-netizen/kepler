@@ -766,3 +766,35 @@ button.connection:active {
     border-radius: var(--radius-island);
   }
 }
+
+/* Page glass: the same light and edge as the menus (tokens.css). */
+:root[data-platform="darwin"] .navItem[aria-selected="true"] {
+  background: var(--mac-chosen);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] .list .row[aria-selected="true"] {
+  background: var(--mac-chosen);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] .search:not(:focus-within) {
+  background: var(--mac-field);
+  box-shadow: var(--mac-page-edge);
+  border-radius: var(--radius-pill);
+}
+:root[data-platform="darwin"] .search {
+  border-radius: var(--radius-pill);
+}
+:root[data-platform="darwin"] .edit {
+  background: var(--mac-button);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] .edit:hover {
+  background: var(--mac-reflection) var(--mac-hover);
+}
+:root[data-platform="darwin"] .connection {
+  background: var(--mac-card);
+  box-shadow: var(--mac-page-edge);
+}
+:root[data-platform="darwin"] button.connection:hover {
+  background: var(--mac-reflection) var(--mac-hover);
+}

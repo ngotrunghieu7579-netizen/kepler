@@ -329,3 +329,7 @@
     outline: 1px solid CanvasText;
   }
 }
+
+:root[data-platform="darwin"] .chevron {
+  transition: transform calc(var(--dur-fast) * var(--motion)) var(--ease);
+}

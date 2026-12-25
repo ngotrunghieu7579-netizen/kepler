@@ -908,3 +908,43 @@
 .settings > .actions {
   margin-top: 14px;
 }
+
+/* Anchor the sliding selection inside the scrolling strip. Clear the
+   sticky offset from the old layout when enabling positioning. */
+:root[data-platform="darwin"] .read .tabs {
+  position: relative;
+  top: auto;
+}
+
+:root[data-platform="darwin"] .editor .field :is(input, textarea) {
+  border-radius: var(--radius-well);
+}
+:root[data-platform="darwin"] .suggestions {
+  border-radius: var(--radius-card);
+}
+
+:root[data-platform="darwin"] .read .tabs button:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Page glass: the same light and edge as the menus (tokens.css). */
+:root[data-platform="darwin"] :is(.nextAction, .suggestions, .settings > details) {
+  background: var(--mac-card);
+  box-shadow: var(--mac-page-edge);
+}
+:root[data-platform="darwin"] .page[data-handoff-reader] .aside {
+  background: var(--mac-card);
+  box-shadow: var(--mac-page-edge);
+}
+
+/* The page already frames these fields. A quiet edge is enough until one has the focus. */
+:root[data-platform="darwin"]
+  :is(.field input:not([type="checkbox"]), .field textarea, .line input[type="text"]) {
+  border-color: transparent;
+  border-radius: var(--radius-well);
+  background: var(--mac-field);
+}
+:root[data-platform="darwin"]
+  :is(.field input:not([type="checkbox"]), .field textarea, .line input[type="text"]):not(:focus) {
+  box-shadow: var(--mac-page-edge);
+}

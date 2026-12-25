@@ -12,6 +12,7 @@ import { createPortal } from "react-dom";
 import controls from "../../components/controls.module.css";
 import { ClearIcon, Icon } from "../../components/icons";
 import { imageSize, signature } from "../../components/image-header";
+import { leaveBehind } from "../../shell/leaveBehind";
 import { Markdown } from "../docs/Markdown";
 import styles from "./AttachmentPreview.module.css";
 import { request } from "./api";
@@ -595,12 +596,16 @@ export function AttachmentViewer({
     // Native light dismissal also traps focus and restores it to the file row.
     el.setAttribute("closedby", "any");
     el.showModal();
-    return () => el.close();
+    return () => {
+      leaveBehind(el);
+      el.close();
+    };
   }, []);
   return createPortal(
     <dialog
       ref={dialog}
       className={styles.viewer}
+      data-solid=""
       data-wide={!!wide}
       data-actual={actual}
       aria-modal="true"

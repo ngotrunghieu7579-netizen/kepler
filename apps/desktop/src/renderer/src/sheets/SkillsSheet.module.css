@@ -788,3 +788,50 @@ mark.match {
   max-height: min(22vh, 160px);
   overflow: auto;
 }
+
+:root[data-platform="darwin"] .search {
+  border-radius: var(--radius-pill);
+}
+
+/* These two lists sit inside the workspace. Keep their highlights quieter
+   than the main sidebar and leave both scrolling surfaces solid. */
+:root[data-platform="darwin"] .places .navRow {
+  border-radius: var(--radius-pill);
+}
+:root[data-platform="darwin"] .list .skillRow {
+  border-radius: var(--radius-row);
+}
+:root[data-platform="darwin"] :is(.navRow, .skillRow) {
+  transition:
+    background-color var(--dur-feedback) var(--ease),
+    box-shadow var(--dur-feedback) var(--ease),
+    color var(--dur-feedback) var(--ease);
+}
+:root[data-platform="darwin"] :is(.navRow, .skillRow)[aria-selected="true"] {
+  background: var(--mac-chosen);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] :is(.navRow, .skillRow):focus-visible {
+  outline-offset: -2px;
+}
+
+:root[data-platform="darwin"] .menuItem[aria-disabled="true"] {
+  background: none;
+}
+
+/* Page glass: the same light and edge as the menus (tokens.css). */
+:root[data-platform="darwin"] .usage {
+  background: var(--mac-card);
+  box-shadow: var(--mac-page-edge);
+}
+:root[data-platform="darwin"] .version[aria-pressed="true"] {
+  background: var(--mac-chosen);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] .session {
+  background: var(--mac-card);
+  box-shadow: var(--mac-page-edge);
+}
+:root[data-platform="darwin"] .session:hover {
+  background: var(--mac-reflection) var(--mac-hover);
+}

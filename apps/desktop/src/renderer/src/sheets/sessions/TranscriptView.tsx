@@ -12,6 +12,7 @@ import {
 } from "react";
 import controls from "../../components/controls.module.css";
 import { ChevronIcon, SearchIcon } from "../../components/icons";
+import { ListGlide } from "../../components/SelectionGlide";
 import { agentName } from "../../data/agents";
 import { useSessionPages } from "../../data/queries";
 import { Markdown } from "../docs/Markdown";
@@ -428,11 +429,13 @@ export function TranscriptView({
                 type="button"
                 className={styles.outlineItem}
                 aria-current={currentPrompt === p.i || undefined}
+                data-glide-to={currentPrompt === p.i || undefined}
                 onClick={() => jumpTo(p.i)}
               >
                 <span className={styles.outlineText}>{p.text}</span>
               </button>
             ))}
+            <ListGlide />
           </nav>
         )}
       </div>

@@ -1330,3 +1330,33 @@ time.recentWho {
     background: CanvasText;
   }
 }
+
+/* These already press with transform. */
+:root[data-platform="darwin"] :is(.segment, .chip, .stripButton):active {
+  scale: none;
+}
+
+/* Page glass: the same light and edge as the menus (tokens.css). */
+:root[data-platform="darwin"] .segment[aria-pressed="true"] {
+  background: var(--mac-chosen);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] :is(.stripButton, .chip, .quiet) {
+  background: var(--mac-button);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] :is(.stripButton, .chip, .quiet):enabled:hover {
+  background: var(--mac-reflection) var(--mac-hover);
+}
+:root[data-platform="darwin"] :is(.stripButton, .chip)[aria-pressed="true"] {
+  background: var(--mac-chosen);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] :is(.card, .rows) {
+  background: var(--mac-card);
+  box-shadow: var(--mac-page-edge);
+}
+:root[data-platform="darwin"] .memRow[aria-current="true"] {
+  background: var(--mac-chosen);
+  box-shadow: var(--mac-control);
+}

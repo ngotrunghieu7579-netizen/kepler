@@ -11,6 +11,7 @@ import {
 import { ArchiveIcon, ClearIcon, SearchIcon } from "../../components/icons";
 import { SelectionGlide } from "../../components/SelectionGlide";
 import { agentName, sameAgent } from "../../data/agents";
+import { useMenuPresence } from "../../shell/useMenuPresence";
 import styles from "../SessionsSheet.module.css";
 import { AgentGlyph } from "./AgentGlyph";
 import { EscStep } from "./EscStep";
@@ -124,6 +125,7 @@ export function Toolbar({
 /** "+N": the connected agents with no sessions yet, in a small panel that opens below it. */
 function IdleAgents({ idle }: { idle: ConnectClient[] }) {
   const [open, setOpen] = useState(false);
+  const present = useMenuPresence(open ? true : null);
   const panelId = useId();
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -169,7 +171,15 @@ function IdleAgents({ idle }: { idle: ConnectClient[] }) {
       >
         +{idle.length}
       </button>
-      <div ref={panel} id={panelId} className={styles.idlePanel} hidden={!open}>
+      <div
+        ref={panel}
+        id={panelId}
+        className={styles.idlePanel}
+        data-glass="menu"
+        hidden={!present}
+        inert={(!!present && !open) || undefined}
+        data-leaving={(!!present && !open) || undefined}
+      >
         <p className={styles.idleNote}>Connected, no sessions yet</p>
         <ul className={styles.idleList}>
           {idle.map((c) => (

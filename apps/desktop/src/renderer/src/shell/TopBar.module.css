@@ -85,3 +85,68 @@
     outline: 1px solid ButtonText;
   }
 }
+
+/* The traffic lights remain in the native title area above the workspace menu. */
+:root[data-platform="darwin"] .workspace {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  flex: none;
+  padding: calc(env(titlebar-area-height, 0px) + 8px) 0 9px;
+  margin: 0 6px 6px;
+  border-bottom: 1px solid var(--divider);
+}
+:root[data-platform="darwin"] .workspace .workspaceName {
+  grid-column: 2;
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 4px;
+  height: 34px;
+}
+:root[data-platform="darwin"] .workspace :is(.search, .compose) {
+  justify-content: flex-start;
+  width: 100%;
+  height: 34px;
+  grid-column: 1 / -1;
+  padding: 0 7px 0 10px;
+  border-radius: var(--radius-row);
+  background: transparent;
+  gap: 7px;
+  color: var(--body);
+  font-size: 14px;
+}
+:root[data-platform="darwin"] .workspace :is(.search, .compose):hover {
+  background: var(--tint-2);
+}
+:root[data-platform="darwin"] .workspace :is(.search, .compose) svg {
+  width: 18px;
+  height: 18px;
+  color: var(--text-secondary);
+}
+:root[data-platform="darwin"] .workspace kbd {
+  margin-left: auto;
+}
+
+@container (max-width: 185px) {
+  :root[data-platform="darwin"] .workspace :is(.search, .compose) {
+    font-size: 13px;
+    gap: 4px;
+    padding-inline: 7px 5px;
+  }
+}
+
+:root[data-platform="darwin"] .workspace .search {
+  background: var(--mac-button);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] .workspace .search:is(:hover, [aria-expanded="true"]),
+:root[data-platform="darwin"] .workspace .compose:hover {
+  background: var(--mac-reflection) var(--raised);
+  box-shadow: var(--mac-control);
+}
+
+:root[data-platform="darwin"] .workspace .compose[aria-current="page"] {
+  color: var(--text);
+  background: var(--mac-reflection) var(--mac-selection);
+  box-shadow: var(--mac-control);
+}

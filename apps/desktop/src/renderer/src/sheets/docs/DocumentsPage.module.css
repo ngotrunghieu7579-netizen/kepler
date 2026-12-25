@@ -466,3 +466,13 @@
   text-align: center;
   line-height: 1.6;
 }
+
+:root[data-platform="darwin"] .chevron {
+  transition: transform calc(var(--dur-fast) * var(--motion)) var(--ease);
+}
+
+/* Page glass: the same light and edge as the menus (tokens.css). */
+:root[data-platform="darwin"] .node[data-selected] {
+  background: var(--mac-chosen);
+  box-shadow: var(--mac-control);
+}

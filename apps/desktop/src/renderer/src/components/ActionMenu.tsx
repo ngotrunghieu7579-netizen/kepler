@@ -8,6 +8,8 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { currentPlatform } from "../data/platform";
+import { useMenuPresence } from "../shell/useMenuPresence";
 import s from "./ActionMenu.module.css";
 import { ChevronIcon, Icon, MoreIcon, SearchIcon } from "./icons";
 
@@ -57,6 +59,8 @@ export function ActionMenu({
 }: MenuProps) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const [branch, setBranch] = useState<string>();
+  const shown = useMenuPresence(anchor);
+  const shownBranch = useMenuPresence(branch ?? null);
   const [query, setQuery] = useState("");
   const root = useRef<HTMLDivElement>(null);
   const sub = useRef<HTMLDivElement>(null);
@@ -69,14 +73,15 @@ export function ActionMenu({
     entry.label.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const current = visible.find(
-    (item): item is MenuGroup => "choices" in item && item.label === branch,
+    (item): item is MenuGroup => "choices" in item && item.label === shownBranch,
   );
   const close = useCallback(
     (restore: boolean) => {
       cancelHover();
       setAnchor(null);
       setBranch(undefined);
-      setQuery("");
+      // A Mac menu is still on screen while it closes: keep its list as it was.
+      if (currentPlatform() !== "darwin") setQuery("");
       if (restore) anchor?.focus({ preventScroll: true });
     },
     [anchor, cancelHover],
@@ -111,7 +116,9 @@ export function ActionMenu({
         position(
           flyout,
           over ? edge.left - flyout.offsetWidth + 2 : edge.right - 2,
-          trigger.current.getBoundingClientRect().top - 5,
+          (currentPlatform() === "darwin"
+            ? menu.offsetTop + trigger.current.offsetTop - menu.scrollTop
+            : trigger.current.getBoundingClientRect().top) - 5,
         );
       }
     };
@@ -152,7 +159,7 @@ export function ActionMenu({
     };
     const keyboard = (event: KeyboardEvent) => {
       if (event.isComposing) return;
-      const child = sub.current;
+      const child = sub.current?.inert ? null : sub.current;
       const fromChild = child?.contains(document.activeElement);
       const target = fromChild && child ? child : menu;
       const input = document.activeElement instanceof HTMLInputElement;
@@ -283,20 +290,33 @@ export function ActionMenu({
         aria-expanded={!!anchor}
         aria-controls={anchor ? id : undefined}
         data-active={active || undefined}
-        onClick={(e) => (anchor ? close(true) : setAnchor(e.currentTarget))}
+        onClick={(e) => {
+          if (anchor) return close(true);
+          setQuery("");
+          setAnchor(e.currentTarget);
+        }}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" && !anchor) {
             e.preventDefault();
+            setQuery("");
             setAnchor(e.currentTarget);
           }
         }}
       >
         {icon ?? <MoreIcon />}
       </button>
-      {anchor &&
+      {shown &&
         createPortal(
           <>
-            <div className={s.menu} ref={root} id={id} role="menu" aria-label={name}>
+            <div
+              className={s.menu}
+              inert={!anchor || undefined}
+              data-leaving={!anchor || undefined}
+              ref={root}
+              id={id}
+              role="menu"
+              aria-label={name}
+            >
               {search && (
                 <label className={s.find}>
                   <SearchIcon />
@@ -319,6 +339,8 @@ export function ActionMenu({
               <div
                 className={s.menu}
                 ref={sub}
+                inert={!branch || undefined}
+                data-leaving={!branch || undefined}
                 id={`${id}-choices`}
                 role="menu"
                 aria-label={current.label}

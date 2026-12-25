@@ -20,10 +20,12 @@ import { ChevronIcon, ClearIcon, FilterIcon, ProjectsIcon } from "../components/
 import { PaneToggle } from "../components/PaneToggle";
 import { ProjectIcon } from "../components/ProjectIcon";
 import { ResizeHandle } from "../components/ResizeHandle";
+import { ListGlide } from "../components/SelectionGlide";
 import { useElementWidth, useStoredOpen, useStoredSize } from "../components/sizes";
 import { useContentChange } from "../components/useContentChange";
 import { agentGroup, agentKey, DISPLAY_CLIENTS, sameAgent } from "../data/agents";
 import { clientStatus, getConnectStore } from "../data/connect";
+import { currentPlatform } from "../data/platform";
 import { useProjects, useSessions } from "../data/queries";
 import { projectStarIndex } from "../space/galaxy/stellar";
 import { useAppState } from "../state/app-state";
@@ -455,7 +457,11 @@ function Browser({
   }
 
   const pane = useRef<HTMLDivElement>(null);
-  useContentChange(pane, paneRow && `${paneRow.key}:${tab}`);
+  // On Mac the tabs inside keep their own fade, so their gliding selection stays bright.
+  useContentChange(
+    pane,
+    paneRow && (currentPlatform() === "darwin" ? paneRow.key : `${paneRow.key}:${tab}`),
+  );
   const activeId =
     current && index >= virtual.start && index < virtual.end
       ? `${treeId}-${current.key}`
@@ -624,6 +630,7 @@ function Browser({
                       />
                     );
                   })}
+                  <ListGlide />
                 </div>
               </div>
             )}

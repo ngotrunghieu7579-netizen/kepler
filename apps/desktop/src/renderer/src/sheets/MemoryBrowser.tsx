@@ -32,6 +32,7 @@ import {
 import { PaneToggle } from "../components/PaneToggle";
 import { ProjectIcon } from "../components/ProjectIcon";
 import { PaneSplitter } from "../components/ResizeHandle";
+import { ListGlide } from "../components/SelectionGlide";
 import {
   clampSize,
   fitSize,
@@ -660,6 +661,7 @@ function RecordsPane({ project, ids, section }: MemoryBrowserProps) {
                     })}
                   </div>
                 ))}
+                <ListGlide />
               </div>
             </div>
             <PaneSplitter
@@ -872,6 +874,7 @@ function RecordsPane({ project, ids, section }: MemoryBrowserProps) {
                 ))}
               </div>
             ))}
+            <ListGlide />
           </div>
         </div>
         <PaneSplitter

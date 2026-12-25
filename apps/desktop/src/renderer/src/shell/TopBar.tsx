@@ -11,7 +11,7 @@ import {
   SettingsIcon,
 } from "../components/icons";
 import { Logo } from "../components/Logo";
-import { ariaShortcut, modifier } from "../data/platform";
+import { ariaShortcut, currentPlatform, modifier } from "../data/platform";
 import { useReviewCounts } from "../data/queries";
 import { NEW_PROJECT, useAppState } from "../state/app-state";
 import { stepBack } from "./back-steps";
@@ -22,6 +22,7 @@ import styles from "./TopBar.module.css";
 
 export function SidebarTools() {
   const [state, dispatch] = useAppState();
+  const mac = currentPlatform() === "darwin";
   const search = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (state.focusSearch) search.current?.focus();
@@ -67,6 +68,7 @@ export function SidebarTools() {
           },
           {
             label: "New memory",
+            hint: mac ? "⌘ N" : undefined,
             icon: <ComposeIcon />,
             run: () => dispatch({ type: "newMemory" }),
           },
@@ -91,19 +93,33 @@ export function SidebarTools() {
         title={`Search everything (${modifier} K)`}
         className={styles.search}
         aria-label="Search everything"
+        aria-haspopup={mac ? "dialog" : undefined}
+        aria-expanded={mac ? state.paletteOpen : undefined}
         aria-keyshortcuts={ariaShortcut("K")}
         onClick={() => dispatch({ type: "openPalette" })}
       >
         <SearchIcon />
+        {mac && (
+          <>
+            Search <kbd>⌘ K</kbd>
+          </>
+        )}
       </button>
       <button
         type="button"
         aria-label="New memory"
-        title="New memory"
+        aria-current={mac && state.editing === "new" ? "page" : undefined}
+        title={mac ? "New memory (⌘ N)" : "New memory"}
+        aria-keyshortcuts={mac ? ariaShortcut("N") : undefined}
         className={styles.compose}
         onClick={() => dispatch({ type: "newMemory" })}
       >
         <ComposeIcon />
+        {mac && (
+          <>
+            New memory <kbd>⌘ N</kbd>
+          </>
+        )}
       </button>
     </div>
   );

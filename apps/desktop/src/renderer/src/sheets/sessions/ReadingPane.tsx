@@ -11,9 +11,12 @@ import {
 } from "react";
 import controls from "../../components/controls.module.css";
 import { ProjectIcon } from "../../components/ProjectIcon";
+import { SelectionGlide } from "../../components/SelectionGlide";
+import { useContentChange } from "../../components/useContentChange";
 import { agentName } from "../../data/agents";
 import { useBulk } from "../../data/bulk";
 import { useArchiveSession, useRestoreSession } from "../../data/mutations";
+import { currentPlatform } from "../../data/platform";
 import { useSession } from "../../data/queries";
 import { useUndo } from "../../data/undo";
 import { rpc } from "../../host";
@@ -136,6 +139,12 @@ export function ReadingPane({
   };
 
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);
+  // On Mac only the panel fades as the tab changes, below a tab strip that stays bright.
+  const fading = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    fading.current = panel;
+  });
+  useContentChange(fading, currentPlatform() === "darwin" ? shownTab : null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: each tab starts at its top
   useLayoutEffect(() => {
     if (panel) panel.scrollTop = 0;
@@ -304,6 +313,7 @@ function Tabs({
   value: PaneTab;
   onChange(t: PaneTab, fromKeys: boolean): void;
 }) {
+  const mac = currentPlatform() === "darwin";
   const track = useRef<HTMLDivElement>(null);
   const [thumb, setThumb] = useState<{ x: number; w: number } | null>(null);
   const at = Math.max(
@@ -313,6 +323,7 @@ function Tabs({
   const counts = tabs.map((t) => t.count ?? "").join();
   // biome-ignore lint/correctness/useExhaustiveDependencies: a count arriving changes the widths
   useLayoutEffect(() => {
+    if (mac) return;
     const measure = () => {
       const el = track.current?.querySelectorAll<HTMLElement>('[role="tab"]')[at];
       // offsetLeft is from the track's padding edge, where the thumb's left: 0 is too.
@@ -324,7 +335,7 @@ function Tabs({
     const observer = new ResizeObserver(measure);
     observer.observe(box);
     return () => observer.disconnect();
-  }, [at, counts]);
+  }, [at, counts, mac]);
 
   const onKey = (event: KeyboardEvent<HTMLButtonElement>, i: number) => {
     const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[event.key];
@@ -339,6 +350,7 @@ function Tabs({
 
   return (
     <div ref={track} className={styles.tabs} role="tablist" aria-label="Session views">
+      {mac && <SelectionGlide />}
       {thumb && (
         <span
           className={styles.thumb}

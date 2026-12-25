@@ -8,6 +8,7 @@ import {
   RestoreIcon,
   TrashIcon,
 } from "../components/icons";
+import { useMenuPresence } from "../shell/useMenuPresence";
 import styles from "./MemoryBrowser.module.css";
 
 /** The Move to project value for memories in no project. */
@@ -33,12 +34,21 @@ interface Props {
 
 /** What can be done to the ticked memories (the memory browser). Merge appears for exactly two. */
 export function BulkBar(props: Props) {
-  const { chosen, archived, busy } = props;
-  if (chosen.length === 0) return null;
+  const { archived, busy } = props;
+  // On Mac the bar fades out with what it last said.
+  const chosen = useMenuPresence(props.chosen.length ? props.chosen : null);
+  const leaving = props.chosen.length === 0;
+  if (!chosen) return null;
   const allPinned = chosen.every((row) => row.pinned);
 
   return (
-    <section className={styles.bulk} aria-label="Bulk actions">
+    <section
+      className={styles.bulk}
+      data-glass="bar"
+      data-leaving={leaving || undefined}
+      inert={leaving || undefined}
+      aria-label="Bulk actions"
+    >
       <p className={styles.bulkCount}>{`${chosen.length.toLocaleString()} selected`}</p>
       <button
         type="button"

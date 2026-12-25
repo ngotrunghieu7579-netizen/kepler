@@ -2,6 +2,7 @@ import { type CSSProperties, useEffect, useId, useLayoutEffect, useRef, useState
 import controls from "../../../components/controls.module.css";
 import { useMemory } from "../../../data/queries";
 import { formatDay, KIND } from "../../../panel/labels";
+import { useMenuPresence } from "../../../shell/useMenuPresence";
 import { useAppState } from "../../../state/app-state";
 import s from "./Citation.module.css";
 
@@ -34,6 +35,7 @@ export function Citation({
 }) {
   const [, dispatch] = useAppState();
   const [open, show] = useState(false);
+  const present = useMenuPresence(open ? true : null);
   const id = useId();
   const anchor = `--source-${id.replace(/[^\w-]/g, "")}`;
   const root = useRef<HTMLSpanElement>(null);
@@ -41,7 +43,7 @@ export function Citation({
   const card = useRef<HTMLSpanElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const returning = useRef(false);
-  const { data, error } = useMemory(open && !earlier ? source.id : null);
+  const { data, error } = useMemory(present && !earlier ? source.id : null);
   const memory = data?.memory;
   const later = (next: boolean, ms: number) => {
     clearTimeout(timer.current);
@@ -101,8 +103,10 @@ export function Citation({
       >
         {n}
       </button>
-      {open && (
+      {present && (
         <span
+          inert={!open || undefined}
+          data-leaving={!open || undefined}
           ref={card}
           id={id}
           popover="manual"

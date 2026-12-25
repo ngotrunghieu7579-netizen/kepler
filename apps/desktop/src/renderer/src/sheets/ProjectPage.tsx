@@ -38,6 +38,7 @@ import {
 import { PaneToggle } from "../components/PaneToggle";
 import { ProjectIcon } from "../components/ProjectIcon";
 import { SelectionGlide } from "../components/SelectionGlide";
+import { useTravel } from "../components/useTravel";
 import { AGENT_INFO, agentKey, agentName } from "../data/agents";
 import {
   useArchiveProject,
@@ -203,11 +204,12 @@ function Loaded({
           type="button"
           className={styles.more}
           aria-pressed={favorite}
+          data-swap=""
           aria-label="Favorite project"
           title={favorite ? "Remove from favorites" : "Add to favorites"}
           onClick={() => favorites.toggle(project.id)}
         >
-          <FavoriteIcon filled={favorite} />
+          <FavoriteIcon key={String(favorite)} filled={favorite} />
         </button>
         <ActionMenu
           name="Project actions"
@@ -536,6 +538,9 @@ function ProjectTabs({
   const visible = project
     ? tabs
     : tabs.filter((t) => ["knowledge", "sessions", "handoffs"].includes(t.id));
+  const from = useTravel(
+    tab === "settings" ? visible.length : visible.findIndex((t) => t.id === tab),
+  );
   const [inspector, showInspector] = useProjectValue(project, "overview.inspector", true);
   const tabsId = useId();
   const [tools, setTools] = useState<HTMLDivElement | null>(null);
@@ -624,6 +629,7 @@ function ProjectTabs({
         <div
           key={tab}
           data-arrive="page"
+          data-from={from}
           id={`${tabsId}-panel`}
           role="tabpanel"
           aria-labelledby={tab === "settings" ? undefined : `${tabsId}-${tab}`}

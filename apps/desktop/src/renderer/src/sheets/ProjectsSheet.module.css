@@ -337,3 +337,29 @@
     outline-offset: -2px;
   }
 }
+
+/* The glass is a layer behind the form, so the form scrolls instead of the dialog. */
+:root[data-platform="darwin"] .dialog[open] {
+  display: flex;
+  overflow: visible;
+}
+:root[data-platform="darwin"] .dialog > .form {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  border-radius: inherit;
+}
+:root[data-platform="darwin"] .search {
+  border-radius: var(--radius-pill);
+}
+/* No second sheet inside the glass. A long form blurs as it scrolls beneath. */
+:root[data-platform="darwin"] .formFoot {
+  background: none;
+  backdrop-filter: blur(18px);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root[data-platform="darwin"] .formFoot {
+    background: var(--popover);
+    backdrop-filter: none;
+  }
+}

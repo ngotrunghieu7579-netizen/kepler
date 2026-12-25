@@ -58,6 +58,7 @@ export function UpdateNotice() {
       {shown && (
         <div
           className={styles.notice}
+          data-glass="notice"
           data-leaving={leaving ? "" : undefined}
           inert={leaving || shown.stage === "restarting"}
         >

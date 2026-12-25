@@ -250,3 +250,78 @@
     outline: 2px solid Highlight;
   }
 }
+
+:root[data-platform="darwin"] .paneToggle {
+  box-shadow: var(--mac-control);
+  transition-property: background-color, color, scale;
+}
+
+/* Shared buttons already press via transform. Skip the additional scale on
+   toggles and menu buttons, and keep busy actions still. */
+:root[data-platform="darwin"] .button:active {
+  scale: none;
+}
+
+:root[data-platform="darwin"] .button[aria-disabled="true"]:active {
+  transform: none;
+}
+
+:root[data-platform="darwin"] .paneToggle[aria-pressed="true"] {
+  background: var(--mac-selection);
+}
+
+:root[data-platform="darwin"] .paneToggle[aria-pressed="true"]:hover {
+  background: var(--mac-active);
+}
+
+/* Let the primary action keep its accent, and leave disabled controls flat. */
+:root[data-platform="darwin"] .primary:enabled:not([aria-disabled="true"]) {
+  background-image: var(--mac-accent-reflection);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"]
+  :is(.secondary, [data-caption] .icon):enabled:not([aria-disabled="true"]) {
+  background-image: var(--mac-reflection);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"]
+  :is(.secondary, [data-caption] .icon):enabled:not(
+    [aria-disabled="true"],
+    [aria-pressed="true"],
+    [aria-expanded="true"]
+  ) {
+  background-color: var(--mac-glass);
+}
+:root[data-platform="darwin"]
+  :is(.secondary, [data-caption] .icon):enabled:not([aria-disabled="true"]):hover {
+  background-color: var(--mac-hover);
+}
+:root[data-platform="darwin"]
+  .button:enabled:not(
+    .primary,
+    .secondary,
+    [aria-disabled="true"],
+    [aria-pressed="true"],
+    [aria-expanded="true"]
+  ):where(:hover, :focus-visible) {
+  background-image: var(--mac-reflection);
+  box-shadow: var(--mac-control);
+}
+
+/* Reduce Motion takes the press away, so the fill answers instead. */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-platform="darwin"]
+    .button:enabled:active:not(.primary, .danger, [aria-disabled="true"]) {
+    background-color: var(--mac-active);
+  }
+}
+
+:root[data-platform="darwin"] .error {
+  transition:
+    opacity var(--dur-switch) var(--ease),
+    translate calc(var(--dur-switch) * var(--motion)) var(--settle);
+  @starting-style {
+    opacity: 0;
+    translate: 0 var(--drop);
+  }
+}

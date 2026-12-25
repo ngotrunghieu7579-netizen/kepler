@@ -411,3 +411,135 @@
   --elevation-window: var(--ring-hairline), 0 12px 32px rgba(0, 0, 0, 0.16);
   --lift-3: 0 6px 16px rgba(0, 0, 0, 0.1);
 }
+
+/* Search, Settings and small popovers share a neutral tint. Fixed controls
+   use a fine rim over their solid parent, with no extra blur layer. */
+:root[data-platform="darwin"] {
+  --font-sans: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", monospace;
+  --header-height: 48px;
+  --mac-window-radius: 30px;
+  --radius-window: 22px;
+  --radius-island: 18px;
+  --radius-card: 15px;
+  --radius-well: 12px;
+  --radius-row: 12px;
+  --radius-button: 12px;
+  --radius-small: 7px;
+  --tool-face: var(--mac-glass);
+  --mac-rim: rgba(255, 255, 255, 0.08);
+  --mac-edge: rgba(0, 0, 0, 0.42);
+  --mac-lens: rgba(255, 255, 255, 0.05);
+  --mac-glass: rgba(36, 36, 36, 0.46);
+  /* Larger surfaces hold more reading, so they let less of the workspace through. */
+  --mac-pane: rgba(32, 32, 32, 0.6);
+  /* Settings lets more of the workspace through than other dialogs, at the same blur. The first
+     brightness lifts a near-black workspace and clips at white. The second scales that down, so
+     even pure white behind the window ends up a mid grey. */
+  --mac-clear: rgba(28, 28, 28, 0.44);
+  --mac-clear-blur: blur(18px) saturate(1.7) brightness(3.4) brightness(0.32);
+  --mac-line: rgba(255, 255, 255, 0.13);
+  /* The cap on brightness keeps text readable when something white is behind it. */
+  --mac-blur: blur(18px) saturate(1.7) brightness(0.62);
+  /* Light falls on floating glass from above. Over a near-black workspace there is
+     little to refract, so this and the bright top edge are what make it read as glass. */
+  --mac-light: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.095),
+    rgba(255, 255, 255, 0.035) min(38%, 160px),
+    rgba(255, 255, 255, 0.045)
+  );
+  --mac-glint: rgba(255, 255, 255, 0.2);
+  --mac-dim: rgba(0, 0, 0, 0.36);
+  --mac-scrim: color-mix(in srgb, var(--dim) 18%, transparent);
+  --mac-frame:
+    inset 0 0 0 1px var(--mac-line), inset 0 1px 0 var(--mac-glint), inset 0 0 14px var(--mac-lens);
+  --mac-floating:
+    var(--mac-frame), 0 0 0 1px var(--mac-edge), 0 18px 44px var(--mac-edge),
+    0 4px 12px var(--mac-edge);
+  --mac-popover: var(--mac-frame), 0 2px 6px var(--mac-edge), 0 8px 20px var(--mac-edge);
+  /* A shallow reflection on fixed controls avoids blurring each list row. */
+  --mac-reflection: linear-gradient(175deg, var(--mac-lens), transparent 48%, var(--mac-lens));
+  --mac-button: var(--mac-reflection) var(--mac-glass);
+  --mac-accent-reflection: linear-gradient(175deg, rgba(255, 255, 255, 0.08), transparent 55%);
+  --mac-control:
+    inset 0 0 0 1px var(--mac-rim), inset 0 1px 2px var(--mac-line),
+    inset 0 -1px 3px var(--mac-lens);
+  --mac-well: color-mix(in srgb, var(--panel) 32%, transparent);
+  --mac-selection: color-mix(in srgb, var(--text) 13%, transparent);
+  --mac-active: color-mix(in srgb, var(--text) 21%, transparent);
+  --mac-hover: color-mix(in srgb, var(--text) 8%, transparent);
+  /* The chosen tab, filter or row, always stronger than hover on its neighbours. */
+  --mac-chosen: var(--mac-reflection) var(--mac-selection);
+  /* Glass within a page: cards and fields, with the light and edge of floating glass over a
+     solid fill. There is nothing behind it to blur. Headings stay flat: with an edge and a
+     shine they read as buttons. */
+  --mac-page-light: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.065),
+    rgba(255, 255, 255, 0.02) min(60%, 96px),
+    rgba(255, 255, 255, 0.03)
+  );
+  --mac-card: var(--mac-page-light) var(--group);
+  --mac-field: var(--tint-1);
+  --mac-page-edge: inset 0 0 0 1px var(--mac-rim), inset 0 1px 0 var(--mac-lens);
+  /* Shapes for dropdowns, used as masks so they take the text colour. */
+  --mac-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 9 7 7 7-7'/%3E%3C/svg%3E");
+  --mac-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 4.5 4.5L19 7'/%3E%3C/svg%3E");
+  --mac-sheen: inset 0 0 0 1px var(--mac-rim), inset 0 1px 2px var(--mac-lens);
+  --mac-tint: var(--tint-2);
+}
+
+:root[data-platform="darwin"][data-theme="light"] {
+  --mac-rim: rgba(0, 0, 0, 0.09);
+  --mac-edge: rgba(0, 0, 0, 0.16);
+  --mac-lens: rgba(255, 255, 255, 0.52);
+  --mac-glass: rgba(250, 250, 250, 0.68);
+  --mac-pane: rgba(248, 248, 248, 0.78);
+  --mac-clear: rgba(248, 248, 248, 0.56);
+  --mac-clear-blur: var(--mac-blur);
+  --mac-line: rgba(0, 0, 0, 0.14);
+  --mac-blur: blur(18px) saturate(1.6);
+  --mac-light: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.6),
+    rgba(255, 255, 255, 0.1) min(38%, 160px),
+    rgba(255, 255, 255, 0.2)
+  );
+  --mac-glint: rgba(255, 255, 255, 0.9);
+  --mac-page-light: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.9),
+    rgba(255, 255, 255, 0) min(60%, 96px)
+  );
+  --mac-dim: rgba(0, 0, 0, 0.2);
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-platform="darwin"][data-theme] {
+    --mac-reflection: none;
+    --mac-accent-reflection: none;
+    --mac-light: none;
+    --mac-page-light: none;
+    --mac-page-edge: var(--mac-sheen);
+    --mac-glass: var(--popover);
+    --mac-pane: var(--popover);
+    --mac-clear: var(--popover);
+    --mac-clear-blur: none;
+    --mac-dim: var(--veil-strong);
+    --mac-scrim: var(--veil-strong);
+    --mac-line: var(--line-strong);
+    --mac-rim: var(--line-strong);
+    --mac-blur: none;
+    --mac-tint: var(--raised);
+    --mac-well: var(--well);
+    --mac-selection: color-mix(in srgb, var(--text) 13%, var(--popover));
+    --mac-active: color-mix(in srgb, var(--text) 21%, var(--popover));
+    --mac-hover: color-mix(in srgb, var(--text) 7%, var(--popover));
+    --mac-sheen: inset 0 0 0 1px var(--line-strong);
+    --mac-frame: var(--mac-sheen);
+    --mac-floating: var(--mac-frame);
+    --mac-popover: var(--mac-frame);
+    --mac-control: var(--mac-sheen);
+  }
+}

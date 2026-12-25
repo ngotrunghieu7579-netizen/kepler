@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { Collapse } from "../../components/Collapse";
 import {
   BackIcon,
   ChevronIcon,
@@ -18,9 +19,13 @@ import {
   SearchIcon,
 } from "../../components/icons";
 import { ResizeHandle } from "../../components/ResizeHandle";
+import { ListGlide } from "../../components/SelectionGlide";
 import { useElementWidth, useStoredSize } from "../../components/sizes";
 import { useContentChange } from "../../components/useContentChange";
+import { useToggled } from "../../components/useTravel";
+import { currentPlatform } from "../../data/platform";
 import { useBackStep } from "../../shell/back-steps";
+import { useMenuPresence } from "../../shell/useMenuPresence";
 import { sessionInset } from "../sessions/families";
 import s from "./Workspace.module.css";
 
@@ -186,7 +191,8 @@ export function ProjectBrowser({
       list.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView?.({ block: "nearest" }),
     );
   }
-  const context = entries.find((row) => row.id === menu?.id);
+  const shownMenu = useMenuPresence(menu);
+  const context = entries.find((row) => row.id === shownMenu?.id);
   const backButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (full) backButton.current?.focus({ preventScroll: true });
@@ -253,6 +259,7 @@ export function ProjectBrowser({
   }, [menu]);
   const reading = full && !!chosen;
   const detail = useRef<HTMLDivElement>(null);
+  const toggledDetail = useToggled(!!chosen && (!narrow || reading));
   useContentChange(detail, chosen && `${reading}/${chosen.id}`);
   const slot = useContext(ToolSlot);
   const switches = (
@@ -329,13 +336,14 @@ export function ProjectBrowser({
                         </button>
                       </h3>
                     </div>
-                    {!shut &&
-                      items.map((row) => (
+                    <Collapse open={!shut} still={items.length > 40}>
+                      {items.map((row) => (
                         <div
                           key={row.id}
                           className={s.line}
                           data-session={row.leading ? "" : undefined}
                           data-child={row.depth || undefined}
+                          data-glide-to={row.leading && chosen?.id === row.id ? "" : undefined}
                           style={
                             row.leading ? { paddingLeft: sessionInset(row.depth ?? 0) } : undefined
                           }
@@ -396,10 +404,12 @@ export function ProjectBrowser({
                           {row.extra}
                         </div>
                       ))}
+                    </Collapse>
                   </section>
                 );
               })}
               {footer}
+              <ListGlide />
             </div>
             {!narrow && !!entries.length && (
               <ResizeHandle
@@ -418,7 +428,7 @@ export function ProjectBrowser({
             )}
           </div>
           {chosen && (!narrow || reading) && (
-            <div ref={detail} className={s.detail}>
+            <div ref={detail} className={s.detail} data-pane-in={toggledDetail}>
               {reading && <Back run={back} />}
 
               <div className={s.detailTools}>
@@ -474,14 +484,21 @@ export function ProjectBrowser({
               <Fragment key={chosen.id}>{chosen.detail}</Fragment>
             </div>
           )}
-          {menu &&
+          {shownMenu &&
             context &&
             createPortal(
               <div
+                key={
+                  currentPlatform() === "darwin"
+                    ? `${shownMenu.id}:${shownMenu.x}:${shownMenu.y}`
+                    : undefined
+                }
                 data-arrive="menu"
                 className={s.menu}
                 ref={menuRef}
-                style={{ left: menu.x, top: menu.y }}
+                inert={!menu || undefined}
+                data-leaving={!menu || undefined}
+                style={{ left: shownMenu.x, top: shownMenu.y }}
               >
                 <button
                   type="button"
@@ -517,7 +534,12 @@ export function ProjectBrowser({
               document.body,
             )}
           {copyFailed && (
-            <button type="button" className={s.notice} onClick={() => failCopy(false)}>
+            <button
+              type="button"
+              className={s.notice}
+              data-glass="notice"
+              onClick={() => failCopy(false)}
+            >
               Couldn’t copy the title. Dismiss
             </button>
           )}

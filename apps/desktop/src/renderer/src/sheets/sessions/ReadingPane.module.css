@@ -1029,3 +1029,59 @@
     border: 1.5px solid CanvasText;
   }
 }
+
+:root[data-platform="darwin"] .tab {
+  flex: none;
+  outline-offset: -2px;
+  padding-inline: 10px;
+  font-size: 13px;
+}
+:root[data-platform="darwin"] .tab:hover {
+  background: var(--tint-2);
+}
+:root[data-platform="darwin"] .tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+:root[data-platform="darwin"] .button {
+  border-radius: var(--radius-pill);
+}
+
+:root[data-platform="darwin"] .button:enabled:not([aria-pressed="true"]) {
+  background: var(--mac-button);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] .button:enabled:not([aria-pressed="true"]):hover {
+  background-color: var(--mac-hover);
+}
+
+/* Page glass: the same light and edge as the menus (tokens.css). */
+:root[data-platform="darwin"] .memory {
+  background: var(--mac-card);
+  box-shadow: var(--mac-page-edge);
+}
+:root[data-platform="darwin"] .memory:hover {
+  background: var(--mac-reflection) var(--mac-hover);
+}
+:root[data-platform="darwin"] .outlineItem[aria-current="true"] {
+  background: var(--mac-chosen);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] .jump {
+  background: var(--mac-button);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] .jump:hover {
+  background: var(--mac-reflection) var(--mac-hover);
+}
+:root[data-platform="darwin"] .field:not(:focus-within) {
+  background: var(--mac-field);
+  box-shadow: var(--mac-page-edge);
+}
+
+@container (max-width: 719px) {
+  :root[data-platform="darwin"] .jump {
+    display: inline-flex;
+  }
+}

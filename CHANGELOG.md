@@ -8,6 +8,19 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ## Unreleased
 
+### Changed
+
+- On Mac, Search, Settings and pop-up menus share a dark, translucent background. A subtle glass highlight follows the selected sidebar tab and appears on buttons throughout the app. The sidebar stays flush with the workspace. Settings has clearer groups and larger labels. Search keeps its size as you type and shows details below each result. Keyboard shortcuts are easier to read, and controls respect Reduce Motion and Reduce Transparency.
+- On Mac, sidebar selections, search categories and compact actions have pill-shaped ends. Panels and lists have softer corners. In Skills, a softer glass highlight marks the selected category and skill.
+- On Mac, tab highlights stay visible as you switch views in Sessions, Handoffs, Skills and projects. Search and Settings open and close more smoothly, and keyboard focus is clearer in menus.
+- On Mac, menus and submenus open from their controls and fade as they open and close. Closing a menu releases the keyboard immediately. Reduce Motion keeps the fades and drops the movement.
+- On Mac, dialogs, first-run setup and the Get started card use the same glass as Search and Settings, lit from above so it shows on dark backgrounds. Dialogs fade out when they close. Menus inside Settings blur what is behind them.
+- On Mac, Settings is more transparent, so the colours of your workspace show softly behind it. Its sections respond as soon as you press them.
+- On Mac, dropdowns open as the same glass menus. They keep their keys, so Escape closes only the list.
+- On Mac, Sessions, Handoffs, Skills, projects, knowledge and New memory share one look for selected rows, search fields, buttons and cards. The highlight glides from row to row.
+- On Mac, sections, details and side panes open and close smoothly, and a tab comes in from the side you move to.
+- On Mac, the selected tab, filter and skill stand out in the light theme. New project, New handoff, tabs and sidebar items respond when pressed.
+
 ## 0.1.0-beta-4 (2026-12-25)
 
 ### New

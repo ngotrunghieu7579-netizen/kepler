@@ -211,6 +211,28 @@ spring beneath stationary labels to follow selection. Retain velocity when redir
 short fade when a reader changes records and leave typing, data refreshes and dragging alone.
 With reduced motion, skip travel and scaling and keep feedback through focus, selection and fades.
 
+## Mac glass
+
+Every floating surface on Mac shares one material from `glass-motion.css` and the `--mac-*` tokens: menus, popovers, tips, notices and dialogs. Lists, readers and the attachment viewer stay solid. `data-solid` keeps a dialog out.
+
+- Fade the glass element itself, never something around it. An ancestor with opacity, a filter or a mask cuts the blur off.
+- Give a surface that holds its own menus `data-glass-pane`. Its glass is a layer behind the contents, so menus inside it still blur and keep window coordinates.
+- Settings lets more of the workspace through with `--mac-clear` and `--mac-clear-blur`. Keep the shared layout, cards and blur radius, and keep help text at 4.5:1 with pure white behind the window.
+- Call `leaveBehind()` as a dialog unmounts. Focus returns at once while a copy fades.
+- Use `--mac-chosen` for a selected tab, filter or row and `--mac-hover` for its neighbours, so selected stays stronger than hover in both themes.
+- Glass goes on what floats or can be clicked: menus, dialogs, selected rows, buttons, fields and cards. Section headings, table headers and tags stay flat, or they read as buttons.
+- Style dropdowns through the shared `select` rules. They stay native selects, and `dropdownKeys.ts` keeps their keys from the window.
+
+Motion on Mac has one tool for each kind of change. Reduce Motion keeps the fades and drops the movement.
+
+| Change | Use |
+| --- | --- |
+| Selection moves in a list | `ListGlide`, last inside the scrolling box |
+| A section opens or closes | `Collapse`, or `data-fold` when it stays on the page. `details` need nothing |
+| A tab or section changes | `data-arrive="page"` with `useTravel` for the direction |
+| A side pane is toggled | `data-pane-in` with `useToggled` |
+| A label or icon changes in place | `data-swap` on the button and a `key` on what changes |
+
 ## Library maintenance
 
 Settings → AI keeps the mode, sorting consent, token usage and daily allowance together. The library preview opens on demand, even in Local mode. Separate questions, suggestions and activity. Use the existing two-memory dialog for individual decisions. Keep tracked comparisons visible in progress even after another decision hides them. Only confirmed disputes, working-copy checks and important disagreements contribute to the alert badge.

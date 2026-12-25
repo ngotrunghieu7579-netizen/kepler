@@ -24,3 +24,20 @@
     outline: 2px solid Highlight;
   }
 }
+
+:root[data-platform="darwin"] .sort {
+  box-shadow: var(--mac-control);
+  transition:
+    scale var(--dur-switch) var(--settle),
+    background-color var(--dur-feedback) var(--ease),
+    color var(--dur-feedback) var(--ease);
+}
+:root[data-platform="darwin"] .sort:enabled:active {
+  transition-duration: var(--dur-feedback);
+}
+:root[data-platform="darwin"] .sort:not(:hover, [aria-expanded="true"]) {
+  background: var(--tool-face);
+}
+:root[data-platform="darwin"] .sort[aria-expanded="true"] {
+  background: var(--mac-selection);
+}

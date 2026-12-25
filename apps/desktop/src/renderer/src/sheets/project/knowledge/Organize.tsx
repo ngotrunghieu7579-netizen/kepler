@@ -2,6 +2,7 @@ import type { MemoryListRow } from "@kepler/backend/protocol";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import controls from "../../../components/controls.module.css";
 import { errorSentence, RpcError } from "../../../rpc";
+import { leaveBehind } from "../../../shell/leaveBehind";
 import { type KnowledgeView, type Offer, outline, type Section, type TopicEdit } from "./api";
 import s from "./Knowledge.module.css";
 
@@ -71,7 +72,10 @@ export function Organize({
     if (!el) return;
     if (el.showModal) el.showModal();
     else el.setAttribute("open", "");
-    return () => el.close?.();
+    return () => {
+      leaveBehind(el);
+      el.close?.();
+    };
   }, []);
   const naming = action === "new" || action === "rename";
   const parent = action === "new" || action === "reparent";

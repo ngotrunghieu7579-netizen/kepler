@@ -73,6 +73,7 @@ export function SettingsWindow({ open }: { open: boolean }) {
         ref={dialog}
         className={styles.window}
         role="dialog"
+        data-glass-pane=""
         aria-label="Settings"
         aria-modal={open || undefined}
         onKeyDown={cycleFocus}

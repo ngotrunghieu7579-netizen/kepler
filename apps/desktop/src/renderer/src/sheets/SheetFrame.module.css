@@ -59,3 +59,47 @@
     padding: 8px 10px;
   }
 }
+
+/* At maximum zoom the search field still needs room for a query and its shortcut. */
+@container (max-width: 470px) {
+  :root[data-platform="darwin"] .header:has(.actions input[type="search"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  :root[data-platform="darwin"] .actions:has(input[type="search"]) {
+    grid-area: 2 / 1 / 3 / -1;
+    margin-left: 0;
+  }
+  :root[data-platform="darwin"] .actions label:has(input[type="search"]) {
+    flex: 1;
+    margin-right: 2px;
+  }
+  :root[data-platform="darwin"] .actions input[type="search"] {
+    flex: 1;
+    width: auto;
+  }
+}
+
+/* Keep the same shape and material when the animated plate hands back
+   to the selected button. Pane toggles have their own pressed state. */
+:root[data-platform="darwin"]
+  .sheet
+  :has(> [data-selection-glide="pill"])
+  > :is(
+    [data-selection-glide],
+    button[aria-selected="true"],
+    button[aria-checked="true"],
+    button[aria-pressed="true"]
+  ):not([data-side]) {
+  background: var(--mac-chosen);
+  box-shadow: var(--mac-control);
+  border-color: transparent;
+  border-radius: var(--radius-pill);
+}
+:root[data-platform="darwin"]
+  .sheet
+  :has(> [data-selection-glide="pill"])
+  > button:is([role="tab"], [role="radio"], [aria-pressed]):not([data-side]) {
+  border-radius: var(--radius-pill);
+  transition-property: color, scale;
+}

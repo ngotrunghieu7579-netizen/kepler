@@ -288,3 +288,16 @@ button.title:hover {
     border: 1.5px solid CanvasText;
   }
 }
+
+/* Page glass: the same light and edge as the menus (tokens.css). */
+:root[data-platform="darwin"] .head > button {
+  background: var(--mac-button);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] .head > button:hover {
+  background: var(--mac-reflection) var(--mac-hover);
+}
+:root[data-platform="darwin"] :is(.list, .card, .notice) {
+  background: var(--mac-card);
+  box-shadow: var(--mac-page-edge);
+}

@@ -6,7 +6,9 @@ import controls from "../../../components/controls.module.css";
 import { BackIcon, ChevronIcon, PlusIcon } from "../../../components/icons";
 import { PaneToggle } from "../../../components/PaneToggle";
 import { PaneSplitter } from "../../../components/ResizeHandle";
+import { ListGlide } from "../../../components/SelectionGlide";
 import { useElementWidth, useStoredOpen, useStoredSize } from "../../../components/sizes";
+import { useToggled } from "../../../components/useTravel";
 import { rpc } from "../../../host";
 import { errorSentence } from "../../../rpc";
 import { useBackStep } from "../../../shell/back-steps";
@@ -89,6 +91,7 @@ export function Knowledge({
   });
   const treeWidth = treeSize ?? Math.round(Math.min(248, Math.max(174, width * 0.2)));
   const [showTree, revealTree] = useStoredOpen("knowledge.sections");
+  const toggledTree = useToggled(showTree);
   const [edit, organize] = useState<Edit | null>(null);
   const [undo, setUndo] = useProjectValue<string | null>(project, "knowledge.undo", null);
   const [error, warn] = useState("");
@@ -229,7 +232,12 @@ export function Knowledge({
       data-tree={showTree ? undefined : "closed"}
       style={{ "--pane-width": `${treeWidth}px` } as CSSProperties}
     >
-      <nav ref={treePane} className={s.tree} aria-label="Knowledge sections">
+      <nav
+        ref={treePane}
+        className={s.tree}
+        data-pane-in={toggledTree && "left"}
+        aria-label="Knowledge sections"
+      >
         <header>
           Sections
           {!data.archived && (
@@ -250,6 +258,7 @@ export function Knowledge({
               key={node.id}
               className={s.branch}
               data-picked={section === node.id || undefined}
+              data-glide-to={section === node.id || undefined}
               style={{ paddingInlineStart: 12 * path.length }}
             >
               {hasChildren ? (
@@ -274,6 +283,7 @@ export function Knowledge({
           ),
         )}
         {choose("unfiled", "Unfiled", data.unfiled)}
+        <ListGlide />
       </nav>
       <PaneSplitter
         pane={treePane}

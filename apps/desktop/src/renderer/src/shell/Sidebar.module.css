@@ -260,3 +260,87 @@ kbd.count {
     outline: 1px solid Highlight;
   }
 }
+
+:root[data-platform="darwin"] .side {
+  /* The moving selection inherits the same ends as the resting row. */
+  --radius-row: var(--radius-pill);
+  --radius-button: var(--radius-pill);
+  --radius-small: var(--radius-pill);
+  font-size: 14px;
+}
+:root[data-platform="darwin"] .side :is(.row, .projectName) {
+  min-height: 33px;
+  color: var(--body);
+}
+:root[data-platform="darwin"] .row > svg {
+  width: 18px;
+  height: 18px;
+  color: var(--text-secondary);
+}
+:root[data-platform="darwin"] .side .add {
+  border-radius: var(--radius-pill);
+}
+:root[data-platform="darwin"] .side .group {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+:root[data-platform="darwin"] span.count {
+  font: 500 13px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+:root[data-platform="darwin"] .side .iconButton svg {
+  width: 17px;
+  height: 17px;
+}
+:root[data-platform="darwin"] .side .disclose svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Leave the moving highlight as the only background between selections. */
+:root[data-platform="darwin"] .scroll .row {
+  transition-property: color;
+}
+:root[data-platform="darwin"]
+  .side
+  :is(.row:hover, .row[aria-current="page"], .project[data-current] .projectName),
+:root[data-platform="darwin"] .side .row:is(:hover, [aria-current="page"]) > svg {
+  color: var(--text);
+}
+:root[data-platform="darwin"]
+  .side
+  :is(.row[aria-current="page"], .project[data-current], [data-selection-glide="row"]) {
+  background: var(--mac-reflection) var(--mac-selection);
+  box-shadow: var(--mac-control);
+}
+
+/* A hovered destination should stay quieter than the current page. */
+:root[data-platform="darwin"]
+  .side
+  :is(.row:not([aria-current]), .project:not([data-current])):hover {
+  background: var(--mac-reflection) var(--hover);
+  box-shadow: var(--mac-sheen);
+}
+
+/* Answer the press itself, before the page changes. */
+:root[data-platform="darwin"] .side .row:not([aria-current]):active,
+:root[data-platform="darwin"] .side .project:not([data-current]):has(.projectName:active) {
+  background: var(--mac-reflection) var(--mac-selection);
+}
+
+/* Line project icons and names up with the destinations above them. */
+:root[data-platform="darwin"] .side .iconButton {
+  margin-left: 7px;
+}
+:root[data-platform="darwin"] .side .project .projectName {
+  padding-left: 6px;
+}
+
+/* A folded group keeps the same gap between its rows as the rest of the list. */
+:root[data-platform="darwin"] .scroll [data-collapse] > div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}

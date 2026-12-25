@@ -507,3 +507,58 @@
     grid-template-columns: minmax(0, 1fr) 78px 78px;
   }
 }
+
+:root[data-platform="darwin"] .section .fold {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+:root[data-platform="darwin"]
+  :is(.newProject, .newHandoff, .views button[aria-pressed="true"], .views [data-selection-glide]) {
+  background: var(--mac-button);
+  border-color: transparent;
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] .views :is(button[aria-pressed="true"], [data-selection-glide]) {
+  background: var(--mac-chosen);
+}
+:root[data-platform="darwin"] :is(.newProject, .newHandoff):enabled:hover {
+  background: var(--mac-reflection) var(--mac-hover);
+}
+:root[data-platform="darwin"] :is(.newProject, .newHandoff):enabled:active {
+  background: var(--mac-reflection) var(--mac-active);
+}
+
+:root[data-platform="darwin"] :is(.fold svg:first-child, .order svg) {
+  transition: transform calc(var(--dur-fast) * var(--motion)) var(--ease);
+}
+:root[data-platform="darwin"] .project {
+  transition: background-color var(--dur-feedback) var(--ease);
+}
+:root[data-platform="darwin"]
+  :is(.project:has(.projectOpen:active), .session:active, .need:active) {
+  background: var(--mac-selection);
+}
+:root[data-platform="darwin"] .search input {
+  min-width: 0;
+  transition: background-color var(--dur-feedback) var(--ease);
+}
+:root[data-platform="darwin"] .views {
+  flex-wrap: wrap;
+}
+
+/* Page glass: the same light and edge as the menus (tokens.css). */
+:root[data-platform="darwin"] .search {
+  background: var(--mac-field);
+  box-shadow: var(--mac-page-edge);
+  border-radius: var(--radius-pill);
+  padding-left: 10px;
+}
+:root[data-platform="darwin"] .search:focus-within {
+  box-shadow: var(--recess-focus);
+}
+:root[data-platform="darwin"] .search input:focus {
+  background: none;
+  box-shadow: none;
+  outline: none;
+}

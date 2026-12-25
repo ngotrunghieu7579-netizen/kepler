@@ -5,6 +5,13 @@ export type Platform = "win32" | "darwin";
 
 export function currentPlatform(): Platform {
   const value = typeof window === "undefined" ? undefined : window.kepler?.platform;
+  // The isolated dev bridge has no Electron preload. Opt in before shortcuts initialise.
+  if (
+    !value &&
+    import.meta.env.VITE_KEPLER_BRIDGE &&
+    new URLSearchParams(location.search).get("platform") === "darwin"
+  )
+    return "darwin";
   return value === "darwin" ? "darwin" : "win32";
 }
 

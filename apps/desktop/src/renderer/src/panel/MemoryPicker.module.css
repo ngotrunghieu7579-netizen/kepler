@@ -128,3 +128,12 @@
     outline: 1px solid ButtonText;
   }
 }
+
+/* Part of the page rather than over it, so it stays solid. */
+:root[data-platform="darwin"] .picker {
+  border-radius: var(--radius-card);
+}
+
+:root[data-platform="darwin"] .hit:disabled {
+  background: none;
+}

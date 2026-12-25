@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import controls from "../../components/controls.module.css";
 import { ChosenIcon, CopiesIcon } from "../../components/icons";
+import { leaveBehind } from "../../shell/leaveBehind";
 import s from "./Continuation.module.css";
 import { continuationPrompt, type PromptSource } from "./continuation-prompt";
 
@@ -60,10 +61,11 @@ function CopyPrompt({ prompt, primary }: { prompt: string; primary?: boolean }) 
         aria-label={label}
         title={copied ? "Continuation prompt copied" : label}
         aria-disabled={state === "copying"}
+        data-swap=""
         onClick={copy}
       >
         {copied ? <ChosenIcon /> : <CopiesIcon />}
-        <span>{copied ? "Copied" : "Copy prompt"}</span>
+        <span key={String(copied)}>{copied ? "Copied" : "Copy prompt"}</span>
       </button>
       <span className={controls.hidden} role="status">
         {copied && "Continuation prompt copied"}
@@ -81,7 +83,10 @@ function ManualCopy({ prompt, close }: { prompt: string; close: () => void }) {
     if (!el) return;
     el.showModal();
     field.current?.select();
-    return () => el.close();
+    return () => {
+      leaveBehind(el);
+      el.close();
+    };
   }, []);
   return createPortal(
     <dialog

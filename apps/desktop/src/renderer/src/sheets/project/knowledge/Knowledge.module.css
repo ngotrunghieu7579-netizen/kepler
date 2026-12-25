@@ -458,3 +458,33 @@
 .filed button {
   color: var(--accent);
 }
+
+:root[data-platform="darwin"] .tree .disclose svg {
+  transition: transform calc(var(--dur-fast) * var(--motion)) var(--ease);
+}
+:root[data-platform="darwin"] .branch {
+  transition:
+    background-color var(--dur-feedback) var(--ease),
+    box-shadow var(--dur-feedback) var(--ease);
+}
+
+:root[data-platform="darwin"] .dialog {
+  border-radius: var(--radius-window);
+}
+
+/* Page glass: the same light and edge as the menus (tokens.css). */
+:root[data-platform="darwin"] :is(.tree > button[aria-current], .branch[data-picked]) {
+  background: var(--mac-chosen);
+  box-shadow: var(--mac-control);
+}
+
+:root[data-platform="darwin"] .workspace[data-tree="closed"] .compact:not([hidden]) {
+  display: flex;
+  max-width: 320px;
+}
+@container workspace (max-width: 760px) {
+  :root[data-platform="darwin"] .compact:not([hidden]) {
+    display: flex;
+    max-width: 320px;
+  }
+}

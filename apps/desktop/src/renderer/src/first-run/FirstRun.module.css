@@ -552,3 +552,25 @@
     background: HighlightText;
   }
 }
+
+:root[data-platform="darwin"] .card {
+  transition:
+    height calc(var(--dur) * var(--motion)) var(--ease),
+    transform var(--dur) var(--ease);
+}
+@starting-style {
+  :root[data-platform="darwin"] .card {
+    opacity: 1;
+  }
+}
+/* Leaving, dim and glass go separately, so the card keeps its blur to the end. */
+:root[data-platform="darwin"] .backdrop[data-leave] {
+  opacity: 1;
+  background: transparent;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+:root[data-platform="darwin"] .backdrop[data-leave] .card::before,
+:root[data-platform="darwin"] .backdrop[data-leave] .card > * {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}

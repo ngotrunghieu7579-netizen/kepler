@@ -4,7 +4,7 @@ import controls from "../components/controls.module.css";
 import { ClearIcon, MemoryKindIcon, PlusIcon } from "../components/icons";
 import { ProjectIcon } from "../components/ProjectIcon";
 import { SideHandle } from "../components/ResizeHandle";
-import { SelectionGlide } from "../components/SelectionGlide";
+import { ListGlide, SelectionGlide } from "../components/SelectionGlide";
 import { useElementWidth, useStoredSize } from "../components/sizes";
 import {
   isChangedElsewhere,
@@ -320,6 +320,7 @@ export function NewMemoryPage() {
                   <span className={styles.kindHelp}>{KIND_HELP[k]}</span>
                 </button>
               ))}
+              <ListGlide />
             </div>
           </fieldset>
 

@@ -33,16 +33,18 @@ import {
 } from "../components/icons";
 import { PaneToggle } from "../components/PaneToggle";
 import { PaneSplitter } from "../components/ResizeHandle";
-import { SelectionGlide } from "../components/SelectionGlide";
+import { ListGlide, SelectionGlide } from "../components/SelectionGlide";
 import { fitSize, useElementWidth, useStoredOpen, useStoredSize } from "../components/sizes";
 import { useContentChange } from "../components/useContentChange";
 import { SortMenu } from "../components/ViewOptions";
+import { currentPlatform } from "../data/platform";
 import { keys, useSessions, useSkill, useSkillSearch, useSkills } from "../data/queries";
 import { useUndo } from "../data/undo";
 import { rpc } from "../host";
 import { errorSentence } from "../rpc";
 import { useBackStep } from "../shell/back-steps";
 import { reducedMotion } from "../shell/useLinger";
+import { useMenuPresence } from "../shell/useMenuPresence";
 import { useAppState } from "../state/app-state";
 import lb from "./MemoryBrowser.module.css";
 import { SheetFrame } from "./SheetFrame";
@@ -134,6 +136,12 @@ export function SkillsSheet() {
   const [scannedAt, setScannedAt] = useState(() => new Date().toISOString());
   const [confirm, setConfirm] = useState<SkillEntry | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
+  const shownMenu = useMenuPresence(menu);
+  // On Mac a closing menu is still there when the next one opens. Each opening is its own menu,
+  // so it grows from its own trigger and gives focus back to it.
+  const opening = useRef<{ menu: MenuState | null; count: number }>({ menu: null, count: 0 });
+  if (shownMenu && opening.current.menu !== shownMenu)
+    opening.current = { menu: shownMenu, count: opening.current.count + 1 };
   const { push, notify } = useUndo();
   const client = useQueryClient();
 
@@ -631,6 +639,7 @@ export function SkillsSheet() {
                 {hits.weak.length} weaker match{hits.weak.length === 1 ? "" : "es"}
               </button>
             )}
+            <ListGlide />
           </div>
         </section>
         {beside && (
@@ -663,7 +672,14 @@ export function SkillsSheet() {
           />
         )}
       </div>
-      {menu && <Menu state={menu} onClose={() => setMenu(null)} />}
+      {shownMenu && (
+        <Menu
+          key={currentPlatform() === "darwin" ? opening.current.count : undefined}
+          state={shownMenu}
+          leaving={!menu}
+          onClose={() => setMenu(null)}
+        />
+      )}
       {confirm && (
         <ConfirmDialog
           title={`Delete ${confirm.name} forever?`}
@@ -759,6 +775,7 @@ function Places({
           {item({ type: "removed" }, <GoneIcon />)}
           {item({ type: "archived" }, <ArchiveIcon />)}
         </div>
+        <ListGlide />
       </div>
       {tip.element}
     </nav>
@@ -1419,15 +1436,26 @@ interface MenuState {
 }
 
 /** A popover menu from its trigger (or the pointer): arrows move, Esc and Tab close it. */
-function Menu({ state, onClose }: { state: MenuState; onClose: () => void }) {
+function Menu({
+  state,
+  leaving,
+  onClose,
+}: {
+  state: MenuState;
+  leaving: boolean;
+  onClose: () => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const back = useRef<Element | null>(state.anchor ?? document.activeElement);
 
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
+    if (!el || leaving) return;
+    const r =
+      currentPlatform() === "darwin"
+        ? { width: el.offsetWidth, height: el.offsetHeight }
+        : el.getBoundingClientRect();
     let left: number;
     let top: number;
     if (state.anchor) {
@@ -1445,10 +1473,10 @@ function Menu({ state, onClose }: { state: MenuState; onClose: () => void }) {
     });
     const anchor = state.anchor;
     return () => anchor?.setAttribute("aria-expanded", "false");
-  }, [state]);
+  }, [state, leaving]);
 
   // Focus goes in once the menu is placed: a hidden element can't take focus.
-  const placed = pos !== null;
+  const placed = pos !== null && !leaving;
   useEffect(() => {
     if (!placed) return;
     const el = ref.current;
@@ -1459,6 +1487,7 @@ function Menu({ state, onClose }: { state: MenuState; onClose: () => void }) {
   }, [placed]);
 
   useEffect(() => {
+    if (leaving) return;
     const down = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node)) {
         back.current = null;
@@ -1467,7 +1496,7 @@ function Menu({ state, onClose }: { state: MenuState; onClose: () => void }) {
     };
     document.addEventListener("pointerdown", down);
     return () => document.removeEventListener("pointerdown", down);
-  }, [onClose]);
+  }, [onClose, leaving]);
 
   const close = (restore = true) => {
     onClose();
@@ -1479,6 +1508,8 @@ function Menu({ state, onClose }: { state: MenuState; onClose: () => void }) {
       ref={ref}
       role="menu"
       data-arrive="menu"
+      inert={leaving || undefined}
+      data-leaving={leaving || undefined}
       className={styles.menu}
       data-align={state.align}
       style={pos ? { left: pos.left, top: pos.top } : { visibility: "hidden", left: 0, top: 0 }}

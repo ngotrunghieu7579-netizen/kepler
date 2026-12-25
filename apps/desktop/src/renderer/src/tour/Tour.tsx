@@ -365,6 +365,7 @@ function TourShown({ stop, webgl }: { stop: number; webgl: boolean }) {
       <div
         ref={coach}
         className={styles.coach}
+        data-stepped={shown > 0 || undefined}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

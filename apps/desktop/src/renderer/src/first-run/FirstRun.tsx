@@ -400,6 +400,7 @@ function Card({
     <div
       ref={card}
       className={styles.card}
+      data-glass-pane=""
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}

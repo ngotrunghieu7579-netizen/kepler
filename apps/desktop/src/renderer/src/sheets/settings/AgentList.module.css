@@ -696,3 +696,27 @@
     padding: 8px 12px 8px 0;
   }
 }
+
+:root[data-platform="darwin"] .list {
+  border-radius: var(--radius-island);
+  box-shadow: inset 0 0 0 1px var(--mac-rim);
+}
+:root[data-platform="darwin"] .row .mark[data-size="default"] {
+  border-radius: 9px;
+  background: var(--mac-tint);
+}
+:root[data-platform="darwin"] .name {
+  font-size: 14px;
+}
+:root[data-platform="darwin"] .capability {
+  font-size: 13px;
+}
+
+:root[data-platform="darwin"] .fold {
+  border-radius: 0 0 var(--radius-island) var(--radius-island);
+}
+
+/* It already presses with transform. */
+:root[data-platform="darwin"] .explainButton:active {
+  scale: none;
+}

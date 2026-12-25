@@ -79,6 +79,7 @@ export function Toast() {
         // biome-ignore lint/a11y/noStaticElementInteractions: pointing at the toast only keeps it on screen
         <div
           className={styles.toast}
+          data-glass="notice"
           data-leaving={leaving ? "" : undefined}
           inert={leaving}
           onMouseEnter={() => setHeld(true)}

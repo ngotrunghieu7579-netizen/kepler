@@ -8,7 +8,8 @@
   justify-content: center;
   padding: 16px;
   background: var(--dim);
-  /* The dim and the dialog arrive together; closing is a cut (a decision was just made). */
+  /* The dim and the dialog arrive together; closing is a cut (a decision was just made).
+     On Mac a copy fades out after it (shell/leaveBehind.ts). */
   animation: fade var(--dur) var(--ease);
 }
 
@@ -110,4 +111,38 @@
     outline: 1px solid ButtonText;
     outline-offset: -1px;
   }
+}
+
+/* Keep decisions reachable at high zoom, even with a long removal list. */
+:root[data-platform="darwin"] .dialog {
+  max-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+:root[data-platform="darwin"] .body {
+  flex: none;
+  max-height: 50vh;
+  overflow: auto;
+  margin: -4px;
+  padding: 4px;
+}
+
+:root[data-platform="darwin"] .actions {
+  flex-wrap: wrap;
+}
+
+:root[data-platform="darwin"] .backdrop {
+  animation: none;
+  background: var(--mac-dim);
+  transition: background-color var(--dur-fast) var(--ease);
+  @starting-style {
+    background: transparent;
+  }
+}
+/* Skill sync puts these words in a dialog of its own, which already has the glass. */
+:root[data-platform="darwin"] dialog > .dialog {
+  animation: none;
+  background: none;
+  box-shadow: none;
 }

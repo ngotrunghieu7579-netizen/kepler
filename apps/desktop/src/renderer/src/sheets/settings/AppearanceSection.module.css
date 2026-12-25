@@ -26,3 +26,17 @@
   color: var(--muted);
   cursor: default;
 }
+
+:root[data-platform="darwin"] .zoom {
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--mac-button);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] .zoom button {
+  border-radius: var(--radius-pill);
+}
+:root[data-platform="darwin"] .zoom button:nth-child(2) {
+  font: 500 13px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}

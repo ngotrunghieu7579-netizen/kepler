@@ -844,3 +844,49 @@
   text-overflow: ellipsis;
   color: var(--text-secondary);
 }
+
+:root[data-platform="darwin"] .key {
+  font: 500 14px / 1 var(--font-sans);
+  color: var(--text);
+}
+
+:root[data-platform="darwin"] :is(.quiet, .moreChip):active {
+  scale: none;
+}
+
+:root[data-platform="darwin"] .row[data-session] {
+  border-radius: var(--radius-row);
+}
+:root[data-platform="darwin"] :is(.quiet, .moreChip) {
+  border-radius: var(--radius-pill);
+}
+
+:root[data-platform="darwin"] .quiet:enabled:not([aria-pressed="true"]) {
+  background: var(--mac-button);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] .quiet:enabled:not([aria-pressed="true"]):hover {
+  background-color: var(--mac-hover);
+}
+
+/* Page glass: the same light and edge as the menus (tokens.css). */
+:root[data-platform="darwin"] .row[aria-selected="true"] {
+  background: var(--mac-chosen);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] .search:not(:focus-within) {
+  background: var(--mac-field);
+  box-shadow: var(--mac-page-edge);
+  border-radius: var(--radius-pill);
+}
+:root[data-platform="darwin"] .search {
+  border-radius: var(--radius-pill);
+}
+:root[data-platform="darwin"] .projectFilter {
+  background: var(--mac-button);
+  box-shadow: var(--mac-control);
+  border-radius: var(--radius-pill);
+}
+:root[data-platform="darwin"] .projectFilter:hover {
+  background: var(--mac-reflection) var(--mac-hover);
+}

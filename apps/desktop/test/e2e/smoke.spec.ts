@@ -86,6 +86,24 @@ test("search, edit with history, every sheet, dark mode, quit: no console errors
   // Close the memory reader to give Sessions the full workspace width.
   await panel.getByRole("button", { name: "Close", exact: true }).click();
   await expect(panel).toBeHidden();
+  if (process.platform === "darwin") {
+    const views = page.getByRole("tablist", { name: "Session views" });
+    const plate = views.locator("[data-selection-glide]");
+    const selected = views.getByRole("tab", { selected: true });
+    await selected.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(selected).toBeFocused();
+    await expect(plate).toBeHidden();
+    const fill = await plate.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(fill).not.toBe("rgba(0, 0, 0, 0)");
+    await expect(selected).toHaveCSS("background-color", fill);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.keyboard.press("ArrowLeft");
+    await expect(selected).toBeFocused();
+    await expect(plate).toHaveAttribute("hidden", "");
+    await expect(selected).toHaveCSS("background-color", fill);
+    await page.emulateMedia({ reducedMotion: null });
+  }
   // Grab a divider away from its centre. Its guide is monochrome and its grip stays short.
   const splitter = page.getByRole("separator", { name: "Resize the session list" });
   await expect(splitter).toBeVisible();

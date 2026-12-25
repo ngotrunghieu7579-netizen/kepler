@@ -11,6 +11,7 @@ import { PaneSplitter } from "../components/ResizeHandle";
 import { SelectionGlide } from "../components/SelectionGlide";
 import { SectionIcon } from "../components/section-icons";
 import { useElementWidth, useStoredSize } from "../components/sizes";
+import { useTravel } from "../components/useTravel";
 import { SETTINGS } from "../palette/commands";
 import { useAppState } from "../state/app-state";
 import { Permissions } from "./handoffs/Permissions";
@@ -114,6 +115,7 @@ export function SettingsSheet() {
   const max = Math.min(320, width - 440);
   const [stored, resize, reset] = useStoredSize("settings.index", { min: 180, max });
   const sidebarWidth = stored ?? Math.min(238, Math.max(180, Math.round(width * 0.27)));
+  const from = useTravel(SETTINGS.findIndex((s) => s.section === current));
   const matches = SETTINGS.filter((s) =>
     [s.group, s.title, keywords[s.section]]
       .join(" ")
@@ -240,7 +242,12 @@ export function SettingsSheet() {
             onReset={reset}
           />
         )}
-        <div key={current} data-arrive="page" className={styles.body}>
+        <div
+          key={current}
+          data-arrive="page"
+          data-from={from === "back" ? "up" : "down"}
+          className={styles.body}
+        >
           <div className={styles.page}>{PAGES[current]?.()}</div>
         </div>
       </div>

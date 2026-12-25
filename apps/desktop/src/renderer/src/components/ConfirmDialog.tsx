@@ -1,5 +1,13 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { createPortal } from "react-dom";
+import { leaveBehind } from "../shell/leaveBehind";
 import styles from "./ConfirmDialog.module.css";
 import controls from "./controls.module.css";
 
@@ -35,7 +43,13 @@ export function ConfirmDialog({
 }: Props) {
   const id = useId();
   const dialog = useRef<HTMLDivElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    const layer = backdrop.current;
+    return () => leaveBehind(layer);
+  }, []);
 
   useEffect(() => {
     const before = document.activeElement;
@@ -65,7 +79,7 @@ export function ConfirmDialog({
   };
 
   return createPortal(
-    <div className={styles.backdrop}>
+    <div ref={backdrop} className={styles.backdrop}>
       <div
         ref={dialog}
         className={styles.dialog}

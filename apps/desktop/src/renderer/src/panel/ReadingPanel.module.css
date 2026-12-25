@@ -380,3 +380,24 @@
     outline-offset: -2px;
   }
 }
+
+:root[data-platform="darwin"] .chevron {
+  transition: transform calc(var(--dur-fast) * var(--motion)) var(--ease);
+}
+
+/* Page glass: the same light and edge as the menus (tokens.css). */
+:root[data-platform="darwin"] .tools > div > button {
+  background: var(--mac-button);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] .tools > div > button:hover {
+  background: var(--mac-reflection) var(--mac-hover);
+}
+:root[data-platform="darwin"] .tools > div > button[aria-expanded="true"] {
+  background: var(--mac-chosen);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] :is(.details, .notice, .skills) {
+  background: var(--mac-card);
+  box-shadow: var(--mac-page-edge);
+}

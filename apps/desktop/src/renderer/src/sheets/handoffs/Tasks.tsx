@@ -47,7 +47,7 @@ function Task({
         )}
       </div>
       {explanation && (
-        <div id={id} className={styles.explanation} hidden={!open}>
+        <div id={id} className={styles.explanation} data-fold="" hidden={!open}>
           {task.details && <p>{task.details}</p>}
           {task.verify && (
             <div className={styles.verify}>

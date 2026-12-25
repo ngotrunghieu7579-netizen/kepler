@@ -160,3 +160,21 @@
     outline: 1px solid CanvasText;
   }
 }
+
+:root[data-platform="darwin"] .picker {
+  overscroll-behavior: contain;
+}
+
+/* Keep the ring inside its cell when the grid scrolls to the focused icon. */
+:root[data-platform="darwin"] .icon:focus-visible {
+  outline-offset: -2px;
+}
+
+:root[data-platform="darwin"] .search {
+  background: var(--mac-well);
+  border-radius: var(--radius-small);
+}
+
+:root[data-platform="darwin"] .reset:hover {
+  color: var(--text);
+}

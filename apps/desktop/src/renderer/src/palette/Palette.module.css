@@ -344,3 +344,279 @@
     outline-offset: -2px;
   }
 }
+
+/* Spotlight proportions. The glass sits over the workspace, with one inset rule
+   below the field. Keep the field and the lower edge still while results change. */
+:root[data-platform="darwin"] .backdrop {
+  /* Fading the parent isolates the glass from the workspace until the last frame. */
+  opacity: 1;
+  background: var(--mac-scrim);
+  transition: background-color var(--dur-fast) var(--ease);
+  padding-top: clamp(12px, min(15vh, 100vh - 460px), 160px);
+  @starting-style {
+    background: transparent;
+  }
+}
+:root[data-platform="darwin"] .backdrop[data-closing] {
+  background: transparent;
+}
+:root[data-platform="darwin"] .palette[role="dialog"] {
+  --result-radius: 18px;
+  max-width: 640px;
+  border-radius: var(--mac-window-radius);
+  background: var(--mac-light) var(--mac-pane);
+  backdrop-filter: var(--mac-blur);
+  box-shadow: var(--mac-floating);
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--glass-fade) var(--ease),
+    translate var(--glass-enter) var(--settle);
+  @starting-style {
+    opacity: 0;
+    translate: 0 var(--drop);
+  }
+}
+:root[data-platform="darwin"] .backdrop[data-closing] .palette {
+  transform: none;
+  translate: 0 var(--drop);
+}
+
+:root[data-platform="darwin"] .palette::before {
+  content: none;
+}
+:root[data-platform="darwin"] .surface {
+  height: 448px;
+  max-height: calc(100vh - 24px);
+  border-radius: inherit;
+  background: transparent;
+}
+:root[data-platform="darwin"] .field {
+  height: 57px;
+  margin-inline: 20px;
+  padding: 0;
+  gap: 14px;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--mac-line);
+}
+:root[data-platform="darwin"] .field > svg {
+  width: 27px;
+  height: 27px;
+  stroke-width: 1.65;
+}
+:root[data-platform="darwin"] .input {
+  font: 400 25px / 1.25 var(--font-sans);
+  letter-spacing: -0.025em;
+  caret-color: var(--text);
+}
+:root[data-platform="darwin"] .input::placeholder {
+  color: var(--text-secondary);
+}
+:root[data-platform="darwin"] :is(.close, .clear) {
+  display: grid;
+  place-items: center;
+  height: 28px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: var(--radius-button);
+}
+:root[data-platform="darwin"] .clear {
+  width: 28px;
+  border-radius: 50%;
+  background: var(--tint-2);
+}
+:root[data-platform="darwin"] .clear svg {
+  width: 17px;
+  height: 17px;
+}
+:root[data-platform="darwin"] :is(.close:hover kbd, .clear:hover) {
+  background: var(--mac-line);
+  color: var(--text);
+}
+
+:root[data-platform="darwin"] .scopes {
+  margin: 10px 20px;
+  padding: 0;
+  gap: 7px;
+  box-shadow: none;
+  flex-wrap: nowrap;
+}
+:root[data-platform="darwin"] .scopes > .scope {
+  flex: 1 1 auto;
+  padding: 0 8px;
+  height: 26px;
+  font-size: 13px;
+  background: var(--tint-2);
+  border-radius: var(--radius-pill);
+  box-shadow: none;
+}
+:root[data-platform="darwin"] .scopes > .scope:hover {
+  background: var(--mac-line);
+}
+:root[data-platform="darwin"] .palette .scopes > .scope[aria-pressed="true"],
+:root[data-platform="darwin"] .palette .scopes > [data-selection-glide="pill"] {
+  background: var(--mac-reflection) var(--mac-active);
+  color: var(--text);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] .results {
+  flex: 1;
+  padding: 0 10px 8px;
+  scroll-padding: 6px;
+}
+:root[data-platform="darwin"] .heading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+:root[data-platform="darwin"] .option {
+  height: 57px;
+  border-radius: var(--result-radius);
+  padding-inline: 11px 15px;
+  gap: 14px;
+  /* The moving selection owns the fill, including its final frame. */
+  transition-property: color;
+}
+:root[data-platform="darwin"] .results .option[aria-selected="true"],
+:root[data-platform="darwin"] .results [data-selection-glide="result"] {
+  background: var(--mac-selection);
+  border-radius: var(--result-radius);
+  box-shadow: none;
+}
+:root[data-platform="darwin"] .icon {
+  justify-content: center;
+  align-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--tint-2);
+  color: var(--body);
+}
+:root[data-platform="darwin"] .icon svg {
+  width: 21px;
+  height: 21px;
+}
+:root[data-platform="darwin"] .match {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 1px;
+}
+:root[data-platform="darwin"] .title {
+  font: 500 16px / 1.25 var(--font-sans);
+  letter-spacing: -0.015em;
+}
+:root[data-platform="darwin"] .subtitle {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 400 13.5px / 1.3 var(--font-sans);
+  color: var(--text-secondary);
+}
+:root[data-platform="darwin"] .mark {
+  text-decoration: none;
+  background: var(--mac-line);
+  border-radius: 4px;
+}
+:root[data-platform="darwin"] .empty {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  padding: 12px 24px 58px;
+  overflow: auto;
+}
+:root[data-platform="darwin"] .emptyTitle {
+  font-weight: 600;
+  font-size: 17px;
+  letter-spacing: -0.015em;
+}
+:root[data-platform="darwin"] .emptyHint {
+  font-size: 14px;
+}
+:root[data-platform="darwin"] .emptyActions {
+  display: flex;
+  gap: 8px;
+  margin-top: 20px;
+}
+:root[data-platform="darwin"] .emptyActions button {
+  min-width: 110px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--mac-line);
+  height: 30px;
+  font-weight: 500;
+  transition: opacity var(--dur-feedback) var(--ease);
+}
+:root[data-platform="darwin"] .emptyActions button + button {
+  color: var(--panel);
+  background: var(--text);
+}
+:root[data-platform="darwin"] .emptyActions button:hover {
+  opacity: 0.8;
+}
+:root[data-platform="darwin"] .footer {
+  padding-inline: 20px;
+  height: 49px;
+  box-shadow: none;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+:root[data-platform="darwin"] .count {
+  color: var(--text-secondary);
+  font: 400 12.5px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-height: 550px) {
+  :root[data-platform="darwin"] .palette[role="dialog"] {
+    --result-radius: 14px;
+  }
+  /* Keep the five initial commands visible at 150% in an 820 × 560 window. */
+  :root[data-platform="darwin"] .results {
+    padding-bottom: 5px;
+  }
+  :root[data-platform="darwin"] .option {
+    height: clamp(41px, calc(20vh - 34px), 57px);
+  }
+  :root[data-platform="darwin"] .title {
+    font-size: 15px;
+  }
+  :root[data-platform="darwin"] .subtitle {
+    font-size: 12.5px;
+  }
+  :root[data-platform="darwin"] .scopes {
+    margin-block: 7px;
+  }
+  :root[data-platform="darwin"] .empty {
+    padding-bottom: 32px;
+  }
+  :root[data-platform="darwin"] .footer {
+    height: 40px;
+  }
+}
+@media (max-width: 600px) {
+  :root[data-platform="darwin"] .footer {
+    gap: 10px;
+  }
+  :root[data-platform="darwin"] .scopes > .scope {
+    padding-inline: 4px;
+  }
+}
+@media (max-width: 470px) {
+  :root[data-platform="darwin"] .scopes {
+    flex-wrap: wrap;
+  }
+  :root[data-platform="darwin"] .scopes > .scope {
+    flex-basis: 31%;
+  }
+  :root[data-platform="darwin"] .count {
+    display: none;
+  }
+}

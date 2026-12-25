@@ -16,6 +16,7 @@ import controls from "../../components/controls.module.css";
 import { ChevronIcon, DocIcon, FolderIcon, PlusIcon, SearchIcon } from "../../components/icons";
 import { PaneToggle } from "../../components/PaneToggle";
 import { PaneSplitter } from "../../components/ResizeHandle";
+import { ListGlide } from "../../components/SelectionGlide";
 import { useElementWidth, useStoredOpen, useStoredSize } from "../../components/sizes";
 import {
   isDocChangedElsewhere,
@@ -267,6 +268,7 @@ export function DocumentsPage({
               aria-expanded={node.type === "folder" ? open : undefined}
               aria-current={isSelected ? "true" : undefined}
               data-selected={isSelected ? "" : undefined}
+              data-glide-to={isSelected ? "" : undefined}
               data-over={node.type === "folder" && over === node.path ? "" : undefined}
               data-missing={node.type === "doc" && node.doc.missing ? "" : undefined}
               draggable={!(node.type === "folder" && node.pending)}
@@ -383,6 +385,7 @@ export function DocumentsPage({
             ) : (
               renderNodes(tree, 0)
             )}
+            <ListGlide />
           </div>
 
           <Recycle project={projectId} docs={recycled} />

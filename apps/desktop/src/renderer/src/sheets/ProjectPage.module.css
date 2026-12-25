@@ -684,3 +684,26 @@ textarea.edit {
     display: none;
   }
 }
+
+:root[data-platform="darwin"] .newWork {
+  background: var(--mac-button);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] .newWork:hover {
+  background-color: var(--mac-hover);
+}
+/* Round ends need more room beside the words than square ones. */
+:root[data-platform="darwin"] .newWork {
+  padding-inline: 10px 12px;
+}
+
+:root[data-platform="darwin"] .small:disabled {
+  background: none;
+  transform: none;
+}
+
+/* Page glass: the same light and edge as the menus (tokens.css). */
+:root[data-platform="darwin"] .row {
+  background: var(--mac-card);
+}

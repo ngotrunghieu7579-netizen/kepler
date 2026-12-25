@@ -256,3 +256,24 @@
     font-size: 17px;
   }
 }
+
+:root[data-platform="darwin"] :is(.disclosure, .row) > svg {
+  transition: transform calc(var(--dur-fast) * var(--motion)) var(--ease);
+}
+:root[data-platform="darwin"] .row[aria-expanded="true"] {
+  background: var(--raised);
+}
+:root[data-platform="darwin"] .row:active {
+  background: var(--mac-selection);
+}
+
+/* Page glass: the same light and edge as the menus (tokens.css). */
+:root[data-platform="darwin"] .section[data-work] {
+  background: var(--mac-card);
+  box-shadow: var(--mac-page-edge);
+  border-color: transparent;
+}
+:root[data-platform="darwin"] .section .row[aria-expanded="true"] {
+  background: var(--mac-chosen);
+  box-shadow: var(--mac-control);
+}

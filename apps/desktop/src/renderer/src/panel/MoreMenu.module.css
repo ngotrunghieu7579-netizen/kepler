@@ -159,3 +159,9 @@
 .item[data-danger] {
   color: var(--failure-text);
 }
+
+:root[data-platform="darwin"] .error {
+  background: var(--mac-light) var(--mac-glass);
+  backdrop-filter: var(--mac-blur);
+  box-shadow: var(--mac-popover);
+}

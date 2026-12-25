@@ -166,3 +166,37 @@
     outline: 2px solid Highlight;
   }
 }
+
+:root[data-platform="darwin"] .hint {
+  font: 500 14px var(--font-sans);
+  color: var(--text-secondary);
+}
+
+:root[data-platform="darwin"] .trigger {
+  box-shadow: var(--mac-control);
+  transition:
+    scale var(--dur-switch) var(--settle),
+    background-color var(--dur-feedback) var(--ease),
+    color var(--dur-feedback) var(--ease);
+}
+:root[data-platform="darwin"] .trigger:enabled:active {
+  transition-duration: var(--dur-feedback);
+}
+
+:root[data-platform="darwin"] .trigger[aria-expanded="true"]:not([data-active]),
+:root[data-platform="darwin"] .item[aria-expanded="true"] {
+  background: var(--mac-selection);
+}
+
+:root[data-platform="darwin"] .find:focus-within {
+  border-color: var(--focus-field);
+}
+
+/* A current value matches its label. Only key symbols need the larger size. */
+:root[data-platform="darwin"] .item[aria-haspopup] .hint {
+  font: 400 13px var(--font-sans);
+}
+/* Concentric with the menu: its 15px corner less the 5px gap. */
+:root[data-platform="darwin"] .item {
+  border-radius: 10px;
+}

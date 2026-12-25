@@ -3,12 +3,14 @@ import { type FormEvent, useEffect, useId, useLayoutEffect, useRef, useState } f
 import controls from "../components/controls.module.css";
 import { ChevronIcon, ClearIcon } from "../components/icons";
 import { useHostMutation } from "../data/mutations";
+import { currentPlatform } from "../data/platform";
 import { useReviewCounts } from "../data/queries";
 import { rpc } from "../host";
 import { BY } from "../panel/labels";
 import type { HostParams, HostResult } from "../rpc";
 import { ErrorText } from "../sheets/settings/Section";
 import css from "./ConflictReview.module.css";
+import { leaveBehind } from "./leaveBehind";
 
 type Page = NonNullable<HostResult<"reviewPage">>;
 type Side = Page["first"];
@@ -38,6 +40,7 @@ export function ConflictReview({ close, id }: { close: () => void; id?: string }
   useLayoutEffect(() => {
     const el = dialog.current;
     if (el && !el.open) el.showModal();
+    return () => leaveBehind(el);
   }, []);
   const cache = useQueryClient();
   const refresh = () => {
@@ -99,6 +102,12 @@ export function ConflictReview({ close, id }: { close: () => void; id?: string }
       aria-label="Memories to review"
       ref={dialog}
       className={css.dialog}
+      onCancel={(event) => {
+        if (currentPlatform() !== "darwin") return;
+        // Close by unmounting, so there is still something to fade.
+        event.preventDefault();
+        close();
+      }}
       onClose={close}
     >
       <header className={css.header}>

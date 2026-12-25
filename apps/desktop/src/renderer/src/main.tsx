@@ -8,16 +8,23 @@ import "@fontsource/geist-mono/400.css";
 import "@fontsource/geist-mono/500.css";
 import "./tokens.css";
 import "./base.css";
+import "./glass-motion.css";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { currentPlatform } from "./data/platform";
 import { connectLiveUpdates, createQueryClient } from "./data/queries";
 import { rpc } from "./host";
 import { AppErrorBoundary, CrashScreen } from "./recovery/CrashScreen";
+import { keepDropdownKeys } from "./shell/dropdownKeys";
 import { initAppearance } from "./theme/appearance";
 
 // The saved interface contrast, before the first paint.
+if (currentPlatform() === "darwin") {
+  document.documentElement.dataset.platform = "darwin";
+  keepDropdownKeys();
+}
 initAppearance();
 
 /** Matches main/window-guards.ts. */

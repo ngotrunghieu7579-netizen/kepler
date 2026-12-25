@@ -203,3 +203,98 @@
     outline-offset: -2px;
   }
 }
+
+/* Let the window blur the workspace once, across both panes. */
+:root[data-platform="darwin"] .container {
+  --radius-row: 10px;
+  --radius-button: 8px;
+  --radius-card: 16px;
+  --radius-island: 18px;
+  --divider: var(--mac-rim);
+  --edge-1: var(--mac-rim);
+  --tertiary: var(--text-secondary);
+  --raised: var(--mac-tint);
+  --well: var(--mac-well);
+  --hairline: var(--mac-line);
+  --recess: inset 0 0 0 1px var(--mac-rim);
+}
+:root[data-platform="darwin"] .side {
+  --radius-row: var(--radius-pill);
+  background: color-mix(in srgb, var(--side) 19%, transparent);
+}
+:root[data-platform="darwin"] .header {
+  padding-inline: 16px;
+  gap: 11px;
+}
+:root[data-platform="darwin"] .header h1 {
+  font-size: 18px;
+  font-weight: 600;
+}
+:root[data-platform="darwin"] .close {
+  color: var(--body);
+  background: var(--mac-tint);
+}
+:root[data-platform="darwin"] .close:hover {
+  background: var(--mac-line);
+}
+:root[data-platform="darwin"] .search {
+  min-height: 32px;
+  background: var(--mac-tint);
+  border-radius: var(--radius-row);
+  margin-inline: 12px;
+  font-size: 14px;
+  transition: box-shadow var(--dur-feedback) var(--ease);
+}
+:root[data-platform="darwin"] .groupHeading {
+  margin-block: 8px 3px;
+  font-size: 12px;
+  font-weight: 600;
+}
+:root[data-platform="darwin"] .entry {
+  color: var(--body);
+  min-height: 30px;
+  border-radius: var(--radius-row);
+  /* Keep the selection fill continuous when the moving highlight hands off. */
+  transition-property: color;
+}
+:root[data-platform="darwin"] .entry[aria-current="page"],
+:root[data-platform="darwin"] .index [data-selection-glide="setting"] {
+  background: var(--mac-reflection) var(--mac-selection);
+  box-shadow: var(--mac-control);
+  border-radius: var(--radius-row);
+}
+:root[data-platform="darwin"] .entry[aria-current="page"] {
+  color: var(--text);
+  font-weight: 600;
+}
+:root[data-platform="darwin"] .entry:not([aria-current="page"]):active {
+  background: var(--mac-selection);
+}
+:root[data-platform="darwin"] .entry svg {
+  width: 16px;
+  height: 16px;
+  transition: color var(--dur-feedback) var(--ease);
+}
+@container (min-width: 671px) {
+  :root[data-platform="darwin"] .entry {
+    font-size: 13px;
+    letter-spacing: -0.01em;
+  }
+}
+@media (min-width: 571px) {
+  :root[data-platform="darwin"] .index {
+    margin-bottom: 12px;
+    padding-bottom: 4px;
+  }
+}
+@media (max-width: 570px) {
+  :root[data-platform="darwin"] .side .header {
+    min-height: 48px;
+    padding-right: 0;
+  }
+
+  /* Horizontal tabs must keep their width when the active section changes. */
+  :root[data-platform="darwin"] .index .entry {
+    font-weight: 500;
+  }
+}

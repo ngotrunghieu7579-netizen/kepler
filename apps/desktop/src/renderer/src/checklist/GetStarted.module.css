@@ -234,3 +234,9 @@
     outline: 1px solid CanvasText;
   }
 }
+
+:root[data-platform="darwin"] .card {
+  background: var(--mac-light) var(--mac-pane);
+  backdrop-filter: var(--mac-blur);
+  box-shadow: var(--mac-popover);
+}

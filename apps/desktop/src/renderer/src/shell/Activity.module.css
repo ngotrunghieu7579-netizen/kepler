@@ -201,3 +201,11 @@
     background: CanvasText;
   }
 }
+
+/* Corners follow the popover's, one gap further in each time. */
+:root[data-platform="darwin"] .rows {
+  border-radius: 11px;
+}
+:root[data-platform="darwin"] .row {
+  border-radius: 8px;
+}

@@ -462,6 +462,7 @@ function AddedChart({
             {shown && shown.total > 0 && hover !== null && (
               <span
                 className={styles.tooltip}
+                data-glass-tip=""
                 aria-hidden="true"
                 style={{ left: `${(100 * (hover + 0.5)) / series.length}%` }}
                 data-side={hover < series.length / 2 ? "right" : "left"}

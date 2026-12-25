@@ -554,3 +554,70 @@
 .kind .kindHelp {
   margin-left: 24px;
 }
+
+:root[data-platform="darwin"] .keys {
+  font: 500 14px var(--font-sans);
+  opacity: 1;
+}
+
+@container (max-width: 470px) {
+  :root[data-platform="darwin"] .page {
+    padding-inline: 14px;
+  }
+  :root[data-platform="darwin"] :is(.bodyHead, .foot, .notice) {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  :root[data-platform="darwin"] .foot {
+    padding-block: 8px;
+  }
+  :root[data-platform="darwin"] .footActions {
+    margin-left: auto;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
+/* The stage already lifts the editor into place. Avoid a second slide
+   and fade on the form, and keep focused fields clear of the sticky footer. */
+:root[data-platform="darwin"] .page {
+  transition: none;
+  scroll-padding-bottom: 72px;
+}
+@container (max-width: 470px) {
+  :root[data-platform="darwin"] .page {
+    scroll-padding-bottom: 96px;
+  }
+}
+:root[data-platform="darwin"] :is(.kind, .project, .mode):active {
+  scale: none;
+}
+
+/* Page glass: the same light and edge as the menus (tokens.css). */
+:root[data-platform="darwin"] .kinds {
+  background: var(--mac-card);
+  box-shadow: var(--mac-page-edge);
+}
+:root[data-platform="darwin"] :is(.kind, .mode)[aria-pressed="true"] {
+  background: var(--mac-chosen);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] :is(.project, .addLink) {
+  background: var(--mac-button);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] :is(.project, .addLink):hover {
+  background: var(--mac-reflection) var(--mac-hover);
+}
+:root[data-platform="darwin"] .project[aria-pressed="true"] {
+  background: var(--mac-chosen);
+  box-shadow: var(--mac-control);
+}
+/* The column scrolls, which cuts off an edge drawn outside the box. */
+:root[data-platform="darwin"] :is(.body, .preview) {
+  box-shadow: var(--mac-page-edge);
+}
+:root[data-platform="darwin"] .body:focus-visible {
+  box-shadow: var(--recess-focus);
+}

@@ -676,3 +676,99 @@
   align-self: flex-end;
   font-family: var(--font-sans);
 }
+
+:root[data-platform="darwin"] .group button[aria-expanded] svg {
+  flex: none;
+  transition: transform calc(var(--dur-fast) * var(--motion)) var(--ease);
+}
+
+/* Keep the text and nesting gutters stationary when pressing a full-width row. */
+:root[data-platform="darwin"] .browser .row {
+  scale: none;
+}
+:root[data-platform="darwin"] .line[data-session] {
+  border-radius: var(--radius-row);
+  transition: background-color var(--dur-feedback) var(--ease);
+}
+:root[data-platform="darwin"] .line[data-session]:has(.row:active),
+:root[data-platform="darwin"] .line:not([data-session]) .row:active {
+  background: var(--mac-selection);
+}
+
+:root[data-platform="darwin"] .menu button {
+  border-radius: 10px;
+}
+:root[data-platform="darwin"] .switches > button {
+  transition:
+    background-color var(--dur-feedback) var(--ease),
+    color var(--dur-feedback) var(--ease),
+    scale var(--dur-switch) var(--settle);
+}
+:root[data-platform="darwin"] .switches > button:not([aria-pressed="false"]) {
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] .switches > button[aria-pressed="false"]:hover {
+  background: var(--tint-2);
+  color: var(--text);
+}
+
+:root[data-platform="darwin"] .menu button:is(:hover, :focus-visible) {
+  background: var(--mac-selection);
+  outline-offset: -2px;
+}
+
+/* Page glass: the same light and edge as the menus (tokens.css). */
+:root[data-platform="darwin"] .line:not([data-session]) .row[aria-pressed="true"] {
+  background: var(--mac-chosen);
+  box-shadow: var(--mac-control);
+  border-radius: var(--radius-row);
+}
+:root[data-platform="darwin"] .line[data-session]:has([aria-pressed="true"]) {
+  background: var(--mac-chosen);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] .topics button[aria-pressed="true"] {
+  background: var(--mac-chosen);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] .filters button[data-filter] {
+  background: var(--mac-button);
+  box-shadow: var(--mac-control);
+}
+:root[data-platform="darwin"] .props {
+  background: var(--mac-card);
+  box-shadow: var(--mac-page-edge);
+}
+:root[data-platform="darwin"] .search,
+:root[data-platform="darwin"] .filters > input[type="search"] {
+  max-width: 380px;
+  min-height: 30px;
+  background: var(--mac-field);
+  box-shadow: var(--mac-page-edge);
+  border-radius: var(--radius-pill);
+}
+:root[data-platform="darwin"] .search {
+  padding-inline: 10px;
+}
+:root[data-platform="darwin"] .search input {
+  background: none;
+  box-shadow: none;
+  outline: none;
+}
+/* Here the icon is beside the field, so the field makes room for it inside. */
+:root[data-platform="darwin"] .filters > svg:has(+ input[type="search"]) {
+  z-index: 1;
+  margin: 0 -31px 0 10px;
+  pointer-events: none;
+}
+:root[data-platform="darwin"] .filters > input[type="search"] {
+  padding-left: 32px;
+}
+:root[data-platform="darwin"] .search:focus-within,
+:root[data-platform="darwin"] .filters > input[type="search"]:focus-visible {
+  outline: none;
+  box-shadow: var(--recess-focus);
+}
+:root[data-platform="darwin"] .filters > input[type="search"] + * {
+  margin-left: auto;
+}

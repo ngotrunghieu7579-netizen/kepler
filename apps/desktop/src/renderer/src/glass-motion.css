@@ -1,0 +1,477 @@
+/* One motion source for Mac menus, including portals outside #root. Scale
+   about the trigger without moving the layout box used for placement.
+
+   Fading a glass element itself is safe: its blur fades with it. Never fade,
+   filter or mask an ancestor, which cuts the blur off from the workspace. */
+:root[data-platform="darwin"] {
+  --glass-enter: calc(var(--dur-switch) * var(--motion));
+  --glass-exit: calc(100ms * var(--motion));
+  /* Fades stay with Reduce Motion, where they replace the scale. Coming in, a
+     fade is short: until it is over, sharp text shows through the blur. */
+  --glass-fade: 90ms;
+  --glass-fade-out: 100ms;
+
+  &
+    :is(
+      [role="menu"],
+      [data-arrive="menu"],
+      [popover]:not(dialog),
+      [data-glass],
+      [data-activity][role="dialog"],
+      [data-explain],
+      [data-tour] [role="dialog"]
+    ) {
+    --divider: var(--mac-rim);
+    --hairline: var(--mac-line);
+    background: var(--mac-light) var(--mac-glass);
+    backdrop-filter: var(--mac-blur);
+    box-shadow: var(--mac-popover);
+    border-radius: var(--radius-card);
+    opacity: 1;
+    scale: none;
+    translate: none;
+    transition:
+      opacity var(--glass-fade) var(--ease),
+      scale var(--glass-enter) var(--settle);
+
+    /* The bulk toolbar uses transform for horizontal positioning. */
+    &:not([data-glass="bar"]) {
+      transform: none;
+    }
+    @starting-style {
+      opacity: 0;
+      scale: calc(1 - 0.04 * var(--motion));
+    }
+    &[data-leaving] {
+      pointer-events: none;
+      opacity: 0;
+      scale: calc(1 - 0.02 * var(--motion));
+      transition:
+        opacity var(--glass-fade-out) var(--ease),
+        scale var(--glass-exit) var(--ease);
+    }
+  }
+
+  & section[data-glass="bar"][data-glass] {
+    border-radius: var(--radius-pill);
+    /* It is centred with a transform, which the scale would otherwise shift. */
+    transform-origin: left center;
+  }
+  & [data-glass="notice"] {
+    transform-origin: bottom center;
+  }
+  /* The chip is narrower than its popover: grow from the corner they share. */
+  & [data-activity][role="dialog"] {
+    transform-origin: bottom left;
+  }
+  & [popover]:not(dialog),
+  & [data-glass="menu"]:not([role="dialog"]) {
+    transform-origin: top left;
+  }
+  &
+    [role="menu"]
+    [role^="menuitem"]:is(:enabled:hover, :focus-visible):not([aria-disabled="true"]) {
+    background: var(--mac-selection);
+  }
+  & [role="menu"] [role^="menuitem"]:enabled:active:not([aria-disabled="true"]) {
+    background: var(--mac-active);
+  }
+
+  /* Hover tips follow their pointer coordinates, without a second offset. */
+  & :is([role="tooltip"], [data-glass-tip]) {
+    background: var(--mac-light) var(--mac-glass);
+    backdrop-filter: var(--mac-blur);
+    box-shadow: var(--mac-popover);
+    transition: opacity var(--glass-fade) var(--ease);
+    @starting-style {
+      opacity: 0;
+    }
+  }
+
+  /* Dropdowns. These stay real selects, with their own keyboard, labels and form
+     behaviour. Only the drawing of the button and its list is ours. */
+  & select {
+    /* It is an inline flex box by default. Leave display alone, as some screens hide theirs. */
+    appearance: base-select;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 9px 4px 11px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--mac-button);
+    box-shadow: var(--mac-control);
+    color: var(--text);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    &:enabled:not([aria-disabled="true"]):is(:hover, :open) {
+      background: var(--mac-reflection) var(--mac-hover);
+    }
+    &:is(:disabled, [aria-disabled="true"]) {
+      background: none;
+      box-shadow: var(--mac-sheen);
+      color: var(--muted);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 1px;
+    }
+    &::picker-icon {
+      flex: none;
+      width: 11px;
+      height: 11px;
+      content: "";
+      background: currentColor;
+      mask: var(--mac-chevron) center / contain no-repeat;
+      transition: rotate var(--glass-enter) var(--settle);
+    }
+    &:open::picker-icon {
+      rotate: 180deg;
+    }
+    &::picker(select) {
+      appearance: base-select;
+      box-sizing: border-box;
+      min-width: max(anchor-size(self-inline), 180px);
+      max-width: min(420px, 100vw - 16px);
+      /* All of the room above or below the button, and no more. */
+      max-block-size: min(440px, 100%);
+      margin-block: 5px;
+      padding: 5px;
+      overflow: auto;
+      overscroll-behavior: contain;
+      border: 0;
+      border-radius: var(--radius-card);
+      background: var(--mac-light) var(--mac-glass);
+      backdrop-filter: var(--mac-blur);
+      box-shadow: var(--mac-popover);
+      color: var(--body);
+      font: 400 13px / 1.35 var(--font-sans);
+      /* It can open above or below its button. */
+      transform-origin: center;
+      opacity: 0;
+      scale: calc(1 - 0.02 * var(--motion));
+      transition:
+        opacity var(--glass-fade-out) var(--ease),
+        scale var(--glass-exit) var(--ease),
+        overlay var(--glass-fade-out) allow-discrete,
+        display var(--glass-fade-out) allow-discrete;
+    }
+    &:open::picker(select) {
+      opacity: 1;
+      scale: none;
+      transition-duration: var(--glass-fade), var(--glass-enter), 0s, 0s;
+      transition-timing-function: var(--ease), var(--settle), var(--ease), var(--ease);
+      @starting-style {
+        opacity: 0;
+        scale: calc(1 - 0.04 * var(--motion));
+      }
+    }
+    & option {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-height: 31px;
+      padding: 5px 9px;
+      border-radius: 10px;
+      background: none;
+      color: var(--body);
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    & option::checkmark {
+      order: 1;
+      flex: none;
+      width: 13px;
+      height: 13px;
+      margin-left: auto;
+      content: "";
+      background: var(--text);
+      mask: var(--mac-check) center / contain no-repeat;
+    }
+    & option:enabled:is(:hover, :focus-visible) {
+      background: var(--mac-selection);
+      color: var(--text);
+    }
+    & option:focus-visible {
+      outline: 1px solid var(--line-strong);
+      outline-offset: -1px;
+    }
+    & option:enabled:active {
+      background: var(--mac-active);
+    }
+    & option:disabled {
+      color: var(--muted);
+    }
+  }
+
+  /* Dialogs share the material of Settings and Search. data-glass-pane marks a
+     surface that holds its own menus. Its glass sits on a backing layer, so those
+     menus can blur what is behind them and keep window coordinates. */
+  & :is(dialog, [role="alertdialog"], [data-glass-pane]):not([data-solid]) {
+    --divider: var(--mac-rim);
+    --hairline: var(--mac-line);
+    --subtle-line: var(--mac-rim);
+    --well: var(--mac-well);
+    border: 0;
+    box-shadow: var(--mac-floating);
+  }
+  & :is(dialog, [role="alertdialog"]):not([data-solid], [data-glass-pane]) {
+    background: var(--mac-light) var(--mac-pane);
+    backdrop-filter: var(--mac-blur);
+  }
+  & [data-glass-pane] {
+    background: none;
+    isolation: isolate;
+    /* A dialog is fixed already. Anything else has to anchor the layer itself. */
+    &:not(dialog) {
+      position: relative;
+    }
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+      background: var(--mac-light) var(--mac-pane);
+      backdrop-filter: var(--mac-blur);
+      /* The rim has to be on this layer, which covers the one beneath. */
+      box-shadow: var(--mac-frame);
+      pointer-events: none;
+    }
+    /* Fade the glass and the contents side by side, never the pane around them: that
+       would switch the blur off until the last frame. */
+    &::before,
+    & > * {
+      transition: opacity var(--glass-fade) var(--ease);
+      @starting-style {
+        opacity: 0;
+      }
+    }
+  }
+
+  & :is(dialog, [role="alertdialog"], [data-glass-pane]) {
+    animation: none;
+    opacity: 1;
+    translate: none;
+    transition:
+      opacity var(--glass-fade) var(--ease),
+      scale var(--glass-enter) var(--settle);
+  }
+  & :is(dialog[open], [role="alertdialog"]) {
+    @starting-style {
+      opacity: 0;
+      scale: calc(1 - 0.03 * var(--motion));
+    }
+  }
+  & dialog[data-glass-pane][open] {
+    transition: scale var(--glass-enter) var(--settle);
+    @starting-style {
+      opacity: 1;
+    }
+  }
+  /* Skill sync stays on the page when it closes, so it can leave by itself. */
+  & dialog:not([open], [popover]) {
+    opacity: 0;
+    scale: calc(1 - 0.015 * var(--motion));
+    transition:
+      opacity var(--glass-fade-out) var(--ease),
+      scale var(--glass-exit) var(--ease),
+      overlay var(--glass-fade-out) allow-discrete,
+      display var(--glass-fade-out) allow-discrete;
+    &::backdrop {
+      background: transparent;
+      transition: background-color var(--glass-fade-out) var(--ease);
+    }
+  }
+  & dialog::backdrop {
+    animation: none;
+    background: var(--mac-dim);
+    backdrop-filter: none;
+    transition: background-color var(--dur-fast) var(--ease);
+  }
+  & dialog[open]::backdrop {
+    @starting-style {
+      background: transparent;
+    }
+  }
+
+  /* The copy that leaveBehind() leaves for a moment when a dialog closes. The real
+     dialog has already gone and returned the focus. */
+  & [data-left-behind] {
+    pointer-events: none;
+    &:is(dialog),
+    & [role="alertdialog"] {
+      opacity: 0;
+      scale: calc(1 - 0.015 * var(--motion));
+      transition:
+        opacity var(--glass-fade-out) var(--ease),
+        scale var(--glass-exit) var(--ease);
+      @starting-style {
+        opacity: 1;
+        scale: none;
+      }
+    }
+    &:not(dialog),
+    &:is(dialog)::backdrop {
+      background: transparent;
+      transition: background-color var(--glass-fade-out) var(--ease);
+      @starting-style {
+        background: var(--mac-dim);
+      }
+    }
+  }
+
+  & dialog[data-glass-pane][data-left-behind] {
+    opacity: 1;
+    transition: scale var(--glass-exit) var(--ease);
+    &::before,
+    & > * {
+      opacity: 0;
+      transition: opacity var(--glass-fade-out) var(--ease);
+      @starting-style {
+        opacity: 1;
+      }
+    }
+  }
+
+  /* Search and Settings keep their own blur throughout. Their contents can
+     measure and take focus immediately, even during a keyboard reversal. */
+  & [data-closing][inert] > [role="dialog"] {
+    opacity: 0;
+    transition:
+      opacity var(--glass-fade-out) var(--ease),
+      translate var(--glass-exit) var(--ease);
+    &[data-glass-pane] {
+      opacity: 1;
+    }
+    &[data-glass-pane]::before,
+    &[data-glass-pane] > * {
+      opacity: 0;
+      transition: opacity var(--glass-fade-out) var(--ease);
+    }
+  }
+
+  /* ---- In the page ---- */
+
+  /* The plate that glides between rows. It takes its corners from the row it moves to. */
+  & [data-selection-glide="list"] {
+    background: var(--mac-chosen);
+    box-shadow: var(--mac-control);
+  }
+
+  /* A section folds under its header (components/Collapse.tsx). */
+  & [data-collapse] {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition:
+      grid-template-rows calc(var(--dur) * var(--motion)) var(--ease),
+      opacity var(--dur-fast) var(--ease);
+    &[data-moved] {
+      @starting-style {
+        grid-template-rows: 0fr;
+        opacity: 0;
+      }
+    }
+    &[data-collapse="closed"] {
+      grid-template-rows: 0fr;
+      opacity: 0;
+    }
+    & > div {
+      min-width: 0;
+      min-height: 0;
+      /* Room for the focus ring of a row at the edge. */
+      overflow: clip;
+      overflow-clip-margin: 4px;
+    }
+    & > div > [data-arrive] {
+      transition: none;
+    }
+  }
+  /* The same for a list that stays on the page and is hidden. */
+  & [data-fold] {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    overflow-clip-margin: 4px;
+    transition:
+      block-size calc(var(--dur) * var(--motion)) var(--ease),
+      opacity var(--dur-fast) var(--ease),
+      display var(--dur) allow-discrete;
+    @starting-style {
+      block-size: 0;
+      opacity: 0;
+    }
+    &[hidden] {
+      block-size: 0;
+      opacity: 0;
+    }
+  }
+  & details {
+    interpolate-size: allow-keywords;
+    &::details-content {
+      /* Keeps the margins inside, or the last one joins in with a jump at the end. */
+      display: flow-root;
+      block-size: 0;
+      opacity: 0;
+      overflow: clip;
+      overflow-clip-margin: 4px;
+      transition:
+        block-size calc(var(--dur) * var(--motion)) var(--ease),
+        opacity var(--dur-fast) var(--ease),
+        content-visibility var(--dur) allow-discrete;
+    }
+    &[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+    }
+  }
+
+  /* A tab or section comes in from the side the user went to. */
+  & [data-arrive="page"][data-from="back"] {
+    @starting-style {
+      translate: calc(var(--pane-shift) * -1) 0;
+    }
+  }
+  & [data-arrive="page"][data-from="down"] {
+    @starting-style {
+      translate: 0 var(--pane-shift);
+    }
+  }
+  & [data-arrive="page"][data-from="up"] {
+    @starting-style {
+      translate: 0 calc(var(--pane-shift) * -1);
+    }
+  }
+  /* A side pane the user just opened. */
+  & [data-pane-in] {
+    transition:
+      opacity var(--dur-switch) var(--ease),
+      translate calc(var(--dur-switch) * var(--motion)) var(--settle);
+    @starting-style {
+      opacity: 0;
+      translate: var(--pane-shift) 0;
+    }
+  }
+  & [data-pane-in="left"] {
+    @starting-style {
+      translate: calc(var(--pane-shift) * -1) 0;
+    }
+  }
+  /* An icon or label that changes in place: Copy prompt to Copied, the favorite star. */
+  & [data-swap] > * {
+    transition:
+      opacity var(--dur-switch) var(--ease),
+      scale calc(var(--dur-switch) * var(--motion)) var(--settle);
+    @starting-style {
+      opacity: 0;
+      scale: calc(1 - 0.15 * var(--motion));
+    }
+  }
+  /* The tour's card travels from one stop to the next. */
+  & [data-tour] [role="dialog"][data-stepped] {
+    transition:
+      opacity var(--glass-fade) var(--ease),
+      scale var(--glass-enter) var(--settle),
+      left var(--glide) var(--ease),
+      top var(--glide) var(--ease);
+  }
+}

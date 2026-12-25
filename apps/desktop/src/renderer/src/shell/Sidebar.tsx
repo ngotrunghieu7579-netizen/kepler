@@ -1,6 +1,7 @@
 import type { ProjectSummary } from "@kepler/backend/protocol";
 import { type ReactNode, useRef, useState } from "react";
 import { ActionMenu } from "../components/ActionMenu";
+import { Collapse } from "../components/Collapse";
 import { useIconPicker } from "../components/IconPicker";
 import {
   ActivityIcon,
@@ -119,7 +120,7 @@ export function Sidebar({ activeTab }: { activeTab?: ProjectTab | null }) {
                 Favorites <ChevronIcon />
               </button>
             </div>
-            {!favoritesClosed && favorites.map(shortcut)}
+            <Collapse open={!favoritesClosed}>{favorites.map(shortcut)}</Collapse>
           </>
         )}
         <div className={styles.group}>
@@ -141,7 +142,9 @@ export function Sidebar({ activeTab }: { activeTab?: ProjectTab | null }) {
             <PlusIcon />
           </button>
         </div>
-        {!collapsed && projects.filter((p) => !ids.includes(p.id)).map(shortcut)}
+        <Collapse open={!collapsed}>
+          {projects.filter((p) => !ids.includes(p.id)).map(shortcut)}
+        </Collapse>
         <div className={styles.group}>Personal</div>
         <button
           type="button"
@@ -285,7 +288,7 @@ function Shortcut({
           <ChevronIcon />
         </button>
       </div>
-      {shown && (
+      <Collapse open={shown}>
         <div data-arrive="links" className={styles.links}>
           {links.map(([tab, label, Glyph]) => (
             <button
@@ -301,7 +304,7 @@ function Shortcut({
             </button>
           ))}
         </div>
-      )}
+      </Collapse>
     </>
   );
 }

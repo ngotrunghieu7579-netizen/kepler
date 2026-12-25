@@ -1,6 +1,7 @@
 import type { HandoffResults, ProjectOverview, SessionRowView } from "@kepler/backend/protocol";
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { ActionMenu, choices } from "../../components/ActionMenu";
+import { Collapse } from "../../components/Collapse";
 import {
   ActivityIcon,
   ChevronIcon,
@@ -252,8 +253,8 @@ export function Overview({
               <ChevronIcon />
             </button>
           </div>
-          {!closed &&
-            items.map((item) => {
+          <Collapse open={!closed}>
+            {items.map((item) => {
               const open = item.id === active;
               return (
                 <div key={item.id} className={ov.entry}>
@@ -288,7 +289,7 @@ export function Overview({
                     <span className={ov.meta}>{item.meta}</span>
                     <ChevronIcon />
                   </button>
-                  {open && (
+                  <Collapse open={open}>
                     <div data-arrive="preview" className={ov.preview}>
                       <button type="button" className={ov.action} onClick={item.open}>
                         {item.action}
@@ -296,10 +297,11 @@ export function Overview({
                       </button>
                       <div className={ov.body}>{item.detail}</div>
                     </div>
-                  )}
+                  </Collapse>
                 </div>
               );
             })}
+          </Collapse>
         </section>
       );
     });

@@ -232,3 +232,9 @@ p.lead {
     background: CanvasText;
   }
 }
+
+/* Page glass: the same light and edge as the menus (tokens.css). */
+:root[data-platform="darwin"] :is(.ask, .compare) {
+  background: var(--mac-card);
+  box-shadow: var(--mac-page-edge);
+}

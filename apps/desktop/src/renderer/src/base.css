@@ -294,3 +294,37 @@ progress {
   ):not(:disabled) {
   cursor: default;
 }
+
+:root[data-platform="darwin"] kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 23px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--tint-2);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--text);
+  font: 500 14px / 1 var(--font-sans);
+  white-space: pre;
+}
+:root[data-platform="darwin"] [data-caption] h1 {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+@media (prefers-contrast: more) {
+  :root[data-platform="darwin"]
+    :is(
+      [aria-selected="true"],
+      [aria-current="page"],
+      [data-current],
+      button[aria-pressed="true"],
+      button[aria-checked="true"]
+    ):not(:focus-visible) {
+    outline: 1px solid var(--text);
+    outline-offset: -1px;
+  }
+}
