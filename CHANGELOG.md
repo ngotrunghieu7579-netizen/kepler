@@ -10,6 +10,7 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### Fixed
 
+- On Windows, reinstalling Memento stops its own MCP servers so you can keep Claude open. You may need to reconnect Memento afterward.
 - Mac shortcuts now accept Command for search, new memories, Settings, undo, saving multiline project fields and scrolling to zoom. Shortcut hints show ⌘.
 - Settings, delete confirmations and recovery now say “this Mac” on macOS.
 - Handoffs show thumbnails for high-resolution screenshots up to 2 MiB, 8.5 million pixels and 4096 pixels per side.
