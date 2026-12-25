@@ -12,6 +12,7 @@ import {
   useSaveMemory,
   useUpdateMemory,
 } from "../data/mutations";
+import { ariaShortcut, modifier } from "../data/platform";
 import { useProjects } from "../data/queries";
 import { clearDraft, type Draft, loadDraft, saveDraft } from "../panel/drafts";
 import { CHOOSABLE_KINDS, KIND, quoted } from "../panel/labels";
@@ -488,12 +489,12 @@ export function NewMemoryPage() {
                   type="button"
                   className={controls.primary}
                   disabled={busy || !ready}
-                  aria-keyshortcuts="Control+Enter"
+                  aria-keyshortcuts={ariaShortcut("Enter")}
                   onClick={() => void saveNew(false)}
                 >
                   Save
                   <span className={styles.keys} aria-hidden="true">
-                    Ctrl Enter
+                    {modifier} Enter
                   </span>
                 </button>
               </div>

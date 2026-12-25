@@ -8,6 +8,7 @@ import {
   SkillsIcon,
   SpaceIcon,
 } from "../components/icons";
+import { modifier } from "../data/platform";
 import { type Sheet, useAppState } from "../state/app-state";
 import styles from "./Rail.module.css";
 
@@ -35,7 +36,7 @@ const SETTINGS: Entry = {
   sheet: "settings",
   label: "Settings",
   icon: <SettingsIcon />,
-  keys: "Ctrl ,",
+  keys: `${modifier} ,`,
 };
 
 function describeCount(label: string, count: number, [one, many]: [string, string]): string {
@@ -103,7 +104,7 @@ export function Rail({ counts = {} }: { counts?: RailCounts }) {
         className={styles.button}
         aria-label="New memory"
         aria-current={current(writing)}
-        data-tip="New memory  Ctrl N"
+        data-tip={`New memory  ${modifier} N`}
         onClick={() => dispatch({ type: "newMemory" })}
       >
         <PlusIcon />

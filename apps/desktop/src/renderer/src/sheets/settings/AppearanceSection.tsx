@@ -1,4 +1,5 @@
 import controls from "../../components/controls.module.css";
+import { modifier } from "../../data/platform";
 import {
   changeAppearance,
   MAX_SCALE,
@@ -35,7 +36,7 @@ export function AppearanceSection() {
         </SettingRow>
         <SettingRow
           title="Interface size"
-          help="Hold Ctrl and scroll to resize menus and text. Press Ctrl+0 to reset."
+          help={`Hold ${modifier} and scroll to resize menus and text. Press ${modifier === "⌘" ? "⌘0" : "Ctrl+0"} to reset.`}
         >
           <div className={css.zoom}>
             <button

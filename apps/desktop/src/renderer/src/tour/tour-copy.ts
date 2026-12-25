@@ -1,4 +1,5 @@
 // Every word the tour ("Show me around") says, and the Example planet's name.
+import { modifier } from "../data/platform";
 import { TOUR_STOPS } from "../state/app-state";
 
 export type TourStopId = "sun" | "planet" | "search" | "rail" | "status";
@@ -27,7 +28,7 @@ export const TOUR: readonly TourStop[] = [
   {
     id: "search",
     title: "Search everything",
-    text: "Find any memory, project or session. Press Ctrl K from anywhere.",
+    text: `Find any memory, project or session. Press ${modifier} K from anywhere.`,
   },
   {
     id: "rail",

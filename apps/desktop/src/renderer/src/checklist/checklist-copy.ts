@@ -1,4 +1,5 @@
 // Every word the Get started card says.
+import { modifier } from "../data/platform";
 
 export type ChecklistItemId = "connect" | "session" | "memory" | "search" | "planet";
 
@@ -12,7 +13,7 @@ export const CHECKLIST_ITEMS: readonly ChecklistItem[] = [
   { id: "connect", text: "Connect an AI app" },
   { id: "session", text: "Start a session in an AI app" },
   { id: "memory", text: "Save your first memory" },
-  { id: "search", text: "Search with Ctrl K" },
+  { id: "search", text: `Search with ${modifier} K` },
   { id: "planet", text: "Open a project" },
 ];
 
@@ -35,5 +36,5 @@ export const CHECKLIST_COPY = {
   /** Read before a ticked item's line. */
   done: "Done:",
   /** The key cap inside "Search with Ctrl K". */
-  key: "Ctrl K",
+  key: `${modifier} K`,
 } as const;

@@ -279,7 +279,7 @@ it("only reads small, available managed PNG and JPEG files for thumbnails", asyn
   const { rerender } = render(thumb({ ...f, kind: "local" }));
   for (const other of [
     { kind: "url" },
-    { size: 512 * 1024 + 1 },
+    { size: 2 * MiB + 1 },
     { state: "changed" },
     { filename: "code.ts" },
     { filename: "unsafe.svg" },
@@ -293,4 +293,23 @@ it("only reads small, available managed PNG and JPEG files for thumbnails", asyn
   expect(mocks.read).toHaveBeenCalledTimes(1);
   expect(decode).not.toHaveBeenCalled();
   expect(screen.getByText("File icon")).toBeTruthy();
+});
+
+it("decodes a Retina window screenshot for a thumbnail but skips oversized images", async () => {
+  const decode = vi.fn().mockRejectedValue(new Error("header only"));
+  vi.stubGlobal("createImageBitmap", decode);
+  const bytes = Buffer.alloc(MiB);
+  bytes.write("89504e470d0a1a0a0000000d49484452", "hex");
+  const screenshot = (width: number, height: number) => {
+    bytes.writeUInt32BE(width, 16);
+    bytes.writeUInt32BE(height, 20);
+    return <Thumbnail file={fixture("window.png", bytes)} handoffId="review" fallback={null} />;
+  };
+  const { rerender } = render(screenshot(2360, 1520));
+  await waitFor(() => expect(decode).toHaveBeenCalledTimes(1));
+  await act(async () => {
+    rerender(screenshot(4000, 3000));
+  });
+  expect(mocks.read).toHaveBeenCalledTimes(2);
+  expect(decode).toHaveBeenCalledTimes(1);
 });

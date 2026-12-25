@@ -1,7 +1,9 @@
 // What the palette can do besides finding things: commands, and the Settings sections it can open.
+
 import type { Dispatch } from "react";
 import { AGENT_INFO, CONNECT_CLIENTS } from "../data/agents";
 import { connectAllAndShow } from "../data/connect";
+import { platformWords } from "../data/platform";
 import type { RpcClient } from "../rpc";
 import type { Action } from "../state/app-state";
 import { TOUR_COPY } from "../tour/tour-copy";
@@ -69,7 +71,7 @@ export const SETTINGS: SettingEntry[] = [
   { section: "import", title: "Import history", group: "Setup" },
   { section: "data-folder", title: "Data folder", group: "Your data" },
   { section: "backup", title: "Backup", group: "Your data" },
-  { section: "outbound", title: "What leaves this PC", group: "Your data" },
+  { section: "outbound", title: `What leaves ${platformWords().machine}`, group: "Your data" },
   { section: "updates", title: "Updates", group: "App" },
   { section: "about", title: "About", group: "App" },
 ];

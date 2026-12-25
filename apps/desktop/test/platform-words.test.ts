@@ -35,6 +35,23 @@ describe("platform words", () => {
     expect(currentPlatform()).toBe("win32");
   });
 
+  it.each([
+    ["darwin", "⌘", "Meta", "this Mac"],
+    ["win32", "Ctrl", "Control", "this PC"],
+  ])("uses %s shortcuts and labels", async (platform, label, aria, machine) => {
+    vi.stubGlobal("window", { kepler: { platform } });
+    vi.resetModules();
+    const { shortcutHeld, ariaShortcut } = await import("../src/renderer/src/data/platform");
+    expect(shortcutHeld({ ctrlKey: true, metaKey: false })).toBe(true);
+    expect(shortcutHeld({ ctrlKey: false, metaKey: true })).toBe(platform === "darwin");
+    expect(shortcutHeld({ ctrlKey: true, metaKey: true })).toBe(false);
+    expect(ariaShortcut("K")).toBe(`${aria}+K`);
+    const { FIRST_RUN_COPY } = await import("../src/renderer/src/first-run/first-run-copy");
+    expect(FIRST_RUN_COPY.hintKey).toBe(`${label} K`);
+    const { SETTINGS } = await import("../src/renderer/src/palette/commands");
+    expect(SETTINGS.find((s) => s.section === "outbound")?.title).toBe(`What leaves ${machine}`);
+  });
+
   it("the connect copy says Mac words on a Mac", async () => {
     vi.stubGlobal("window", { kepler: { platform: "darwin" } });
     const copy = await import("../src/renderer/src/data/connect-copy");

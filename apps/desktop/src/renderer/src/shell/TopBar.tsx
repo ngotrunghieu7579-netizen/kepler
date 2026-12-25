@@ -11,6 +11,7 @@ import {
   SettingsIcon,
 } from "../components/icons";
 import { Logo } from "../components/Logo";
+import { ariaShortcut, modifier } from "../data/platform";
 import { useReviewCounts } from "../data/queries";
 import { NEW_PROJECT, useAppState } from "../state/app-state";
 import { stepBack } from "./back-steps";
@@ -73,13 +74,13 @@ export function SidebarTools() {
             label: "Search everything",
             separator: true,
             icon: <SearchIcon />,
-            hint: "Ctrl K",
+            hint: `${modifier} K`,
             run: () => dispatch({ type: "openPalette" }),
           },
           {
             label: "Settings",
             icon: <SettingsIcon />,
-            hint: "Ctrl ,",
+            hint: `${modifier} ,`,
             run: () => dispatch({ type: "openSheet", sheet: "settings" }),
           },
         ]}
@@ -87,10 +88,10 @@ export function SidebarTools() {
       <button
         type="button"
         ref={search}
-        title="Search everything (Ctrl K)"
+        title={`Search everything (${modifier} K)`}
         className={styles.search}
         aria-label="Search everything"
-        aria-keyshortcuts="Control+K"
+        aria-keyshortcuts={ariaShortcut("K")}
         onClick={() => dispatch({ type: "openPalette" })}
       >
         <SearchIcon />

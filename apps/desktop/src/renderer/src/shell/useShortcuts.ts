@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { shortcutHeld } from "../data/platform";
 import { useUndo } from "../data/undo";
 import {
   type AppState,
@@ -129,7 +130,7 @@ export function useShortcuts(): void {
         dispatch({ type: "editMemory" });
         return;
       }
-      if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+      if (!shortcutHeld(event) || event.altKey || event.shiftKey) return;
       const key = event.key.toLowerCase();
       if (!["k", "n", ",", "z"].includes(key)) return;
       // Switch to search instead of opening the palette behind the modal.

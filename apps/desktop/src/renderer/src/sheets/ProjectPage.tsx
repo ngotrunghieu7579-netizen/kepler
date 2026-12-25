@@ -46,7 +46,7 @@ import {
   useUpdateMemory,
   useUpdateProject,
 } from "../data/mutations";
-import { platformWords } from "../data/platform";
+import { platformWords, shortcutHeld } from "../data/platform";
 import {
   useMemories,
   useProject,
@@ -809,7 +809,7 @@ function InlineText({
       event.stopPropagation();
       finished.current = true;
       setEditing(false);
-    } else if (event.key === "Enter" && (!multiline || event.ctrlKey)) {
+    } else if (event.key === "Enter" && (!multiline || shortcutHeld(event))) {
       event.preventDefault();
       void commit();
     }
