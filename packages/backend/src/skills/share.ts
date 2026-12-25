@@ -13,6 +13,7 @@ import {
 } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { readFileIfExists, writeFileAtomic } from "../docs/files.js";
+import { macSystemPath } from "../references/canonical.js";
 import { parseSkillFile } from "./frontmatter.js";
 import { MAX_SKILL_BYTES } from "./scan.js";
 import { userSkillSources } from "./sources.js";
@@ -160,7 +161,7 @@ async function packagePath(path: string, peers: string[]) {
   const target = await realpath(path).catch(() => undefined);
   if (target) {
     for (const peer of peers) {
-      if (relative(peer, target) !== "") continue;
+      if (relative(macSystemPath(peer), target) !== "") continue;
       if ((await lstat(peer)).isDirectory()) return peer;
     }
   }

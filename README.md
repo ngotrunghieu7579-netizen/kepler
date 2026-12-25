@@ -10,14 +10,16 @@
 
 Suppose you chose SQLite last week. Today a different agent suggests adding a database server. Ask it to check the project's decisions in Memento. It can retrieve the original reasoning, follow the linked evidence and see whether the decision has changed.
 
-Memento is a Windows desktop app and a local [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) server. The app and your connected agents read and write the same library. You can inspect what was saved, correct it and restore earlier versions.
+Memento is a desktop app for Windows and Apple silicon Macs and a local [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) server. The app and your connected agents read and write the same library. You can inspect what was saved, correct it and restore earlier versions.
 
 > [!IMPORTANT]
 > **Coming from Kepler?** Install Memento manually. Earlier Kepler betas and Memento betas 1 and 2 do not offer it in update checks. This is the same project under a new name. Keep your existing library in `%USERPROFILE%\Kepler`. The command and MCP server name remain `kepler`.
 
 ## Get started
 
-1. **Windows 11 x64** — [Download Memento 0.1.0 Beta 3](https://github.com/ngotrunghieu7579-netizen/memento/releases/download/v0.1.0-beta-3/Memento-Setup-0.1.0-beta-3.exe). The installer is unsigned. Compare its SHA-256 checksum with the [release checksum](https://github.com/ngotrunghieu7579-netizen/memento/releases/download/v0.1.0-beta-3/Memento-Setup-0.1.0-beta-3.exe.sha256) before running it.
+1. **Install Memento.**
+   - **Windows 11 x64** — [Download Memento 0.1.0 Beta 4](https://github.com/ngotrunghieu7579-netizen/memento/releases/download/v0.1.0-beta-4/Memento-Setup-0.1.0-beta-4.exe). The installer is unsigned. Compare its SHA-256 checksum with the [release checksum](https://github.com/ngotrunghieu7579-netizen/memento/releases/download/v0.1.0-beta-4/Memento-Setup-0.1.0-beta-4.exe.sha256) before running it.
+   - **Mac with Apple silicon** — [Download the Beta 4 DMG](https://github.com/ngotrunghieu7579-netizen/memento/releases/download/v0.1.0-beta-4/Memento-0.1.0-beta-4-mac-arm64.dmg). Verify the [SHA-256 checksum](https://github.com/ngotrunghieu7579-netizen/memento/releases/download/v0.1.0-beta-4/Memento-0.1.0-beta-4-mac-arm64.dmg.sha256) and drag Memento to Applications. The app is signed ad hoc and has not been notarized by Apple. macOS may block it from opening.
 2. **Connect an agent.** Open **Settings → Connected agents**. Review the proposed configuration changes and connect the client you use. Restart the client if prompted.
 3. **Save a decision.** In a project chat, ask your agent to save a memory in Memento. For example, “Remember that we chose SQLite because the app needs to work offline.”
 4. **Check it in a new session.** Ask “What database did we choose and why? Check Memento.” You can also press **Ctrl+K** in the app and search for `SQLite`.

@@ -176,7 +176,7 @@ describe("recording a failed approach", () => {
 
   it("goes into the Markdown and JSON export", async () => {
     const store = freshStore();
-    await save(store, "Cron jobs", "Tried cron.", { failed: { why: 'Said "no".' } });
+    const cron = await save(store, "Cron jobs", "Tried cron.", { failed: { why: 'Said "no".' } });
     await save(store, "Plain", "Nothing special.");
     const dir = freshDataDir();
     exportEverything(store, { dir });
@@ -185,7 +185,8 @@ describe("recording a failed approach", () => {
     expect(file("cron-jobs")).toContain('failed_why: "Said \\"no\\"."\n');
     expect(file("plain")).not.toContain("failed_why");
     const { memories } = JSON.parse(file("kepler-export"));
-    expect(memories[0]).toMatchObject({
+    // Tied timestamps are sorted by ID, which can put Plain first.
+    expect(memories.find((m: { id: string }) => m.id === cron.id)).toMatchObject({
       failed_why: 'Said "no".',
       versions: [{ failed_why: 'Said "no".' }],
     });

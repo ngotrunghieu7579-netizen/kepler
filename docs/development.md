@@ -23,8 +23,8 @@ The installed app downloads its local search model (about 130 MB) by itself. Dev
 
 1. Check GitHub Releases, tags and the commits on release branches. Compare the candidate with the last shipped build, including fixes shipped outside main. Move only confirmed changes into a dated section of [CHANGELOG.md](../CHANGELOG.md). Leave unfinished work under Unreleased.
 2. Confirm the version with the maintainer. The desktop package version, changelog section and tag must agree. Run lint, typecheck, tests and the Windows package checks. Use a separate data folder for upgrade testing.
-3. To test without publishing, run **Release** manually on a branch. This produces a workflow artifact. The macOS job is disabled.
-4. **Pushing a matching version tag publishes immediately.** Only push after publication is approved. The workflow creates a GitHub release with the Windows x64 installer, its SHA-256 checksum, blockmap and latest.yml. A version with a suffix is marked as a prerelease. Check the manifest filename, size and SHA-512 against the actual installer. Keep update metadata with the release.
+3. To test without publishing, run **Release** manually on a branch. This produces Windows x64 and macOS arm64 artifacts.
+4. **Pushing a matching version tag publishes immediately.** Only push after publication is approved. The workflow creates a GitHub release with the Windows x64 installer, the Apple silicon DMG and ZIP, SHA-256 checksums, blockmaps, latest.yml and latest-mac.yml. A version with a suffix is marked as a prerelease. Check the manifest filename, size and SHA-512 against the actual installer. Keep update metadata with the release.
 
 The [architecture](architecture/README.md) explains how the pieces fit together. The [feature list](app/core%20functionalities.md) lists every control and MCP tool.
 

@@ -3,7 +3,7 @@
 // hook commands. Nothing here starts a real program.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { desktopConfigCandidates, desktopPresence } from "../src/claude-paths.js";
 import {
   claudeDesktopRunning,
@@ -15,6 +15,7 @@ import {
 } from "../src/connect/desktop-process.js";
 import { isTemporaryMacApp, planChanges } from "../src/connect/plan.js";
 import { setClaudePath } from "../src/ops-app-only/claude.js";
+import * as platform from "../src/platform.js";
 import { freshDataDir, freshStore } from "./helpers.js";
 
 const DESKTOP = "/Applications/Claude.app/Contents/MacOS/Claude";
@@ -103,6 +104,8 @@ describe("Claude Desktop's config on a Mac", () => {
   });
 
   it("is offered once Desktop has made its folder, and used once the file is there", () => {
+    using apps = vi.spyOn(platform, "claudeDesktopApps");
+    apps.mockReturnValue([]);
     const home = freshDataDir();
     expect(desktopPresence({}, home, "darwin")).toMatchObject({ found: false, config: null });
     const support = join(home, "Library", "Application Support", "Claude");

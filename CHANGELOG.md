@@ -8,8 +8,15 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ## Unreleased
 
+## 0.1.0-beta-4 (2026-12-25)
+
+### New
+
+- **Memento for Apple silicon Macs** is available as a DMG and ZIP alongside the Windows installer. The Mac app is signed ad hoc and has not been notarized by Apple. macOS may block it from opening.
+
 ### Fixed
 
+- On Mac, file grants and linked personal skills now work through the system aliases `/var` and `/tmp`.
 - On Windows, reinstalling Memento stops its own MCP servers so you can keep Claude open. You may need to reconnect Memento afterward.
 - Mac shortcuts now accept Command for search, new memories, Settings, undo, saving multiline project fields and scrolling to zoom. Shortcut hints show ⌘.
 - Settings, delete confirmations and recovery now say “this Mac” on macOS.

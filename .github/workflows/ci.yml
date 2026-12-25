@@ -1,5 +1,4 @@
-# Lint, typecheck and tests on Windows, on every push and pull request. macOS is off for good
-# (2026-12-17): no macOS runner, no Mac test build. release.yml builds the Windows installer.
+# Windows checks for main and pull requests. Release branches also build both installers in release.yml.
 name: CI
 
 on:
