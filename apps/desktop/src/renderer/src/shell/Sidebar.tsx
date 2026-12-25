@@ -21,6 +21,7 @@ import { ProjectIcon } from "../components/ProjectIcon";
 import { ResizeHandle } from "../components/ResizeHandle";
 import { SelectionGlide } from "../components/SelectionGlide";
 import { useStoredSize } from "../components/sizes";
+import { ariaShortcut, modifier } from "../data/platform";
 import { useProjects, useSkillStats } from "../data/queries";
 import { ABOUT_ME } from "../sheets/BulkBar";
 import { NEW_PROJECT, type ProjectTab, type Sheet, useAppState } from "../state/app-state";
@@ -80,7 +81,7 @@ export function Sidebar({ activeTab }: { activeTab?: ProjectTab | null }) {
       className={styles.row}
       aria-current={here(sheet)}
       aria-label={keys ? label : undefined}
-      aria-keyshortcuts={keys ? keys.replace("Ctrl ", "Control+").replace(",", "Comma") : undefined}
+      aria-keyshortcuts={keys ? ariaShortcut(keys === "," ? "Comma" : keys) : undefined}
       onClick={() =>
         dispatch(sheet === null ? { type: "closeSheet" } : { type: "openSheet", sheet })
       }
@@ -88,7 +89,11 @@ export function Sidebar({ activeTab }: { activeTab?: ProjectTab | null }) {
       {icon}
       <span className={styles.label}>{label}</span>
       {count !== undefined && <span className={styles.count}>{count.toLocaleString()}</span>}
-      {keys && <kbd className={styles.count}>{keys}</kbd>}
+      {keys && (
+        <kbd className={styles.count}>
+          {modifier} {keys}
+        </kbd>
+      )}
     </button>
   );
 
@@ -151,7 +156,7 @@ export function Sidebar({ activeTab }: { activeTab?: ProjectTab | null }) {
       </div>
       <div className={styles.foot}>
         <SidebarStatus />
-        {place("settings", "Settings", <SettingsIcon />, undefined, "Ctrl ,")}
+        {place("settings", "Settings", <SettingsIcon />, undefined, ",")}
       </div>
 
       <ResizeHandle

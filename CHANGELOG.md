@@ -8,6 +8,12 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ## Unreleased
 
+### Fixed
+
+- Mac shortcuts now accept Command for search, new memories, Settings, undo, saving multiline project fields and scrolling to zoom. Shortcut hints show ⌘.
+- Settings, delete confirmations and recovery now say “this Mac” on macOS.
+- Handoffs show thumbnails for high-resolution screenshots up to 2 MiB, 8.5 million pixels and 4096 pixels per side.
+
 ## 0.1.0-beta-3 (2026-12-24)
 
 **Project knowledge you can read as pages, your choice of AI, and handoffs that stay up to date.** Beta 2 does not offer this update by itself, so install this installer over your existing Memento. Your library stays in place.

@@ -1,6 +1,6 @@
 // Every word first-run setup says: the welcome, the three card steps, and the failure to save.
 // Plain sentences in sentence case, no file names, paths, codes or commands.
-import { platformWords } from "../data/platform";
+import { modifier, platformWords } from "../data/platform";
 import type { SetupStep } from "./steps";
 
 /** "this PC" or "this Mac", claude.exe or claude: read once, when the window loads. */
@@ -54,7 +54,7 @@ export const FIRST_RUN_COPY = {
   doneLead: "Here's where things stand. Anything left can wait.",
   /** "Press Ctrl K any time to search everything.", with the key in a key cap. */
   hintBefore: "Press",
-  hintKey: "Ctrl K",
+  hintKey: `${modifier} K`,
   hintAfter: "any time to search everything.",
 } as const;
 

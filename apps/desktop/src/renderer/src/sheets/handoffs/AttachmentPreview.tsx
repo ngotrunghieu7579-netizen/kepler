@@ -397,14 +397,14 @@ export function Thumbnail({
       file.kind !== "managed" ||
       file.state !== "available" ||
       !file.size ||
-      file.size > 512 * 1024 ||
+      file.size > 2 * MiB ||
       (type !== "image/png" && type !== "image/jpeg")
     )
       return;
     async function draw(size: number, mime: string) {
       const bytes = await readPreviewBytes({ file, handoffId }, signal, size);
       const [w, h] = dimensions(bytes, mime);
-      if (!w || !h || w * h > 2_000_000 || Math.max(w, h) > 4096) return;
+      if (!w || !h || w * h > 8_500_000 || Math.max(w, h) > 4096) return;
       const bitmap = await createImageBitmap(new Blob([bytes], { type: mime }));
       try {
         const canvas = ref.current;

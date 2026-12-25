@@ -494,15 +494,15 @@ test("shortcuts can interrupt motion without leaving focus in a closing surface"
       await expect(tabs.locator("[data-selection-glide]:not([hidden])")).toHaveCount(0);
     }
     await page.keyboard.press("Home");
-    await page.keyboard.press("Control+,");
+    await page.keyboard.press("ControlOrMeta+,");
     await expect(settings.getByRole("main")).toBeFocused();
     await page.keyboard.press("Escape");
-    await page.keyboard.press("Control+,");
+    await page.keyboard.press("ControlOrMeta+,");
     await expect(settings.getByRole("main")).toBeFocused();
-    await page.keyboard.press("Control+k");
+    await page.keyboard.press("ControlOrMeta+k");
     await expect(page.getByRole("combobox")).toBeFocused();
     await page.keyboard.press("Escape");
-    await page.keyboard.press("Control+n");
+    await page.keyboard.press("ControlOrMeta+n");
     await expect(
       page.getByRole("main", { name: "New memory" }).getByRole("textbox").first(),
     ).toBeFocused();

@@ -9,6 +9,7 @@ import {
   useMergeMemories,
   useRestoreMemory,
 } from "../data/mutations";
+import { platformWords } from "../data/platform";
 import { useMemory } from "../data/queries";
 import { useLinger } from "../shell/useLinger";
 import { useAppState } from "../state/app-state";
@@ -195,7 +196,10 @@ export function MoreMenu({ memory, onMerge }: { memory: Memory; onMerge(): void 
           }}
           onConfirm={() => void deleteForever()}
         >
-          <p>It and all its versions are removed from this PC. This can't be undone.</p>
+          <p>
+            It and all its versions are removed from {platformWords().machine}. This can't be
+            undone.
+          </p>
         </ConfirmDialog>
       )}
     </div>

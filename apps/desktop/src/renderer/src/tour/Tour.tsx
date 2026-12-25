@@ -7,6 +7,7 @@
 // (app-state.ts). Esc ends it (useShortcuts → "escape"); ArrowLeft and ArrowRight step; Tab stays
 // in the popover. Focus goes to each stop's title, and back to what had it before the tour (or to
 // the title bar's search when that is gone) once the window is live again.
+
 import {
   type KeyboardEvent,
   useEffect,
@@ -18,6 +19,7 @@ import {
 } from "react";
 import controls from "../components/controls.module.css";
 import { ClearIcon } from "../components/icons";
+import { ariaShortcut } from "../data/platform";
 import { useSpaceScene } from "../data/queries";
 import { useReducedMotion } from "../space/motion";
 import { clearestPlanetId, getBodyRect, SUN } from "../space/screen-rects";
@@ -50,7 +52,7 @@ export function stopTarget(stop: TourStop, planet: string | null): SpotTarget {
     case "planet":
       return planet ? { kind: "planet", id: planet } : { kind: "example" };
     case "search":
-      return { kind: "element", selector: '[aria-keyshortcuts="Control+K"]', radius: 6 };
+      return { kind: "element", selector: `[aria-keyshortcuts="${ariaShortcut("K")}"]`, radius: 6 };
     case "rail":
       return { kind: "element", selector: 'nav[aria-label="Main"]', radius: 0 };
     case "status":

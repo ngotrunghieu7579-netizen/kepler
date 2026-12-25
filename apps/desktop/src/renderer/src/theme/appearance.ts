@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { shortcutHeld } from "../data/platform";
 import { contrast } from "./contrast";
 
 export const MIN_SCALE = 80;
@@ -65,7 +66,7 @@ export function initAppearance() {
   window.addEventListener(
     "wheel",
     (event) => {
-      if (!event.ctrlKey || !event.deltaY) return;
+      if (!shortcutHeld(event) || !event.deltaY) return;
       event.preventDefault();
       event.stopPropagation();
       zoomBy(event.deltaY < 0 ? 10 : -10);

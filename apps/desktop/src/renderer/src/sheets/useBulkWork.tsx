@@ -1,11 +1,13 @@
 // What the memory browser does to several memories at once: the bulk bar's actions, the two
 // questions it asks first (Merge, Delete forever) and the line that says what went wrong. Each
 // bulk is ONE undo entry (data/bulk.ts).
+
 import type { MemoryListRow, ProjectSummary } from "@kepler/backend/protocol";
 import { type ReactNode, useRef, useState } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import controls from "../components/controls.module.css";
 import { type BulkResult, useBulkMemories } from "../data/bulk";
+import { platformWords } from "../data/platform";
 import { quoted } from "../panel/labels";
 import { useAppState } from "../state/app-state";
 import { ABOUT_ME, BulkBar } from "./BulkBar";
@@ -200,8 +202,8 @@ export function useBulkWork({ chosen, archived, projects, clear }: Options) {
         >
           <p>
             {question.rows.length === 1
-              ? "It and all its versions are removed from this PC. This can't be undone."
-              : "They and all their versions are removed from this PC. This can't be undone."}
+              ? `It and all its versions are removed from ${platformWords().machine}. This can't be undone.`
+              : `They and all their versions are removed from ${platformWords().machine}. This can't be undone.`}
           </p>
         </ConfirmDialog>
       )}

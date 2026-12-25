@@ -38,3 +38,15 @@ export function platformWords(platform: Platform = currentPlatform()): PlatformW
         terminal: "PowerShell",
       };
 }
+
+const isMac = currentPlatform() === "darwin";
+export const modifier = isMac ? "⌘" : "Ctrl";
+
+export function ariaShortcut(key: string) {
+  return `${isMac ? "Meta" : "Control"}+${key}`;
+}
+
+// Keep Ctrl available on Mac, including trackpad pinch events reported as Ctrl+wheel.
+export function shortcutHeld(event: { ctrlKey: boolean; metaKey: boolean }) {
+  return event.metaKey ? !event.ctrlKey && isMac : event.ctrlKey;
+}
