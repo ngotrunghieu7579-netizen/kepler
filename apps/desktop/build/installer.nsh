@@ -9,8 +9,8 @@
 ;      electron-builder's own check would: the click on Restart is the consent, and a `kepler mcp`
 ;      left running would go on serving the old version's code. Only one that can't be ended (one
 ;      started as administrator) is asked about, with Retry; a silent run goes on without asking.
-;    - Installing or uninstalling by hand says what to close and offers Retry: it never ends a
-;      Claude session by itself.
+;    - Manual installs stop only Memento MCP servers before checking for remaining processes.
+;      Manual uninstalls keep the original check.
 ; 2. Uninstalling first runs the app's own `kepler disconnect <client> --yes` for Claude Code, Claude
 ;    Desktop, Codex, Cursor, GitHub Copilot, Gemini CLI, Antigravity and Zed, so none of them is left
 ;    pointing at a deleted Memento.exe. Silent and best effort: a failure never blocks the uninstall.
@@ -62,7 +62,15 @@
       ${EndIf}
     ${Loop}
   ${Else}
+    !ifndef BUILD_UNINSTALLER
+      InitPluginsDir
+      File "/oname=$PLUGINSDIR\stop-mcp.ps1" "${BUILD_RESOURCES_DIR}\stop-mcp.ps1"
+    !endif
     ${Do}
+      !ifndef BUILD_UNINSTALLER
+        nsExec::Exec `"$R7" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\stop-mcp.ps1" "$INSTDIR"`
+        Pop $R8
+      !endif
       nsExec::ExecToStack `"$R7" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$d = '$INSTDIR\'; $$p = @(Get-Process | Where-Object { $$_.Path -and $$_.Path.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase) }); if (@($$p | Where-Object { $$_.MainWindowHandle -ne 0 }).Count -gt 0) { 'window' } elseif ($$p.Count -gt 0) { 'background' } else { 'none' }"`
       Pop $R8 ; the exit code
       Pop $R9 ; the output
@@ -72,7 +80,7 @@
           Quit
         ${EndIf}
       ${ElseIf} $R9 == "backgr"
-        ${IfNot} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "A Claude app is using Memento. Close Claude Desktop and any Claude Code or Codex sessions, then choose Retry.$\r$\n$\r$\nIf Memento is finishing a summary in the background, it stops by itself within ten minutes." IDRETRY`
+        ${IfNot} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Memento is still running in the background. Wait for any summaries to finish or disconnect Memento in your coding agent, then choose Retry." IDRETRY`
           Quit
         ${EndIf}
       ${Else}
