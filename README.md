@@ -39,6 +39,10 @@ Choose how much control to give Memento in **Settings → AI → Library mainten
 | AI-assisted | Review suggested corrections before applying them. |
 | Autonomous | Let Memento handle eligible duplicates and explicit version changes. You decide ambiguous cases. |
 
+<p align="center">
+  <img src="docs/images/ai-settings.png" width="640" alt="AI settings with Autonomous maintenance, automatic sorting and a daily call limit">
+</p>
+
 Memento checks the evidence behind proposed corrections and flags files or decisions that need another look when their sources change. You can inspect automatic changes in **Activity**, undo a correction and set a daily limit on maintenance calls. **Automatic sorting** has its own switch.
 
 AI-assisted and Autonomous modes send saved memories to your chosen provider. [See what leaves your computer](#data-and-privacy).
@@ -46,6 +50,8 @@ AI-assisted and Autonomous modes send saved memories to your chosen provider. [S
 ## Start with Claude. Finish with Codex.
 
 Open a handoff, choose **Copy prompt** and paste it into another connected agent. The agent retrieves the latest revision and claims the work before updating it.
+
+![Claude hands off the Orbit migration. Codex claims the remaining tasks.](docs/images/handoff.gif)
 
 A handoff carries the goal, completed tasks, blockers, decisions and verification steps. Attach screenshots, files, memories or skills. When you return, see which linked decisions have changed and check the status of related GitHub pull requests.
 
@@ -55,11 +61,15 @@ Claude Code can also keep a handoff up to date as it works.
 
 Open **Knowledge** to read the project’s architecture, decisions and open questions in one place. Follow a numbered citation to the exact memory version behind a statement, or explore the timeline to see how an approach evolved.
 
+![Orbit’s API contracts page with a citation preview for the cursor pagination decision](docs/images/knowledge.png)
+
 Start with a developer blueprint, create your own sections or review a structure proposed by your agent. Connected agents can read the same pages through MCP.
 
 ### Find out what happened and why
 
 Press **⌘K** on Mac or **Ctrl+K** on Windows. Search for a decision, an error message or an approach that failed. Keyword search works without a model. Optional semantic search runs locally.
+
+![Searching for cursor pagination and following the decision back to its original session](docs/images/search.gif)
 
 Follow a memory back to its session, file, document, commit or pull request. Compare versions and restore an earlier one when needed.
 
@@ -67,13 +77,22 @@ Follow a memory back to its session, file, document, commit or pull request. Com
 
 Review transcripts, summaries, nested subagents and detected commits and pull requests. Import existing Claude Code history and choose which older sessions to summarize. For supported sessions, Memento can extract lasting decisions from the conversation.
 
+![A Claude session with two subagents, a summary, a saved decision, a commit and a pull request](docs/images/sessions.png)
+
 ### Keep skills in sync
 
 Browse installed skills, read their instructions and compare versions. **Skill Sync** copies personal skills between Claude Code, Codex and the shared `.agents` folder on this computer. Sync on demand or automatically while Memento is open.
 
+![Skill Sync copies 12 personal skills from Codex to Claude Code and the shared folder](docs/images/skills.gif)
+
 ### Organize your workspace
 
 Star frequent projects, link multiple folders and keep versioned documents beside your sessions. Use **You & General** for preferences that apply across projects. Choose Light, Dark or System in **Settings → Appearance**.
+
+<p align="center">
+  <img src="docs/images/overview.png" width="49%" alt="Orbit project overview with open tasks and project knowledge">
+  <img src="docs/images/documents.png" width="49%" alt="Orbit’s API migration guide with rollout steps and a request example">
+</p>
 
 ## Data and privacy
 
@@ -102,6 +121,9 @@ AI jobs use one provider and one model, chosen in **Settings → AI**: Claude Co
    - **Mac with Apple silicon** — Open the `.dmg` and drag Memento to Applications. macOS may block builds that Apple hasn’t notarized.
    - **Windows 11 x64** — Run the `.exe` installer. Windows may show a warning for unsigned builds.
 2. **Connect an agent.** Open **Settings → Connected agents**. Review the proposed configuration changes and connect the client you use. Restart the client if prompted.
+
+   <img src="docs/images/connected-agents.png" width="640" alt="Connected agents settings showing Codex, Cursor and Gemini CLI connected">
+
 3. **Save a decision.** Ask your agent, “Remember that we use PostgreSQL in production and SQLite for local development. Save this in Memento.”
 4. **Try another session or agent.** Ask, “Which databases does this project use? Check Memento.”
 
