@@ -94,7 +94,8 @@ jobs:
           retention-days: 14
 
   build-mac:
-    runs-on: macos-15
+    # The glass module (apps/desktop/native/mac) needs the macOS 26 SDK. The app still runs from macOS 13.
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

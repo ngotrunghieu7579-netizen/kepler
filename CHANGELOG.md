@@ -10,6 +10,7 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### Changed
 
+- On Mac, the sidebar stands on macOS's own Liquid Glass, with a softer blur before macOS 26. With Reduce Transparency or Increase Contrast on, it is solid.
 - On Mac, menus are the system's own. A two-finger tap opens one on projects, sessions, memories, handoffs, skills and documents, with the actions you had to open the item for before. Shift+F10 opens it from the keyboard. The ••• buttons, filters and view options use the same menus.
 - On Mac, a two-finger tap on text offers Look Up, spelling, Cut, Copy and Paste.
 - On Mac, questions such as Delete forever are system alerts attached to the window. Return and Escape both give the safe answer.

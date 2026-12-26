@@ -8,8 +8,8 @@
   "license": "AGPL-3.0-only",
   "main": "out/main/index.js",
   "scripts": {
-    "dev": "electron-vite dev",
-    "build": "electron-vite build",
+    "dev": "node scripts/build-mac-glass.mjs && electron-vite dev",
+    "build": "node scripts/build-mac-glass.mjs && electron-vite build",
     "start": "electron-vite preview",
     "test": "vitest run",
     "test:e2e": "playwright test",
@@ -53,6 +53,7 @@
     "electron-updater": "6.8.12",
     "electron-vite": "6.0.0",
     "jsdom": "29.1.1",
+    "node-api-headers": "1.9.0",
     "typescript": "7.0.2",
     "vite": "8.4.0",
     "vitest": "5.1.2"

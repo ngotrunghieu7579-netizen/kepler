@@ -306,6 +306,10 @@ describe.runIf(process.env.KEPLER_PACKAGE_TEST === "1")(
       expect(existsSync(join(nm, "better-sqlite3/prebuilds/linux-x64.node"))).toBe(false);
     });
 
+    it("carries the Mac glass module beside the back end, and only on a Mac", () => {
+      expect(existsSync(join(resources, "glass.node"))).toBe(MAC);
+    });
+
     it("has few files: no maps, typings or readmes in the back end, and one Chromium language", () => {
       const files = walk(unpacked);
       // 2026-12-17: 6,982 files before the prune made each update take a minute or more.

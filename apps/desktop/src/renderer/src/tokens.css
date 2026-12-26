@@ -325,6 +325,9 @@
      semantic colours used only where they say something. */
   --side: #060606;
   --sidebar-width: 240px;
+  /* What the window and its sidebar stand on, and the chosen row there. A Mac shows glass (below). */
+  --backdrop: var(--side);
+  --nav-chosen: var(--nav-active);
   --ok: var(--success);
   --warn: var(--conflict-attention);
   --bad: var(--failure);
@@ -410,4 +413,14 @@
   --elevation-popover: var(--ring-hairline), 0 6px 18px rgba(0, 0, 0, 0.12);
   --elevation-window: var(--ring-hairline), 0 12px 32px rgba(0, 0, 0, 0.16);
   --lift-3: 0 6px 16px rgba(0, 0, 0, 0.1);
+}
+
+/* A Mac window has glass behind its page (main/glass.ts), and the page is clear where it shows: the
+   sidebar and the edge round the content. Nothing here draws glass. Asked for less transparency or
+   more contrast, the page covers it with the same solid colours as on Windows. */
+@media not ((prefers-reduced-transparency: reduce) or (prefers-contrast: more)) {
+  :root[data-platform="darwin"] {
+    --backdrop: transparent;
+    --nav-chosen: color-mix(in srgb, var(--text) 12%, transparent);
+  }
 }

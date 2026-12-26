@@ -39,6 +39,11 @@ body {
   user-select: none;
 }
 
+/* A Mac window is clear behind the page. */
+:root[data-platform="darwin"] body {
+  background: var(--backdrop);
+}
+
 button,
 select,
 textarea,
@@ -165,7 +170,7 @@ progress {
 }
 [data-selection-glide="row"] {
   border-radius: var(--radius-row);
-  background: var(--nav-active);
+  background: var(--nav-chosen);
   box-shadow: none;
 }
 [data-selection-glide="setting"] {

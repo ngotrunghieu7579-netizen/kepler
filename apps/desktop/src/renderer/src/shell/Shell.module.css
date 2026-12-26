@@ -9,7 +9,7 @@
   );
   grid-template-columns: auto minmax(0, 1fr);
   height: 100%;
-  background: var(--side);
+  background: var(--backdrop);
 }
 
 /* Groups what setup makes inert without changing the layout: its children are the window's grid items. */

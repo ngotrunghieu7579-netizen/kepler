@@ -22,6 +22,7 @@ import { runDevChecks } from "./dev-checks";
 import { diagnosticsText, LOG_LINES } from "./diagnostics";
 import { openDocument } from "./documents";
 import { isFolderPurpose, openFolder, pickClaudeExe, pickFolder } from "./folders";
+import { createGlass, glassPath } from "./glass";
 import { applyAppMenu, denyPermissions, refuseWebviews } from "./hardening";
 import { type HostSupervisor, isFreshInstall, superviseHost } from "./host";
 import { moveLegacyData } from "./legacy-data";
@@ -80,11 +81,15 @@ app.on("second-instance", () => {
 });
 
 const log = createLog(paths.dataDir);
+const glass = createGlass(glassPath(app.isPackaged, process.resourcesPath, app.getAppPath()), log);
 process.on("uncaughtException", (error) => log.write(`[main] ${error.stack ?? error.message}`));
 process.on("unhandledRejection", (reason) => log.write(`[main] unhandled: ${String(reason)}`));
 
-// Matches --void in tokens.css, so the window doesn't flash before the page paints.
-const WINDOW_BACKGROUND = "#08090A";
+const MAC = process.platform === "darwin";
+
+// Matches --void in tokens.css, so the window doesn't flash before the page paints. A Mac's window is
+// clear, with glass behind its page (glass.ts).
+const WINDOW_BACKGROUND = MAC ? "#00000000" : "#08090A";
 
 /**
  * The window has no native title bar (Agreed 2026-12-14): the page draws its own across the top,
@@ -157,6 +162,7 @@ function createWindow(host: HostSupervisor): BrowserWindow {
     },
   });
 
+  glass(win);
   win.once("ready-to-show", () => win.show());
   win.webContents.on("did-finish-load", () => {
     host.connect(win);
@@ -181,7 +187,7 @@ function createWindow(host: HostSupervisor): BrowserWindow {
 
 function updateChrome(win: BrowserWindow) {
   const dark = nativeTheme.shouldUseDarkColors;
-  win.setBackgroundColor(dark ? WINDOW_BACKGROUND : "#f5f5f6");
+  if (!MAC) win.setBackgroundColor(dark ? WINDOW_BACKGROUND : "#f5f5f6");
   if (process.platform === "win32") {
     win.setTitleBarOverlay({
       color: dark ? TITLE_BAR.color : "#f5f5f6",

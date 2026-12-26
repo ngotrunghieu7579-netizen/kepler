@@ -1,5 +1,5 @@
-// Two-finger taps, Shift+F10 and a failed question in the built app, on a Mac. Every kind of row
-// offers its own actions, and choosing one does it.
+// What only a Mac has in the built app: glass behind the window, and system menus on every kind of row.
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { _electron, type ElectronApplication, expect, test } from "@playwright/test";
@@ -17,6 +17,35 @@ test.afterEach(async () => {
   app = undefined;
   box?.remove();
   box = undefined;
+});
+
+test("the window stands on glass, and its content stays solid", async () => {
+  test.skip(!MAC, "macOS only");
+  box = makeSandbox();
+  app = await _electron.launch({ executablePath: ELECTRON, args: [APP_DIR], env: box.env });
+  const page = await app.firstWindow();
+  await expect(page.getByRole("heading", { name: "All projects", level: 1 })).toBeVisible();
+  // The nearest colour behind an element, or null when the page is clear all the way down.
+  const behind = (selector: string) =>
+    page.evaluate((s) => {
+      for (let el = document.querySelector(s); el; el = el.parentElement) {
+        const color = getComputedStyle(el).backgroundColor;
+        if (color !== "rgba(0, 0, 0, 0)") return color;
+      }
+      return null;
+    }, selector);
+  expect(await behind('nav[aria-label="Main"]')).toBeNull();
+  expect(await behind("h1")).toBe("rgb(15, 15, 15)");
+  const session = await page.context().newCDPSession(page);
+  for (const feature of ["prefers-reduced-transparency", "prefers-contrast"]) {
+    const value = feature === "prefers-contrast" ? "more" : "reduce";
+    await session.send("Emulation.setEmulatedMedia", { features: [{ name: feature, value }] });
+    expect(await behind('nav[aria-label="Main"]'), feature).toBe("rgb(6, 6, 6)");
+  }
+  // The Swift module loaded and attached: a failure would be written here.
+  const log = readFileSync(join(box.dataDir, "logs", "app.log"), "utf8");
+  expect(log).toContain("[main] Memento");
+  expect(log).not.toContain("[glass]");
 });
 
 test("each kind of row opens a Mac menu", async () => {
