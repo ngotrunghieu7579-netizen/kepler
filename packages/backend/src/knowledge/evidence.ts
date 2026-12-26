@@ -51,7 +51,9 @@ function resources(db: Db, scope: string | null, readWork: boolean) {
   include(
     `select id,title,path,recycled as missing,(select max(version) from doc_version where doc_id=d.id) version from document d where project_id is ?`,
   );
-  include("select id,title,archived as missing,null version from session where project_id is ?");
+  include(
+    "select id,display_title as title,archived as missing,null version from session_display where project_id is ?",
+  );
   include(`select s.id,s.name title,s.content_hash version,(s.archived or s.removed_at is not null) missing from skill s
     where exists(select 1 from skill_install i where i.skill_id=s.id and (i.scope!='project' or i.project_id is ?))`);
   if (readWork)

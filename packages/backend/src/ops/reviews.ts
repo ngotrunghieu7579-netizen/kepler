@@ -59,7 +59,7 @@ export function reviewPage({ db }: Store, raw: { offset: number; id?: string }) 
     const session = memory.sessionId
       ? (db
           .prepare(
-            `select s.title,substr(m.body,1,1000) as summary from session s left join memory m on m.id=s.summary_memory_id and m.archived=0 where s.id=? and s.archived=0`,
+            `select s.display_title as title,substr(m.body,1,1000) as summary from session_display s left join memory m on m.id=s.summary_memory_id and m.archived=0 where s.id=? and s.archived=0`,
           )
           .get(memory.sessionId) as { title: string; summary: string | null } | undefined)
       : undefined;

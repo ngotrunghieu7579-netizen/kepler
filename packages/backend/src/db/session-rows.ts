@@ -8,6 +8,7 @@ export interface SessionRow {
   project_id: string | null;
   cwd: string | null;
   title: string;
+  display_title: string;
   started_at: string;
   ended_at: string | null;
   summary_memory_id: string | null;
@@ -19,13 +20,21 @@ export interface SessionRow {
   archived: 0 | 1;
 }
 
+export function fallbackTitle(db: Db, client: string, projectId: string | null): string {
+  const agent = client === "codex" ? "Codex" : "Claude Code";
+  const name = projectId
+    ? db.prepare("select name from project where id = ?").pluck().get(projectId)
+    : null;
+  return name ? `${agent} in ${name}` : `${agent} session`;
+}
+
 export function rowToSession(r: SessionRow): Session {
   return {
     id: r.id,
     client: r.client,
     projectId: r.project_id,
     cwd: r.cwd,
-    title: r.title,
+    title: r.display_title,
     startedAt: r.started_at,
     endedAt: r.ended_at,
     summaryMemoryId: r.summary_memory_id,
@@ -35,6 +44,8 @@ export function rowToSession(r: SessionRow): Session {
 }
 
 export function getSessionRow(db: Db, id: string): Session | undefined {
-  const row = db.prepare("select * from session where id = ?").get(id) as SessionRow | undefined;
+  const row = db.prepare("select * from session_display where id = ?").get(id) as
+    | SessionRow
+    | undefined;
   return row ? rowToSession(row) : undefined;
 }

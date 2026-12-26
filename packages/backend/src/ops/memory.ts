@@ -438,9 +438,9 @@ export function getMemoryDetail(store: Store, _caller: Caller, raw: MemoryIdInpu
         | undefined) ?? null)
     : null;
   const session = memory.sessionId
-    ? ((store.db.prepare("select id, title from session where id = ?").get(memory.sessionId) as
-        | { id: string; title: string }
-        | undefined) ?? null)
+    ? ((store.db
+        .prepare("select id, display_title as title from session_display where id = ?")
+        .get(memory.sessionId) as { id: string; title: string } | undefined) ?? null)
     : null;
   const reviews = reviewWarnings(store.db, [id]);
   const history = reviewHistory(store.db, id);

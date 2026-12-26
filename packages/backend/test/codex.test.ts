@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { captureSession, scanStoredSession } from "../src/capture/capture.js";
+import { captureSession, repairSessionTitle, scanStoredSession } from "../src/capture/capture.js";
 import { sweep } from "../src/capture/sweep.js";
 import {
   codexKeplerScript,
@@ -12,9 +12,10 @@ import {
   planCodexDisconnect,
 } from "../src/connect/codex.js";
 import { codexState } from "../src/connect/status.js";
+import { migrate } from "../src/db/migrate.js";
 import { withGists, withSummaryStates } from "../src/jobs/summary-state.js";
 import { callerFor } from "../src/mcp/server.js";
-import { listSessionRows } from "../src/ops/sessions.js";
+import { listSessionRows, updateSession, writeSessionSummary } from "../src/ops/sessions.js";
 import { codexEntryToClaude } from "../src/transcripts/codex.js";
 import { sessionCommits } from "../src/transcripts/commits.js";
 import { condense } from "../src/transcripts/condense.js";
@@ -357,4 +358,75 @@ it("reads Codex's other command shapes, and skips a non-zero exit", () => {
     ["pr", "7"],
     ["commit", "2b3c4d5"],
   ]);
+});
+
+describe("session title upgrades", () => {
+  const header =
+    "# Files mentioned by the user:\n\n## codex-clipboard-ada9ed83-c2c7-45e6-ae85-7288c08c9b31.png: /tmp/image.png\nImage attachment: true\n\n## My request:\n";
+  const old = header.replace(/\s+/g, " ").slice(0, 80);
+  function setup(request: string) {
+    const store = freshStore();
+    const dir = freshDataDir();
+    const file = placeRollout(dir, ID);
+    const original = readFileSync(file, "utf8");
+    const capture = (text: string) => {
+      writeFileSync(
+        file,
+        original.replace(
+          '"Add a dark mode toggle to the settings page"',
+          JSON.stringify(header + text),
+        ),
+      );
+      captureSession(store, { sessionId: ID, client: "codex" }, { codexSessionsDir: dir });
+    };
+    capture(request);
+    const title = () => listSessionRows(store, "user")[0]?.title;
+    return { store, capture, title, db: store.db };
+  }
+  it("queues a repair on upgrade, recovers only exact matches and is idempotent", () => {
+    const { store, db, title } = setup("Fix scrolling");
+    expect(title()).toBe("Fix scrolling");
+    db.exec(
+      "drop view session_display; alter table session drop column title_origin; pragma user_version=31",
+    );
+    db.prepare("update session set title=?").run(old);
+    migrate(db);
+    expect(
+      db
+        .prepare("select count(*) from job where json_extract(payload,'$.titleOnly')=1")
+        .pluck()
+        .get(),
+    ).toBe(1);
+    expect(title()).toBe("Codex session");
+    repairSessionTitle(store, ID);
+    expect(title()).toBe("Fix scrolling");
+    repairSessionTitle(store, ID);
+    expect(title()).toBe("Fix scrolling");
+    db.prepare("update session set title=?, title_origin=null").run(`${old}x`);
+    repairSessionTitle(store, ID);
+    expect(db.prepare("select title from session").pluck().get()).toBe(`${old}x`);
+    db.prepare("update session set title=?, transcript_path=null").run(old);
+    repairSessionTitle(store, ID);
+    expect(title()).toBe("Codex session");
+    expect(db.prepare("select title from session").pluck().get()).toBe(old);
+  });
+  it("improves a placeholder, rejects attachment titles and respects renames during summarization", () => {
+    const { store, capture, title } = setup("");
+    expect(title()).toBe("Codex session");
+    capture("Explain layout shifts");
+    expect(title()).toBe("Explain layout shifts");
+    const summarize = (name: string) =>
+      writeSessionSummary(store, "summarizer", {
+        sessionId: ID,
+        title: name,
+        summary: "Investigated layout shifts.",
+      });
+    summarize(old);
+    expect(title()).toBe("Explain layout shifts");
+    summarize("Layout shift investigation");
+    expect(title()).toBe("Layout shift investigation");
+    updateSession(store, "user", { id: ID, title: "My investigation" });
+    expect(summarize("New AI name").summary.title).toBe("My investigation");
+    expect(title()).toBe("My investigation");
+  });
 });

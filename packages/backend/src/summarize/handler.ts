@@ -187,7 +187,7 @@ export function summarizeHandler(options: SummarizeHandlerOptions = {}): JobHand
     if (!open()) return skip("the session was removed or archived meanwhile");
     writeSessionSummary(store, "summarizer", {
       sessionId,
-      title: answer.title,
+      title: answer.title || session.title,
       summary: answer.summary,
     });
     await saveMemories(store, ask, open, answer.memories, options.comparer, log, isContinuation);

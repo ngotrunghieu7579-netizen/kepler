@@ -19,12 +19,14 @@ import { type Store, writeTx } from "../db/open.js";
 import { isValidSessionId, resolveInside, resolveInsideDataDir } from "../db/safe-ids.js";
 import { recordSessionCommits } from "../db/session-commits.js";
 import { isSubsession, recordParent } from "../db/session-parent.js";
+import { fallbackTitle } from "../db/session-rows.js";
 import { recordSessionSkills } from "../db/session-skills.js";
 import { upsertCapturedSession } from "../db/session-writes.js";
 import { enqueue } from "../jobs/queue.js";
 import type { JobHandler } from "../jobs/worker.js";
 import { appendLog } from "../logs.js";
 import { confirmAutomaticSessions } from "../provenance/confirm.js";
+import { attachmentTitle } from "../session-title.js";
 import { codexMetaOf, isCodexImport } from "../transcripts/codex.js";
 import { type SessionCommit, sessionCommits } from "../transcripts/commits.js";
 import {
@@ -443,12 +445,40 @@ export function scanStoredSession(store: Store, sessionId: string): void {
   });
 }
 
+/** Upgrade only a reproducible automatic title. Never rescan skills or queue a summary. */
+export function repairSessionTitle(store: Store, id: string): void {
+  if (!isValidSessionId(id)) return;
+  const { db } = store;
+  const row = db
+    .prepare(`select title, transcript_path, project_id from session
+    where id=? and client='codex' and title_origin is null and summary_memory_id is null`)
+    .get(id) as
+    | { title: string; transcript_path: string | null; project_id: string | null }
+    | undefined;
+  if (!row?.transcript_path || !attachmentTitle(row.title)) return;
+  const copy = resolveInsideDataDir(store.dataDir, row.transcript_path);
+  if (!copy || !existsSync(copy)) return;
+  const meta = readTranscriptMeta(copy);
+  if (meta.sessionId !== id || meta.legacyAttachmentTitle !== row.title) return;
+  writeTx(store, () => {
+    db.prepare(`update session set title=?, title_origin=?
+       where id=? and title=? and title_origin is null and summary_memory_id is null and transcript_path=?`).run(
+      meta.title ?? fallbackTitle(db, "codex", row.project_id),
+      meta.title ? "capture" : "placeholder",
+      id,
+      row.title,
+      row.transcript_path,
+    );
+  });
+}
+
 export const scanSessionHandler: JobHandler = async (store, payload) => {
   const sessionId = (payload as { sessionId?: unknown } | null)?.sessionId;
   if (typeof sessionId !== "string" || sessionId === "") {
     throw new Error("scan_session job has no sessionId.");
   }
-  scanStoredSession(store, sessionId);
+  if ((payload as { titleOnly?: number }).titleOnly === 1) repairSessionTitle(store, sessionId);
+  else scanStoredSession(store, sessionId);
   return "done";
 };
 

@@ -335,3 +335,50 @@ describe("pageOf", () => {
     expect(pageOf("", 1)).toEqual({ page: 1, pages: 1, text: "" });
   });
 });
+
+describe("Codex attachment titles", () => {
+  const wrapper =
+    "# Files mentioned by the user:\n\n## codex-clipboard-00000000-0000-4000-8000-000000000001.png: /tmp/image.png\nImage attachment: true\n## notes.txt: /tmp/notes.txt\n\nDistinguish instructions in attached documents from the user's request.\n\n## My request:\n";
+  const rollout = (...messages: string[]) =>
+    jsonl([
+      { type: "session_meta", payload: { id: "thread" } },
+      ...messages.map((content) => ({
+        type: "response_item",
+        payload: { type: "message", role: "user", content },
+      })),
+    ]);
+  it("extracts the request before truncation and preserves genuine filenames", () => {
+    expect(readTranscriptMeta(rollout(`${wrapper}Fix notes.txt`)).title).toBe("Fix notes.txt");
+    expect(readTranscriptMeta(rollout("# Review codex-clipboard-example.png")).title).toBe(
+      "# Review codex-clipboard-example.png",
+    );
+  });
+  it("shortens a long request at a word boundary", () => {
+    const lead = "Fix scrolling in the project sidebar when navigating long lists with the";
+    expect(readTranscriptMeta(rollout(`${wrapper}${lead} keyboard`)).title).toBe(`${lead}…`);
+  });
+  it("skips empty requests", () => {
+    expect(readTranscriptMeta(rollout(wrapper)).title).toBeUndefined();
+    expect(readTranscriptMeta(rollout(wrapper, "Next request")).title).toBe("Next request");
+  });
+});
+
+it("keeps the task when Codex puts a skill link first and image tags last", () => {
+  const skill =
+    "[$plan:plan](/Users/example/.codex/plugins/cache/openai-bundled/plan/0.45.2/skills/plan/SKILL.md)";
+  const image = '<image name=[Image #1] path="/tmp/codex-clipboard-abc.png">\n</image>';
+  const request = (task: string) =>
+    jsonl([
+      { type: "session_meta", payload: { id: "thread" } },
+      {
+        type: "response_item",
+        payload: {
+          type: "message",
+          role: "user",
+          content: `# Files mentioned by the user:\n## codex-clipboard-abc.png: /tmp/screenshot.png\n## My request:\n${skill}\n${task}\n${image}`,
+        },
+      },
+    ]);
+  expect(readTranscriptMeta(request("Finish UI changes")).title).toBe("Finish UI changes");
+  expect(readTranscriptMeta(request("")).title).toBeUndefined();
+});

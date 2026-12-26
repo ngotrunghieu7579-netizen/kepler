@@ -96,7 +96,7 @@ export function recentSummarizedSessions(
   const folderKey = projectId && folder ? folderKeyOf(folder) : null;
   const rows = db
     .prepare(
-      `select s.*, m.body as summary_body from session s
+      `select s.*, m.body as summary_body from session_display s
        join memory m on m.id = s.summary_memory_id
        left join project p on p.id = s.project_id
        where s.archived = 0 and (p.id is null or p.archived = 0)
@@ -160,7 +160,7 @@ export function summariesSince(
 ): SummarizedSession[] {
   const rows = db
     .prepare(
-      `select s.*, m.body as summary_body from session s
+      `select s.*, m.body as summary_body from session_display s
        join memory m on m.id = s.summary_memory_id
        left join project p on p.id = s.project_id
        where s.archived = 0 and m.archived = 0 and m.created_at > :since

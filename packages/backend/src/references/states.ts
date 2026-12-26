@@ -149,9 +149,9 @@ function handoff(db: Db, ref: ReferenceRef): ReferenceState {
 }
 
 function session(db: Db, ref: ReferenceRef): ReferenceState {
-  const row = db.prepare("select title from session where id = ?").get(ref.to) as
-    | { title: string }
-    | undefined;
+  const row = db
+    .prepare("select display_title as title from session_display where id = ?")
+    .get(ref.to) as { title: string } | undefined;
   return {
     type: "session",
     title: row?.title ?? "",

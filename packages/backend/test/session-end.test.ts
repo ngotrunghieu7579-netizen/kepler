@@ -96,7 +96,7 @@ describe("recordSessionEnd", () => {
     store.close();
     expect(row).toMatchObject({
       client: "claude-code",
-      title: "Claude Code in widgets",
+      title: "Claude Code session",
       cwd: "C:\\work\\widgets",
       source_path: "C:\\t\\s1.jsonl",
       ended_at: now.toISOString(),
