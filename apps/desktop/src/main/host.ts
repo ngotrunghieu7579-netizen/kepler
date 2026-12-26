@@ -5,13 +5,14 @@
 import type { HostProblem } from "@kepler/backend/protocol";
 import {
   app,
-  BrowserWindow,
+  type BrowserWindow,
   MessageChannelMain,
   type UtilityProcess,
   utilityProcess,
 } from "electron";
 import { hostEnv } from "./host-env";
 import type { AppLog } from "./log";
+import { appWindows } from "./panels";
 
 type ToMain =
   | { type: "ready"; doctor: Record<string, unknown> }
@@ -184,7 +185,7 @@ export function superviseHost(
       setTimeout(() => {
         if (stopping || mine !== generation) return;
         start();
-        for (const win of BrowserWindow.getAllWindows()) supervisor.connect(win);
+        for (const win of appWindows()) supervisor.connect(win);
       }, restartDelay(failedStarts));
     });
   }
@@ -222,7 +223,7 @@ export function superviseHost(
       if (!exited) return;
       setState({ status: "starting" });
       start();
-      for (const win of BrowserWindow.getAllWindows()) supervisor.connect(win);
+      for (const win of appWindows()) supervisor.connect(win);
     },
     retry() {
       const old = child;
@@ -232,7 +233,7 @@ export function superviseHost(
       lastError = "";
       setState({ status: "starting" });
       start();
-      for (const win of BrowserWindow.getAllWindows()) supervisor.connect(win);
+      for (const win of appWindows()) supervisor.connect(win);
     },
     state: () => state,
   };

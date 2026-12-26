@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { watchSize } from "./realm";
 
 /**
  * Sizes the person set by dragging an edge: the reading panel, the stage's sheet, the Settings
@@ -71,10 +72,7 @@ export function useElementWidth(el: HTMLElement | null): number | null {
     if (!el) return;
     const measure = () => setWidth(el.clientWidth > 0 ? el.clientWidth : null);
     measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
+    return watchSize(el, measure);
   }, [el]);
   return width;
 }

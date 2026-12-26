@@ -2,6 +2,7 @@
 // things are on disk, two folder actions, and in-app updates.
 import { contextBridge, type IpcRendererEvent, ipcRenderer } from "electron";
 import type { AlertRequest, MenuCommand, MenuRequest } from "../shared/native";
+import type { PanelPlace } from "../shared/panels";
 import type { UpdateSnapshot } from "../shared/updates";
 
 // contextBridge can't pass a MessagePort, so forward it to the page with window.postMessage.
@@ -34,6 +35,10 @@ contextBridge.exposeInMainWorld("kepler", {
   /** macOS: a system alert on the window. Resolves with the index of the button pressed. */
   showAlert: (request: AlertRequest): Promise<number> =>
     ipcRenderer.invoke("kepler:alert", request).catch(sentence),
+  /** macOS: moves, shows or hides one of the panel windows the page opened. */
+  placePanel: (place: PanelPlace): Promise<void> => ipcRenderer.invoke("kepler:panel", place),
+  /** macOS: brings the main window in front of Settings. */
+  focusMain: (): Promise<void> => ipcRenderer.invoke("kepler:focus"),
   /** macOS: a command chosen in the menu bar. Returns an unsubscribe function. */
   onCommand: (listener: (command: MenuCommand) => void): (() => void) => {
     const handler = (_event: unknown, command: MenuCommand) => listener(command);

@@ -113,3 +113,12 @@
     outline-offset: -1px;
   }
 }
+
+/* In a Mac's panel window the glass is the surface, and the window casts the shadow. */
+:root[data-panel] .toast {
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  transform: none;
+  transition: none;
+}

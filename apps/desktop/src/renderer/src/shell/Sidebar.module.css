@@ -260,3 +260,8 @@ kbd.count {
     outline: 1px solid Highlight;
   }
 }
+
+/* On a Mac's glass the sidebar's fills are its chosen row's: clear enough to see through. */
+:root[data-platform="darwin"] .side {
+  --raised: var(--nav-chosen);
+}

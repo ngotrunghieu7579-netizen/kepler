@@ -68,6 +68,9 @@ export function ResizeHandle({
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || drag.current) return;
     const handle = e.currentTarget;
+    // The window the handle is in: Settings has its own on a Mac.
+    const page = handle.ownerDocument;
+    const view = page.defaultView ?? window;
     const pointerId = e.pointerId;
     e.preventDefault();
     handle.setPointerCapture(pointerId);
@@ -82,14 +85,14 @@ export function ResizeHandle({
       drag.current = null;
       delete handle.dataset.dragging;
       if (handle.hasPointerCapture?.(pointerId)) handle.releasePointerCapture(pointerId);
-      delete document.documentElement.dataset.resizing;
-      window.removeEventListener("blur", stop);
-      window.removeEventListener("keydown", onKey, true);
+      delete page.documentElement.dataset.resizing;
+      view.removeEventListener("blur", stop);
+      view.removeEventListener("keydown", onKey, true);
       stopDrag.current = () => {};
     };
     stopDrag.current = stop;
-    window.addEventListener("blur", stop);
-    window.addEventListener("keydown", onKey, true);
+    view.addEventListener("blur", stop);
+    view.addEventListener("keydown", onKey, true);
     drag.current = {
       pointerId,
       px: e.clientX,
@@ -99,7 +102,7 @@ export function ResizeHandle({
       maxW: x?.max() ?? 0,
       maxH: y?.max() ?? 0,
     };
-    document.documentElement.dataset.resizing = cursor;
+    page.documentElement.dataset.resizing = cursor;
   };
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {

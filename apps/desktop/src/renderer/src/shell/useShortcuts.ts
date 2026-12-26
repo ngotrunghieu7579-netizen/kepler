@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
+import { focusedPage, watchPanels } from "../components/GlassPanel";
 import { nativeAlertOpen, nativeMenus } from "../components/native";
+import { isElement, isInput } from "../components/realm";
 import { shortcutHeld } from "../data/platform";
 import { useUndo } from "../data/undo";
 import {
@@ -16,22 +18,20 @@ const TEXT_INPUTS = new Set(["", "text", "search", "email", "url", "tel", "passw
 
 /** A field that has its own undo; the window's Ctrl+Z leaves it alone. */
 function isTextField(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false;
+  if (!isElement(target)) return false;
   if (target.closest('textarea, [contenteditable]:not([contenteditable="false"])')) return true;
-  return target instanceof HTMLInputElement && TEXT_INPUTS.has(target.type);
+  return isInput(target) && TEXT_INPUTS.has(target.type);
 }
 
 /** Any control that takes keys itself, a select's letters included: E there isn't a shortcut. */
 function takesKeys(target: EventTarget | null): boolean {
-  return (
-    isTextField(target) || (target instanceof Element && target.closest("input, select") !== null)
-  );
+  return isTextField(target) || (isElement(target) && target.closest("input, select") !== null);
 }
 
 /** A menu or dialog has the keys; a letter there isn't a shortcut. */
 function inPopup(target: EventTarget | null): boolean {
   return (
-    target instanceof Element &&
+    isElement(target) &&
     target.closest('[role="menu"], [role="dialog"], [role="alertdialog"]') !== null
   );
 }
@@ -59,17 +59,18 @@ export function behindModal(s: AppState): boolean {
 
 /** Keys pressed on a resize edge or inside the reading panel are theirs: Home there is no shortcut. */
 function inPanelOrEdge(target: EventTarget | null): boolean {
-  return (
-    target instanceof Element && target.closest('[role="separator"], [data-reading-panel]') !== null
-  );
+  return isElement(target) && target.closest('[role="separator"], [data-reading-panel]') !== null;
 }
 
+/** The Mac's Settings window, which Esc closes whatever is open in the main one. */
+const inSettings = (target: HTMLElement) =>
+  target.ownerDocument.documentElement.dataset.panel === "memento-settings";
+
 /** Shift+F10 on a Mac opens the row's menu, as a two-finger tap on it would. */
-function tapFocusedRow(): boolean {
-  const focused = document.activeElement;
-  const row =
-    document.getElementById(focused?.getAttribute("aria-activedescendant") ?? "") ?? focused;
-  if (!row || row === document.body) return false;
+function tapFocusedRow(page: Document): boolean {
+  const focused = page.activeElement;
+  const row = page.getElementById(focused?.getAttribute("aria-activedescendant") ?? "") ?? focused;
+  if (!row || row === page.body) return false;
   const r = row.getBoundingClientRect();
   return !row.dispatchEvent(
     new MouseEvent("contextmenu", {
@@ -129,10 +130,16 @@ export function useShortcuts(): void {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing || document.querySelector('dialog[open][aria-modal="true"]')) return;
       if (event.shiftKey && event.key === "F10" && !event.defaultPrevented && nativeMenus()) {
-        if (tapFocusedRow()) event.preventDefault();
+        if (tapFocusedRow(isElement(event.target) ? event.target.ownerDocument : document))
+          event.preventDefault();
         return;
       }
+      const settings = isElement(event.target) && inSettings(event.target);
       if (event.key === "Escape") {
+        if (settings) {
+          if (!nativeAlertOpen()) dispatch({ type: "closeSettings" });
+          return;
+        }
         // A confirm dialog answers Esc itself (and stops it); one that didn't get it is still the
         // topmost thing, so nothing behind it closes. The discard question is the state's own.
         if (!current.current.confirmDiscard && confirmDialogShown()) return;
@@ -182,18 +189,26 @@ export function useShortcuts(): void {
       const key = event.key.toLowerCase();
       if (!["k", "n", ",", "z"].includes(key)) return;
       if (run(key, event.target)) event.preventDefault();
+      // Search and a new memory open in the main window: it comes forward.
+      if (settings && (key === "k" || key === "n")) void window.kepler.focusMain?.();
     };
     window.addEventListener("keydown", onKeyDown);
+    const unwatch = watchPanels((view) => {
+      view.addEventListener("keydown", onKeyDown);
+      return () => view.removeEventListener("keydown", onKeyDown);
+    });
     // Undo in the menu bar takes back typing where there is a field, as Cmd+Z does.
     const stop = !nativeMenus()
       ? undefined
       : window.kepler.onCommand?.((key) => {
-          const focused = document.activeElement;
-          if (!run(key, focused) && key === "z" && isTextField(focused))
-            document.execCommand("undo");
+          const page = focusedPage();
+          const focused = page.activeElement;
+          if (!run(key, focused) && key === "z" && isTextField(focused)) page.execCommand("undo");
+          if (key === "k" || key === "n") void window.kepler.focusMain?.();
         });
     return () => {
       window.removeEventListener("keydown", onKeyDown);
+      unwatch();
       stop?.();
     };
   }, [dispatch, undoLast]);

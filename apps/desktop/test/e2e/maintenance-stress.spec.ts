@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { _electron, expect, test } from "@playwright/test";
+import { panelPage } from "./native-ui";
 import { makeSandbox, seed } from "./seed";
 
 test("maintenance across zoom levels, keyboard batch limit, restart and late edits", async () => {
@@ -38,8 +39,9 @@ test("maintenance across zoom levels, keyboard batch limit, restart and late edi
     let app = await launch();
     try {
       const settings = async () => {
-        const page = await app.firstWindow();
-        await page.getByRole("button", { name: "Settings", exact: true }).first().click();
+        const main = await app.firstWindow();
+        await main.getByRole("button", { name: "Settings", exact: true }).first().click();
+        const page = await panelPage(app, main, "memento-settings");
         await page.getByRole("button", { name: "AI", exact: true }).click();
         await page.getByRole("button", { name: "Preview", exact: true }).click();
         return page;

@@ -22,6 +22,7 @@ import {
 } from "../shared/updates";
 import type { HostSupervisor } from "./host";
 import { appendLog } from "./network-log";
+import { appWindows } from "./panels";
 
 const FEED = "github.com/ngotrunghieu7579-netizen/memento releases";
 
@@ -54,7 +55,7 @@ export function startUpdates(
     const next = reduceUpdate(snapshot, event);
     if (next === snapshot) return;
     snapshot = next;
-    for (const win of BrowserWindow.getAllWindows()) {
+    for (const win of appWindows()) {
       if (!win.isDestroyed()) win.webContents.send("kepler:update:state", snapshot);
     }
   }

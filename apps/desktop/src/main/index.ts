@@ -29,6 +29,7 @@ import { moveLegacyData } from "./legacy-data";
 import { createLog } from "./log";
 import { alertOptions, parseAlert } from "./native-alert";
 import { parseMenu, popupMenu } from "./native-menu";
+import { appWindows, createPanels } from "./panels";
 import { type AppPaths, resolvePaths } from "./paths";
 import {
   isGraphicsQuality,
@@ -73,7 +74,7 @@ app.on("second-instance", () => {
   // still writing them may have given up on a back end it couldn't load: start that again now.
   const state = host?.state();
   if (state?.status === "failed" && state.problem.kind === "crashed") host?.retry();
-  const win = BrowserWindow.getAllWindows()[0];
+  const win = appWindows()[0];
   if (!win) return;
   if (win.isMinimized()) win.restore();
   win.show();
@@ -139,6 +140,22 @@ function copyDiagnostics(extra?: string): void {
   );
 }
 
+/** Every window: no navigation away from the app, no web views, and no windows of its own. */
+function harden(win: BrowserWindow): void {
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith("https://")) void shell.openExternal(url);
+    return { action: "deny" };
+  });
+  win.webContents.on("will-navigate", (event) => event.preventDefault());
+  refuseWebviews(win.webContents);
+  addTextMenu(win);
+}
+const panels = createPanels({ glass, harden });
+
+/** The window a question is asked in: the one in front (Settings, on a Mac), or the page's own. */
+const askingWindow = (event: Electron.IpcMainInvokeEvent): BrowserWindow | null =>
+  BrowserWindow.getFocusedWindow() ?? BrowserWindow.fromWebContents(event.sender);
+
 function createWindow(host: HostSupervisor): BrowserWindow {
   const win = new BrowserWindow({
     width: 1180,
@@ -170,14 +187,13 @@ function createWindow(host: HostSupervisor): BrowserWindow {
     void runDevChecks(win);
   });
 
-  // No navigation away from the app and no new windows; links open in the browser.
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith("https://")) void shell.openExternal(url);
-    return { action: "deny" };
+  harden(win);
+  // No new windows but a Mac's own panels; links open in the browser.
+  win.webContents.setWindowOpenHandler((details) => {
+    if (details.url.startsWith("https://")) void shell.openExternal(details.url);
+    return panels.open(win, details);
   });
-  win.webContents.on("will-navigate", (event) => event.preventDefault());
-  refuseWebviews(win.webContents);
-  addTextMenu(win);
+  panels.serve(win);
   // A page whose process dies, hangs or can't load is never left blank.
   guardWindow(win, { log, load: (hash) => loadApp(win, hash), copyDiagnostics });
 
@@ -215,16 +231,16 @@ app.whenReady().then(async () => {
     if (typeof scale !== "number" || !Number.isInteger(scale) || scale < 80 || scale > 150) return;
     nativeTheme.themeSource = theme;
     win.webContents.setZoomFactor(scale / 100);
+    panels.zoom(win, scale / 100);
     updateChrome(win);
   });
   nativeTheme.on("updated", () => {
-    for (const win of BrowserWindow.getAllWindows()) updateChrome(win);
+    for (const win of appWindows()) updateChrome(win);
   });
   nativeTheme.themeSource = "dark";
   // No Electron menu when installed (no DevTools, no Reload); no permissions; see hardening.ts.
   applyAppMenu(Menu, app.isPackaged, process.platform, (command) => {
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
-    win?.webContents.send("kepler:command", command);
+    appWindows()[0]?.webContents.send("kepler:command", command);
   });
   denyPermissions(session.defaultSession);
 
@@ -240,13 +256,25 @@ app.whenReady().then(async () => {
   ipcMain.handle("kepler:menu", (event, value: unknown) => {
     const request = parseMenu(value);
     const win = BrowserWindow.fromWebContents(event.sender);
-    return win ? popupMenu(Menu, win, request, win.webContents.getZoomFactor()) : null;
+    if (!win) return null;
+    return popupMenu(
+      Menu,
+      panels.find(win, request.at.panel),
+      request,
+      win.webContents.getZoomFactor(),
+    );
   });
+  ipcMain.handle("kepler:panel", (event, value: unknown) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win) panels.place(win, value);
+  });
+  ipcMain.handle("kepler:focus", (event) => BrowserWindow.fromWebContents(event.sender)?.focus());
   ipcMain.handle("kepler:alert", async (event, value: unknown) => {
     const request = parseAlert(value);
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win) return request.buttons.length - 1;
-    return (await dialog.showMessageBox(win, alertOptions(request))).response;
+    return (await dialog.showMessageBox(panels.find(win, request.panel), alertOptions(request)))
+      .response;
   });
 
   ipcMain.handle("kepler:graphics:get", () => readGraphicsQuality(paths.dataDir));
@@ -287,14 +315,9 @@ app.whenReady().then(async () => {
     return path;
   });
   ipcMain.handle("kepler:folder:pick", (event, purpose: unknown) =>
-    pickFolder(
-      BrowserWindow.fromWebContents(event.sender),
-      isFolderPurpose(purpose) ? purpose : "link",
-    ),
+    pickFolder(askingWindow(event), isFolderPurpose(purpose) ? purpose : "link"),
   );
-  ipcMain.handle("kepler:claude:pick", (event) =>
-    pickClaudeExe(BrowserWindow.fromWebContents(event.sender)),
-  );
+  ipcMain.handle("kepler:claude:pick", (event) => pickClaudeExe(askingWindow(event)));
   ipcMain.handle("kepler:folder:open", (_event, path: unknown) => openFolder(path));
   ipcMain.handle("kepler:document:open", (_event, path: unknown) =>
     openDocument(path, paths.dataDir),
@@ -319,8 +342,7 @@ app.whenReady().then(async () => {
     log,
     stillInstalling: () => isFreshInstall(backendWrittenAt(paths.hostEntry), Date.now()),
     onState: (state) => {
-      for (const win of BrowserWindow.getAllWindows())
-        win.webContents.send("kepler:host-state", state);
+      for (const win of appWindows()) win.webContents.send("kepler:host-state", state);
     },
   });
   host = supervisor;

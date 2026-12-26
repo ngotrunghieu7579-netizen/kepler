@@ -423,4 +423,13 @@
     --backdrop: transparent;
     --nav-chosen: color-mix(in srgb, var(--text) 12%, transparent);
   }
+  /* A panel's fills and lines let the glass through too: made for a black page, they would be holes
+     and hard edges in it. */
+  :root[data-panel] {
+    --raised: color-mix(in srgb, var(--text) 12%, transparent);
+    --tool-face: color-mix(in srgb, var(--text) 7%, transparent);
+    --selected: color-mix(in srgb, var(--text) 13%, transparent);
+    --divider: color-mix(in srgb, var(--text) 11%, transparent);
+    --hairline: color-mix(in srgb, var(--text) 13%, transparent);
+  }
 }

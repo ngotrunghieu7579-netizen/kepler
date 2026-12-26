@@ -268,8 +268,8 @@ export function AgentsSection({ bare, firstRun }: { bare?: boolean; firstRun?: b
   useEffect(() => {
     const el = root.current;
     if (!el) return;
-    const active = document.activeElement;
-    const onBody = active === null || active === document.body;
+    const active = el.ownerDocument.activeElement;
+    const onBody = active === null || active === el.ownerDocument.body;
     // Focus fell to <body> because the control that had it here was removed, not because the
     // person moved it away (a click on empty space keeps the control in the page).
     const lost = onBody && hadFocus.current && lastFocused.current?.isConnected === false;

@@ -16,6 +16,7 @@ import controls from "../../components/controls.module.css";
 import { ChevronIcon, MoreIcon } from "../../components/icons";
 import { Logo } from "../../components/Logo";
 import { nativeMenus, openNativeMenuUnder } from "../../components/native";
+import { documentOf, isElement } from "../../components/realm";
 import {
   CLIENT_NAMES,
   type ConnectClient,
@@ -199,8 +200,9 @@ export function AgentMenu({
       button.current?.focus();
       setOpen(false);
     };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
+    const page = documentOf(button.current);
+    page.addEventListener("mousedown", onDown);
+    return () => page.removeEventListener("mousedown", onDown);
   }, [open]);
 
   const show = (toggle: boolean) => {
@@ -216,7 +218,7 @@ export function AgentMenu({
   ];
   const onMenuKey = (event: KeyboardEvent<HTMLElement>) => {
     const all = entries();
-    const at = all.indexOf(document.activeElement as HTMLElement);
+    const at = all.indexOf(documentOf(button.current).activeElement as HTMLElement);
     const focus = (i: number) => all[(i + all.length) % all.length]?.focus();
     switch (event.key) {
       case "Escape":
@@ -371,12 +373,13 @@ export function ExplainPopover({
       if (dialog.current?.contains(target) || trigger.current?.contains(target)) return;
       // Focus leaves with the popover, as the press would take it (to what was pressed, or
       // nowhere): never pulled back to the link, nor left in a popover about to go.
-      const active = document.activeElement;
-      if (active instanceof HTMLElement && dialog.current?.contains(active)) active.blur();
+      const active = documentOf(trigger.current).activeElement;
+      if (isElement(active) && dialog.current?.contains(active)) active.blur();
       setOpen(false);
     };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
+    const page = documentOf(trigger.current);
+    page.addEventListener("mousedown", onDown);
+    return () => page.removeEventListener("mousedown", onDown);
   }, [open]);
 
   return (
@@ -393,7 +396,7 @@ export function ExplainPopover({
         // Tabbing (or any focus move) out of the link and its popover closes it, as a press elsewhere
         // does. Focus that goes nowhere (the window losing it) leaves it open.
         const next = event.relatedTarget;
-        if (open && next instanceof Node && !event.currentTarget.contains(next)) setOpen(false);
+        if (open && isElement(next) && !event.currentTarget.contains(next)) setOpen(false);
       }}
     >
       <button

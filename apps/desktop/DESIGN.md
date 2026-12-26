@@ -211,6 +211,19 @@ spring beneath stationary labels to follow selection. Retain velocity when redir
 short fade when a reader changes records and leave typing, data refreshes and dragging alone.
 With reduced motion, skip travel and scaling and keep feedback through focus, selection and fades.
 
+## On a Mac
+
+macOS draws what belongs to it. Memento never imitates it in CSS.
+
+- **Menus.** Every menu is a system menu (`components/native.ts`): `ActionMenu` opens one by itself, and a row gets one with `{...contextMenu(() => entries)}`. A two-finger tap offers what the row's page offers. Only a list with a search field keeps Memento's own menu, because a Mac menu can't filter.
+- **Questions.** `ConfirmDialog` is a system alert on its window. Cancel is last, and both Return and Escape give it.
+- **Glass.** `native/mac/Glass.swift` puts Liquid Glass behind a window, and the page is clear where it shows. It belongs to the sidebar, Search, Settings' index and the notices. Content, rows, buttons, headings and table headers stay flat and solid. Never put glass on glass, and never fade a surface that covers it.
+- **Panels.** Search, Settings and the notices are windows of their own (`components/GlassPanel.tsx`), drawn by the same page. Code that can run in one uses `components/realm.ts`: its `document` isn't the main window's, and `instanceof HTMLElement` is false there.
+- **Fills on glass** come from `--nav-chosen` in the sidebar and the `:root[data-panel]` tokens in a panel. A colour made for a black page looks like a hole.
+- **Accessibility.** With Reduce Transparency or Increase Contrast on, every one of these is solid. Before macOS 26 the older window blur stands in; `KEPLER_GLASS=blur` shows it on a newer Mac.
+
+Windows keeps its own menus, dialogs, Search and Settings. Check both when you change a shared component.
+
 ## Library maintenance
 
 Settings → AI keeps the mode, sorting consent, token usage and daily allowance together. The library preview opens on demand, even in Local mode. Separate questions, suggestions and activity. Use the existing two-memory dialog for individual decisions. Keep tracked comparisons visible in progress even after another decision hides them. Only confirmed disputes, working-copy checks and important disagreements contribute to the alert badge.

@@ -203,3 +203,22 @@
     outline-offset: -2px;
   }
 }
+
+/* In the Mac's own Settings window the traffic lights close it, and the index stands on glass. */
+:root[data-panel] .side {
+  background: none;
+}
+:root[data-panel] .header {
+  min-height: 0;
+  padding: 44px 14px 8px 20px;
+}
+:root[data-panel] .close {
+  display: none;
+}
+:root[data-panel] .body {
+  /* A border, so the text scrolls under nothing where the window is moved from. */
+  border-top: 38px solid var(--settings-body);
+  background: var(--settings-body);
+  /* Solid from the first frame: a fade would let the glass through behind the text. */
+  transition: none;
+}

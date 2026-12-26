@@ -1,5 +1,7 @@
 // The one place that says what is open on screen. Esc walks this state from the top.
+
 import { createContext, type Dispatch, useContext } from "react";
+import { nativePanels } from "../components/GlassPanel";
 import { nextStep, previousStep, type SetupStep } from "../first-run/steps";
 
 export type ProjectTab =
@@ -70,6 +72,8 @@ export interface AppState {
   sessionParent?: string;
   /** Counts every openSheet, so asking for the same target again still goes there (UI-14). */
   sheetSeq?: number;
+  /** On a Mac Settings is a window of its own, beside whatever page is open. `seq` as sheetSeq. */
+  settingsWindow?: { target?: string; seq: number };
   paletteOpen: boolean;
   /** The Activity popover over the status chip: what background work is doing. */
   activityOpen: boolean;
@@ -124,6 +128,8 @@ export type MemoryIntent = "edit" | "link";
 export type Action =
   | { type: "openSheet"; sheet: Sheet; target?: string; projectTab?: ProjectTab }
   | { type: "closeSheet" }
+  /** The Mac's Settings window closed. */
+  | { type: "closeSettings" }
   | { type: "openPalette" }
   | { type: "closePalette" }
   | { type: "toggleActivity" }
@@ -365,6 +371,14 @@ export function appReducer(state: AppState, action: Action): AppState {
   if (tourOpen(state) && BLOCKED_BY_TOUR.has(action.type)) return state;
   switch (action.type) {
     case "openSheet":
+      if (action.sheet === "settings" && nativePanels())
+        return {
+          ...state,
+          settingsWindow: { target: action.target, seq: (state.settingsWindow?.seq ?? 0) + 1 },
+          paletteOpen: false,
+          activityOpen: false,
+          moonMenu: null,
+        };
       // A new memory's page takes over the stage, so another sheet replaces it: with text in it,
       // that asks first (UI-44); empty, it just goes.
       if (state.editing === "new") {
@@ -404,6 +418,8 @@ export function appReducer(state: AppState, action: Action): AppState {
           ? { ...state, confirmDiscard: true, afterDiscard: action }
           : sheetClosed(closePanel(state));
       return closesSheet(state) ? sheetClosed(state) : state;
+    case "closeSettings":
+      return { ...state, settingsWindow: undefined };
     case "openPalette":
       return { ...state, paletteOpen: true, activityOpen: false, moonMenu: null };
     case "closePalette":
@@ -572,6 +588,7 @@ export function appReducer(state: AppState, action: Action): AppState {
       return navTo(
         {
           ...sheetClosed(kept),
+          settingsWindow: undefined,
           paletteOpen: false,
           activityOpen: false,
           moonMenu: null,

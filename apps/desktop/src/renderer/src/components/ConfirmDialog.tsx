@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import styles from "./ConfirmDialog.module.css";
 import controls from "./controls.module.css";
 import { askNative, nativeAlerts, panelOf, plainText } from "./native";
+import { documentOf, isElement } from "./realm";
 
 interface Props {
   title: string;
@@ -43,7 +44,7 @@ function MacAlert(props: Props) {
     // After this pass, so a dialog that is taken away at once (StrictMode) never asks.
     const timer = setTimeout(async () => {
       const p = latest.current;
-      const before = document.activeElement;
+      const before = documentOf(place.current).activeElement;
       const choices = p.alternatives ?? [{ label: p.confirmLabel, run: p.onConfirm }];
       const detail = [plainText(p.children).replace(/\s+/g, " ").trim(), p.error]
         .filter(Boolean)
@@ -56,7 +57,7 @@ function MacAlert(props: Props) {
         panel: panelOf(place.current),
       });
       if (gone) return;
-      if (before instanceof HTMLElement && before.isConnected) before.focus();
+      if (isElement(before) && before.isConnected) before.focus();
       const choice = choices[index];
       if (!choice) return latest.current.onCancel();
       setAnswered(true);

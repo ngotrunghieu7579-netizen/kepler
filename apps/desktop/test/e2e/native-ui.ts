@@ -1,7 +1,9 @@
 // The menus and questions of the built app, whichever draws them: the page on Windows, macOS on a
 // Mac. Hidden test windows keep a Mac's menus and alerts off the screen (quiet-windows-preload.cjs),
 // so there they are read and answered in the main process.
+
 import { type ElectronApplication, expect, type Page } from "@playwright/test";
+import type { PanelName } from "../../src/shared/panels";
 
 export const MAC = process.platform === "darwin";
 
@@ -14,6 +16,38 @@ interface Asked {
     options: { message: string; detail?: string; buttons: string[]; defaultId: number };
     answer(index: number): void;
   } | null;
+}
+
+/**
+ * Where one of the app's panels is: a window of its own on a Mac, the page itself on Windows. Only
+ * the document differs, so the same locators find what is in it.
+ */
+export async function panelPage(
+  app: ElectronApplication,
+  page: Page,
+  name: PanelName,
+): Promise<Page> {
+  if (!MAC) return page;
+  let found: Page | undefined;
+  await expect
+    .poll(async () => {
+      for (const candidate of app.windows()) {
+        const is = await candidate
+          .evaluate(() => document.documentElement.dataset.panel)
+          .catch(() => undefined);
+        if (is === name) found = candidate;
+      }
+      return !!found;
+    })
+    .toBe(true);
+  return found as Page;
+}
+
+/** Closes Settings with Esc: its window goes on a Mac, before the key is even let go. */
+export async function closeSettings(settings: Page): Promise<void> {
+  if (!MAC) return settings.keyboard.press("Escape");
+  await settings.keyboard.press("Escape").catch(() => {});
+  await expect.poll(() => settings.isClosed()).toBe(true);
 }
 
 const labels = (app: ElectronApplication) =>

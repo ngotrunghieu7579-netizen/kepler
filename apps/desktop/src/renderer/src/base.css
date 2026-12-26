@@ -44,6 +44,19 @@ body {
   background: var(--backdrop);
 }
 
+/* A panel window (GlassPanel.tsx): only its content has a surface, cut like the glass behind it. */
+:root[data-panel] body {
+  background: none;
+}
+#panel {
+  overflow: hidden;
+  border-radius: var(--panel-radius);
+  background: var(--backdrop);
+}
+:root[data-panel="memento-settings"] #panel {
+  height: 100%;
+}
+
 button,
 select,
 textarea,

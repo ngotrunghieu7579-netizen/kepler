@@ -344,3 +344,40 @@
     outline-offset: -2px;
   }
 }
+
+/* On a Mac, Search is a glass window of its own. This is the place it covers, where the dialog is on
+   Windows; the page behind it isn't dimmed. */
+.window {
+  position: absolute;
+  z-index: var(--layer-palette);
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: clamp(46px, 15vh, 160px) 16px 12px;
+  pointer-events: none;
+}
+.window > * {
+  max-width: 620px;
+}
+:root[data-panel] .backdrop {
+  position: static;
+  display: block;
+  padding: 0;
+  background: none;
+}
+:root[data-panel] .palette {
+  max-width: none;
+  transform: none;
+  transition: none;
+}
+:root[data-panel] .palette::before {
+  content: none;
+}
+:root[data-panel] .surface {
+  /* Of the main window's height: this window is only as tall as what is in it. */
+  max-height: min(calc(var(--page-height) * 0.75), 600px);
+  border: 0;
+  border-radius: 0;
+  background: none;
+}

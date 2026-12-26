@@ -201,7 +201,7 @@ export async function launch(options: LaunchOptions = {}): Promise<Running> {
   // On top, as the dev checks keep it while capturing: a window behind others, or one a click
   // elsewhere sends back, gives stale or no screenshots.
   await app.evaluate(({ BrowserWindow }) => {
-    const win = BrowserWindow.getAllWindows()[0];
+    const win = BrowserWindow.fromId(1);
     win?.setAlwaysOnTop(true);
     win?.moveTop();
   });
@@ -217,7 +217,7 @@ export async function launch(options: LaunchOptions = {}): Promise<Running> {
   const resize = async (width: number, height: number) => {
     await app.evaluate(
       ({ BrowserWindow }, size) => {
-        const win = BrowserWindow.getAllWindows()[0];
+        const win = BrowserWindow.fromId(1);
         if (!win) return;
         if (win.isMaximized()) win.unmaximize();
         win.setSize(size.width, size.height);
@@ -243,7 +243,7 @@ export async function launch(options: LaunchOptions = {}): Promise<Running> {
       // outside the app minimises it (a person at the PC, another program): put it back, and say
       // so in the output, so a step that follows such a moment is read with that in mind.
       const restored = await app.evaluate(({ BrowserWindow }) => {
-        const win = BrowserWindow.getAllWindows()[0];
+        const win = BrowserWindow.fromId(1);
         if (!win?.isMinimized()) return false;
         win.restore();
         win.moveTop();

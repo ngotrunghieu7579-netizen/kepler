@@ -1,6 +1,15 @@
-import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { GlassPanel } from "../components/GlassPanel";
 import { SettingsSheet } from "../sheets/SettingsSheet";
-import { useAppState } from "../state/app-state";
+import { type Action, AppStateContext, useAppState } from "../state/app-state";
 import styles from "./SettingsWindow.module.css";
 
 // Portal-based confirmation dialogs handle their own keys. Keep the Settings tab order
@@ -80,5 +89,46 @@ export function SettingsWindow({ open }: { open: boolean }) {
         <SettingsSheet />
       </div>
     </div>
+  );
+}
+
+/**
+ * Settings on a Mac: a window with its own traffic lights, beside the workspace rather than over it.
+ * Its close is its own; anything else it asks for happens in the main window, which comes forward.
+ */
+export function MacSettings() {
+  const [state, dispatch] = useAppState();
+  const { settingsWindow } = state;
+  const close = useCallback(() => dispatch({ type: "closeSettings" }), [dispatch]);
+  const act = useCallback(
+    (action: Action) => {
+      if (action.type === "closeSheet") return close();
+      dispatch(action);
+      if (action.type !== "openSheet" || action.sheet !== "settings")
+        void window.kepler.focusMain?.();
+    },
+    [dispatch, close],
+  );
+  const seq = settingsWindow?.seq;
+  const target = settingsWindow?.target;
+  const value = useMemo<[typeof state, typeof act]>(
+    () => [{ ...state, sheet: "settings", sheetTarget: target, sheetSeq: seq }, act],
+    [state, target, seq, act],
+  );
+  // Asked for again while it is open: it comes forward, at the section asked for.
+  useEffect(() => {
+    if (seq && seq > 1)
+      void window.kepler.placePanel?.({ name: "memento-settings", open: true, focus: true });
+  }, [seq]);
+  if (!settingsWindow) return null;
+  return (
+    <GlassPanel name="memento-settings" open standalone focus onClose={close}>
+      <AppStateContext.Provider value={value}>
+        <div className={styles.mac} role="dialog" aria-label="Settings">
+          <div className={styles.macBar} />
+          <SettingsSheet />
+        </div>
+      </AppStateContext.Provider>
+    </GlassPanel>
   );
 }

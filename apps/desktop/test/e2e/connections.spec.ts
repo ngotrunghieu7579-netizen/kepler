@@ -18,7 +18,7 @@ test("Connections groups references by type, with the state when recorded and no
     });
     try {
       const page = await app.firstWindow();
-      const panel = await openMemory(page, DEPENDENT);
+      const panel = await openMemory(app, page, DEPENDENT);
       await expect(panel.getByRole("heading", { name: "Connections" })).toBeVisible();
       const memories = panel.getByRole("list", { name: "Memories" });
       await expect(memories.getByRole("listitem").filter({ hasText: BASE })).toContainText(

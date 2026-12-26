@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { noticeVisible } from "../../../shared/updates";
 import controls from "../components/controls.module.css";
+import { GlassPanel } from "../components/GlassPanel";
 import { ClearIcon, UpdateIcon } from "../components/icons";
 import { useLinger } from "../shell/useLinger";
 import styles from "./UpdateNotice.module.css";
@@ -55,67 +56,69 @@ export function UpdateNotice() {
 
   return (
     <div role="status" aria-label="Update" className={styles.region}>
-      {shown && (
-        <div
-          className={styles.notice}
-          data-leaving={leaving ? "" : undefined}
-          inert={leaving || shown.stage === "restarting"}
-        >
-          <span className={styles.icon}>
-            <UpdateIcon />
-          </span>
-          <p className={styles.text}>
-            {shown.stage === "restarting" && <>Restarting to install version {v}…</>}
-            {shown.stage === "ready" && <>Version {v} is ready. Restart to update</>}
-            {shown.stage === "found" && <>Version {v} is available</>}
-            {shown.stage === "available" && (
-              <>
-                Version {v} is available. Downloading…{" "}
-                <span className={styles.version}>{shown.percent}%</span>
-              </>
+      <GlassPanel name="memento-update" open={!leaving}>
+        {shown && (
+          <div
+            className={styles.notice}
+            data-leaving={leaving ? "" : undefined}
+            inert={leaving || shown.stage === "restarting"}
+          >
+            <span className={styles.icon}>
+              <UpdateIcon />
+            </span>
+            <p className={styles.text}>
+              {shown.stage === "restarting" && <>Restarting to install version {v}…</>}
+              {shown.stage === "ready" && <>Version {v} is ready. Restart to update</>}
+              {shown.stage === "found" && <>Version {v} is available</>}
+              {shown.stage === "available" && (
+                <>
+                  Version {v} is available. Downloading…{" "}
+                  <span className={styles.version}>{shown.percent}%</span>
+                </>
+              )}
+            </p>
+            {shown.stage === "ready" && (
+              <button
+                type="button"
+                className={controls.primary}
+                onClick={() => {
+                  setError(null);
+                  restart().catch((e: unknown) =>
+                    setError(e instanceof Error ? e.message : String(e)),
+                  );
+                }}
+              >
+                Restart
+              </button>
             )}
-          </p>
-          {shown.stage === "ready" && (
-            <button
-              type="button"
-              className={controls.primary}
-              onClick={() => {
-                setError(null);
-                restart().catch((e: unknown) =>
-                  setError(e instanceof Error ? e.message : String(e)),
-                );
-              }}
-            >
-              Restart
-            </button>
-          )}
-          {shown.stage === "found" && (
-            <button
-              type="button"
-              className={controls.primary}
-              onClick={() => {
-                setError(null);
-                download().catch((e: unknown) =>
-                  setError(e instanceof Error ? e.message : String(e)),
-                );
-              }}
-            >
-              Download
-            </button>
-          )}
-          {shown.stage !== "restarting" && (
-            <button
-              type="button"
-              className={controls.icon}
-              aria-label="Dismiss the update notice"
-              title="Dismiss. Settings → Updates still has it."
-              onClick={dismiss}
-            >
-              <ClearIcon />
-            </button>
-          )}
-        </div>
-      )}
+            {shown.stage === "found" && (
+              <button
+                type="button"
+                className={controls.primary}
+                onClick={() => {
+                  setError(null);
+                  download().catch((e: unknown) =>
+                    setError(e instanceof Error ? e.message : String(e)),
+                  );
+                }}
+              >
+                Download
+              </button>
+            )}
+            {shown.stage !== "restarting" && (
+              <button
+                type="button"
+                className={controls.icon}
+                aria-label="Dismiss the update notice"
+                title="Dismiss. Settings → Updates still has it."
+                onClick={dismiss}
+              >
+                <ClearIcon />
+              </button>
+            )}
+          </div>
+        )}
+      </GlassPanel>
       {error && (
         <p className={styles.error}>
           {`${shown?.stage === "found" ? "Couldn't open the release page." : "Couldn't restart."} ${error}`}

@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { _electron, type ElectronApplication, expect, type Page, test } from "@playwright/test";
-import { answer, choose } from "./native-ui";
+import { answer, choose, panelPage } from "./native-ui";
 import { makeSandbox, type Sandbox, seed } from "./seed";
 
 const APP_DIR = resolve(__dirname, "..", "..");
@@ -189,7 +189,9 @@ test("documents: adopted from disk, read, edited with history, changed outside, 
 
   // Ctrl+K finds a document by its text and opens it.
   await page.keyboard.press("Control+K");
-  const palette = page.getByRole("dialog", { name: "Search everything" });
+  const palette = (await panelPage(app, page, "memento-search")).getByRole("dialog", {
+    name: "Search everything",
+  });
   await palette.getByRole("combobox").fill("font ships");
   await palette.getByRole("option", { name: /Open questions/ }).click();
   await expect(page.getByRole("article", { name: "Notes/Questions.md" })).toBeVisible();

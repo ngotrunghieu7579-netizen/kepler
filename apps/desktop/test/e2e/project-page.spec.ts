@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { _electron, type ElectronApplication, expect, type Page, test } from "@playwright/test";
-import { choose, closeMenu, MAC, menuRows } from "./native-ui";
+import { choose, closeMenu, closeSettings, MAC, menuRows, panelPage } from "./native-ui";
 import { call, connect, makeSandbox, type Sandbox, seed } from "./seed";
 
 const APP_DIR = resolve(__dirname, "..", "..");
@@ -154,11 +154,12 @@ test("project workspace, knowledge, sessions, handoffs and icon choices", async 
   await expect(page.getByRole("searchbox", { name: "Search records" })).toHaveValue("SQLite");
   const settingsButton = nav.getByRole("button", { name: "Settings", exact: true });
   await settingsButton.click();
-  const modal = page.getByRole("dialog", { name: "Settings" });
+  const own = await panelPage(app, page, "memento-settings");
+  const modal = own.getByRole("dialog", { name: "Settings" });
   await modal.getByRole("searchbox", { name: "Search settings" }).fill("backup");
-  await page.keyboard.press("Enter");
+  await own.keyboard.press("Enter");
   await expect(modal.getByRole("heading", { name: "Backup", level: 2 })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await closeSettings(own);
   await expect(settingsButton).toBeFocused();
   await expect(tabs.getByRole("tab", { name: "Knowledge", selected: true })).toBeVisible();
   await expect(page.getByRole("searchbox", { name: "Search records" })).toHaveValue("SQLite");
@@ -328,15 +329,14 @@ test("review proposals, undo and inspect a changed dependency across sections in
     await expect(panel.getByRole("button", { name: "Check Recovery strategy" })).toHaveCount(0);
     await expect(panel.getByText("Run nightly exports", { exact: false }).first()).toBeVisible();
     await nav.getByRole("button", { name: "Settings", exact: true }).click();
-    await page.getByRole("button", { name: "Appearance", exact: true }).click();
-    await page.getByLabel("Interface theme").selectOption("light");
-    await page.keyboard.press("Escape");
+    const own = await panelPage(app, page, "memento-settings");
+    await own.getByRole("button", { name: "Appearance", exact: true }).click();
+    await own.getByLabel("Interface theme").selectOption("light");
+    await closeSettings(own);
     // Windows can drop a resize while the machine is busy, so ask until the page has it.
     await expect
       .poll(async () => {
-        await app?.evaluate(({ BrowserWindow }) =>
-          BrowserWindow.getAllWindows()[0]?.setSize(820, 560),
-        );
+        await app?.evaluate(({ BrowserWindow }) => BrowserWindow.fromId(1)?.setSize(820, 560));
         return page.evaluate(() => window.innerWidth);
       })
       .toBeLessThan(840);
@@ -344,7 +344,7 @@ test("review proposals, undo and inspect a changed dependency across sections in
     await pick.selectOption({ label: "Backend / Database" });
     for (const zoom of [0.8, 1, 1.5]) {
       await app.evaluate(
-        ({ BrowserWindow }, z) => BrowserWindow.getAllWindows()[0]?.webContents.setZoomFactor(z),
+        ({ BrowserWindow }, z) => BrowserWindow.fromId(1)?.webContents.setZoomFactor(z),
         zoom,
       );
       await expect(engineStatement).toBeVisible();
@@ -377,9 +377,7 @@ test("review proposals, undo and inspect a changed dependency across sections in
       }).toPass();
       if (SHOTS) {
         const png = await app.evaluate(async ({ BrowserWindow }) =>
-          (await BrowserWindow.getAllWindows()[0]?.webContents.capturePage())
-            ?.toPNG()
-            .toString("base64"),
+          (await BrowserWindow.fromId(1)?.webContents.capturePage())?.toPNG().toString("base64"),
         );
         if (png)
           writeFileSync(join(SHOTS, `knowledge-light-${zoom}.png`), Buffer.from(png, "base64"));
@@ -482,7 +480,12 @@ test("shortcuts can interrupt motion without leaving focus in a closing surface"
     .getByRole("button", { name: /^Kepler/ })
     .click();
   const tabs = page.getByRole("tablist", { name: "Project" });
-  const settings = page.getByRole("dialog", { name: "Settings" });
+  const running = app;
+  const settings = async () => {
+    const own = await panelPage(running, page, "memento-settings");
+    await expect(own.getByRole("dialog", { name: "Settings" }).getByRole("main")).toBeFocused();
+    return own;
+  };
   for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await page.emulateMedia({ reducedMotion });
     await tabs.getByRole("tab", { name: "Overview" }).focus();
@@ -495,13 +498,15 @@ test("shortcuts can interrupt motion without leaving focus in a closing surface"
     }
     await page.keyboard.press("Home");
     await page.keyboard.press("ControlOrMeta+,");
-    await expect(settings.getByRole("main")).toBeFocused();
-    await page.keyboard.press("Escape");
+    const first = await settings();
+    await closeSettings(first);
     await page.keyboard.press("ControlOrMeta+,");
-    await expect(settings.getByRole("main")).toBeFocused();
-    await page.keyboard.press("ControlOrMeta+k");
-    await expect(page.getByRole("combobox")).toBeFocused();
-    await page.keyboard.press("Escape");
+    const second = await settings();
+    await second.keyboard.press("ControlOrMeta+k");
+    const search = await panelPage(app, page, "memento-search");
+    await expect(search.getByRole("combobox")).toBeFocused();
+    await search.keyboard.press("Escape");
+    if (MAC) await closeSettings(second);
     await page.keyboard.press("ControlOrMeta+n");
     await expect(
       page.getByRole("main", { name: "New memory" }).getByRole("textbox").first(),

@@ -77,3 +77,13 @@
     outline: 1px solid CanvasText;
   }
 }
+
+/* In a Mac's panel window the glass is the surface, and the window casts the shadow. */
+:root[data-panel] .notice {
+  max-width: 440px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  transform: none;
+  transition: none;
+}

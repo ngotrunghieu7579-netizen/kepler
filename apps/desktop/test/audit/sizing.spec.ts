@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { choose } from "../e2e/native-ui";
+import { choose, closeSettings, MAC, panelPage } from "../e2e/native-ui";
 import { call, connect, makeSandbox, seed } from "../e2e/seed";
 import { seedEdges } from "./edge-seed";
 import { KEPLER_JS, launch, overflow, type Running, SIZES } from "./harness";
@@ -245,14 +245,15 @@ for (const size of SIZES) {
     await screen("Search", async () => {
       await page.keyboard.press("Escape");
       await page.keyboard.press("Control+K");
-      await page
+      const search = await panelPage(run.app, page, "memento-search");
+      await search
         .getByRole("dialog", { name: "Search everything" })
         .getByRole("combobox")
         .fill("Allergic");
       await page.waitForTimeout(700);
     });
     await screen("A memory from search", async () => {
-      await page.keyboard.press("Enter");
+      await (await panelPage(run.app, page, "memento-search")).keyboard.press("Enter");
       await visible(page.locator("[data-reading-panel]"));
     });
     const panel = page.locator("[data-reading-panel]");
@@ -278,7 +279,9 @@ for (const size of SIZES) {
       await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
       await page.keyboard.press("Control+,");
-      await visible(page.getByRole("dialog", { name: "Settings" }));
+      const window = await panelPage(run.app, page, "memento-settings");
+      await visible(window.getByRole("dialog", { name: "Settings" }));
+      if (MAC) await closeSettings(window);
     });
     // The next size starts from a clean window.
     for (let i = 0; i < 3; i++) await page.keyboard.press("Escape");
