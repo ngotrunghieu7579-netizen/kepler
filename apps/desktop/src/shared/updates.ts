@@ -72,7 +72,7 @@ export function allowsPrerelease(version: string): boolean {
 }
 
 /**
- * Memento's own betas are tagged with a hyphen (0.1.0-beta-4, 0.1.0-beta-4.1). electron-updater
+ * Memento's early betas were tagged with a hyphen (0.1.0-beta-4, 0.1.0-beta-4.1). electron-updater
  * reads "beta-4" as a custom release channel, so each of these builds would be pinned to a channel
  * of its own that no other tag shares, and would skip standard betas and stable releases.
  */
@@ -186,8 +186,12 @@ export function friendlyError(raw: string): string {
     )
   )
     return "GitHub couldn't be reached. Check the connection and try again.";
-  if (/ERR_UPDATER_NO_PUBLISHED_VERSIONS|ERR_UPDATER_LATEST_VERSION_NOT_FOUND/.test(raw))
-    return "No published release was found on GitHub.";
+  if (
+    /ERR_UPDATER_NO_PUBLISHED_VERSIONS|ERR_UPDATER_LATEST_VERSION_NOT_FOUND|No published versions on GitHub/.test(
+      raw,
+    )
+  )
+    return "No compatible release was found on GitHub.";
   if (/ERR_UPDATER_CHANNEL_FILE_NOT_FOUND/.test(raw))
     return "The newest release on GitHub has no update file (latest.yml).";
   if (/sha512 checksum mismatch|ERR_CHECKSUM_MISMATCH/i.test(raw))

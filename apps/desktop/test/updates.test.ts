@@ -419,7 +419,7 @@ describe("main's updater", () => {
     expect(updaterMock.instances).toHaveLength(0);
   });
 
-  it.each(["0.1.0-beta-1", "0.1.0-beta-2"])(
+  it.each(["0.1.0-beta-4", "0.1.0-beta-4.1"])(
     "keeps the hyphenated beta %s on the beta channel without allowing downgrades",
     async (version) => {
       electron.isPackaged = true;
@@ -428,9 +428,9 @@ describe("main's updater", () => {
       const updater = updaterMock.instances[0];
       expect(updater?.channel).toBe("beta");
       expect(updater?.allowDowngrade).toBe(false);
-      await vi.advanceTimersByTimeAsync(30_000);
+      await electron.handlers["kepler:update:check"]?.();
       updater?.listeners.error?.({ code: "ERR_UPDATER_NO_PUBLISHED_VERSIONS" });
-      expect(JSON.stringify(electron.sent.at(-1))).toContain("up-to-date");
+      expect(JSON.stringify(electron.sent.at(-1))).toContain("No compatible release");
     },
   );
 

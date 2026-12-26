@@ -8,6 +8,10 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ## Unreleased
 
+### Fixed
+
+- Beta 4 now finds Beta 4.1 through Check for updates. Future builds report when GitHub has no compatible release instead of saying the app is up to date.
+
 ## 0.1.0-beta-4.1 (2026-12-26)
 
 ### Changed

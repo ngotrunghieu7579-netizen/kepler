@@ -118,20 +118,13 @@ export function startUpdates(
       apply({ type: "downloaded", version: info.version });
     });
     updater.on("error", (error, message) => {
-      // Until the next standard release, the feed can contain only our custom tag.
-      if (
-        isHyphenatedBeta(app.getVersion()) &&
-        status() === "checking" &&
-        (error as NodeJS.ErrnoException).code === "ERR_UPDATER_NO_PUBLISHED_VERSIONS"
-      ) {
-        apply({ type: "not-available", at: new Date().toISOString() });
-        return;
-      }
       const raw = `${message ?? ""}\n${error?.stack ?? error?.message ?? String(error)}`.trim();
+      const code = (error as NodeJS.ErrnoException).code;
+      const shown = friendlyError(code ? `${raw}\n${code}` : raw);
       // electron-updater's logger has already written the whole error; add only what Settings shows.
-      log(`shown as: ${friendlyError(raw)}`);
+      log(`shown as: ${shown}`);
       const wasRestarting = status() === "restarting";
-      apply({ type: "error", message: friendlyError(raw) });
+      apply({ type: "error", message: shown });
       // The installer didn't start: bring the back end back, the app keeps running.
       if (wasRestarting && !handedOver) {
         host.resume();
