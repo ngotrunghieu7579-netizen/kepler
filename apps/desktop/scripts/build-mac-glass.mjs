@@ -17,6 +17,7 @@ function build() {
   const inputs = [
     join(source, "Glass.swift"),
     join(source, "bridge.c"),
+    join(source, "Controls.swift"),
     fileURLToPath(import.meta.url),
   ];
   const built = existsSync(module) ? statSync(module).mtimeMs : 0;
@@ -64,6 +65,7 @@ function build() {
     "-module-name",
     "MementoGlass",
     inputs[0],
+    inputs[2],
     object,
     "-o",
     module,

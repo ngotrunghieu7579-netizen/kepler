@@ -269,7 +269,7 @@
   padding: 8px 10px;
   gap: 10px;
   min-height: 44px;
-  border-radius: var(--radius-well);
+  border-radius: var(--radius-selection, var(--radius-well));
 }
 .row[aria-pressed="true"] {
   background: var(--raised);
@@ -648,7 +648,7 @@
 
 .line[data-session] {
   gap: 4px;
-  border-radius: 6px;
+  border-radius: var(--radius-selection, 6px);
 }
 .line[data-session]:hover {
   background: var(--tint-1);

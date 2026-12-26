@@ -107,6 +107,13 @@ export function createPanels({
         child.once("closed", () => {
           if (mine.get(frameName) === child) mine.delete(frameName);
         });
+        // Editing in AppKit blurs Chromium, but only leaving the window closes the palette.
+        if (frameName === "memento-search") {
+          child.on("blur", () => {
+            if (!parent.isDestroyed() && mine.get(frameName) === child)
+              parent.webContents.send("kepler:palette-blur");
+          });
+        }
         harden(child);
         child.webContents.setZoomFactor(parent.webContents.getZoomFactor());
         if (frameName === "memento-settings") {

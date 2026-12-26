@@ -9,6 +9,7 @@ import {
 import { ClearIcon, SearchIcon } from "../components/icons";
 import { PaneSplitter } from "../components/ResizeHandle";
 import { documentOf } from "../components/realm";
+import { SearchInput } from "../components/SearchInput";
 import { SelectionGlide } from "../components/SelectionGlide";
 import { SectionIcon } from "../components/section-icons";
 import { useElementWidth, useStoredSize } from "../components/sizes";
@@ -166,12 +167,14 @@ export function SettingsSheet() {
           </header>
           <label className={styles.search}>
             <SearchIcon />
-            <input
+            <SearchInput
+              arrows
+              layout="group"
               type="search"
               aria-label="Search settings"
               placeholder="Search settings"
               value={query}
-              onChange={(e) => search(e.target.value)}
+              onValue={search}
               onKeyDown={(e) => {
                 if (e.key === "Escape" && query) {
                   e.preventDefault();

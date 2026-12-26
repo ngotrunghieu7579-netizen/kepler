@@ -1,6 +1,10 @@
 import type { ProjectRamp, ProjectSummary } from "@kepler/backend/protocol";
 import type { ReactElement } from "react";
+import { currentPlatform } from "../data/platform";
+import { useProjectIconColor } from "../state/project-icon-color";
+import { Icon } from "./icons";
 import styles from "./ProjectIcon.module.css";
+import { PROJECT_OUTLINES } from "./project-outlines";
 
 /**
  * Project icons (redesign, Agreed 2026-12-19): filled glyphs, one colour, chosen by the user like
@@ -8,7 +12,7 @@ import styles from "./ProjectIcon.module.css";
  * project's `surface` field (the planet texture it named is gone with the galaxy), so no migration
  * is needed; any other value there shows the folder.
  */
-export const PROJECT_ICONS: Record<string, ReactElement> = {
+export const PROJECT_ICONS = {
   folder: <path d="M2 5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z" />,
   code: (
     <path
@@ -155,21 +159,26 @@ export const PROJECT_ICONS: Record<string, ReactElement> = {
   thumb: (
     <path d="M2 10h4v11H2zM8 10l4-8c1.7 0 3 1.3 3 3v3h5a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 18.6 21H8z" />
   ),
-};
+} satisfies Record<string, ReactElement>;
 
 export type ProjectIconName = keyof typeof PROJECT_ICONS;
 export const PROJECT_ICON_NAMES = Object.keys(PROJECT_ICONS);
 export const DEFAULT_PROJECT_ICON = "folder";
 
 /** The icon a project shows: its chosen one, or the folder. */
-export function projectIconName(surface: string | null | undefined): string {
-  return surface && surface in PROJECT_ICONS ? surface : DEFAULT_PROJECT_ICON;
+export function projectIconName(surface: string | null | undefined): ProjectIconName {
+  return surface && Object.hasOwn(PROJECT_ICONS, surface)
+    ? (surface as ProjectIconName)
+    : DEFAULT_PROJECT_ICON;
 }
 
 /** The colour of a project's icon: its ramp's icon tone (tokens.css). */
 export const projectIconColor = (ramp: ProjectRamp): string => `var(--ramp-${ramp}-icon)`;
 
 export function Glyph({ name, size = 16 }: { name: string; size?: number }) {
+  if (currentPlatform() === "darwin") {
+    return <Icon size={size}>{PROJECT_OUTLINES[projectIconName(name)]}</Icon>;
+  }
   return (
     <svg
       className={styles.glyph}
@@ -194,11 +203,16 @@ const GLYPH: Record<Size, number> = { sm: 14, md: 14, lg: 20 };
 export function ProjectIcon({
   project,
   size = "sm",
+  draftColor,
 }: {
-  project: Pick<ProjectSummary, "color" | "surface" | "name"> | null;
+  project: Pick<ProjectSummary, "id" | "color" | "surface" | "name"> | null;
   size?: Size;
+  draftColor?: boolean;
 }) {
-  const color = project ? projectIconColor(project.color) : "var(--tertiary)";
+  const showColor = useProjectIconColor(project?.id);
+  const neutral =
+    currentPlatform() === "darwin" && (!(draftColor ?? showColor) || project?.color === "glacier");
+  const color = neutral ? "inherit" : project ? projectIconColor(project.color) : "var(--tertiary)";
   return (
     <span
       className={styles.icon}

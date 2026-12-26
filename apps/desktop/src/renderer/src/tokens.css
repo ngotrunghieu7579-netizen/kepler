@@ -456,3 +456,23 @@
     --hairline: color-mix(in srgb, var(--text) 13%, transparent);
   }
 }
+
+/* Only selections share this shape. Tabs, icon buttons and text fields retain their own radii. */
+:root[data-platform="darwin"] {
+  --radius-selection: 9px;
+  --sidebar-label: color-mix(in srgb, var(--text) 50%, var(--text-secondary));
+}
+
+:root[data-platform="darwin"][data-system-colors] {
+  --accent-strong: color-mix(in srgb, var(--accent) 80%, var(--text));
+  --accent-tint: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  --primary-hover: color-mix(in srgb, var(--primary) 88%, black);
+  --danger-hover: color-mix(in srgb, var(--danger) 88%, black);
+  --dev-positive: var(--success);
+  --dev-negative: var(--failure);
+  --workflow-complete: var(--success);
+  --workflow-active: var(--accent);
+  --failure-text: var(--failure);
+  --failure-fill: color-mix(in srgb, var(--failure) 8%, var(--panel));
+  --failure-line: color-mix(in srgb, var(--failure) 70%, var(--panel));
+}

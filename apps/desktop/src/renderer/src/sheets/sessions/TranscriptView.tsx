@@ -12,6 +12,7 @@ import {
 } from "react";
 import controls from "../../components/controls.module.css";
 import { ChevronIcon, SearchIcon } from "../../components/icons";
+import { SearchInput } from "../../components/SearchInput";
 import { agentName } from "../../data/agents";
 import { useSessionPages } from "../../data/queries";
 import { Markdown } from "../docs/Markdown";
@@ -288,15 +289,16 @@ export function TranscriptView({
       <div className={styles.tools} data-transcript-tools="">
         <label className={styles.field}>
           <SearchIcon />
-          <input
+          <SearchInput
+            layout="group"
             type="search"
             placeholder="Find in transcript"
             aria-label="Find in transcript"
             autoComplete="off"
             spellCheck={false}
             value={findText}
-            onChange={(e) => {
-              setFindText(e.target.value);
+            onValue={(next) => {
+              setFindText(next);
               setHit(0);
             }}
             onKeyDown={(e) => {

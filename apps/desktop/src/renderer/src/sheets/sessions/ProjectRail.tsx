@@ -130,6 +130,7 @@ export function ProjectRail({
               ) : (
                 <ProjectIcon
                   project={{
+                    id: e.value,
                     name: e.name,
                     color: e.swatch.ramp,
                     surface: e.swatch.surface ?? null,

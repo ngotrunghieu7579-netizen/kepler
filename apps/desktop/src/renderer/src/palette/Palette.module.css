@@ -195,7 +195,7 @@
   gap: 12px;
   height: 38px;
   padding: 0 10px;
-  border-radius: var(--radius-row);
+  border-radius: var(--radius-selection, var(--radius-row));
   color: var(--text);
   cursor: default;
 }

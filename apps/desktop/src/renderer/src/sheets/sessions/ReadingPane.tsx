@@ -161,7 +161,12 @@ export function ReadingPane({
               <ProjectIcon
                 project={
                   project
-                    ? { ...project, color: project.ramp, surface: project.surface ?? null }
+                    ? {
+                        ...project,
+                        id: s.projectId ?? "",
+                        color: project.ramp,
+                        surface: project.surface ?? null,
+                      }
                     : null
                 }
               />

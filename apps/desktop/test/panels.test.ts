@@ -8,13 +8,14 @@ const { createPanels } = await import("../src/main/panels");
 type Handler = (...args: unknown[]) => void;
 class FakeWindow {
   static made: FakeWindow[] = [];
-  on = new Map<string, Handler>();
+  listeners = new Map<string, Handler>();
   zoom = 1;
   focused = false;
   destroyed = false;
   webContents = {
+    send: vi.fn(),
     setWindowOpenHandler: vi.fn(),
-    on: (name: string, handler: Handler) => void this.on.set(`contents:${name}`, handler),
+    on: (name: string, handler: Handler) => void this.listeners.set(`contents:${name}`, handler),
     setZoomFactor: (z: number) => {
       this.zoom = z;
     },
@@ -33,7 +34,8 @@ class FakeWindow {
   isVisible = () => false;
   getContentBounds = () => ({ x: 100, y: 50, width: 1000, height: 700 });
   getBounds = this.getContentBounds;
-  once = (name: string, handler: Handler) => void this.on.set(name, handler);
+  on = (name: string, handler: Handler) => void this.listeners.set(name, handler);
+  once = (name: string, handler: Handler) => void this.listeners.set(name, handler);
   constructor() {
     FakeWindow.made.push(this);
   }
@@ -49,7 +51,7 @@ function setup(platform: NodeJS.Platform = "darwin") {
   const open = (url: string, frameName: string) => panels.open(win as never, { url, frameName });
   const create = (frameName: string) => {
     const child = new FakeWindow();
-    win.on.get("contents:did-create-window")?.(child, { frameName });
+    win.listeners.get("contents:did-create-window")?.(child, { frameName });
     return child;
   };
   return { win, panels, open, create };
@@ -103,6 +105,15 @@ describe("a panel window", () => {
     expect(panels.isPanel(win as never)).toBe(false);
   });
 
+  it("closes search only when its native panel loses focus", () => {
+    const { win, create } = setup();
+    const search = create("memento-search");
+    search.listeners.get("contents:blur")?.();
+    expect(win.webContents.send).not.toHaveBeenCalled();
+    search.listeners.get("blur")?.();
+    expect(win.webContents.send).toHaveBeenCalledWith("kepler:palette-blur");
+  });
+
   it("goes where the page says, in the page's zoomed pixels, and only Search takes the keys", () => {
     const { win, panels, create } = setup();
     win.zoom = 1.5;
@@ -132,7 +143,7 @@ describe("a panel window", () => {
     const { win, create } = setup();
     const child = create("memento-settings");
     expect(glass).toHaveBeenCalledWith(child, 0, "sidebar");
-    win.on.get("closed")?.();
+    win.listeners.get("closed")?.();
     expect(child.close).toHaveBeenCalled();
   });
 

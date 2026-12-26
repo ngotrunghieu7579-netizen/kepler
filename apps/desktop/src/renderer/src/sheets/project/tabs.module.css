@@ -551,7 +551,7 @@
   background: transparent;
   font-size: 13px;
   text-align: left;
-  border-radius: var(--radius-row);
+  border-radius: var(--radius-selection, var(--radius-row));
   transition: background-color var(--dur-fast) var(--ease);
 }
 .recentRow svg,
@@ -1200,7 +1200,7 @@ time.recentWho {
   margin: 0 -8px;
   padding: 4px 8px;
   border: 0;
-  border-radius: var(--radius-row);
+  border-radius: var(--radius-selection, var(--radius-row));
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-sans);

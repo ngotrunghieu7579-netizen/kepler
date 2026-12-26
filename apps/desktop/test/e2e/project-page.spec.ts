@@ -205,6 +205,13 @@ test("project workspace, knowledge, sessions, handoffs and icon choices", async 
   await shot("blueprint");
   await form.getByRole("textbox", { name: "Name", exact: true }).fill("Atlas");
   await form.getByRole("button", { name: "Choose project icon and colour" }).click();
+  if (MAC) {
+    await expect(form.locator("[data-project-icon=folder] svg")).toHaveAttribute("fill", "none");
+    await expect(page.getByRole("button", { name: "No colour" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  }
   const colours = page.getByRole("group", { name: "Colour" }).getByRole("button");
   expect(
     await colours.evaluateAll((buttons) => buttons.map((b) => getComputedStyle(b).color)),
@@ -236,7 +243,16 @@ test("project workspace, knowledge, sessions, handoffs and icon choices", async 
   await expect(icon.locator("[data-project-icon=book]")).toHaveCSS("color", "rgb(185, 127, 16)");
   await icon.click();
   await page.getByRole("button", { name: "No colour" }).click();
-  await expect(icon.locator("[data-project-icon=book]")).toHaveCSS("color", "rgb(125, 125, 133)");
+  if (MAC) {
+    const book = icon.locator("[data-project-icon=book]");
+    await expect(book).toHaveCSS(
+      "color",
+      await icon.evaluate((node) => getComputedStyle(node).color),
+    );
+    await expect(book).toHaveAttribute("data-color", "moss");
+  } else {
+    await expect(icon.locator("[data-project-icon=book]")).toHaveCSS("color", "rgb(125, 125, 133)");
+  }
   await shot("4-picker");
   expect(errors).toEqual([]);
 });

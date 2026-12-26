@@ -36,7 +36,7 @@
   border: 0;
   background: none;
   font: inherit;
-  color: var(--text-secondary);
+  color: var(--sidebar-label, var(--text-secondary));
 }
 .close {
   width: 28px;
@@ -104,7 +104,7 @@
   text-align: left;
   padding: 5px 9px;
   min-height: 29px;
-  border-radius: var(--radius-button);
+  border-radius: var(--radius-selection, var(--radius-button));
   line-height: 1.35;
 }
 .close:hover,

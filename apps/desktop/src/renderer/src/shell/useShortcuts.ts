@@ -1,8 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { focusedPage, watchPanels } from "../components/GlassPanel";
 import { nativeAlertOpen, nativeMenus } from "../components/native";
 import { isElement, isInput } from "../components/realm";
-import { shortcutHeld } from "../data/platform";
+import { currentPlatform, shortcutHeld } from "../data/platform";
 import { useUndo } from "../data/undo";
 import {
   type AppState,
@@ -12,6 +12,9 @@ import {
   useAppState,
 } from "../state/app-state";
 import { stepBack } from "./back-steps";
+
+// On Mac, install the key and menu handlers before the first visible frame.
+const useShortcutEffect = currentPlatform() === "darwin" ? useLayoutEffect : useEffect;
 
 /** Input types that take typed text. A checkbox or a select is not a text field. */
 const TEXT_INPUTS = new Set(["", "text", "search", "email", "url", "tel", "password", "number"]);
@@ -100,7 +103,7 @@ export function useShortcuts(): void {
   const current = useRef(state);
   current.current = state;
 
-  useEffect(() => {
+  useShortcutEffect(() => {
     /** The four window shortcuts, from the keyboard or the Mac menu bar. False: left to the field. */
     const run = (key: string, target: EventTarget | null): boolean => {
       // Switch to search instead of opening the palette behind the modal.

@@ -17,6 +17,7 @@ import { ChevronIcon, DocIcon, FolderIcon, PlusIcon, SearchIcon } from "../../co
 import { contextMenu } from "../../components/native";
 import { PaneToggle } from "../../components/PaneToggle";
 import { PaneSplitter } from "../../components/ResizeHandle";
+import { SearchInput } from "../../components/SearchInput";
 import { useElementWidth, useStoredOpen, useStoredSize } from "../../components/sizes";
 import {
   isDocChangedElsewhere,
@@ -548,12 +549,13 @@ export function DocumentsPage({
                 <h2>Documents</h2>
                 <label>
                   <SearchIcon />
-                  <input
+                  <SearchInput
+                    layout="group"
                     type="search"
                     aria-label="Find a document"
                     placeholder="Find a document"
                     value={term}
-                    onChange={(e) => find(e.target.value)}
+                    onValue={find}
                     onKeyDown={(e) => {
                       if (e.key === "Escape" && term) {
                         e.stopPropagation();

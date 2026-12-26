@@ -16,6 +16,7 @@ import {
   SearchIcon,
 } from "../../components/icons";
 import { ProjectIcon } from "../../components/ProjectIcon";
+import { SearchInput } from "../../components/SearchInput";
 import { useProjects } from "../../data/queries";
 import { useBackStep } from "../../shell/back-steps";
 import { useAppState } from "../../state/app-state";
@@ -231,20 +232,22 @@ export function HandoffsSheet({
         tools={
           <>
             <SearchIcon />
-            <input
+            <SearchInput
+              layout="inline"
               ref={input}
               type="search"
               placeholder="Search handoffs"
               aria-label="Search handoffs"
               value={query}
-              onChange={(e) => {
-                search(e.target.value);
+              onValue={(next) => {
+                search(next);
                 page(0);
               }}
             />
             {query && (
               <button
                 type="button"
+                data-search-clear=""
                 aria-label="Clear search"
                 title="Clear search"
                 onClick={() => {

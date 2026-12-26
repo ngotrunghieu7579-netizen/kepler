@@ -108,7 +108,7 @@
   transform: rotate(90deg);
 }
 .branch {
-  border-radius: var(--radius-row);
+  border-radius: var(--radius-selection, var(--radius-row));
 }
 .branch button:not(.disclose) {
   padding-left: 0;

@@ -56,6 +56,9 @@ describe("which releases a build takes", () => {
 
   it("only Memento's hyphenated betas count as such", () => {
     expect(isHyphenatedBeta("0.1.0-beta-1")).toBe(true);
+    expect(isHyphenatedBeta("0.1.0-beta-4.1")).toBe(true);
+    expect(isHyphenatedBeta("0.1.0-beta-4.1+mac-arm64")).toBe(true);
+    expect(isHyphenatedBeta("0.1.0-beta-4.x")).toBe(false);
     expect(isHyphenatedBeta("0.1.0-beta-12+win-x64")).toBe(true);
     expect(isHyphenatedBeta("0.1.0-beta.1")).toBe(false);
     expect(isHyphenatedBeta("0.1.0")).toBe(false);

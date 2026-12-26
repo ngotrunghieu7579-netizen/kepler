@@ -11,6 +11,7 @@ import {
   SessionsIcon,
 } from "../components/icons";
 import { ProjectIcon } from "../components/ProjectIcon";
+import { SearchInput } from "../components/SearchInput";
 import { SelectionGlide } from "../components/SelectionGlide";
 import { CommandIcon, SectionIcon } from "../components/section-icons";
 import { useProjects, useSearch, useSessions } from "../data/queries";
@@ -314,7 +315,9 @@ function PaletteBody({ open, returnTo }: { open: boolean; returnTo: Element | nu
         <div className={styles.surface}>
           <div className={styles.field}>
             <SearchIcon />
-            <input
+            <SearchInput
+              arrows
+              layout="group"
               ref={inputRef}
               className={styles.input}
               type="text"
@@ -330,8 +333,8 @@ function PaletteBody({ open, returnTo }: { open: boolean; returnTo: Element | nu
               autoComplete="off"
               spellCheck={false}
               value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
+              onValue={(next) => {
+                setQuery(next);
                 setActiveKey(null); // a new search starts at its top
                 setEnterWaiting(false);
               }}

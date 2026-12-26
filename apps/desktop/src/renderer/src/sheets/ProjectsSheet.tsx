@@ -4,11 +4,13 @@ import controls from "../components/controls.module.css";
 import { IconPicker } from "../components/IconPicker";
 import { ChevronIcon, ClearIcon, PlusIcon, ProjectsIcon, SearchIcon } from "../components/icons";
 import { ProjectIcon } from "../components/ProjectIcon";
+import { SearchInput } from "../components/SearchInput";
 import { SortMenu } from "../components/ViewOptions";
 import { useCreateProject, useRestoreProject } from "../data/mutations";
 import { useMemories, useProjects, useRefreshProjects, useSessions } from "../data/queries";
 import { projectStarIndex } from "../space/galaxy/stellar";
 import { NEW_PROJECT, useAppState } from "../state/app-state";
+import { setProjectIconColorShown } from "../state/project-icon-color";
 import { RAMP_NAMES } from "../theme/tokens";
 import { ABOUT_ME } from "./BulkBar";
 
@@ -175,14 +177,15 @@ function ProjectIndex() {
         <Views view={view} onView={setView} tabId={tabId} panelId={panelId} />
         <label className={styles.search} data-empty={query === "" ? "" : undefined}>
           <SearchIcon />
-          <input
+          <SearchInput
+            layout="group"
             type="search"
             placeholder="Filter projects"
             aria-label="Filter projects"
             autoComplete="off"
             spellCheck={false}
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onValue={setQuery}
             onKeyDown={(event) => {
               // Esc empties the filter first; with it empty, Esc is the window's again.
               if (event.key === "Escape" && query !== "") {
@@ -195,6 +198,7 @@ function ProjectIndex() {
             <button
               type="button"
               className={styles.clear}
+              data-search-clear=""
               aria-label="Clear filter"
               onClick={() => setQuery("")}
             >
@@ -371,6 +375,7 @@ function NewProject({
     RAMP_NAMES[projects.length % RAMP_NAMES.length] ??
     "slate-blue";
   const [icon, setIcon] = useState("folder");
+  const [showColor, setShowColor] = useState(false);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const draft = { name: name || "New project", surface: icon, color: ramp, id: "" };
   // Starting topics: blank by default, so a plain project is created exactly as before.
@@ -390,6 +395,7 @@ function NewProject({
       },
       {
         onSuccess: (project) => {
+          if (showColor) setProjectIconColorShown(project.id, true);
           refresh();
           onCreated(project.id);
         },
@@ -445,14 +451,16 @@ function NewProject({
             aria-label="Choose project icon and colour"
             onClick={(e) => setAnchor(e.currentTarget)}
           >
-            <ProjectIcon project={draft} size="lg" />
+            <ProjectIcon project={draft} draftColor={showColor} size="lg" />
           </button>
           {anchor && (
             <IconPicker
               anchor={anchor}
               project={draft}
               onClose={() => setAnchor(null)}
-              onDraft={(c, i) => {
+              draftColor={showColor}
+              onDraft={(c, i, show) => {
+                setShowColor(show);
                 setPicked(c);
                 setIcon(i);
               }}

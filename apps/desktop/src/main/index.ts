@@ -28,6 +28,7 @@ import { type HostSupervisor, isFreshInstall, superviseHost } from "./host";
 import { moveLegacyData } from "./legacy-data";
 import { createLog } from "./log";
 import { alertOptions, parseAlert } from "./native-alert";
+import { installControls } from "./native-controls";
 import { parseMenu, popupMenu } from "./native-menu";
 import { appWindows, createPanels } from "./panels";
 import { type AppPaths, resolvePaths } from "./paths";
@@ -224,6 +225,12 @@ app.whenReady().then(async () => {
     return;
   }
 
+  if (MAC)
+    installControls(
+      glassPath(app.isPackaged, process.resourcesPath, app.getAppPath()),
+      panels,
+      log,
+    );
   // The renderer sends its saved choice before first paint.
   ipcMain.on("kepler:appearance", (event, theme: unknown, scale: unknown) => {
     const win = BrowserWindow.fromWebContents(event.sender);
