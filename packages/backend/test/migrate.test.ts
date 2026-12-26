@@ -265,7 +265,7 @@ describe("migrations", () => {
         "topic_ref",
       ]),
     );
-    expect(SCHEMA_VERSION).toBe(31);
+    expect(SCHEMA_VERSION).toBe(32);
   });
 
   it("clears undecided AI suggestions that repeat without a reason (0027), and nothing else", () => {

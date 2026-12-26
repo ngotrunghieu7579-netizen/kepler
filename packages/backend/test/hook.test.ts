@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { setMeta } from "../src/db/meta.js";
 import { openStore, type Store, writeTx } from "../src/db/open.js";
@@ -176,7 +176,7 @@ describe("session-start: recording and matching", () => {
       source_path: "C:\\nowhere\\sess.jsonl",
     });
     expect(rows[0]?.project_id).not.toBeNull();
-    expect(rows[0]?.title).toBe(`Claude Code in ${basename(sub)}`);
+    expect(rows[0]?.title).toBe("Claude Code in Atlas");
     expect(rows[0]?.last_activity_at).not.toBeNull();
   });
 
@@ -423,7 +423,7 @@ describe("recordSessionStart", () => {
     expect(first).toEqual({ existed: false, previousActivityAt: null });
     expect(row(s, "r1")).toMatchObject({
       client: "claude-code",
-      title: "Claude Code in b",
+      title: "Claude Code session",
       project_id: null,
       last_activity_at: "2026-12-03T10:00:00.000Z",
     });
@@ -440,7 +440,7 @@ describe("recordSessionStart", () => {
       cwd: "C:\\a\\c",
       source_path: "C:\\t\\2.jsonl",
       project_id: p.id,
-      title: "Claude Code in b", // never renamed
+      title: "Claude Code session", // never renamed
       last_activity_at: "2026-12-03T11:00:00.000Z",
       started_at: "2026-12-03T10:00:00.000Z",
     });

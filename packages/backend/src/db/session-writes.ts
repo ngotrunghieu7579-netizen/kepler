@@ -1,10 +1,11 @@
 // Hook-side writes to the session table. Plain SQL inside one write transaction: the
 // session-start hook uses this, so it must not import ops/ or zod.
-import path from "node:path";
+
 import type { SessionClient } from "../types.js";
 import { matchProjectForCwd } from "./folders.js";
 import { setMetaIfMissing } from "./meta.js";
 import { type Store, writeTx } from "./open.js";
+import { fallbackTitle } from "./session-rows.js";
 
 export interface RecordSessionStartInput {
   id: string;
@@ -20,11 +21,6 @@ export interface RecordedSessionStart {
   existed: boolean;
   /** The row's last_activity_at before this call (null for a new row or one that never had one). */
   previousActivityAt: string | null;
-}
-
-function titleFor(cwd: string | null): string {
-  const folder = cwd ? path.win32.basename(cwd.replace(/[/]+$/, "")) : "";
-  return folder ? `Claude Code in ${folder}` : "Claude Code session";
 }
 
 /**
@@ -51,10 +47,17 @@ export function recordSessionStart(
       ).run({ id, stamp, cwd, sourcePath, projectId });
     } else {
       db.prepare(
-        `insert into session (id, client, project_id, cwd, title, started_at, source_path,
+        `insert into session (id, client, project_id, cwd, title, title_origin, started_at, source_path,
                               last_activity_at, archived, created_at, updated_at)
-         values (:id, 'claude-code', :projectId, :cwd, :title, :stamp, :sourcePath, :stamp, 0, :stamp, :stamp)`,
-      ).run({ id, projectId, cwd, title: titleFor(cwd), stamp, sourcePath });
+         values (:id, 'claude-code', :projectId, :cwd, :title, 'placeholder', :stamp, :sourcePath, :stamp, 0, :stamp, :stamp)`,
+      ).run({
+        id,
+        projectId,
+        cwd,
+        title: fallbackTitle(db, "claude-code", projectId),
+        stamp,
+        sourcePath,
+      });
     }
     setMetaIfMissing(db, "auto_summarize_since", stamp);
     return {
@@ -94,10 +97,10 @@ export function recordSessionEnd(
     .run({ id, stamp, cwd, sourcePath });
   if (updated.changes === 0) {
     db.prepare(
-      `insert into session (id, client, project_id, cwd, title, started_at, ended_at, source_path,
+      `insert into session (id, client, project_id, cwd, title, title_origin, started_at, ended_at, source_path,
                             last_activity_at, archived, created_at, updated_at)
-       values (:id, 'claude-code', null, :cwd, :title, :stamp, :stamp, :sourcePath, :stamp, 0, :stamp, :stamp)`,
-    ).run({ id, cwd, title: titleFor(cwd), stamp, sourcePath });
+       values (:id, 'claude-code', null, :cwd, :title, 'placeholder', :stamp, :stamp, :sourcePath, :stamp, 0, :stamp, :stamp)`,
+    ).run({ id, cwd, title: "Claude Code session", stamp, sourcePath });
   }
   setMetaIfMissing(db, "auto_summarize_since", stamp);
 }
@@ -148,19 +151,28 @@ export function upsertCapturedSession(
   const { db } = store;
   const stamp = input.now.toISOString();
   const existing = db
-    .prepare("select title, cwd, project_id, ended_at from session where id = ?")
+    .prepare(
+      "select title, title_origin, summary_memory_id, cwd, project_id, ended_at from session where id = ?",
+    )
     .get(input.id) as
-    | { title: string; cwd: string | null; project_id: string | null; ended_at: string | null }
+    | {
+        title: string;
+        title_origin: string | null;
+        summary_memory_id: string | null;
+        cwd: string | null;
+        project_id: string | null;
+        ended_at: string | null;
+      }
     | undefined;
   if (!existing) {
     db.prepare(
-      `insert into session (id, client, cwd, title, started_at, archived, created_at, updated_at)
-       values (:id, :client, :cwd, :title, :startedAt, 0, :stamp, :stamp)`,
+      `insert into session (id, client, cwd, title, title_origin, started_at, archived, created_at, updated_at)
+       values (:id, :client, :cwd, :title, 'placeholder', :startedAt, 0, :stamp, :stamp)`,
     ).run({
       id: input.id,
       client: input.client ?? "claude-code",
       cwd: input.cwd,
-      title: titleFor(input.cwd),
+      title: fallbackTitle(db, input.client ?? "claude-code", null),
       startedAt: input.startedAt ?? stamp,
       stamp,
     });
@@ -175,7 +187,11 @@ export function upsertCapturedSession(
   }
   const cwd = existing?.cwd ?? input.cwd;
   const replaceTitle =
-    input.title !== null && (!existing || PLACEHOLDER_TITLE.test(existing.title));
+    !existing ||
+    existing.title_origin === "placeholder" ||
+    (!existing.title_origin &&
+      !existing.summary_memory_id &&
+      PLACEHOLDER_TITLE.test(existing.title));
 
   let projectId: string | null = null;
   if (cwd && !existing?.project_id) {
@@ -196,6 +212,7 @@ export function upsertCapturedSession(
        started_at = coalesce(:startedAt, started_at),
        last_activity_at = coalesce(:lastActivityAt, last_activity_at),
        ended_at = :endedAt,
+       title_origin = case when :replaceTitle = 1 then :origin else title_origin end,
        title = case when :replaceTitle = 1 then :title else title end,
        project_id = coalesce(project_id, :projectId),
        updated_at = :stamp
@@ -210,7 +227,10 @@ export function upsertCapturedSession(
     lastActivityAt: input.lastActivityAt,
     endedAt,
     replaceTitle: replaceTitle ? 1 : 0,
-    title: input.title,
+    origin: input.title ? "capture" : "placeholder",
+    title:
+      input.title ??
+      fallbackTitle(db, input.client ?? "claude-code", existing?.project_id ?? projectId),
     projectId,
     stamp,
   });

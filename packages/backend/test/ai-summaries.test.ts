@@ -301,13 +301,24 @@ describe("what goes wrong", () => {
   });
 
   const usage = { input: 1, output: 1 };
+  it("keeps the local title and saves a valid summary without retrying a blank title", async () => {
+    const s = setup();
+    seed(s);
+    const before = row(s).title;
+    const fake = fakeAsk(ok({ title: " ", summary: "Useful summary", memories: [] }));
+    expect(await run(s, fake.ask)).toBe("done");
+    expect(fake.calls).toHaveLength(1);
+    expect(row(s).title).toBe(before);
+    expect(row(s).summary_memory_id).not.toBeNull();
+    s.store.close();
+  });
+
   const bad: [string, AskResult][] = [
     ["an invalid reply", { kind: "invalid", detail: "Not JSON.", usage }],
     ["a cut-off reply", { kind: "cut_off", detail: "Too long.", usage }],
     ["a refusal", { kind: "refused", detail: "Refused.", usage }],
     ["a failed call", { kind: "failed", detail: "Broke." }],
     ["a reply of the wrong shape", ok({ title: "SECRET", summary: "", memories: [] })],
-    ["an empty session title", ok({ title: " ", summary: "SECRET", memories: [] })],
   ];
   for (const [name, result] of bad) {
     it(`${name} is retried, then failed, and nothing is saved`, async () => {

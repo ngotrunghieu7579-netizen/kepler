@@ -93,7 +93,9 @@ function sessionRows(store: Store, versions: MemoryVersion[]): SessionRow[] {
     if (v.sessionId === null) continue;
     bySession.set(v.sessionId, [...(bySession.get(v.sessionId) ?? []), v]);
   }
-  const row = store.db.prepare("select title, client, project_id from session where id = ?");
+  const row = store.db.prepare(
+    "select display_title as title, client, project_id from session_display where id = ?",
+  );
   return [...bySession].map(([id, vs]) => {
     const s = row.get(id) as
       | { title: string | null; client: string | null; project_id: string | null }

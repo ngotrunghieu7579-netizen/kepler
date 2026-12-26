@@ -31,6 +31,7 @@ import m0028 from "./migrations/0028_library_maintenance.sql";
 import m0029 from "./migrations/0029_memory_passages.sql";
 import m0030 from "./migrations/0030_failed_approaches.sql";
 import m0031 from "./migrations/0031_memory_files.sql";
+import m0032 from "./migrations/0032_session_titles.sql";
 
 /** A step is SQL, or code for a step that must look at the schema first. */
 type Migration = string | ((db: Db) => void);
@@ -111,6 +112,10 @@ const MIGRATIONS: readonly Migration[] = [
   m0029,
   failedApproaches,
   m0031,
+  (db) => {
+    if (!db.prepare("select 1 from pragma_table_info('session') where name='title_origin'").get())
+      db.exec(m0032);
+  },
 ];
 
 /** The schema version this code was written for. */

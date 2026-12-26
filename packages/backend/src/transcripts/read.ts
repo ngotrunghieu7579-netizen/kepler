@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { attachmentTitle, requestText, usableTitle } from "../session-title.js";
 import { type CodexSessionMeta, codexEntryToClaude, codexMetaOf, isCodexRollout } from "./codex.js";
 
 /**
@@ -18,6 +19,8 @@ export interface TranscriptMeta {
   firstAt?: string;
   lastAt?: string;
   title?: string;
+  /** Original truncated attachment header, only for matching pre-upgrade rows. */
+  legacyAttachmentTitle?: string;
   /** Size of the file in bytes. */
   bytes: number;
   /** Lines that parsed as JSON objects. */
@@ -35,6 +38,14 @@ export interface Scan {
 
 const NEWLINE = 0x0a;
 const TITLE_CHARS = 80;
+
+function shortenRequest(text: string): string {
+  if (text.length <= TITLE_CHARS) return text;
+  const boundary = text.lastIndexOf(" ", TITLE_CHARS);
+  // Keep unbroken text (including languages without spaces) readable and UTF-16 intact.
+  if (boundary < TITLE_CHARS / 2) return text.slice(0, TITLE_CHARS).replace(/[\uD800-\uDBFF]$/, "");
+  return boundary === TITLE_CHARS ? text.slice(0, boundary) : `${text.slice(0, boundary)}…`;
+}
 
 /** The whole file, or a clear error when it is missing or empty. */
 export function readTranscriptFile(file: string): Buffer {
@@ -144,6 +155,7 @@ export function readTranscriptMeta(file: string): TranscriptMeta {
   let lastAt: string | undefined;
   let aiTitle: string | undefined;
   let customTitle: string | undefined;
+  let legacyFirstText: string | undefined;
   let firstUserText: string | undefined;
 
   for (const e of entries) {
@@ -159,8 +171,11 @@ export function readTranscriptMeta(file: string): TranscriptMeta {
       if (lastAt === undefined || at > lastAt) lastAt = at;
     }
     if (firstUserText === undefined && e.type === "user") {
-      const text = userTypedText(e).replace(/\s+/g, " ").trim();
-      if (text) firstUserText = text.slice(0, TITLE_CHARS);
+      const rawText = userTypedText(e);
+      if (!legacyFirstText && rawText.trim())
+        legacyFirstText = rawText.replace(/\s+/g, " ").trim().slice(0, TITLE_CHARS);
+      const text = requestText(rawText).replace(/\s+/g, " ").trim();
+      if (usableTitle(text)) firstUserText = shortenRequest(text);
     }
   }
 
@@ -170,7 +185,9 @@ export function readTranscriptMeta(file: string): TranscriptMeta {
   if (cwd !== undefined) meta.cwd = cwd;
   if (firstAt !== undefined) meta.firstAt = firstAt;
   if (lastAt !== undefined) meta.lastAt = lastAt;
-  const title = customTitle ?? aiTitle ?? firstUserText;
+  const title = customTitle ?? (aiTitle && usableTitle(aiTitle) ? aiTitle : firstUserText);
+  if (legacyFirstText && attachmentTitle(legacyFirstText))
+    meta.legacyAttachmentTitle = legacyFirstText;
   if (title !== undefined) meta.title = title;
   return meta;
 }

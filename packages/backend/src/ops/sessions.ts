@@ -17,6 +17,7 @@ import { KeplerError } from "../errors.js";
 import { enqueue } from "../jobs/queue.js";
 import { claudeNotReadyUntil, summariesPaused } from "../jobs/state.js";
 import { withVersionProvenance } from "../provenance/scope.js";
+import { usableTitle } from "../session-title.js";
 import { condense, pageOf } from "../transcripts/condense.js";
 import {
   type Caller,
@@ -251,6 +252,11 @@ export function writeSessionSummary(
     writeTx(store, () => {
       const db = store.db;
       const session = requireSession(db, input.sessionId);
+      // Recheck inside the write transaction: the user may have renamed it during the AI call.
+      const manual = db
+        .prepare("select 1 from session where id = ? and title_origin = 'manual'")
+        .get(session.id);
+      if (manual || !usableTitle(input.title)) input.title = session.title;
       let summary: Memory;
       if (session.summaryMemoryId && getMemory(db, session.summaryMemoryId)) {
         summary = applyMemoryUpdate(
@@ -271,7 +277,7 @@ export function writeSessionSummary(
         });
       }
       db.prepare(
-        "update session set title = ?, summary_memory_id = ?, updated_at = ? where id = ?",
+        "update session set title = ?, title_origin = case when title_origin = 'manual' then 'manual' else 'summary' end, summary_memory_id = ?, updated_at = ? where id = ?",
       ).run(input.title, summary.id, new Date().toISOString(), session.id);
       return { session: requireSession(db, session.id), summary };
     }),
@@ -318,7 +324,7 @@ function querySessions(store: Store, input: z.output<typeof listSessionsInput>):
   params.offset = input.offset;
   const rows = store.db
     .prepare(
-      `select * from session ${where.length ? `where ${where.join(" and ")}` : ""}
+      `select * from session_display ${where.length ? `where ${where.join(" and ")}` : ""}
        order by started_at desc, rowid desc limit :limit offset :offset`,
     )
     .all(params) as Parameters<typeof rowToSession>[0][];
@@ -480,7 +486,9 @@ export function updateSession(
     const now = () => new Date().toISOString();
 
     if (title !== undefined && title !== session.title) {
-      db.prepare("update session set title = ?, updated_at = ? where id = ?").run(title, now(), id);
+      db.prepare(
+        "update session set title = ?, title_origin = 'manual', updated_at = ? where id = ?",
+      ).run(title, now(), id);
       if (session.summaryMemoryId) {
         applyMemoryUpdate(
           db,

@@ -8,7 +8,9 @@ export function targetOf(db: Db, id: string): { type: LinkTargetType; title: str
   const one = <T>(sql: string) => db.prepare(sql).get(id) as T | undefined;
   const m = one<{ title: string }>("select title from memory where id = ?");
   if (m) return { type: "memory", title: m.title };
-  const s = one<{ title: string }>("select title from session where id = ?");
+  const s = one<{ title: string }>(
+    "select display_title as title from session_display where id = ?",
+  );
   if (s) return { type: "session", title: s.title };
   const d = one<{ title: string; path: string }>("select title, path from document where id = ?");
   if (d) return { type: "document", title: d.title || d.path };
