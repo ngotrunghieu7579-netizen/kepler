@@ -131,6 +131,7 @@ describe("a panel window", () => {
   it("closes with the main window", () => {
     const { win, create } = setup();
     const child = create("memento-settings");
+    expect(glass).toHaveBeenCalledWith(child, 0, "sidebar");
     win.on.get("closed")?.();
     expect(child.close).toHaveBeenCalled();
   });

@@ -32,7 +32,7 @@ export function createPanels({
   harden,
   platform = process.platform,
 }: {
-  glass: (win: BrowserWindow, radius: number) => unknown;
+  glass: (win: BrowserWindow, radius: number, material?: "sidebar" | "panel") => unknown;
   /** What every window of the app gets: no navigation, no web views, the text menu. */
   harden: (win: BrowserWindow) => void;
   platform?: NodeJS.Platform;
@@ -109,8 +109,8 @@ export function createPanels({
         });
         harden(child);
         child.webContents.setZoomFactor(parent.webContents.getZoomFactor());
-        glass(child, PANEL_RADIUS[frameName]);
         if (frameName === "memento-settings") {
+          glass(child, PANEL_RADIUS[frameName], "sidebar");
           const at = parent.getBounds();
           const own = child.getBounds();
           child.setBounds({
@@ -118,7 +118,7 @@ export function createPanels({
             x: Math.round(at.x + (at.width - own.width) / 2),
             y: Math.round(at.y + (at.height - own.height) / 2),
           });
-        }
+        } else glass(child, PANEL_RADIUS[frameName]);
       });
       // The crash screen, or the app loaded again: the panels were drawn by the page that is gone.
       parent.webContents.on("render-process-gone", closeAll);

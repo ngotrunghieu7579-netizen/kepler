@@ -11,7 +11,7 @@ import {
   SettingsIcon,
 } from "../components/icons";
 import { Logo } from "../components/Logo";
-import { ariaShortcut, modifier } from "../data/platform";
+import { ariaShortcut, currentPlatform, modifier } from "../data/platform";
 import { useReviewCounts } from "../data/queries";
 import { NEW_PROJECT, useAppState } from "../state/app-state";
 import { stepBack } from "./back-steps";
@@ -20,7 +20,16 @@ import { JobStatusChip } from "./StatusChip";
 import chips from "./StatusChip.module.css";
 import styles from "./TopBar.module.css";
 
+function KeyHint({ label, keys }: { label: string; keys: string }) {
+  return (
+    <span aria-hidden="true" className={styles.keyHint}>
+      {label} <kbd data-shortcut="">{keys}</kbd>
+    </span>
+  );
+}
+
 export function SidebarTools() {
+  const mac = currentPlatform() === "darwin";
   const [state, dispatch] = useAppState();
   const search = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -33,7 +42,7 @@ export function SidebarTools() {
           className={styles.prev}
           type="button"
           aria-label="Back"
-          title="Back (Esc)"
+          title={mac ? undefined : "Back (Esc)"}
           onClick={() => {
             if (state.editing === "new") dispatch({ type: "escape" });
             else if (state.selectedMemoryId) dispatch({ type: "selectMemory", id: null });
@@ -41,6 +50,7 @@ export function SidebarTools() {
           }}
         >
           <BackIcon />
+          {mac && <KeyHint label="Back" keys="Esc" />}
         </button>
       )}
       <ActionMenu
@@ -88,22 +98,25 @@ export function SidebarTools() {
       <button
         type="button"
         ref={search}
-        title={`Search everything (${modifier} K)`}
+        title={mac ? undefined : `Search everything (${modifier} K)`}
         className={styles.search}
         aria-label="Search everything"
         aria-keyshortcuts={ariaShortcut("K")}
         onClick={() => dispatch({ type: "openPalette" })}
       >
         <SearchIcon />
+        {mac && <KeyHint label="Search" keys="⌘ K" />}
       </button>
       <button
         type="button"
         aria-label="New memory"
-        title="New memory"
+        title={mac ? undefined : "New memory"}
+        aria-keyshortcuts={mac ? ariaShortcut("N") : undefined}
         className={styles.compose}
         onClick={() => dispatch({ type: "newMemory" })}
       >
         <ComposeIcon />
+        {mac && <KeyHint label="New memory" keys="⌘ N" />}
       </button>
     </div>
   );

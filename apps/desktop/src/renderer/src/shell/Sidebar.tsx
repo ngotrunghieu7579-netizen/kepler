@@ -87,7 +87,7 @@ export function Sidebar({ activeTab }: { activeTab?: ProjectTab | null }) {
       <span className={styles.label}>{label}</span>
       {count !== undefined && <span className={styles.count}>{count.toLocaleString()}</span>}
       {keys && (
-        <kbd className={styles.count}>
+        <kbd data-shortcut="" className={styles.count}>
           {modifier} {keys}
         </kbd>
       )}

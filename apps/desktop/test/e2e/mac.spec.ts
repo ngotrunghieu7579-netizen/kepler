@@ -36,7 +36,7 @@ test("the sidebar lets the desktop through, and the content stays solid", async 
       return null;
     }, selector);
   // One tint, and only one: stacked, they would hide what is behind.
-  expect(await behind('nav[aria-label="Main"]')).toMatch(/\/ 0\.25\)$/);
+  expect(await behind('nav[aria-label="Main"]')).toMatch(/\/ 0\.1\)$/);
   expect(
     await page.evaluate(
       () =>
@@ -44,7 +44,28 @@ test("the sidebar lets the desktop through, and the content stays solid", async 
           .backgroundColor,
     ),
   ).toBe("rgba(0, 0, 0, 0)");
-  expect(await behind("h1")).toBe("rgb(15, 15, 15)");
+  const workspace = page.locator('nav[aria-label="Main"] + *');
+  await expect(workspace).toHaveCSS("border-top-left-radius", "12px");
+  await expect(workspace).toHaveCSS("border-bottom-left-radius", "12px");
+  await expect(workspace).toHaveCSS("border-top-right-radius", "0px");
+  await expect(workspace).toHaveCSS("border-bottom-right-radius", "0px");
+  const layout = await page.evaluate(() => {
+    const nav = document.querySelector('nav[aria-label="Main"]');
+    if (!nav?.nextElementSibling) throw new Error("Missing sidebar or workspace");
+    const side = nav.getBoundingClientRect();
+    const content = nav.nextElementSibling.getBoundingClientRect();
+    return [
+      side.left,
+      side.top,
+      content.left - side.right,
+      content.top,
+      innerWidth - content.right,
+      innerHeight - content.bottom,
+      innerHeight - side.bottom,
+    ];
+  });
+  expect(layout).toEqual([0, 0, 0, 0, 0, 0, 0]);
+  expect(await behind("h1")).toBe("rgb(24, 24, 24)");
   const session = await page.context().newCDPSession(page);
   for (const feature of ["prefers-reduced-transparency", "prefers-contrast"]) {
     const value = feature === "prefers-contrast" ? "more" : "reduce";
@@ -178,6 +199,13 @@ test("Search, Settings and the notices are placed where the page has room for th
       .toBeLessThanOrEqual(1);
   };
 
+  const compose = page.getByRole("button", { name: "New memory", exact: true }).first();
+  await compose.hover();
+  await expect(compose.locator("kbd")).toBeVisible();
+  await expect(compose.locator("kbd")).toHaveText("⌘ N");
+  await expect(compose.locator("kbd")).toHaveCSS("font-size", "13px");
+  await shot(page, "shortcut");
+  await page.mouse.move(400, 200);
   const start = await panelPage(app, page, "memento-start");
   await expect.poll(async () => (await place(start)).shown).toBe(true);
   await fits(start);
@@ -192,6 +220,7 @@ test("Search, Settings and the notices are placed where the page has room for th
   await expect(field).toBeVisible();
   await expect.poll(async () => (await place(search)).shown).toBe(true);
   await fits(search);
+  await expect(search.locator("kbd").filter({ hasText: "↑" })).toHaveCSS("font-size", "16px");
   const empty = await place(search);
   expect(Math.abs(empty.x + empty.width / 2 - empty.room.width / 2)).toBeLessThanOrEqual(1);
   await field.fill("Reduced motion");
@@ -242,9 +271,69 @@ test("Search, Settings and the notices are placed where the page has room for th
   await field.fill("Reduced motion");
   await expect(search.getByRole("option").first()).toBeVisible();
   await fits(search);
+  for (const key of await search.locator("kbd").all()) {
+    await expect(key).toBeInViewport({ ratio: 0.99 });
+  }
   const large = await place(search);
   expect(large.x).toBeGreaterThanOrEqual(0);
   expect(large.x + large.width).toBeLessThanOrEqual(large.room.width);
   await shot(search, "search-150");
   expect(errors).toEqual([]);
+});
+
+test("every Settings page fits the Mac window and keeps its selection visible", async () => {
+  test.skip(!MAC, "macOS only");
+  box = makeSandbox();
+  app = await _electron.launch({ executablePath: ELECTRON, args: [APP_DIR], env: box.env });
+  const page = await app.firstWindow();
+  await page.getByRole("button", { name: "Settings", exact: true }).first().click();
+  const settings = await panelPage(app, page, "memento-settings");
+  const win = await app.browserWindow(settings);
+  const index = settings.getByRole("navigation", { name: "Settings sections" });
+  const entries = index.getByRole("button");
+  await expect(entries).toHaveCount(14);
+  await expect(entries.last()).toBeInViewport({ ratio: 1 });
+  for (const [theme, zoom, width, height] of [
+    ["dark", 1, 904, 700],
+    ["light", 0.8, 820, 560],
+    ["dark", 1.5, 820, 560],
+    ["dark", 1, 640, 460],
+  ] as const) {
+    await entries.filter({ hasText: "Appearance" }).click();
+    await settings.getByLabel("Interface theme").selectOption(theme);
+    await expect(settings.locator("html")).toHaveAttribute("data-theme", theme);
+    await win.evaluate(
+      (w, [x, y, z]) => {
+        w.setSize(x, y);
+        w.webContents.setZoomFactor(z);
+      },
+      [width, height, zoom] as [number, number, number],
+    );
+    for (const button of await entries.all()) {
+      const title = await button.textContent();
+      await button.click();
+      await expect(button).toHaveAttribute("aria-current", "page");
+      await expect(button).toBeInViewport();
+      await expect(button).not.toHaveAttribute("data-gliding", "");
+      const heading = settings.locator('h2[id^="settings-"]');
+      await expect(heading).toBeInViewport();
+      const overflow = await heading.evaluate((h) => {
+        const panel = h.closest("[data-arrive]");
+        if (!panel) throw new Error("Missing Settings panel");
+        const bounds = panel.getBoundingClientRect();
+        return Math.max(
+          panel.scrollWidth - panel.clientWidth,
+          bounds.right - innerWidth,
+          bounds.bottom - innerHeight,
+        );
+      });
+      expect.soft(overflow, `${title} at ${width} / ${zoom}`).toBeLessThanOrEqual(1);
+      if (SHOTS)
+        await settings.screenshot({
+          path: join(SHOTS, `${width}-${zoom}-${title}.png`),
+          animations: "disabled",
+          style: theme === "light" ? "html {background:#eeeeef}" : "html {background:#292929}",
+        });
+    }
+  }
 });

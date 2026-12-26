@@ -42,6 +42,11 @@ private final class Backdrop: NSView {
 public func attach(_ view: UnsafeMutableRawPointer, _ radius: Double, _ blur: Bool) -> Int32 {
   let root = Unmanaged<NSView>.fromOpaque(view).takeUnretainedValue()
   backdrop(in: root)?.removeFromSuperview()
+  // An opaque window backing blocks colours from reaching behind-window materials.
+  if blur && radius == 0 {
+    root.window?.isOpaque = false
+    root.window?.backgroundColor = .clear
+  }
   let host = Backdrop(frame: root.bounds)
   host.autoresizingMask = [.width, .height]
   let (effect, kind) = material(radius: radius, blur: blur)

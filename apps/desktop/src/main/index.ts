@@ -179,7 +179,7 @@ function createWindow(host: HostSupervisor): BrowserWindow {
     },
   });
 
-  glass(win);
+  glass(win, 0, "sidebar");
   win.once("ready-to-show", () => win.show());
   win.webContents.on("did-finish-load", () => {
     host.connect(win);

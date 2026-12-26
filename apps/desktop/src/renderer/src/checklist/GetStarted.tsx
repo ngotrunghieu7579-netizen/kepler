@@ -216,7 +216,9 @@ function withKey(text: string): ReactNode {
   return (
     <>
       {text.slice(0, at)}
-      <kbd className={styles.key}>{CHECKLIST_COPY.key}</kbd>
+      <kbd data-shortcut="" className={styles.key}>
+        {CHECKLIST_COPY.key}
+      </kbd>
       {text.slice(at + CHECKLIST_COPY.key.length)}
     </>
   );

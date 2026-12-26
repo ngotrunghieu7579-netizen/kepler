@@ -381,3 +381,13 @@
   border-radius: 0;
   background: none;
 }
+
+:root[data-platform="darwin"] .hint,
+:root[data-platform="darwin"] .scopeHint {
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+:root[data-platform="darwin"] .footer {
+  height: 42px;
+}

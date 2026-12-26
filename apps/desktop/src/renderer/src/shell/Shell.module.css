@@ -32,6 +32,7 @@
 
 /* The content area: All projects fills it, and the pages, the panel and the windows sit over it. */
 .content {
+  container-type: inline-size;
   position: relative;
   min-width: 0;
   min-height: 0;
@@ -40,6 +41,14 @@
   background: var(--panel);
   border: var(--line-width) solid var(--subtle-line);
   border-radius: var(--radius-island);
+}
+
+/* Curve the workspace into the sidebar. macOS clips the outer window corners. */
+:root[data-platform="darwin"] .content {
+  margin: 0;
+  border: 0;
+  border-left: var(--line-width) solid var(--hairline);
+  border-radius: var(--radius-island) 0 0 var(--radius-island);
 }
 
 /* Ends where the reading panel begins (--panel-room, set while it is open), as the stage does. */
@@ -89,9 +98,6 @@
 }
 
 /* Keep a readable page behind the drawer when the sidebar and history are both wide. */
-.content {
-  container-type: inline-size;
-}
 @container (max-width: 740px) {
   .home {
     right: 0;

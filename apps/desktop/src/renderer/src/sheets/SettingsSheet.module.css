@@ -204,21 +204,61 @@
   }
 }
 
-/* In the Mac's own Settings window the traffic lights close it, and the index stands on glass. */
-:root[data-panel] .side {
-  background: none;
+/* The Mac window owns its traffic lights and shares the workspace sidebar material. */
+:root[data-panel="memento-settings"] .side {
+  background: transparent;
+  border: 0;
+  --tool-face: color-mix(in srgb, var(--text) 7%, transparent);
+  --raised: color-mix(in srgb, var(--text) 8%, transparent);
+  --selected: var(--nav-chosen);
+  --selected-ring: transparent;
 }
-:root[data-panel] .header {
+:root[data-panel="memento-settings"] .header {
   min-height: 0;
-  padding: 44px 14px 8px 20px;
+  padding: 44px 16px 10px;
 }
-:root[data-panel] .close {
+:root[data-panel="memento-settings"] .header h1 {
+  font-size: 17px;
+  font-weight: 600;
+}
+:root[data-panel="memento-settings"] .close {
   display: none;
 }
-:root[data-panel] .body {
-  /* A border, so the text scrolls under nothing where the window is moved from. */
-  border-top: 38px solid var(--settings-body);
-  background: var(--settings-body);
-  /* Solid from the first frame: a fade would let the glass through behind the text. */
+:root[data-panel="memento-settings"] .search {
+  margin-inline: 10px;
+  border-radius: var(--radius-button);
+  box-shadow: none;
+}
+:root[data-panel="memento-settings"] .search:focus-within {
+  box-shadow: var(--ring-field);
+}
+:root[data-panel="memento-settings"] .index {
+  padding: 0 8px 10px;
+}
+:root[data-panel="memento-settings"] .groupHeading {
+  margin: 11px 9px 3px;
+}
+:root[data-panel="memento-settings"] .body {
+  /* Keep scrolled controls below the draggable strip. */
+  border-top: 38px solid var(--panel);
+  border-left: var(--line-width) solid var(--hairline);
+  border-radius: var(--radius-island) 0 0 var(--radius-island);
+  background: var(--panel);
   transition: none;
+}
+@media (max-width: 570px) {
+  :root[data-panel="memento-settings"] .side {
+    padding-top: 38px;
+  }
+  :root[data-panel="memento-settings"] .header {
+    padding-block: 6px;
+  }
+  :root[data-panel="memento-settings"] .index {
+    padding-block: 4px 8px;
+  }
+  :root[data-panel="memento-settings"] .body {
+    border: 0;
+    border-top: var(--line-width) solid var(--hairline);
+    border-radius: var(--radius-island) var(--radius-island) 0 0;
+  }
 }

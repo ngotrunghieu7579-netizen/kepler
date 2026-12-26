@@ -5,7 +5,7 @@
    Rarely used options sit in a quiet "More options" row that opens in place. */
 .section {
   padding: 0;
-  --group: var(--sheet);
+  --group: var(--settings-group, var(--sheet));
   --action-radius: var(--radius-well);
 }
 
@@ -904,6 +904,10 @@ input.check:checked::before {
 .section .row:has(.rowIcon) {
   column-gap: 11px;
 }
+:root[data-panel="memento-settings"] .section .row {
+  min-height: 50px;
+  padding-block: 11px;
+}
 .section .rows:has(.rowNumber) .row:has(.rowNumber) {
   min-height: 45px;
   padding-block: 10px;
@@ -980,4 +984,33 @@ input.check:checked::before {
 }
 .updateGroup input {
   margin-right: 8px;
+}
+
+/* Match the workspace groups and align the page title with the Settings index. */
+:root[data-panel="memento-settings"] .section {
+  --action-radius: var(--radius-button);
+}
+:root[data-panel="memento-settings"] {
+  --settings-group: var(--group);
+}
+:root[data-panel="memento-settings"] .heading {
+  margin-top: 6px;
+  padding: 0;
+  font-size: clamp(17px, 4cqi, 20px);
+  font-weight: 600;
+}
+:root[data-panel="memento-settings"] .intro {
+  margin-bottom: 16px;
+  color: var(--text-secondary);
+}
+:root[data-panel="memento-settings"] .subheading,
+:root[data-panel="memento-settings"] [id="settings-handoff-access"] h3 {
+  margin: 22px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+:root[data-panel="memento-settings"] .section input[type="number"] {
+  background: var(--raised);
+  border-radius: var(--radius-button);
+  font-variant-numeric: tabular-nums;
 }

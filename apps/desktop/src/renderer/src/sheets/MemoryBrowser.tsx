@@ -591,7 +591,7 @@ function RecordsPane({ project, ids, section }: MemoryBrowserProps) {
             }}
             aria-label="Search records"
           />
-          {!searching && <kbd>/</kbd>}
+          {!searching && <kbd data-shortcut="">/</kbd>}
         </label>
         {roomy.columns === "three" && (
           <PaneToggle name="Memory preview" open={preview} toggle={setPreview} />

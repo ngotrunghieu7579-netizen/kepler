@@ -337,7 +337,9 @@ function PaletteBody({ open, returnTo }: { open: boolean; returnTo: Element | nu
               }}
               onKeyDown={onKeyDown}
             />
-            <kbd className={styles.key}>Esc</kbd>
+            <kbd data-shortcut="" className={styles.key}>
+              Esc
+            </kbd>
           </div>
           {/* biome-ignore lint/a11y/useSemanticElements: a row of toggle buttons, not a form fieldset */}
           <div className={styles.scopes} role="group" aria-label="Search in">
@@ -357,7 +359,9 @@ function PaletteBody({ open, returnTo }: { open: boolean; returnTo: Element | nu
             ))}
             <SelectionGlide />
             <span className={styles.scopeHint} aria-hidden="true">
-              <kbd className={styles.key}>Tab</kbd>
+              <kbd data-shortcut="" className={styles.key}>
+                Tab
+              </kbd>
               to narrow
             </span>
           </div>
@@ -435,12 +439,18 @@ function PaletteBody({ open, returnTo }: { open: boolean; returnTo: Element | nu
           )}
           <div className={styles.footer} aria-hidden="true">
             <span className={styles.hint}>
-              <kbd className={styles.key}>↑</kbd>
-              <kbd className={styles.key}>↓</kbd>
+              <kbd data-shortcut="symbol" className={styles.key}>
+                ↑
+              </kbd>
+              <kbd data-shortcut="symbol" className={styles.key}>
+                ↓
+              </kbd>
               to move
             </span>
             <span className={styles.hint}>
-              <kbd className={styles.key}>↵</kbd>
+              <kbd data-shortcut="symbol" className={styles.key}>
+                ↵
+              </kbd>
               to open
             </span>
             <span className={styles.count}>

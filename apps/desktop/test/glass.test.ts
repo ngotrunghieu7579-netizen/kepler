@@ -28,6 +28,19 @@ describe("the glass behind a window", () => {
     }
   });
 
+  it("uses behind-window blending only for the main sidebar", () => {
+    const attach = vi.fn(() => 1);
+    const glass = createGlass("/x", log(), {
+      platform: "darwin",
+      blur: false,
+      load: () => ({ attach }),
+    });
+    glass(window(), 0, "sidebar");
+    expect(attach).toHaveBeenLastCalledWith(handle, 0, true);
+    glass(window(), 0);
+    expect(attach).toHaveBeenLastCalledWith(handle, 0, false);
+  });
+
   it("falls back to Electron's blur, and says why, when the module is missing or fails", () => {
     const missing = log();
     const win = window();

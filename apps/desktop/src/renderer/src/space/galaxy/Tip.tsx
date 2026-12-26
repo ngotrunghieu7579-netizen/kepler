@@ -40,7 +40,7 @@ export function HoverTip({
       </span>
       {changed && (hover.type === "moon" || hover.type === "asteroid") && <DependencyChanged />}
       <span>
-        <kbd>F</kbd> Inspect{" "}
+        <kbd data-shortcut="">F</kbd> Inspect{" "}
         {hover.core ? "memory cloud" : hover.type === "topic" ? "planet" : hover.type}
       </span>
     </div>

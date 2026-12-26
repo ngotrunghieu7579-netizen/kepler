@@ -1,5 +1,5 @@
-// The material behind a window's page on a Mac: Liquid Glass from macOS 26 (clear behind a
-// window, regular behind a floating panel), the older blur before it.
+// The workspace and Settings use AppKit's behind-window blur. Floating panels use Liquid Glass on macOS 26+
+// and the same blur fallback on earlier versions.
 // The page decides where it shows by being transparent there, and covers it when the person asked
 // macOS for less transparency or more contrast (tokens.css). Nothing here on Windows.
 import { createRequire } from "node:module";
@@ -32,6 +32,7 @@ export function createGlass(
 ): (
   win: Pick<BrowserWindow, "getNativeWindowHandle" | "setVibrancy">,
   radius?: number,
+  material?: "sidebar" | "panel",
 ) => Material {
   let module: GlassModule | null = null;
   if (platform === "darwin") {
@@ -41,10 +42,11 @@ export function createGlass(
       log.write(`[glass] not loaded: ${(error as Error).message}`);
     }
   }
-  return (win, radius = 0) => {
+  return (win, radius = 0, material = "panel") => {
     if (platform !== "darwin") return "none";
     try {
-      const kind = module?.attach(win.getNativeWindowHandle(), radius, blur) ?? 0;
+      const kind =
+        module?.attach(win.getNativeWindowHandle(), radius, blur || material === "sidebar") ?? 0;
       if (kind > 0) return kind === 2 ? "glass" : "blur";
     } catch (error) {
       log.write(`[glass] not attached: ${(error as Error).message}`);

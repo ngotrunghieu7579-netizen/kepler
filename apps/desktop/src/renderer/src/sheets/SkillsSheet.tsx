@@ -450,7 +450,7 @@ export function SkillsSheet() {
                 }
               }}
             />
-            <kbd>/</kbd>
+            <kbd data-shortcut="">/</kbd>
           </label>
 
           <SkillSharing status={sharing.status} loadError={sharing.error} />
