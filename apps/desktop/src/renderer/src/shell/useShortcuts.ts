@@ -1,4 +1,7 @@
 import { useEffect, useRef } from "react";
+import { focusedPage, watchPanels } from "../components/GlassPanel";
+import { nativeAlertOpen, nativeMenus } from "../components/native";
+import { isElement, isInput } from "../components/realm";
 import { shortcutHeld } from "../data/platform";
 import { useUndo } from "../data/undo";
 import {
@@ -15,22 +18,20 @@ const TEXT_INPUTS = new Set(["", "text", "search", "email", "url", "tel", "passw
 
 /** A field that has its own undo; the window's Ctrl+Z leaves it alone. */
 function isTextField(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false;
+  if (!isElement(target)) return false;
   if (target.closest('textarea, [contenteditable]:not([contenteditable="false"])')) return true;
-  return target instanceof HTMLInputElement && TEXT_INPUTS.has(target.type);
+  return isInput(target) && TEXT_INPUTS.has(target.type);
 }
 
 /** Any control that takes keys itself, a select's letters included: E there isn't a shortcut. */
 function takesKeys(target: EventTarget | null): boolean {
-  return (
-    isTextField(target) || (target instanceof Element && target.closest("input, select") !== null)
-  );
+  return isTextField(target) || (isElement(target) && target.closest("input, select") !== null);
 }
 
 /** A menu or dialog has the keys; a letter there isn't a shortcut. */
 function inPopup(target: EventTarget | null): boolean {
   return (
-    target instanceof Element &&
+    isElement(target) &&
     target.closest('[role="menu"], [role="dialog"], [role="alertdialog"]') !== null
   );
 }
@@ -39,7 +40,7 @@ const isSpaceKey = (key: string) => key === "Home" || key === "[" || key === "]"
 
 /** A confirm dialog (Delete forever, Empty, Merge) is open: it answers its own Esc and Tab. */
 const confirmDialogShown = () =>
-  document.querySelector('[role="alertdialog"][aria-modal="true"]') !== null;
+  nativeAlertOpen() || document.querySelector('[role="alertdialog"][aria-modal="true"]') !== null;
 
 /**
  * Something modal is over the app: a confirm dialog, the discard question, the palette or the
@@ -58,8 +59,26 @@ export function behindModal(s: AppState): boolean {
 
 /** Keys pressed on a resize edge or inside the reading panel are theirs: Home there is no shortcut. */
 function inPanelOrEdge(target: EventTarget | null): boolean {
-  return (
-    target instanceof Element && target.closest('[role="separator"], [data-reading-panel]') !== null
+  return isElement(target) && target.closest('[role="separator"], [data-reading-panel]') !== null;
+}
+
+/** The Mac's Settings window, which Esc closes whatever is open in the main one. */
+const inSettings = (target: HTMLElement) =>
+  target.ownerDocument.documentElement.dataset.panel === "memento-settings";
+
+/** Shift+F10 on a Mac opens the row's menu, as a two-finger tap on it would. */
+function tapFocusedRow(page: Document): boolean {
+  const focused = page.activeElement;
+  const row = page.getElementById(focused?.getAttribute("aria-activedescendant") ?? "") ?? focused;
+  if (!row || row === page.body) return false;
+  const r = row.getBoundingClientRect();
+  return !row.dispatchEvent(
+    new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: r.left + 24,
+      clientY: r.bottom - 4,
+    }),
   );
 }
 
@@ -82,9 +101,45 @@ export function useShortcuts(): void {
   current.current = state;
 
   useEffect(() => {
+    /** The four window shortcuts, from the keyboard or the Mac menu bar. False: left to the field. */
+    const run = (key: string, target: EventTarget | null): boolean => {
+      // Switch to search instead of opening the palette behind the modal.
+      if (
+        key === "k" &&
+        current.current.sheet === "settings" &&
+        !confirmDialogShown() &&
+        !current.current.confirmDiscard
+      ) {
+        dispatch({ type: "closeSheet" });
+        dispatch({ type: "openPalette" });
+        return true;
+      }
+      // Nothing happens unseen behind a dialog or the palette (its own Ctrl+K included).
+      // A search box in front keeps its own undo of what was typed in it.
+      if (behindModal(current.current)) return key !== "z" || !isTextField(target);
+      if (key === "k") dispatch({ type: "openPalette" });
+      else if (key === "n") dispatch({ type: "newMemory" });
+      else if (key === ",") dispatch({ type: "openSheet", sheet: "settings" });
+      else {
+        // Setup is over everything: an undo of something behind it would happen unseen.
+        if (isTextField(target) || current.current.firstRun) return false;
+        void undoLast();
+      }
+      return true;
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing || document.querySelector('dialog[open][aria-modal="true"]')) return;
+      if (event.shiftKey && event.key === "F10" && !event.defaultPrevented && nativeMenus()) {
+        if (tapFocusedRow(isElement(event.target) ? event.target.ownerDocument : document))
+          event.preventDefault();
+        return;
+      }
+      const settings = isElement(event.target) && inSettings(event.target);
       if (event.key === "Escape") {
+        if (settings) {
+          if (!nativeAlertOpen()) dispatch({ type: "closeSettings" });
+          return;
+        }
         // A confirm dialog answers Esc itself (and stops it); one that didn't get it is still the
         // topmost thing, so nothing behind it closes. The discard question is the state's own.
         if (!current.current.confirmDiscard && confirmDialogShown()) return;
@@ -133,35 +188,28 @@ export function useShortcuts(): void {
       if (!shortcutHeld(event) || event.altKey || event.shiftKey) return;
       const key = event.key.toLowerCase();
       if (!["k", "n", ",", "z"].includes(key)) return;
-      // Switch to search instead of opening the palette behind the modal.
-      if (
-        key === "k" &&
-        current.current.sheet === "settings" &&
-        !confirmDialogShown() &&
-        !current.current.confirmDiscard
-      ) {
-        event.preventDefault();
-        dispatch({ type: "closeSheet" });
-        dispatch({ type: "openPalette" });
-        return;
-      }
-      // Nothing happens unseen behind a dialog or the palette (its own Ctrl+K included).
-      if (behindModal(current.current)) {
-        // A search box in front keeps its own undo of what was typed in it.
-        if (key !== "z" || !isTextField(event.target)) event.preventDefault();
-        return;
-      }
-      if (key === "k") dispatch({ type: "openPalette" });
-      else if (key === "n") dispatch({ type: "newMemory" });
-      else if (key === ",") dispatch({ type: "openSheet", sheet: "settings" });
-      else if (key === "z") {
-        // Setup is over everything: an undo of something behind it would happen unseen.
-        if (isTextField(event.target) || current.current.firstRun) return;
-        void undoLast();
-      } else return;
-      event.preventDefault();
+      if (run(key, event.target)) event.preventDefault();
+      // Search and a new memory open in the main window: it comes forward.
+      if (settings && (key === "k" || key === "n")) void window.kepler.focusMain?.();
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    const unwatch = watchPanels((view) => {
+      view.addEventListener("keydown", onKeyDown);
+      return () => view.removeEventListener("keydown", onKeyDown);
+    });
+    // Undo in the menu bar takes back typing where there is a field, as Cmd+Z does.
+    const stop = !nativeMenus()
+      ? undefined
+      : window.kepler.onCommand?.((key) => {
+          const page = focusedPage();
+          const focused = page.activeElement;
+          if (!run(key, focused) && key === "z" && isTextField(focused)) page.execCommand("undo");
+          if (key === "k" || key === "n") void window.kepler.focusMain?.();
+        });
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      unwatch();
+      stop?.();
+    };
   }, [dispatch, undoLast]);
 }

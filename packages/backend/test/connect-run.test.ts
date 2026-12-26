@@ -467,6 +467,40 @@ describe("the one tap: createConnectRunner", () => {
     expect(status.run?.state).toBe("done");
   });
 
+  it("registers Desktop after Code and preserves each client when reconnecting the other", async () => {
+    const target = install();
+    const r = runner({ target, desktopRunning: async () => true });
+    r.start({ clients: ["claude-code"] });
+    await r.settled();
+    expect((await r.status()).claudeCode.state).toBe("connected");
+    const plugins = join(s.claudeHome, "plugins", "installed_plugins.json");
+    const [{ installPath }] = JSON.parse(readFileSync(plugins, "utf8")).plugins["kepler@kepler"];
+    const codeConfig = join(installPath, ".mcp.json");
+    const before = readFileSync(codeConfig, "utf8");
+
+    r.start();
+    expect((await r.settled())?.clients).toContainEqual(
+      expect.objectContaining({
+        client: "claude-desktop",
+        state: "connected",
+        next: "restart_desktop",
+      }),
+    );
+    const desktop = readFileSync(s.desktop, "utf8");
+    expect(JSON.parse(desktop).mcpServers.kepler).toMatchObject({
+      command: target.nodeExe,
+      args: [target.keplerJs, "mcp"],
+      env: { ELECTRON_RUN_AS_NODE: "1", KEPLER_CLIENT: "claude-desktop" },
+    });
+
+    r.start({ clients: ["claude-desktop"] });
+    await r.settled();
+    expect(readFileSync(codeConfig, "utf8")).toBe(before);
+    r.start({ clients: ["claude-code"] });
+    await r.settled();
+    expect(readFileSync(s.desktop, "utf8")).toBe(desktop);
+  });
+
   it("connecting again changes nothing and says so", async () => {
     const r = runner();
     r.start();

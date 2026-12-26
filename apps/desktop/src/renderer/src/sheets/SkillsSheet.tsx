@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { MenuAction } from "../components/ActionMenu";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import controls from "../components/controls.module.css";
 import {
@@ -31,6 +32,7 @@ import {
   SortedIcon,
   TrashIcon,
 } from "../components/icons";
+import { nativeMenus, openNativeMenu, openNativeMenuUnder } from "../components/native";
 import { PaneToggle } from "../components/PaneToggle";
 import { PaneSplitter } from "../components/ResizeHandle";
 import { SelectionGlide } from "../components/SelectionGlide";
@@ -133,7 +135,18 @@ export function SkillsSheet() {
   const [scanning, setScanning] = useState(false);
   const [scannedAt, setScannedAt] = useState(() => new Date().toISOString());
   const [confirm, setConfirm] = useState<SkillEntry | null>(null);
-  const [menu, setMenu] = useState<MenuState | null>(null);
+  const [menu, showMenu] = useState<MenuState | null>(null);
+  const setMenu = (next: MenuState | null) => {
+    if (!next || !nativeMenus()) return showMenu(next);
+    const entries: MenuAction[] = [];
+    let separator = false;
+    for (const item of next.items) {
+      if (item !== "sep") entries.push({ ...item, separator });
+      separator = item === "sep";
+    }
+    if (next.anchor) void openNativeMenuUnder(next.anchor, entries);
+    else void openNativeMenu(entries, { x: next.x ?? 0, y: next.y ?? 0 });
+  };
   const { push, notify } = useUndo();
   const client = useQueryClient();
 
@@ -437,7 +450,7 @@ export function SkillsSheet() {
                 }
               }}
             />
-            <kbd>/</kbd>
+            <kbd data-shortcut="">/</kbd>
           </label>
 
           <SkillSharing status={sharing.status} loadError={sharing.error} />

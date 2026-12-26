@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { _electron, type ElectronApplication, expect, test } from "@playwright/test";
+import { panelPage } from "./native-ui";
 import { makeSandbox, type Sandbox } from "./seed";
 
 const APP_DIR = resolve(__dirname, "..", "..");
@@ -22,9 +23,15 @@ test("Appearance follows the system and remembers menu zoom", async () => {
   app = await _electron.launch({ executablePath: ELECTRON, args: [APP_DIR], env: box.env });
   let page = await app.firstWindow();
   const root = page.locator("html");
-  const open = async () => {
+  // Settings is a window of its own on a Mac; on Windows this is the page itself.
+  let settings = page;
+  const find = async (running: ElectronApplication) => {
+    settings = await panelPage(running, page, "memento-settings");
+    await settings.getByRole("button", { name: "Appearance", exact: true }).click();
+  };
+  const open = async (running: ElectronApplication) => {
     await page.getByRole("button", { name: "Settings", exact: true }).first().click();
-    await page.getByRole("button", { name: "Appearance", exact: true }).click();
+    await find(running);
   };
   const mod = process.platform === "darwin" ? "Meta" : "Control";
   await expect(page.getByRole("button", { name: "Search everything" })).toHaveAttribute(
@@ -32,25 +39,23 @@ test("Appearance follows the system and remembers menu zoom", async () => {
     `${mod}+K`,
   );
   await page.keyboard.press(`${mod}+,`);
-  await page.getByRole("button", { name: "Appearance", exact: true }).click();
+  await find(app);
   await expect(root).toHaveAttribute("data-theme", "dark");
-  const theme = page.getByLabel("Interface theme");
-  await theme.selectOption("system");
+  const theme = () => settings.getByLabel("Interface theme");
+  await theme().selectOption("system");
   await page.emulateMedia({ colorScheme: "light" });
   await expect(root).toHaveAttribute("data-theme", "light");
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(root).toHaveAttribute("data-theme", "dark");
-  await theme.selectOption("light");
+  await theme().selectOption("light");
   await expect(root).toHaveAttribute("data-theme", "light");
-  const pointer = page.getByRole("switch", { name: "Use pointer cursors" });
-  await pointer.click();
-  const plus = page.getByRole("button", { name: "Zoom in" });
-  await expect(plus).toHaveCSS("cursor", "default");
-  await plus.click();
+  const pointer = () => settings.getByRole("switch", { name: "Use pointer cursors" });
+  await pointer().click();
+  const plus = () => settings.getByRole("button", { name: "Zoom in" });
+  await expect(plus()).toHaveCSS("cursor", "default");
+  await plus().click();
   const zoom = () =>
-    app?.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0]?.webContents.getZoomFactor(),
-    );
+    app?.evaluate(({ BrowserWindow }) => BrowserWindow.fromId(1)?.webContents.getZoomFactor());
   await expect.poll(zoom).toBeCloseTo(1.1);
   await page.mouse.wheel(0, 100);
   await expect.poll(zoom).toBeCloseTo(1.1);
@@ -59,26 +64,34 @@ test("Appearance follows the system and remembers menu zoom", async () => {
   await page.keyboard.up(mod);
   await expect.poll(zoom).toBeCloseTo(1.2);
   await page.reload();
-  await open();
+  await open(app);
   await expect(root).toHaveAttribute("data-theme", "light");
-  await expect(pointer).not.toBeChecked();
+  await expect(pointer()).not.toBeChecked();
   await expect.poll(zoom).toBeCloseTo(1.2);
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(820, 560));
+  const resize = async (width: number, height: number) => {
+    if (!app) return;
+    for (const target of new Set([page, settings]))
+      await (await app.browserWindow(target)).evaluate((w, [x, y]) => w.setSize(x, y), [
+        width,
+        height,
+      ] as [number, number]);
+  };
+  await resize(820, 560);
   for (let i = 0; i < 3; i++) await page.keyboard.press("Control+=");
-  await expect(plus).toBeDisabled();
-  await expect(plus).toBeInViewport();
-  await expect(page.getByRole("button", { name: "Appearance", exact: true })).toBeInViewport();
-  await page.getByRole("button", { name: "Zoom out" }).click();
+  await expect(plus()).toBeDisabled();
+  await expect(plus()).toBeInViewport();
+  await expect(settings.getByRole("button", { name: "Appearance", exact: true })).toBeInViewport();
+  await settings.getByRole("button", { name: "Zoom out" }).click();
   await expect.poll(zoom).toBeCloseTo(1.4);
   await page.keyboard.press("Control+0");
   await expect.poll(zoom).toBeCloseTo(1);
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1260, 820));
+  await resize(1260, 820);
   await page.keyboard.press("Control+-");
   await expect.poll(zoom).toBeCloseTo(0.9);
   await app.close();
   app = await _electron.launch({ executablePath: ELECTRON, args: [APP_DIR], env: box.env });
   page = await app.firstWindow();
-  await open();
+  await open(app);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect.poll(zoom).toBeCloseTo(0.9);
 });

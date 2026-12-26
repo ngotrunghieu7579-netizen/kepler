@@ -18,6 +18,8 @@ import {
   SessionsIcon,
   SummariesIcon,
 } from "../../components/icons";
+import { contextMenu } from "../../components/native";
+import { useMemoryMenu } from "../../data/memory-menu";
 import { KIND } from "../../panel/labels";
 import { useAppState } from "../../state/app-state";
 import {
@@ -103,6 +105,7 @@ export function OverviewTab({
   onPickSpan(span: DaySpan): void;
 }) {
   const [, dispatch] = useAppState();
+  const memoryMenu = useMemoryMenu();
   const now = useMemo(() => new Date(), []);
   const clientOf = useMemo(() => clientsById(sessions), [sessions]);
   const agents = useMemo(() => agentStats(memories, sessions), [memories, sessions]);
@@ -268,6 +271,7 @@ export function OverviewTab({
                     type="button"
                     className={styles.recentRow}
                     onClick={() => dispatch({ type: "selectMemory", id: m.id })}
+                    {...contextMenu(() => memoryMenu(m))}
                   >
                     <span className={styles.recentKind} title={KIND[m.kind]}>
                       {kindIcon[m.kind]}

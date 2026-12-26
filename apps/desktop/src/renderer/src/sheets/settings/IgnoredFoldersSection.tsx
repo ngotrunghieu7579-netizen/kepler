@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import controls from "../../components/controls.module.css";
+import { documentOf } from "../../components/realm";
 import { useHostMutation } from "../../data/mutations";
 import { useIgnoredPaths, useRefreshSettings } from "../../data/queries";
 import { ErrorText, fileName, Rows, Section, SettingRow, sectionDomId } from "./Section";
@@ -22,17 +23,19 @@ export function IgnoredFoldersSection() {
   // that took its place (or the one before it), and to the page's heading when none is left,
   // never <body>. Focus the person moved elsewhere meanwhile is left alone.
   const focusAfter = useRef<number | null>(null);
+  const root = useRef<HTMLSpanElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the list changes
   useEffect(() => {
     const at = focusAfter.current;
     if (at === null) return;
     focusAfter.current = null;
-    const active = document.activeElement;
-    if (active !== null && active !== document.body) return;
-    const section = document.getElementById(sectionDomId("ignored-folders"));
+    const page = documentOf(root.current);
+    const active = page.activeElement;
+    if (active !== null && active !== page.body) return;
+    const section = page.getElementById(sectionDomId("ignored-folders"));
     const buttons = section?.querySelectorAll<HTMLButtonElement>("button");
     const next = buttons && buttons.length > 0 ? buttons[Math.min(at, buttons.length - 1)] : null;
-    (next ?? document.getElementById(`${sectionDomId("ignored-folders")}-title`))?.focus({
+    (next ?? page.getElementById(`${sectionDomId("ignored-folders")}-title`))?.focus({
       preventScroll: true,
     });
   }, [ignored.data]);
@@ -42,6 +45,7 @@ export function IgnoredFoldersSection() {
       id="ignored-folders"
       description="Memento skips these folders when suggesting projects. Remove a folder from this list to allow suggestions again."
     >
+      <span ref={root} hidden />
       {ignored.isSuccess && paths.length === 0 && (
         <p className={styles.empty}>{IGNORED_COPY.empty}</p>
       )}

@@ -4,6 +4,7 @@
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { _electron, type ElectronApplication, expect, type Page, test } from "@playwright/test";
+import { choose, panelPage } from "./native-ui";
 import { archiveProject, makeSandbox, type Sandbox, seed } from "./seed";
 
 const APP_DIR = resolve(__dirname, "..", "..");
@@ -65,7 +66,7 @@ function knowledge(page: Page) {
     },
     async more(name: string) {
       await panel.getByRole("button", { name: "More", exact: true }).click();
-      await page.getByRole("menuitem", { name, exact: true }).click();
+      if (app) await choose(app, page, name);
     },
     /** The row that opens one of the shown section's memories. */
     async memory(title: string) {
@@ -188,7 +189,10 @@ test("projects, section edits, secondary listings, reader, search and live archi
   // Search reaches another project. Escape closes the reader and leaves the person where they were.
   await shortcut("Hanoi trip").click();
   await page.keyboard.press("Control+K");
-  const palette = page.getByRole("dialog", { name: "Search everything" });
+  const palette = (await panelPage(app as ElectronApplication, page, "memento-search")).getByRole(
+    "dialog",
+    { name: "Search everything" },
+  );
   await palette.getByRole("combobox").fill("Raised bed size");
   await palette.getByRole("option", { name: /Raised bed size/ }).click();
   await expect(reader.getByRole("heading", { name: "Raised bed size" })).toBeVisible();

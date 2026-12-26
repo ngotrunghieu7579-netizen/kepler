@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { copyFileSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { expect, type Page } from "@playwright/test";
+import { type ElectronApplication, expect, type Page } from "@playwright/test";
+import { panelPage } from "./native-ui";
 import { call, connect } from "./seed";
 
 export const BASE = "Auth uses sessions";
@@ -115,11 +116,15 @@ export async function seedSessionWithSkill(
 }
 
 /** Opens a memory in the reading panel through Ctrl+K. */
-export async function openMemory(page: Page, title: string) {
+export async function openMemory(app: ElectronApplication, page: Page, title: string) {
   // Ctrl+K is heard only once the shell has drawn.
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+  // A Mac makes Search's window as it starts, before its own is on screen; a key in that instant is lost.
+  const search = await panelPage(app, page, "memento-search");
   await page.keyboard.press("Control+K");
-  const palette = page.getByRole("dialog", { name: "Search everything" });
+  const palette = search.getByRole("dialog", {
+    name: "Search everything",
+  });
   await palette.getByRole("combobox").fill(title);
   const hit = palette.getByRole("option", { name: new RegExp(title) });
   await expect(hit).toBeVisible();

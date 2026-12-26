@@ -39,6 +39,25 @@ body {
   user-select: none;
 }
 
+/* A Mac window is clear behind the page, but for its tint. */
+:root[data-platform="darwin"] body {
+  background: var(--window-tint);
+}
+
+/* A panel window (GlassPanel.tsx): only its content has a surface, cut like the glass behind it. */
+:root[data-panel] body {
+  background: none;
+}
+#panel {
+  overflow: hidden;
+  border-radius: var(--panel-radius);
+  background: var(--backdrop);
+}
+:root[data-panel="memento-settings"] #panel {
+  height: 100%;
+  background: var(--window-tint);
+}
+
 button,
 select,
 textarea,
@@ -165,7 +184,7 @@ progress {
 }
 [data-selection-glide="row"] {
   border-radius: var(--radius-row);
-  background: var(--nav-active);
+  background: var(--nav-chosen);
   box-shadow: none;
 }
 [data-selection-glide="setting"] {
@@ -179,7 +198,8 @@ progress {
     > button:is([role="tab"], [role="radio"], [aria-pressed]):not([data-side]) {
     transition-property: color, scale;
   }
-  #root [data-gliding] {
+  #root [data-gliding],
+  :root[data-panel="memento-settings"] #panel [data-gliding] {
     background: transparent;
     box-shadow: none;
     border-color: transparent;
@@ -293,4 +313,27 @@ progress {
     [role="option"]
   ):not(:disabled) {
   cursor: default;
+}
+
+/* Only app shortcuts, never keyboard examples in a document or memory. */
+:root[data-platform="darwin"] kbd[data-shortcut] {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text-secondary);
+  font: 500 13px / 1 system-ui;
+  white-space: nowrap;
+}
+:root[data-platform="darwin"] kbd[data-shortcut="symbol"] {
+  font-size: 16px;
+  padding-inline: 4px;
 }

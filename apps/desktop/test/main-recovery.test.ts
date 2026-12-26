@@ -250,10 +250,16 @@ describe("menu and permissions (G-16, G-34)", () => {
       true,
       "darwin",
     );
-    expect(buildFromTemplate).toHaveBeenCalledWith([
-      { role: "appMenu" },
-      { role: "editMenu" },
-      { role: "windowMenu" },
+    // What is in them: native-menu.test.ts.
+    const template = (
+      buildFromTemplate.mock.calls as unknown as [{ role?: string; label?: string }[]][]
+    )[0]?.[0];
+    expect(template?.map((m) => m.role ?? m.label)).toEqual([
+      "appMenu",
+      "File",
+      "Edit",
+      "View",
+      "windowMenu",
     ]);
     expect(setApplicationMenu).toHaveBeenCalledWith(built);
   });

@@ -1,4 +1,5 @@
 import { type FocusEvent, useEffect, useRef } from "react";
+import { documentOf, isElement } from "./realm";
 
 /**
  * When the control that had focus inside a block goes away (a button that is replaced by
@@ -16,11 +17,12 @@ export function useKeepFocus<T extends HTMLElement>() {
     const was = focused.current;
     if (!was || was.isConnected) return;
     focused.current = null;
-    const active = document.activeElement;
-    if (active === null || active === document.body) holder.current?.focus();
+    const page = documentOf(holder.current);
+    const active = page.activeElement;
+    if (active === null || active === page.body) holder.current?.focus();
   });
   const onFocus = (e: FocusEvent) => {
-    focused.current = e.target instanceof Element ? e.target : null;
+    focused.current = isElement(e.target) ? e.target : null;
   };
   return { holder, onFocus };
 }

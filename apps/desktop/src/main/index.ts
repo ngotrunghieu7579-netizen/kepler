@@ -22,10 +22,14 @@ import { runDevChecks } from "./dev-checks";
 import { diagnosticsText, LOG_LINES } from "./diagnostics";
 import { openDocument } from "./documents";
 import { isFolderPurpose, openFolder, pickClaudeExe, pickFolder } from "./folders";
+import { createGlass, glassPath } from "./glass";
 import { applyAppMenu, denyPermissions, refuseWebviews } from "./hardening";
 import { type HostSupervisor, isFreshInstall, superviseHost } from "./host";
 import { moveLegacyData } from "./legacy-data";
 import { createLog } from "./log";
+import { alertOptions, parseAlert } from "./native-alert";
+import { parseMenu, popupMenu } from "./native-menu";
+import { appWindows, createPanels } from "./panels";
 import { type AppPaths, resolvePaths } from "./paths";
 import {
   isGraphicsQuality,
@@ -39,6 +43,7 @@ import {
   writeOnboarding,
   writeUsagePing,
 } from "./settings";
+import { addTextMenu } from "./text-menu";
 import { startUpdates } from "./updates";
 import { startUsagePing } from "./usage-ping";
 import { guardWindow } from "./window-guards";
@@ -69,7 +74,7 @@ app.on("second-instance", () => {
   // still writing them may have given up on a back end it couldn't load: start that again now.
   const state = host?.state();
   if (state?.status === "failed" && state.problem.kind === "crashed") host?.retry();
-  const win = BrowserWindow.getAllWindows()[0];
+  const win = appWindows()[0];
   if (!win) return;
   if (win.isMinimized()) win.restore();
   win.show();
@@ -77,11 +82,15 @@ app.on("second-instance", () => {
 });
 
 const log = createLog(paths.dataDir);
+const glass = createGlass(glassPath(app.isPackaged, process.resourcesPath, app.getAppPath()), log);
 process.on("uncaughtException", (error) => log.write(`[main] ${error.stack ?? error.message}`));
 process.on("unhandledRejection", (reason) => log.write(`[main] unhandled: ${String(reason)}`));
 
-// Matches --void in tokens.css, so the window doesn't flash before the page paints.
-const WINDOW_BACKGROUND = "#08090A";
+const MAC = process.platform === "darwin";
+
+// Matches --void in tokens.css, so the window doesn't flash before the page paints. A Mac's window is
+// clear, with glass behind its page (glass.ts).
+const WINDOW_BACKGROUND = MAC ? "#00000000" : "#08090A";
 
 /**
  * The window has no native title bar (Agreed 2026-12-14): the page draws its own across the top,
@@ -131,6 +140,22 @@ function copyDiagnostics(extra?: string): void {
   );
 }
 
+/** Every window: no navigation away from the app, no web views, and no windows of its own. */
+function harden(win: BrowserWindow): void {
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith("https://")) void shell.openExternal(url);
+    return { action: "deny" };
+  });
+  win.webContents.on("will-navigate", (event) => event.preventDefault());
+  refuseWebviews(win.webContents);
+  addTextMenu(win);
+}
+const panels = createPanels({ glass, harden });
+
+/** The window a question is asked in: the one in front (Settings, on a Mac), or the page's own. */
+const askingWindow = (event: Electron.IpcMainInvokeEvent): BrowserWindow | null =>
+  BrowserWindow.getFocusedWindow() ?? BrowserWindow.fromWebContents(event.sender);
+
 function createWindow(host: HostSupervisor): BrowserWindow {
   const win = new BrowserWindow({
     width: 1180,
@@ -154,6 +179,7 @@ function createWindow(host: HostSupervisor): BrowserWindow {
     },
   });
 
+  glass(win, 0, "sidebar");
   win.once("ready-to-show", () => win.show());
   win.webContents.on("did-finish-load", () => {
     host.connect(win);
@@ -161,13 +187,13 @@ function createWindow(host: HostSupervisor): BrowserWindow {
     void runDevChecks(win);
   });
 
-  // No navigation away from the app and no new windows; links open in the browser.
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith("https://")) void shell.openExternal(url);
-    return { action: "deny" };
+  harden(win);
+  // No new windows but a Mac's own panels; links open in the browser.
+  win.webContents.setWindowOpenHandler((details) => {
+    if (details.url.startsWith("https://")) void shell.openExternal(details.url);
+    return panels.open(win, details);
   });
-  win.webContents.on("will-navigate", (event) => event.preventDefault());
-  refuseWebviews(win.webContents);
+  panels.serve(win);
   // A page whose process dies, hangs or can't load is never left blank.
   guardWindow(win, { log, load: (hash) => loadApp(win, hash), copyDiagnostics });
 
@@ -177,7 +203,7 @@ function createWindow(host: HostSupervisor): BrowserWindow {
 
 function updateChrome(win: BrowserWindow) {
   const dark = nativeTheme.shouldUseDarkColors;
-  win.setBackgroundColor(dark ? WINDOW_BACKGROUND : "#f5f5f6");
+  if (!MAC) win.setBackgroundColor(dark ? WINDOW_BACKGROUND : "#f5f5f6");
   if (process.platform === "win32") {
     win.setTitleBarOverlay({
       color: dark ? TITLE_BAR.color : "#f5f5f6",
@@ -205,14 +231,17 @@ app.whenReady().then(async () => {
     if (typeof scale !== "number" || !Number.isInteger(scale) || scale < 80 || scale > 150) return;
     nativeTheme.themeSource = theme;
     win.webContents.setZoomFactor(scale / 100);
+    panels.zoom(win, scale / 100);
     updateChrome(win);
   });
   nativeTheme.on("updated", () => {
-    for (const win of BrowserWindow.getAllWindows()) updateChrome(win);
+    for (const win of appWindows()) updateChrome(win);
   });
   nativeTheme.themeSource = "dark";
   // No Electron menu when installed (no DevTools, no Reload); no permissions; see hardening.ts.
-  applyAppMenu(Menu, app.isPackaged);
+  applyAppMenu(Menu, app.isPackaged, process.platform, (command) => {
+    appWindows()[0]?.webContents.send("kepler:command", command);
+  });
   denyPermissions(session.defaultSession);
 
   // The packaged page carries the strict policy in a meta tag; the dev server gets it as a header.
@@ -221,6 +250,31 @@ app.whenReady().then(async () => {
     callback({
       responseHeaders: { ...details.responseHeaders, "Content-Security-Policy": [csp] },
     });
+  });
+
+  // The Mac's own menus and alerts; on Windows the page draws its own and never asks.
+  ipcMain.handle("kepler:menu", (event, value: unknown) => {
+    const request = parseMenu(value);
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win) return null;
+    return popupMenu(
+      Menu,
+      panels.find(win, request.at.panel),
+      request,
+      win.webContents.getZoomFactor(),
+    );
+  });
+  ipcMain.handle("kepler:panel", (event, value: unknown) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win) panels.place(win, value);
+  });
+  ipcMain.handle("kepler:focus", (event) => BrowserWindow.fromWebContents(event.sender)?.focus());
+  ipcMain.handle("kepler:alert", async (event, value: unknown) => {
+    const request = parseAlert(value);
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win) return request.buttons.length - 1;
+    return (await dialog.showMessageBox(panels.find(win, request.panel), alertOptions(request)))
+      .response;
   });
 
   ipcMain.handle("kepler:graphics:get", () => readGraphicsQuality(paths.dataDir));
@@ -261,14 +315,9 @@ app.whenReady().then(async () => {
     return path;
   });
   ipcMain.handle("kepler:folder:pick", (event, purpose: unknown) =>
-    pickFolder(
-      BrowserWindow.fromWebContents(event.sender),
-      isFolderPurpose(purpose) ? purpose : "link",
-    ),
+    pickFolder(askingWindow(event), isFolderPurpose(purpose) ? purpose : "link"),
   );
-  ipcMain.handle("kepler:claude:pick", (event) =>
-    pickClaudeExe(BrowserWindow.fromWebContents(event.sender)),
-  );
+  ipcMain.handle("kepler:claude:pick", (event) => pickClaudeExe(askingWindow(event)));
   ipcMain.handle("kepler:folder:open", (_event, path: unknown) => openFolder(path));
   ipcMain.handle("kepler:document:open", (_event, path: unknown) =>
     openDocument(path, paths.dataDir),
@@ -293,8 +342,7 @@ app.whenReady().then(async () => {
     log,
     stillInstalling: () => isFreshInstall(backendWrittenAt(paths.hostEntry), Date.now()),
     onState: (state) => {
-      for (const win of BrowserWindow.getAllWindows())
-        win.webContents.send("kepler:host-state", state);
+      for (const win of appWindows()) win.webContents.send("kepler:host-state", state);
     },
   });
   host = supervisor;

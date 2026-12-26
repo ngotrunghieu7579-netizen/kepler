@@ -19,7 +19,7 @@ import {
 } from "../state/app-state";
 import { Tour } from "../tour/Tour";
 import { UpdateNotice } from "../updates/UpdateNotice";
-import { SettingsWindow } from "./SettingsWindow";
+import { MacSettings, SettingsWindow } from "./SettingsWindow";
 import styles from "./Shell.module.css";
 import { Sidebar } from "./Sidebar";
 import { Stage } from "./Stage";
@@ -80,7 +80,7 @@ export function Shell() {
                 <Stage newKey={discards} />
               )}
               <div className={styles.toastSlot}>
-                <Toast />
+                <Toast covered={covered} />
               </div>
               <div className={styles.startSlot}>
                 <GetStarted />
@@ -99,6 +99,7 @@ export function Shell() {
           <SettingsWindow open={settings} />
         </AppStateContext.Provider>
       )}
+      <MacSettings />
       {state.firstRun && <FirstRun />}
       <Tour />
       {state.confirmDiscard && (

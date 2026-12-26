@@ -1,0 +1,9 @@
+/* The space a panel's window covers, left empty in the page. */
+.place {
+  flex: none;
+  max-width: 100%;
+  pointer-events: none;
+}
+.place[data-fill] {
+  width: 100%;
+}

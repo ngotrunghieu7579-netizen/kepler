@@ -53,3 +53,16 @@
     border-color: var(--line-strong);
   }
 }
+
+/* The Mac's Settings window: the glass behind it shows in the index, and the page beside it is solid.
+   The strip across the top moves the window, as a title bar does. */
+.mac {
+  height: 100%;
+}
+.macBar {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  height: 38px;
+  -webkit-app-region: drag;
+}

@@ -8,6 +8,7 @@ import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { _electron, type ElectronApplication, expect, test } from "@playwright/test";
+import { closeSettings, MAC, panelPage } from "./native-ui";
 import { COFFEE_TITLE, makeSandbox, type Sandbox, seed } from "./seed";
 
 const APP_DIR = resolve(__dirname, "..", "..");
@@ -54,7 +55,9 @@ test("search, edit with history, every sheet, dark mode, quit: no console errors
 
   // Ctrl+K, a Vietnamese query, the hit. Keyword search works without the embedding model.
   await page.keyboard.press("Control+K");
-  const palette = page.getByRole("dialog", { name: "Search everything" });
+  const palette = (await panelPage(app, page, "memento-search")).getByRole("dialog", {
+    name: "Search everything",
+  });
   await palette.getByRole("combobox").fill("cà phê");
   // Waits for this query's hit, so a previous query's result can't be the one opened.
   const hit = palette.getByRole("option", { name: new RegExp(COFFEE_TITLE) });
@@ -123,10 +126,12 @@ test("search, edit with history, every sheet, dark mode, quit: no console errors
   await expect(splitter).toHaveAttribute("aria-valuenow", String(original));
   await open("All projects", "All projects");
   await dock.getByRole("button", { name: "Settings", exact: true }).click();
-  await expect(page.getByRole("main", { name: "Settings" })).toBeVisible();
-  const settings = page.getByRole("dialog", { name: "Settings" });
-  await expect(settings.getByRole("button", { name: "Close Settings" })).toBeVisible();
-  await expect(dock).toHaveCount(0);
+  const window = await panelPage(app, page, "memento-settings");
+  await expect(window.getByRole("main", { name: "Settings" })).toBeVisible();
+  const settings = window.getByRole("dialog", { name: "Settings" });
+  // A Mac's window has its own close button, and leaves the workspace in use.
+  await expect(settings.getByRole("button", { name: "Close Settings" })).toHaveCount(MAC ? 0 : 1);
+  await expect(dock).toHaveCount(MAC ? 1 : 0);
   const settingsDivider = settings.getByRole("separator", { name: "Resize the Settings index" });
   const startWidth = Number(await settingsDivider.getAttribute("aria-valuenow"));
   await settingsDivider.press("ArrowLeft");
@@ -137,14 +142,14 @@ test("search, edit with history, every sheet, dark mode, quit: no console errors
   await expect(
     settings.getByRole("button", { name: "Connected agents", exact: true }),
   ).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("heading", { name: "Connected agents" })).toBeVisible();
+  await expect(window.getByRole("heading", { name: "Connected agents" })).toBeVisible();
   await expect(settings.getByRole("navigation", { name: "Settings sections" })).toBeVisible();
 
   await settings.getByRole("searchbox", { name: "Search settings" }).fill("backup");
-  await page.keyboard.press("Enter");
+  await window.keyboard.press("Enter");
   await expect(settings.getByRole("heading", { name: "Backup", level: 2 })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(settings).toHaveCount(0);
+  await closeSettings(window);
+  if (!MAC) await expect(settings).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "All projects", level: 1 })).toBeVisible();
   await expect(dock.getByRole("button", { name: "Settings", exact: true })).toBeFocused();
 

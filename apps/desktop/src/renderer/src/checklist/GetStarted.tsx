@@ -22,6 +22,7 @@ import {
   useState,
 } from "react";
 import controls from "../components/controls.module.css";
+import { GlassPanel } from "../components/GlassPanel";
 import { ChevronIcon, ClearIcon } from "../components/icons";
 import { CONNECT_CLIENTS } from "../data/agents";
 import { clientStatus, useConnect } from "../data/connect";
@@ -107,7 +108,8 @@ function Checklist({ since, stored }: { since: string; stored: string[] | undefi
   const [leaving, setLeaving] = useState(false);
   /** Gone for good; focus inside it goes to the title bar's search, never to the page. */
   const finish = useCallback(() => {
-    if (section.current?.contains(document.activeElement)) dispatch({ type: "focusSearch" });
+    if (section.current?.contains(section.current.ownerDocument.activeElement))
+      dispatch({ type: "focusSearch" });
     updateOnboarding({ checklistDismissed: true });
   }, [dispatch]);
   const leave = useCallback(() => {
@@ -140,68 +142,70 @@ function Checklist({ since, stored }: { since: string; stored: string[] | undefi
   const titleId = useId();
 
   return (
-    <section
-      ref={section}
-      className={styles.card}
-      aria-labelledby={titleId}
-      aria-hidden={visible ? undefined : true}
-      inert={!visible}
-      data-hidden={visible ? undefined : ""}
-      data-collapsed={collapsed ? "" : undefined}
-      data-leave={leaving ? "" : undefined}
-      data-get-started=""
-    >
-      <header className={styles.header}>
-        <h2 id={titleId} className={styles.title}>
-          {all ? CHECKLIST_COPY.allDone : CHECKLIST_COPY.title}
-        </h2>
-        <span className={styles.pill} role="status">
-          {CHECKLIST_COPY.count(n, CHECKLIST_ITEMS.length)}
-        </span>
-        <button
-          type="button"
-          className={`${controls.icon} ${styles.chevron}`}
-          aria-label={collapsed ? CHECKLIST_COPY.show : CHECKLIST_COPY.hide}
-          aria-expanded={!collapsed}
-          aria-controls={listId}
-          onClick={() => setCollapsed((c) => !c)}
-        >
-          <ChevronIcon />
-        </button>
-        <button
-          type="button"
-          className={controls.icon}
-          aria-label={CHECKLIST_COPY.dismiss}
-          onClick={dismiss}
-        >
-          <ClearIcon />
-        </button>
-      </header>
-      <div className={styles.meter} aria-hidden="true">
-        <i style={{ "--done": n / CHECKLIST_ITEMS.length } as CSSProperties} />
-      </div>
-      <div id={listId} className={styles.items} inert={collapsed}>
-        <div>
-          {all && <p className={styles.allDone}>{CHECKLIST_COPY.allDoneLine}</p>}
-          <ul className={styles.list}>
-            {CHECKLIST_ITEMS.map((item) => {
-              const ticked = shown.has(item.id);
-              return (
-                <li key={item.id} className={styles.item} data-done={ticked ? "" : undefined}>
-                  <span className={styles.mark} aria-hidden="true">
-                    <svg viewBox="0 0 16 16" focusable="false" aria-hidden="true">
-                      <path d="M3.5 8.5l3 3 6-7" />
-                    </svg>
-                  </span>
-                  {ticked && <span className={controls.hidden}>{CHECKLIST_COPY.done} </span>}
-                  <span>{withKey(item.text)}</span>
-                </li>
-              );
-            })}
-          </ul>
+    <GlassPanel name="memento-start" open={visible && !leaving}>
+      <section
+        ref={section}
+        className={styles.card}
+        aria-labelledby={titleId}
+        aria-hidden={visible ? undefined : true}
+        inert={!visible}
+        data-hidden={visible ? undefined : ""}
+        data-collapsed={collapsed ? "" : undefined}
+        data-leave={leaving ? "" : undefined}
+        data-get-started=""
+      >
+        <header className={styles.header}>
+          <h2 id={titleId} className={styles.title}>
+            {all ? CHECKLIST_COPY.allDone : CHECKLIST_COPY.title}
+          </h2>
+          <span className={styles.pill} role="status">
+            {CHECKLIST_COPY.count(n, CHECKLIST_ITEMS.length)}
+          </span>
+          <button
+            type="button"
+            className={`${controls.icon} ${styles.chevron}`}
+            aria-label={collapsed ? CHECKLIST_COPY.show : CHECKLIST_COPY.hide}
+            aria-expanded={!collapsed}
+            aria-controls={listId}
+            onClick={() => setCollapsed((c) => !c)}
+          >
+            <ChevronIcon />
+          </button>
+          <button
+            type="button"
+            className={controls.icon}
+            aria-label={CHECKLIST_COPY.dismiss}
+            onClick={dismiss}
+          >
+            <ClearIcon />
+          </button>
+        </header>
+        <div className={styles.meter} aria-hidden="true">
+          <i style={{ "--done": n / CHECKLIST_ITEMS.length } as CSSProperties} />
         </div>
-      </div>
-    </section>
+        <div id={listId} className={styles.items} inert={collapsed}>
+          <div>
+            {all && <p className={styles.allDone}>{CHECKLIST_COPY.allDoneLine}</p>}
+            <ul className={styles.list}>
+              {CHECKLIST_ITEMS.map((item) => {
+                const ticked = shown.has(item.id);
+                return (
+                  <li key={item.id} className={styles.item} data-done={ticked ? "" : undefined}>
+                    <span className={styles.mark} aria-hidden="true">
+                      <svg viewBox="0 0 16 16" focusable="false" aria-hidden="true">
+                        <path d="M3.5 8.5l3 3 6-7" />
+                      </svg>
+                    </span>
+                    {ticked && <span className={controls.hidden}>{CHECKLIST_COPY.done} </span>}
+                    <span>{withKey(item.text)}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+      </section>
+    </GlassPanel>
   );
 }
 
@@ -212,7 +216,9 @@ function withKey(text: string): ReactNode {
   return (
     <>
       {text.slice(0, at)}
-      <kbd className={styles.key}>{CHECKLIST_COPY.key}</kbd>
+      <kbd data-shortcut="" className={styles.key}>
+        {CHECKLIST_COPY.key}
+      </kbd>
       {text.slice(at + CHECKLIST_COPY.key.length)}
     </>
   );

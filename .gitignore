@@ -43,3 +43,6 @@ apps/desktop/stage/
 # Raw texture downloads and the extracted toktx (only processed files are committed)
 assets-src/
 graphify-out/
+
+# The Swift glass module, built on a Mac (scripts/build-mac-glass.mjs)
+apps/desktop/native/mac/build/

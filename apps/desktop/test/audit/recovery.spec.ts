@@ -106,14 +106,14 @@ test("the page's process ending shows the crash screen, and Reload brings the ap
     timeout: 30_000,
   });
   await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0]?.webContents.forcefullyCrashRenderer(),
+    BrowserWindow.fromId(1)?.webContents.forcefullyCrashRenderer(),
   );
   // Playwright's page object stays "crashed" after its process ends, so the reloaded page is
   // read through main.
   const inPage = (script: string) =>
     app.evaluate(
       ({ BrowserWindow }, js) =>
-        BrowserWindow.getAllWindows()[0]?.webContents.executeJavaScript(js) as Promise<unknown>,
+        BrowserWindow.fromId(1)?.webContents.executeJavaScript(js) as Promise<unknown>,
       script,
     );
   await expect
@@ -122,7 +122,7 @@ test("the page's process ending shows the crash screen, and Reload brings the ap
     })
     .toMatch(/window stopped/);
   const png = await app.evaluate(async ({ BrowserWindow }) =>
-    (await BrowserWindow.getAllWindows()[0]?.webContents.capturePage())?.toPNG().toString("base64"),
+    (await BrowserWindow.fromId(1)?.webContents.capturePage())?.toPNG().toString("base64"),
   );
   if (png) writeFileSync(join(SHOTS, "crash-screen.png"), Buffer.from(png, "base64"));
   await inPage(
@@ -160,8 +160,11 @@ test("a second start on the same data folder exits and leaves one window", async
     });
   });
   expect(code).toBe(0);
-  expect(await run.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(
-    1,
-  );
+  expect(
+    await run.app.evaluate(
+      ({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().filter((w) => !w.getParentWindow()).length,
+    ),
+  ).toBe(1);
   expect(existsSync(run.box.dataDir)).toBe(true);
 });

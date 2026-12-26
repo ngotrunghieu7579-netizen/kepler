@@ -325,6 +325,10 @@
      semantic colours used only where they say something. */
   --side: #060606;
   --sidebar-width: 240px;
+  /* What the window and its sidebar stand on, and the chosen row there. A Mac shows glass (below). */
+  --backdrop: var(--side);
+  --window-tint: var(--side);
+  --nav-chosen: var(--nav-active);
   --ok: var(--success);
   --warn: var(--conflict-attention);
   --bad: var(--failure);
@@ -410,4 +414,45 @@
   --elevation-popover: var(--ring-hairline), 0 6px 18px rgba(0, 0, 0, 0.12);
   --elevation-window: var(--ring-hairline), 0 12px 32px rgba(0, 0, 0, 0.16);
   --lift-3: 0 6px 16px rgba(0, 0, 0, 0.1);
+}
+
+/* Match the Mac workspace charcoal and keep grouped rows and active controls distinct. */
+:root[data-platform="darwin"][data-theme="dark"]:is(
+  :not([data-panel]),
+  [data-panel="memento-settings"]
+) {
+  --panel: #181818;
+  --hover: #1e1e1e;
+  --group: #202020;
+  --divider: #272727;
+  --raised: #2a2a2a;
+  --selected: #313131;
+}
+
+/* A Mac window has a material behind its page (main/glass.ts), and the page is clear where it shows:
+   the sidebar, under one light tint of the page's own colour, so the
+   sidebar belongs to the content beside it. Nothing here draws glass. Asked for less transparency or
+   more contrast, the page covers it with the same solid colours as on Windows. */
+@media not ((prefers-reduced-transparency: reduce) or (prefers-contrast: more)) {
+  :root[data-platform="darwin"] {
+    --backdrop: transparent;
+    --window-tint: color-mix(in srgb, var(--side) 15%, transparent);
+    --nav-chosen: color-mix(in srgb, var(--text) 12%, transparent);
+  }
+  /* AppKit supplies the sidebar colour. Leave room for the desktop to show through. */
+  :root[data-platform="darwin"][data-theme="dark"]:is(
+    :not([data-panel]),
+    [data-panel="memento-settings"]
+  ) {
+    --window-tint: color-mix(in srgb, var(--side) 10%, transparent);
+  }
+  /* A panel's fills and lines let the glass through too: made for a black page, they would be holes
+     and hard edges in it. */
+  :root[data-panel]:not([data-panel="memento-settings"]) {
+    --raised: color-mix(in srgb, var(--text) 12%, transparent);
+    --tool-face: color-mix(in srgb, var(--text) 7%, transparent);
+    --selected: color-mix(in srgb, var(--text) 13%, transparent);
+    --divider: color-mix(in srgb, var(--text) 11%, transparent);
+    --hairline: color-mix(in srgb, var(--text) 13%, transparent);
+  }
 }

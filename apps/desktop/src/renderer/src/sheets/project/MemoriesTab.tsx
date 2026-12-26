@@ -1,6 +1,8 @@
 import type { Memory, MemoryListRow, SessionRowView } from "@kepler/backend/protocol";
 import { useId, useMemo, useState } from "react";
 import { ClearIcon, PinIcon, SearchIcon } from "../../components/icons";
+import { contextMenu } from "../../components/native";
+import { useMemoryMenu } from "../../data/memory-menu";
 import { FAILED, KIND } from "../../panel/labels";
 import { useAppState } from "../../state/app-state";
 import {
@@ -43,6 +45,7 @@ export function MemoriesTab({
   onSpan?(span: DaySpan | null): void;
 }) {
   const [{ selectedMemoryId }, dispatch] = useAppState();
+  const memoryMenu = useMemoryMenu();
   const [query, setQuery] = useState("");
   const [agent, setAgent] = useState<Agent | null>(null);
   const searchId = useId();
@@ -165,6 +168,7 @@ export function MemoriesTab({
                   className={styles.memRow}
                   aria-current={selectedMemoryId === m.id ? "true" : undefined}
                   onClick={() => dispatch({ type: "selectMemory", id: m.id })}
+                  {...contextMenu(() => memoryMenu(m))}
                 >
                   <AgentMark agent={who} size={15} />
                   <span className={styles.memWords}>

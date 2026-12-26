@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { _electron, expect, test } from "@playwright/test";
+import { answer, panelPage } from "./native-ui";
 import { call, connect, makeSandbox } from "./seed";
 
 const desktop = resolve(__dirname, "../..");
@@ -122,7 +123,7 @@ test("a local handoff survives restart and changes hands via MCP", async () => {
           mimeType: "application/pdf",
           buffer: Buffer.from(
             await app.evaluate(async ({ BrowserWindow }) => {
-              const win = BrowserWindow.getAllWindows()[0];
+              const win = BrowserWindow.fromId(1);
               if (!win) throw Error("No window");
               return (await win.webContents.printToPDF({})).toString("base64");
             }),
@@ -227,22 +228,21 @@ test("a local handoff survives restart and changes hands via MCP", async () => {
       await w.getByRole("button", { name: /Continued from previous/ }).click();
       await expect(w.getByRole("heading", { name: "Research report" })).toBeVisible();
       await w.getByRole("button", { name: "Delete forever", exact: true }).click();
-      const prompt = w.getByRole("alertdialog");
-      await expect(prompt.getByRole("button", { name: "Cancel" })).toBeFocused();
-      await prompt.getByRole("button", { name: "Delete forever" }).click();
+      await answer(again, w, "Delete forever");
       await w.getByRole("button", { name: "Permissions", exact: true }).click();
-      await expect(w.getByRole("heading", { name: "Handoff permissions" })).toBeVisible();
-      await w.getByText("Other MCP clients", { exact: true }).click();
-      await w.getByLabel("Connection name").fill("Local research");
-      await w.getByRole("button", { name: "Create connection key" }).click();
-      await w.getByRole("alertdialog").getByRole("button", { name: "Create key" }).click();
-      const key = await w.getByLabel("Connection key", { exact: true }).inputValue();
-      await w.getByRole("button", { name: "Hide key" }).click();
-      await w.locator("summary").filter({ hasText: "Local research" }).click();
-      await w.getByLabel("All projects and General").uncheck();
-      await w.getByRole("button", { name: "Save permissions" }).click();
-      await w.getByRole("alertdialog").getByRole("button", { name: "Save permissions" }).click();
-      await expect(w.getByText("Only registered connections can use Handoffs.")).toBeVisible();
+      const own = await panelPage(again, w, "memento-settings");
+      await expect(own.getByRole("heading", { name: "Handoff permissions" })).toBeVisible();
+      await own.getByText("Other MCP clients", { exact: true }).click();
+      await own.getByLabel("Connection name").fill("Local research");
+      await own.getByRole("button", { name: "Create connection key" }).click();
+      await answer(again, own, "Create key");
+      const key = await own.getByLabel("Connection key", { exact: true }).inputValue();
+      await own.getByRole("button", { name: "Hide key" }).click();
+      await own.locator("summary").filter({ hasText: "Local research" }).click();
+      await own.getByLabel("All projects and General").uncheck();
+      await own.getByRole("button", { name: "Save permissions" }).click();
+      await answer(again, own, "Save permissions");
+      await expect(own.getByText("Only registered connections can use Handoffs.")).toBeVisible();
       const manual = await connect(
         cli,
         { ...box.env, KEPLER_HANDOFF_KEY: key },
@@ -250,9 +250,9 @@ test("a local handoff survives restart and changes hands via MCP", async () => {
       );
       try {
         expect(await call(manual, "handoff_list", {})).toMatchObject({ total: 0 });
-        await w.getByRole("button", { name: "Revoke key", exact: true }).click();
-        await w.getByRole("alertdialog").getByRole("button", { name: "Revoke key" }).click();
-        await expect(w.getByText(/No registered connections/)).toBeVisible();
+        await own.getByRole("button", { name: "Revoke key", exact: true }).click();
+        await answer(again, own, "Revoke key");
+        await expect(own.getByText(/No registered connections/)).toBeVisible();
         await expect(call(manual, "handoff_list", {})).rejects.toThrow(/Reconnect/);
       } finally {
         await manual.close();

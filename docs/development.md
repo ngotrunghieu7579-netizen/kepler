@@ -17,6 +17,8 @@ You need Windows or a Mac with Apple silicon, Node 24 and pnpm 12. Run these fro
 | `pnpm dist` | On Windows: builds the Windows installer into `apps/desktop/release/`. |
 | `pnpm dist:mac` | On a Mac: builds `Memento-<version>-mac-arm64.dmg` and `.zip` into `apps/desktop/release/`, signed ad hoc. |
 
+On a Mac you also need Apple's command line tools (`xcode-select --install`) with the macOS 26 SDK or later; the Xcode app isn't needed. `pnpm dev` and `pnpm build` use them to build the glass behind the windows from `apps/desktop/native/mac`. The app still runs from macOS 13. End-to-end tests keep a Mac's menus and alerts off your screen and answer them in the test (`test/e2e/native-ui.ts`).
+
 The installed app downloads its local search model (about 130 MB) by itself. Development builds and tests never do, and the app has no download button. To get it into `.dev-data`, run `node packages\backend\dist\kepler.js model install`, or start the dev app with `KEPLER_AUTO_MODELS=1`.
 
 ### Making a GitHub release
@@ -35,5 +37,5 @@ Memento keeps the existing `~/Kepler` data folder, `kepler` CLI, `@kepler/*` pac
 ## Repo layout
 
 - `packages/backend`: everything that isn't UI. The database, search, the job queue, the MCP server and the `kepler` command.
-- `apps/desktop`: the Electron app. The main process, the preload script and the React renderer.
+- `apps/desktop`: the Electron app. The main process, the preload script, the React renderer and, for a Mac, a small Swift module.
 

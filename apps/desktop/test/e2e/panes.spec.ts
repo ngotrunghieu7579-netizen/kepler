@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { _electron, expect, type Page, test } from "@playwright/test";
+import { choose } from "./native-ui";
 import { call, connect, makeSandbox, seed } from "./seed";
 
 const desktop = resolve(__dirname, "../..");
@@ -120,7 +121,7 @@ test("panes resize, close and stay as they were left", async () => {
         await expect(sections).toBeHidden();
         await expect(page.getByRole("combobox", { name: "Knowledge section" })).toBeVisible();
         await page.getByRole("button", { name: "More", exact: true }).click();
-        await page.getByRole("menuitem", { name: "All memories" }).click();
+        await choose(app, page, "All memories");
         const memory = page.getByRole("article", { name: "Memory" });
         await expect(memory).toBeVisible();
         await dragsBothWays(page, "Resize the record list");

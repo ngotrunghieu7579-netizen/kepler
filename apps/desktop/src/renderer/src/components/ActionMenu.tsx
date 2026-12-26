@@ -10,6 +10,7 @@ import {
 import { createPortal } from "react-dom";
 import s from "./ActionMenu.module.css";
 import { ChevronIcon, Icon, MoreIcon, SearchIcon } from "./icons";
+import { nativeMenus, openNativeMenuUnder } from "./native";
 
 export type MenuAction = {
   label: string;
@@ -44,7 +45,10 @@ type MenuProps = {
 const focusable = (list: HTMLElement) =>
   Array.from(list.querySelectorAll<HTMLButtonElement>("button:enabled"));
 
-/** One or two levels of actions. Keep both panels in the same focus and dismissal boundary. */
+/**
+ * One or two levels of actions. Keep both panels in the same focus and dismissal boundary. On a Mac
+ * this is a system menu, except with `search`: a Mac menu has no field to type in.
+ */
 export function ActionMenu({
   name,
   icon,
@@ -56,6 +60,7 @@ export function ActionMenu({
   triggerRef,
 }: MenuProps) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+  const [native, setNative] = useState(false);
   const [branch, setBranch] = useState<string>();
   const [query, setQuery] = useState("");
   const root = useRef<HTMLDivElement>(null);
@@ -212,6 +217,12 @@ export function ActionMenu({
       document.removeEventListener("focusin", dismiss, true);
     };
   }, [anchor, cancelHover, close]);
+  const open = (button: HTMLButtonElement) => {
+    if (search || !nativeMenus()) return setAnchor(button);
+    if (native) return;
+    setNative(true);
+    void openNativeMenuUnder(button, entries).finally(() => setNative(false));
+  };
   function row(item: MenuEntry, index: number, nested = false) {
     const group = "choices" in item;
     const selected = group && item.label === branch;
@@ -280,14 +291,14 @@ export function ActionMenu({
         aria-label={name}
         className={className ?? s.trigger}
         aria-haspopup="menu"
-        aria-expanded={!!anchor}
+        aria-expanded={!!anchor || native}
         aria-controls={anchor ? id : undefined}
         data-active={active || undefined}
-        onClick={(e) => (anchor ? close(true) : setAnchor(e.currentTarget))}
+        onClick={(e) => (anchor ? close(true) : open(e.currentTarget))}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" && !anchor) {
             e.preventDefault();
-            setAnchor(e.currentTarget);
+            open(e.currentTarget);
           }
         }}
       >

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { watchPanels } from "../components/GlassPanel";
 import { shortcutHeld } from "../data/platform";
 import { contrast } from "./contrast";
 
@@ -63,7 +64,16 @@ export function initAppearance() {
   }
   apply();
   matchMedia("(prefers-color-scheme: light)").addEventListener("change", applyTheme);
-  window.addEventListener(
+  followZoom(window);
+  watchPanels((view) => {
+    followZoom(view);
+    return () => {};
+  });
+}
+
+/** Ctrl or Command with the wheel, +, - and 0 change the interface size, in every window. */
+function followZoom(view: Window) {
+  view.addEventListener(
     "wheel",
     (event) => {
       if (!shortcutHeld(event) || !event.deltaY) return;
@@ -73,7 +83,7 @@ export function initAppearance() {
     },
     { capture: true, passive: false },
   );
-  window.addEventListener(
+  view.addEventListener(
     "keydown",
     (event) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return;

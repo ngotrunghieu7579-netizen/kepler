@@ -1,6 +1,6 @@
 import type { ProjectSummary, SessionRowView } from "@kepler/backend/protocol";
-import { useEffect, useMemo, useState } from "react";
-import { ActionMenu, groupByChoice } from "../components/ActionMenu";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ActionMenu, groupByChoice, type MenuEntry } from "../components/ActionMenu";
 import controls from "../components/controls.module.css";
 import { useIconPicker } from "../components/IconPicker";
 import {
@@ -20,12 +20,16 @@ import {
   SessionsIcon,
   ViewsIcon,
 } from "../components/icons";
+import { contextMenu } from "../components/native";
 import { ProjectIcon } from "../components/ProjectIcon";
 import { SelectionGlide } from "../components/SelectionGlide";
 import { AGENT_INFO, agentKey, agentName, sameAgent } from "../data/agents";
 import { useDockCounts, useProjects, useReviewCounts, useSessions } from "../data/queries";
+import { useSessionMenu } from "../data/session-actions";
 import { ConflictReview } from "../shell/ConflictReview";
+import { projectMenu } from "../shell/projectMenu";
 import { NEW_PROJECT, useAppState } from "../state/app-state";
+import { useProjectFavorites } from "../state/project-favorites";
 import styles from "./HomePage.module.css";
 import { relativeTime, useWorkSummary } from "./handoffs/api";
 import { Status } from "./handoffs/Marks";
@@ -134,6 +138,10 @@ export function HomePage() {
   const alerts = review?.alerts ?? 0;
 
   const openProject = (id: string) => dispatch({ type: "focusProject", id });
+  const favorites = useProjectFavorites();
+  const sessionMenu = useSessionMenu((id) =>
+    dispatch({ type: "openSheet", sheet: "sessions", target: id }),
+  );
 
   return (
     <div className={styles.page}>
@@ -295,6 +303,20 @@ export function HomePage() {
                     now={now}
                     onOpen={() => openProject(p.id)}
                     onIcon={(el) => icons.open(p, el)}
+                    menu={(icon) =>
+                      projectMenu(p, {
+                        favorite: favorites.ids.includes(p.id),
+                        open: (projectTab) =>
+                          dispatch({
+                            type: "openSheet",
+                            sheet: "projects",
+                            target: p.id,
+                            projectTab,
+                          }),
+                        onFavorite: () => favorites.toggle(p.id),
+                        onIcon: () => icons.open(p, icon),
+                      })
+                    }
                   />
                 ))}
               </ul>
@@ -406,6 +428,7 @@ export function HomePage() {
                       <button
                         type="button"
                         className={styles.session}
+                        {...contextMenu(() => sessionMenu(s))}
                         onClick={() =>
                           dispatch({ type: "openSheet", sheet: "sessions", target: s.id })
                         }
@@ -469,14 +492,20 @@ function ProjectRow(props: {
   now: number;
   onOpen: () => void;
   onIcon: (anchor: HTMLElement) => void;
+  menu: (icon: HTMLElement) => MenuEntry[];
 }) {
+  const icon = useRef<HTMLButtonElement>(null);
   const { project, days, sessions, last, handoffs, now } = props;
   const memories = project.memoryCount ?? 0;
   const peak = Math.max(1, ...days);
   const week = days.reduce((a, b) => a + b, 0);
   return (
-    <li className={styles.project}>
+    <li
+      className={styles.project}
+      {...contextMenu(() => (icon.current ? props.menu(icon.current) : []))}
+    >
       <button
+        ref={icon}
         type="button"
         className={styles.projectIcon}
         aria-label={`Change the icon of ${project.name}`}

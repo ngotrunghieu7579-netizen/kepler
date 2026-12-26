@@ -29,6 +29,7 @@ import { SelectionGlide } from "../../components/SelectionGlide";
 import { useElementWidth, useStoredSize } from "../../components/sizes";
 import { useMemory, useProjects, useSkill } from "../../data/queries";
 import { BY } from "../../panel/labels";
+import { type Action, actions, consequence } from "./actions";
 import { date, message, relativeTime, request, useHandoff, useHandoffs } from "./api";
 import { Continuation } from "./Continuation";
 import { continuationPrompt } from "./continuation-prompt";
@@ -66,14 +67,6 @@ const headingIcons: Record<string, React.ReactNode> = {
   Errors: <FailedIcon />,
 };
 type Tab = (typeof tabs)[number];
-type Action = "complete" | "force" | "archive" | "delete" | "update";
-const actions = {
-  complete: "Complete",
-  force: "Force release",
-  archive: "Archive",
-  delete: "Delete forever",
-  update: "Publish",
-};
 function Text({ title, value }: { title: string; value?: string | string[] }) {
   if (!value?.length) return null;
   return (
@@ -896,15 +889,7 @@ export function Reader({
           onCancel={() => setConfirm(undefined)}
           onConfirm={() => void act(confirm.action)}
         >
-          {confirm.action === "delete"
-            ? "The handoff and its revisions will be deleted. Backups may retain copies. Referenced originals and linked handoffs are untouched."
-            : confirm.action === "force"
-              ? "The previous claim will immediately stop working. Saved progress stays in History."
-              : confirm.action === "complete"
-                ? d.total > d.done
-                  ? "Unfinished tasks will stay unchecked."
-                  : "This marks the work as done."
-                : "You can still find this handoff using the Archived filter."}
+          {consequence(confirm.action, d)}
         </ConfirmDialog>
       )}
     </>

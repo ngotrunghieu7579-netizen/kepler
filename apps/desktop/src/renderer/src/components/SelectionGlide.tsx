@@ -37,6 +37,9 @@ export function SelectionGlide({
     const el = plate.current;
     const host = el?.parentElement;
     if (!host || !el) return;
+    // Its own window's frames: a Mac's Settings moves on while the main window is hidden.
+    const page = el.ownerDocument;
+    const view = page.defaultView ?? window;
     const next = host.querySelector<HTMLElement>(selection);
     const previous = last.current;
     last.current = next;
@@ -48,7 +51,7 @@ export function SelectionGlide({
       !next ||
       reducedMotion() ||
       window.matchMedia("(forced-colors: active)").matches ||
-      document.documentElement.hasAttribute("data-resizing")
+      page.documentElement.hasAttribute("data-resizing")
     )
       return;
     const root = host.getBoundingClientRect();
@@ -75,9 +78,9 @@ export function SelectionGlide({
     const axes = running?.axes ?? from.map(at);
     let frame = 0;
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let clock = performance.now();
+    let clock = view.performance.now();
     const stop = () => {
-      cancelAnimationFrame(frame);
+      view.cancelAnimationFrame(frame);
       el.hidden = true;
       next.removeAttribute("data-gliding");
       flight.current = null;
@@ -97,12 +100,12 @@ export function SelectionGlide({
         axes[i] = value;
         if (Math.abs(goal - value.position) > 0.18 || Math.abs(value.speed) > 5) done = false;
       });
-      if (done || preference.matches || document.documentElement.hasAttribute("data-resizing")) {
+      if (done || preference.matches || page.documentElement.hasAttribute("data-resizing")) {
         stop();
         return;
       }
       draw();
-      frame = requestAnimationFrame(tick);
+      frame = view.requestAnimationFrame(tick);
     }
     flight.current = { axes, stop };
     el.style.width = `${to[2]}px`;
@@ -110,7 +113,7 @@ export function SelectionGlide({
     draw();
     next.setAttribute("data-gliding", "");
     el.hidden = false;
-    frame = requestAnimationFrame(tick);
+    frame = view.requestAnimationFrame(tick);
   });
   return <span aria-hidden="true" data-selection-glide={shape} hidden ref={plate} />;
 }

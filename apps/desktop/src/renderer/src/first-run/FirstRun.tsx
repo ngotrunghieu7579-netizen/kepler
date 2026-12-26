@@ -904,7 +904,10 @@ function Done({
         ))}
       </ul>
       <p className={styles.hint}>
-        {FIRST_RUN_COPY.hintBefore} <kbd className={styles.key}>{FIRST_RUN_COPY.hintKey}</kbd>{" "}
+        {FIRST_RUN_COPY.hintBefore}{" "}
+        <kbd data-shortcut="" className={styles.key}>
+          {FIRST_RUN_COPY.hintKey}
+        </kbd>{" "}
         {FIRST_RUN_COPY.hintAfter}
       </p>
     </>

@@ -2,7 +2,7 @@ import type { DocListEntry } from "@kepler/backend/protocol";
 import { useEffect, useRef, useState } from "react";
 import { ActionMenu } from "../../components/ActionMenu";
 import controls from "../../components/controls.module.css";
-import { EditIcon, ExternalIcon, FolderIcon, HistoryIcon, TrashIcon } from "../../components/icons";
+import { EditIcon, HistoryIcon } from "../../components/icons";
 import { useContentChange } from "../../components/useContentChange";
 import { useDeleteDoc } from "../../data/mutations";
 import { useDoc } from "../../data/queries";
@@ -12,6 +12,7 @@ import { DocEditor } from "./DocEditor";
 import { DocHistory } from "./DocHistory";
 import styles from "./DocPane.module.css";
 import { getDocDraft } from "./doc-drafts";
+import { docMenu } from "./docMenu";
 import { DOC_BY } from "./labels";
 import { Markdown } from "./Markdown";
 import { baseName, parentOf, resolveDocLink, withoutMd } from "./tree-model";
@@ -125,39 +126,17 @@ export function DocPane({
           )}
           <ActionMenu
             name="Document actions"
-            entries={[
-              ...(!entry.missing
-                ? [
-                    {
-                      label: "Open in editor",
-                      icon: <ExternalIcon />,
-                      disabled: !doc.data,
-                      run: () => void openOutside(),
-                    },
-                  ]
-                : []),
-              { label: "Rename", icon: <EditIcon />, run: onRename },
-              {
-                label: "Move to",
-                icon: <FolderIcon />,
-                choices: folders.map((f) => ({
-                  label: f || "Top of the project",
-                  icon: <FolderIcon />,
-                  checked: f === folder,
-                  run: () => {
-                    if (f !== folder) onMove(f);
-                  },
-                })),
-              },
-              {
-                label: "Delete",
-                icon: <TrashIcon />,
-                danger: true,
-                separator: true,
-                disabled: remove.isPending,
-                run: deleteIt,
-              },
-            ]}
+            entries={docMenu({
+              missing: entry.missing,
+              ready: !!doc.data,
+              deleting: remove.isPending,
+              folder,
+              folders,
+              onOpenOutside: () => void openOutside(),
+              onRename,
+              onMove,
+              onDelete: deleteIt,
+            })}
           />
         </div>
       </header>

@@ -4,7 +4,7 @@
 //   installs on its own while the installer is unsigned.
 // - macOS: it reads latest-mac.yml and only says a new version is out; Download opens the release
 //   page. It never downloads: Squirrel.Mac would refuse to install an app that isn't signed.
-import { app, BrowserWindow, ipcMain, shell } from "electron";
+import { app, ipcMain, shell } from "electron";
 import { MacUpdater, NsisUpdater } from "electron-updater";
 import {
   allowsPrerelease,
@@ -22,6 +22,7 @@ import {
 } from "../shared/updates";
 import type { HostSupervisor } from "./host";
 import { appendLog } from "./network-log";
+import { appWindows } from "./panels";
 
 const FEED = "github.com/ngotrunghieu7579-netizen/memento releases";
 
@@ -54,7 +55,7 @@ export function startUpdates(
     const next = reduceUpdate(snapshot, event);
     if (next === snapshot) return;
     snapshot = next;
-    for (const win of BrowserWindow.getAllWindows()) {
+    for (const win of appWindows()) {
       if (!win.isDestroyed()) win.webContents.send("kepler:update:state", snapshot);
     }
   }

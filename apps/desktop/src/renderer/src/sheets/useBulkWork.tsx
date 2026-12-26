@@ -96,7 +96,7 @@ export function useBulkWork({ chosen, archived, projects, clear }: Options) {
     setQuestion({ type: "merge", pair: [a, b], keep: a.updatedAt >= b.updatedAt ? a.id : b.id });
   };
 
-  const answer = async () => {
+  const answer = async (question: Question | null) => {
     if (!question) return;
     setBusy(true);
     setQuestionError(null);
@@ -198,7 +198,7 @@ export function useBulkWork({ chosen, archived, projects, clear }: Options) {
           busy={busy}
           error={questionError}
           onCancel={() => setQuestion(null)}
-          onConfirm={() => void answer()}
+          onConfirm={() => void answer(question)}
         >
           <p>
             {question.rows.length === 1
@@ -214,7 +214,11 @@ export function useBulkWork({ chosen, archived, projects, clear }: Options) {
           busy={busy}
           error={questionError}
           onCancel={() => setQuestion(null)}
-          onConfirm={() => void answer()}
+          onConfirm={() => void answer(question)}
+          alternatives={question.pair.map((row) => ({
+            label: `Keep ${quoted(row.title)}`,
+            run: () => void answer({ ...question, keep: row.id }),
+          }))}
         >
           <p>Choose the one that stays. The other is archived and marked as replaced by it.</p>
           <div className={controls.row}>

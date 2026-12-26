@@ -8,6 +8,7 @@ import {
 } from "react";
 import { ClearIcon, SearchIcon } from "../components/icons";
 import { PaneSplitter } from "../components/ResizeHandle";
+import { documentOf } from "../components/realm";
 import { SelectionGlide } from "../components/SelectionGlide";
 import { SectionIcon } from "../components/section-icons";
 import { useElementWidth, useStoredSize } from "../components/sizes";
@@ -81,8 +82,8 @@ function moveInIndex(event: KeyboardEvent<HTMLElement>) {
 }
 
 /** Puts focus on a page's heading, so a keyboard or screen-reader user hears where they landed. */
-function focusHeading(id: string) {
-  document.getElementById(`${sectionDomId(id)}-title`)?.focus({ preventScroll: true });
+function focusHeading(id: string, page: Document) {
+  page.getElementById(`${sectionDomId(id)}-title`)?.focus({ preventScroll: true });
 }
 
 // Search by the controls and agents inside each section as well as the title.
@@ -131,11 +132,11 @@ export function SettingsSheet() {
   function goTo(id: string) {
     search("");
     setCurrent(id);
-    requestAnimationFrame(() => {
+    (documentOf(index.current).defaultView ?? window).requestAnimationFrame(() => {
       index.current
         ?.querySelector('[aria-current="page"]')
         ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-      focusHeading(id);
+      focusHeading(id, documentOf(index.current));
     });
   }
   // Keep explicit links from the palette, including repeated visits to the same page.

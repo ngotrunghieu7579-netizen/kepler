@@ -7,7 +7,7 @@
   width: min(var(--sidebar-width), max(180px, 34vw));
   min-width: 0;
   min-height: 0;
-  background: var(--side);
+  background: var(--backdrop);
 }
 
 .scroll {
@@ -64,7 +64,7 @@
 }
 
 .row[aria-current="page"] {
-  background: var(--nav-active);
+  background: var(--nav-chosen);
   color: var(--text);
 }
 
@@ -116,7 +116,7 @@ kbd.count {
 }
 
 .add:hover {
-  background: var(--nav-active);
+  background: var(--nav-chosen);
   color: var(--text);
 }
 
@@ -129,7 +129,7 @@ kbd.count {
 }
 
 .project[data-current] {
-  background: var(--nav-active);
+  background: var(--nav-chosen);
 }
 
 .project .projectName {
@@ -168,7 +168,7 @@ kbd.count {
 }
 
 .iconButton:hover {
-  background: var(--nav-active);
+  background: var(--nav-chosen);
 }
 
 .edge {
@@ -259,4 +259,9 @@ kbd.count {
   .project[data-current] {
     outline: 1px solid Highlight;
   }
+}
+
+/* On a Mac's glass the sidebar's fills are its chosen row's: clear enough to see through. */
+:root[data-platform="darwin"] .side {
+  --raised: var(--nav-chosen);
 }

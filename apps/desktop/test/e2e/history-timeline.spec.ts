@@ -18,7 +18,7 @@ test("History shows evolutions as the timeline and folds revisions", async () =>
     });
     try {
       const page = await app.firstWindow();
-      const panel = await openMemory(page, BASE);
+      const panel = await openMemory(app, page, BASE);
       await panel.getByRole("button", { name: "History" }).click();
       const versions = panel.getByRole("list", { name: "Versions" });
       await expect(versions.getByRole("listitem")).toHaveCount(2); // version 3 (evolution) and version 1

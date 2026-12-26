@@ -1,6 +1,7 @@
 import type { SearchHit } from "@kepler/backend/protocol";
 import type { Dispatch, KeyboardEvent, ReactNode } from "react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { GlassPanel, nativePanels } from "../components/GlassPanel";
 import {
   DocIcon,
   EnterIcon,
@@ -130,6 +131,25 @@ export function Palette() {
       setReturnTo(document.activeElement);
     }
   }
+  const [, dispatch] = useAppState();
+  const close = useCallback(() => dispatch({ type: "closePalette" }), [dispatch]);
+  const [native] = useState(nativePanels);
+  if (native)
+    return (
+      <div className={styles.window}>
+        <GlassPanel
+          name="memento-search"
+          open={open}
+          ready
+          fill
+          focus
+          onBlur={close}
+          onClose={close}
+        >
+          {open && <PaletteBody open returnTo={returnTo} />}
+        </GlassPanel>
+      </div>
+    );
   if (!shown) return null;
   return <PaletteBody open={open} returnTo={returnTo} />;
 }
@@ -177,8 +197,14 @@ function PaletteBody({ open, returnTo }: { open: boolean; returnTo: Element | nu
   // Focus the box on open; give focus back to whatever had it as it starts to close.
   useEffect(() => {
     if (!open) return;
-    inputRef.current?.focus();
+    const input = inputRef.current;
+    const focus = () => input?.focus();
+    focus();
+    // In a window of its own (a Mac) the box takes the keys once that window has them.
+    const view = input?.ownerDocument.defaultView;
+    if (view !== window) view?.addEventListener("focus", focus);
     return () => {
+      view?.removeEventListener("focus", focus);
       if (returnTo instanceof HTMLElement && returnTo.isConnected) returnTo.focus();
     };
   }, [open, returnTo]);
@@ -311,7 +337,9 @@ function PaletteBody({ open, returnTo }: { open: boolean; returnTo: Element | nu
               }}
               onKeyDown={onKeyDown}
             />
-            <kbd className={styles.key}>Esc</kbd>
+            <kbd data-shortcut="" className={styles.key}>
+              Esc
+            </kbd>
           </div>
           {/* biome-ignore lint/a11y/useSemanticElements: a row of toggle buttons, not a form fieldset */}
           <div className={styles.scopes} role="group" aria-label="Search in">
@@ -331,7 +359,9 @@ function PaletteBody({ open, returnTo }: { open: boolean; returnTo: Element | nu
             ))}
             <SelectionGlide />
             <span className={styles.scopeHint} aria-hidden="true">
-              <kbd className={styles.key}>Tab</kbd>
+              <kbd data-shortcut="" className={styles.key}>
+                Tab
+              </kbd>
               to narrow
             </span>
           </div>
@@ -409,12 +439,18 @@ function PaletteBody({ open, returnTo }: { open: boolean; returnTo: Element | nu
           )}
           <div className={styles.footer} aria-hidden="true">
             <span className={styles.hint}>
-              <kbd className={styles.key}>↑</kbd>
-              <kbd className={styles.key}>↓</kbd>
+              <kbd data-shortcut="symbol" className={styles.key}>
+                ↑
+              </kbd>
+              <kbd data-shortcut="symbol" className={styles.key}>
+                ↓
+              </kbd>
               to move
             </span>
             <span className={styles.hint}>
-              <kbd className={styles.key}>↵</kbd>
+              <kbd data-shortcut="symbol" className={styles.key}>
+                ↵
+              </kbd>
               to open
             </span>
             <span className={styles.count}>

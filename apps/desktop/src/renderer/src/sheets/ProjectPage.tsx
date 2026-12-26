@@ -35,10 +35,12 @@ import {
   SessionsIcon,
   SettingsIcon,
 } from "../components/icons";
+import { contextMenu } from "../components/native";
 import { PaneToggle } from "../components/PaneToggle";
 import { ProjectIcon } from "../components/ProjectIcon";
 import { SelectionGlide } from "../components/SelectionGlide";
 import { AGENT_INFO, agentKey, agentName } from "../data/agents";
+import { useMemoryMenu } from "../data/memory-menu";
 import {
   useArchiveProject,
   useLinkPath,
@@ -1018,6 +1020,7 @@ function LinkedFolders({
 
 function PinnedMemories({ memories, onChanged }: { memories: Memory[]; onChanged(): void }) {
   const [, dispatch] = useAppState();
+  const memoryMenu = useMemoryMenu();
   const update = useUpdateMemory();
   const [error, setError] = useState<string | null>(null);
   return (
@@ -1034,6 +1037,7 @@ function PinnedMemories({ memories, onChanged }: { memories: Memory[]; onChanged
                 type="button"
                 className={styles.memory}
                 onClick={() => dispatch({ type: "selectMemory", id: m.id })}
+                {...contextMenu(() => memoryMenu(m))}
               >
                 <PinIcon />
                 <span className={styles.memoryTitle}>{m.title}</span>

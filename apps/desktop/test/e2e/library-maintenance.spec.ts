@@ -2,6 +2,7 @@ import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { _electron, expect, test } from "@playwright/test";
+import { panelPage } from "./native-ui";
 import { makeSandbox, seed } from "./seed";
 
 test("local preview, backup, reversible repair and mode controls", async () => {
@@ -32,8 +33,9 @@ test("local preview, backup, reversible repair and mode controls", async () => {
       env: box.env,
     });
     try {
-      const page = await app.firstWindow();
-      await page.getByRole("button", { name: "Settings", exact: true }).first().click();
+      const main = await app.firstWindow();
+      await main.getByRole("button", { name: "Settings", exact: true }).first().click();
+      const page = await panelPage(app, main, "memento-settings");
       await page.getByRole("button", { name: "AI", exact: true }).click();
       const mode = page.getByLabel("Library maintenance", { exact: true });
       await expect(mode).toHaveValue("local");

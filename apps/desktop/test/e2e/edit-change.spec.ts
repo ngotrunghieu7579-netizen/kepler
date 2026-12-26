@@ -19,7 +19,7 @@ test("editing records the kind of change the user picks", async () => {
     });
     try {
       const page = await app.firstWindow();
-      const panel = await openMemory(page, DEPENDENT);
+      const panel = await openMemory(app, page, DEPENDENT);
       await panel.getByRole("button", { name: "Edit" }).click();
       await panel.locator("textarea").fill("Logout revokes the token");
       await panel.getByRole("radio", { name: "The answer changed" }).check();

@@ -1,9 +1,12 @@
 // biome-ignore-all lint/a11y/useKeyWithClickEvents: the Edit summary button is the keyboard way in; a click on the text is a shortcut
 // biome-ignore-all lint/a11y/noStaticElementInteractions: same: the click on the summary text is a shortcut
+
 import type { Memory, SessionDetailView, SessionView } from "@kepler/backend/protocol";
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import controls from "../components/controls.module.css";
 import { BackIcon, EditIcon } from "../components/icons";
+import { contextMenu } from "../components/native";
+import { useMemoryMenu } from "../data/memory-menu";
 import {
   useArchiveMemory,
   useArchiveSession,
@@ -461,6 +464,7 @@ function Summary({ summary }: { summary: Memory }) {
 /** The facts and decisions taken from the session. Click one to open it; archive any that are wrong. */
 function Memories({ memories }: { memories: Memory[] }) {
   const [, dispatch] = useAppState();
+  const memoryMenu = useMemoryMenu();
   const archive = useArchiveMemory();
   const restore = useRestoreMemory();
   const [error, setError] = useState<string | null>(null);
@@ -493,6 +497,7 @@ function Memories({ memories }: { memories: Memory[] }) {
                 type="button"
                 className={styles.memoryOpen}
                 onClick={() => dispatch({ type: "selectMemory", id: memory.id })}
+                {...contextMenu(() => memoryMenu(memory))}
               >
                 <span className={styles.memoryTitle}>{memory.title}</span>
                 <span className={styles.memoryLine}>{firstLine(memory.body)}</span>

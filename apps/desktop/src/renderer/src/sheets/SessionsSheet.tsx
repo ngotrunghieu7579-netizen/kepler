@@ -15,8 +15,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { ActionMenu, choices } from "../components/ActionMenu";
+import { ActionMenu, choices, type MenuEntry } from "../components/ActionMenu";
 import { ChevronIcon, ClearIcon, FilterIcon, ProjectsIcon } from "../components/icons";
+import { contextMenu } from "../components/native";
 import { PaneToggle } from "../components/PaneToggle";
 import { ProjectIcon } from "../components/ProjectIcon";
 import { ResizeHandle } from "../components/ResizeHandle";
@@ -25,6 +26,7 @@ import { useContentChange } from "../components/useContentChange";
 import { agentGroup, agentKey, DISPLAY_CLIENTS, sameAgent } from "../data/agents";
 import { clientStatus, getConnectStore } from "../data/connect";
 import { useProjects, useSessions } from "../data/queries";
+import { useSessionMenu } from "../data/session-actions";
 import { projectStarIndex } from "../space/galaxy/stellar";
 import { useAppState } from "../state/app-state";
 import { SessionPage } from "./SessionPage";
@@ -327,6 +329,7 @@ function Browser({
     }
     focusList();
   };
+  const sessionMenu = useSessionMenu(openPage, afterGone);
 
   const onTreeKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey) {
@@ -621,6 +624,10 @@ function Browser({
                           focusList();
                         }}
                         onOpen={() => item.type === "session" && openPage(item.session.id)}
+                        menu={() => {
+                          goTo(at);
+                          return item.type === "session" ? sessionMenu(item.session) : [];
+                        }}
                       />
                     );
                   })}
@@ -694,6 +701,7 @@ function Line({
   onClick,
   onOpen,
   onToggle,
+  menu,
 }: {
   id: string;
   item: Item;
@@ -706,6 +714,7 @@ function Line({
   onClick(): void;
   onOpen(): void;
   onToggle(): void;
+  menu(): MenuEntry[];
 }) {
   if (item.type === "group") {
     return (
@@ -780,6 +789,7 @@ function Line({
       style={{ top, paddingLeft: sessionInset(item.depth ?? (item.nested ? 1 : 0)) }}
       onClick={onClick}
       onDoubleClick={onOpen}
+      {...contextMenu(menu)}
     >
       <Disclosure tree count={item.childCount ?? 0} open={!!item.open} toggle={onToggle} />
       <span className={styles.rowAgent}>

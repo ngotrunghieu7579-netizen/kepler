@@ -3,11 +3,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { ActionMenu } from "../components/ActionMenu";
 import { useIconPicker } from "../components/IconPicker";
 import {
-  ActivityIcon,
   ChevronIcon,
-  CodeIcon,
-  DocIcon,
-  FavoriteIcon,
   HandoffIcon,
   MoreIcon,
   PlusIcon,
@@ -15,8 +11,8 @@ import {
   SessionsIcon,
   SettingsIcon,
   SkillsIcon,
-  ViewsIcon,
 } from "../components/icons";
+import { contextMenu } from "../components/native";
 import { ProjectIcon } from "../components/ProjectIcon";
 import { ResizeHandle } from "../components/ResizeHandle";
 import { SelectionGlide } from "../components/SelectionGlide";
@@ -26,6 +22,7 @@ import { useProjects, useSkillStats } from "../data/queries";
 import { ABOUT_ME } from "../sheets/BulkBar";
 import { NEW_PROJECT, type ProjectTab, type Sheet, useAppState } from "../state/app-state";
 import { useProjectFavorites } from "../state/project-favorites";
+import { PROJECT_VIEWS, projectMenu } from "./projectMenu";
 import styles from "./Sidebar.module.css";
 import { SidebarStatus, SidebarTools } from "./TopBar";
 
@@ -90,7 +87,7 @@ export function Sidebar({ activeTab }: { activeTab?: ProjectTab | null }) {
       <span className={styles.label}>{label}</span>
       {count !== undefined && <span className={styles.count}>{count.toLocaleString()}</span>}
       {keys && (
-        <kbd className={styles.count}>
+        <kbd data-shortcut="" className={styles.count}>
           {modifier} {keys}
         </kbd>
       )}
@@ -195,19 +192,18 @@ function Shortcut({
   const [, dispatch] = useAppState();
   const [expanded, reveal] = useState<boolean>();
   const shown = expanded ?? !!current;
-  const links = [
-    ["overview", "Overview", ActivityIcon],
-    ["sessions", "Sessions", SessionsIcon],
-    ["knowledge", "Knowledge", ViewsIcon],
-    ["handoffs", "Handoffs", HandoffIcon],
-    ["code", "Code", CodeIcon],
-    ["skills", "Skills", SkillsIcon],
-    ["docs", "Documents", DocIcon],
-  ] as const;
   const menu = useRef<HTMLButtonElement>(null);
   const icon = useRef<HTMLButtonElement>(null);
   const open = (projectTab?: ProjectTab) =>
     dispatch({ type: "openSheet", sheet: "projects", target: project.id, projectTab });
+  const entries = projectMenu(project, {
+    favorite,
+    open,
+    onFavorite,
+    onIcon: () => {
+      if (icon.current) pick(icon.current);
+    },
+  });
   return (
     <>
       <div
@@ -236,6 +232,7 @@ function Shortcut({
             e.preventDefault();
             menu.current?.click();
           }}
+          {...contextMenu(() => entries)}
           onKeyDown={(e) => {
             if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
               e.preventDefault();
@@ -252,27 +249,7 @@ function Shortcut({
           triggerRef={menu}
           className={styles.more}
           icon={<MoreIcon />}
-          entries={[
-            ...links.map(([tab, label, Glyph]) => ({
-              label,
-              icon: <Glyph />,
-              run: () => open(tab),
-            })),
-            {
-              label: favorite ? "Remove from favorites" : "Add to favorites",
-              icon: <FavoriteIcon filled={favorite} />,
-              run: onFavorite,
-              separator: true,
-            },
-            {
-              label: "Change icon and colour",
-              icon: <ProjectIcon project={project} />,
-              run: () => {
-                if (icon.current) pick(icon.current);
-              },
-            },
-            { label: "Project settings", icon: <SettingsIcon />, run: () => open("settings") },
-          ]}
+          entries={entries}
         />
         <button
           type="button"
@@ -287,7 +264,7 @@ function Shortcut({
       </div>
       {shown && (
         <div data-arrive="links" className={styles.links}>
-          {links.map(([tab, label, Glyph]) => (
+          {PROJECT_VIEWS.map(([tab, label, Glyph]) => (
             <button
               key={tab}
               type="button"

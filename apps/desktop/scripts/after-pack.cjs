@@ -1,6 +1,8 @@
 // After electron-builder packs the app, and before it signs the Mac app (so the signature covers this):
 // - electron-builder's copy rules always leave node_modules out of a copied folder, so the staged
 //   back end (stage/kepler, with its node_modules) is copied into the resources folder's kepler\ here.
+// - on a Mac, the Swift module behind the glass windows (native/mac/build/glass.node, built by
+//   scripts/build-mac-glass.mjs) goes beside it: a native module can't be loaded from app.asar.
 // - app-update.yml, the update feed electron-updater reads, is written beside it from the `publish`
 //   block. electron-builder writes it only when it packs for an installer target, and `pnpm dist`
 //   packs with `--dir` and then makes the installer `--prepackaged`, which runs no pack hooks, so
@@ -54,5 +56,10 @@ exports.default = async function afterPack(context) {
   );
   // verbatimSymlinks: a link stays as it was made, never rewritten to a path on the build machine.
   cpSync(from, join(resources, "kepler"), { recursive: true, verbatimSymlinks: true });
+  if (context.electronPlatformName === "darwin") {
+    const glass = join(__dirname, "..", "native", "mac", "build", "glass.node");
+    if (!existsSync(glass)) throw new Error(`${glass} is missing. Run \`pnpm build\` first.`);
+    cpSync(glass, join(resources, "glass.node"));
+  }
   writeFileSync(join(resources, "app-update.yml"), updateFeed(context));
 };

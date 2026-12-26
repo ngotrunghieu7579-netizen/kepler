@@ -18,7 +18,7 @@ test("From the session expands to the skills that session used", async () => {
     });
     try {
       const page = await app.firstWindow();
-      const panel = await openMemory(page, "Release checklist");
+      const panel = await openMemory(app, page, "Release checklist");
       await expect(panel.getByText(/From the session/)).toBeVisible();
       const toggle = panel.getByRole("button", { name: "Skills used, 2" });
       await toggle.click();
