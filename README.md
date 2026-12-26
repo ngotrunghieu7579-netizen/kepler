@@ -3,8 +3,8 @@
   <h1>Memento</h1>
   <p><strong>One workspace for your AI coding agents.</strong></p>
   <p>Share project knowledge, hand off unfinished work and let autonomous maintenance keep your agents up to date.</p>
-  <p><a href="https://github.com/ngotrunghieu7579-netizen/memento/releases/download/v0.1.0-beta-4.1/Memento-0.1.0-beta-4.1-mac-arm64.dmg">Download for macOS</a> · <a href="https://github.com/ngotrunghieu7579-netizen/memento/releases/download/v0.1.0-beta-4.1/Memento-Setup-0.1.0-beta-4.1.exe">Download for Windows</a> · <a href="#get-started">Installation notes</a> · <a href="#documentation">Documentation</a></p>
-  <p><small>Beta 4.1 · Apple silicon · Windows 11 x64 · <a href="#get-started">Check signing and checksums before installing</a></small></p>
+  <p><a href="https://github.com/ngotrunghieu7579-netizen/memento/releases">Download Memento</a> · <a href="#get-started">Get started</a> · <a href="#documentation">Documentation</a></p>
+  <p>macOS on Apple silicon · Windows 11 x64</p>
 </div>
 
 ![Memento on macOS showing five projects, recent Claude and Codex sessions, and four open handoffs](docs/images/memento-mac.png)
@@ -98,15 +98,15 @@ AI jobs use one provider and one model, chosen in **Settings → AI**: Claude Co
 
 ## Get started
 
-1. **Install Memento.**
-   - **Windows 11 x64** — [Download Memento 0.1.0 Beta 4.1](https://github.com/ngotrunghieu7579-netizen/memento/releases/download/v0.1.0-beta-4.1/Memento-Setup-0.1.0-beta-4.1.exe). The installer is unsigned. Compare its SHA-256 checksum with the [release checksum](https://github.com/ngotrunghieu7579-netizen/memento/releases/download/v0.1.0-beta-4.1/Memento-Setup-0.1.0-beta-4.1.exe.sha256) before running it.
-   - **Mac with Apple silicon** — [Download the Beta 4.1 DMG](https://github.com/ngotrunghieu7579-netizen/memento/releases/download/v0.1.0-beta-4.1/Memento-0.1.0-beta-4.1-mac-arm64.dmg). Verify the [SHA-256 checksum](https://github.com/ngotrunghieu7579-netizen/memento/releases/download/v0.1.0-beta-4.1/Memento-0.1.0-beta-4.1-mac-arm64.dmg.sha256) and drag Memento to Applications. The app is signed ad hoc and has not been notarized by Apple. macOS may block it from opening.
+1. **Install Memento.** Open [GitHub Releases](https://github.com/ngotrunghieu7579-netizen/memento/releases) and expand **Assets** for the newest release that includes your installer. Verify the download against its matching `.sha256` file before installing.
+   - **Mac with Apple silicon** — Open the `.dmg` and drag Memento to Applications. macOS may block builds that Apple hasn’t notarized.
+   - **Windows 11 x64** — Run the `.exe` installer. Windows may show a warning for unsigned builds.
 2. **Connect an agent.** Open **Settings → Connected agents**. Review the proposed configuration changes and connect the client you use. Restart the client if prompted.
 3. **Save a decision.** Ask your agent, “Remember that we use PostgreSQL in production and SQLite for local development. Save this in Memento.”
 4. **Try another session or agent.** Ask, “Which databases does this project use? Check Memento.”
 
 > [!IMPORTANT]
-> **Coming from Kepler?** Install Memento manually. Earlier Kepler betas and Memento betas 1 and 2 do not offer it in update checks. This is the same project under a new name. Keep your existing library in `%USERPROFILE%\Kepler`. The command and MCP server name remain `kepler`.
+> **Coming from Kepler?** Install Memento manually. Older builds may miss updates. This is the same project under a new name. Keep your existing library in `%USERPROFILE%\Kepler`. The command and MCP server name remain `kepler`.
 
 ## Supported agents
 
