@@ -23,7 +23,6 @@ As your project evolves, yesterday’s correct answer can become today’s bug. 
 
 ![Two Orbit API memories show an upgrade from 2.3 to 2.4. Memento records the automatic change in Activity and offers Undo.](docs/images/autonomous-maintenance.gif)
 
-*Mac demo with fictional project data and a simulated AI verdict. Memento applied the version change automatically.*
 
 Choose how much control to give Memento in **Settings → AI → Library maintenance**.
 
