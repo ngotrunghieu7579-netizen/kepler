@@ -21,11 +21,19 @@ interface Window {
   kepler: {
     /** The OS: "win32" or "darwin". Missing in tests and the browser preview (counted as Windows). */
     platform?: string;
+    getSystemColors?(): Promise<import("../../shared/native").SystemColors | null>;
+    onSystemColors?(
+      listener: (colors: import("../../shared/native").SystemColors) => void,
+    ): () => void;
+    setSearch?(request: import("../../shared/native").SearchRequest): Promise<boolean>;
+    onSearch?(listener: (event: import("../../shared/native").SearchEvent) => void): () => void;
     applyAppearance?: (theme: string, scale: number) => void;
     /** macOS only: a system menu. The id of the row chosen, or null. */
     popupMenu?(request: import("../../shared/native").MenuRequest): Promise<string | null>;
     /** macOS only: a system alert. The index of the button pressed. */
     showAlert?(request: import("../../shared/native").AlertRequest): Promise<number>;
+    /** macOS only: the palette window itself lost focus, including while editing in AppKit. */
+    onPaletteBlur?(listener: () => void): () => void;
     /** macOS only: moves, shows or hides one of the panel windows the page opened. */
     placePanel?(place: import("../../shared/panels").PanelPlace): Promise<void>;
     /** macOS only: brings the main window in front of Settings. */

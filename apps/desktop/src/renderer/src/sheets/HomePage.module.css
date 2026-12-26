@@ -177,7 +177,7 @@
 .project,
 .session,
 .need {
-  border-radius: var(--radius-row);
+  border-radius: var(--radius-selection, var(--radius-row));
   padding: 0 16px 0 35px;
   gap: 10px;
   width: 100%;

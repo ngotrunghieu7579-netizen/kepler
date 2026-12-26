@@ -56,7 +56,7 @@
   padding: 6px 14px;
   background: none;
   border: 0;
-  border-radius: var(--radius-row);
+  border-radius: var(--radius-selection, var(--radius-row));
   text-align: left;
 }
 .files button:where(:hover) {
@@ -223,7 +223,7 @@
   min-height: 30px;
   padding: 4px 8px;
   border: 0;
-  border-radius: var(--radius-row);
+  border-radius: var(--radius-selection, var(--radius-row));
   background: transparent;
   color: var(--text-secondary);
   text-align: left;

@@ -22,6 +22,7 @@ import {
 } from "../components/icons";
 import { contextMenu } from "../components/native";
 import { ProjectIcon } from "../components/ProjectIcon";
+import { SearchInput } from "../components/SearchInput";
 import { SelectionGlide } from "../components/SelectionGlide";
 import { AGENT_INFO, agentKey, agentName, sameAgent } from "../data/agents";
 import { useDockCounts, useProjects, useReviewCounts, useSessions } from "../data/queries";
@@ -185,10 +186,11 @@ export function HomePage() {
         </fieldset>
         <label className={styles.search}>
           <SearchIcon />
-          <input
+          <SearchInput
+            layout="group"
             type="search"
             value={query}
-            onChange={(e) => search(e.target.value)}
+            onValue={search}
             placeholder="Find a project"
             aria-label="Find a project"
           />

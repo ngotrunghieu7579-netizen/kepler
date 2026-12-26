@@ -2,7 +2,8 @@ import type { ProjectRamp, ProjectSummary } from "@kepler/backend/protocol";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useUpdateProject } from "../data/mutations";
-
+import { currentPlatform } from "../data/platform";
+import { showsProjectIconColor } from "../state/project-icon-color";
 import styles from "./IconPicker.module.css";
 import {
   DEFAULT_PROJECT_ICON,
@@ -11,6 +12,7 @@ import {
   projectIconColor,
   projectIconName,
 } from "./ProjectIcon";
+import { SearchInput } from "./SearchInput";
 
 // Stored ramp keys remain stable, including deep-ocean (the second legacy blue).
 const colours = [
@@ -36,22 +38,29 @@ export function IconPicker({
   project,
   anchor,
   onDraft,
+  draftColor,
   onClose,
 }: {
   project: Target;
   anchor: HTMLElement;
-  onDraft?: (color: ProjectRamp, icon: string) => void;
+  draftColor?: boolean;
+  onDraft?: (color: ProjectRamp, icon: string, showColor: boolean) => void;
   onClose: () => void;
 }) {
-  const update = useUpdateProject();
+  const mac = currentPlatform() === "darwin";
+  const update = useUpdateProject(mac ? project.id : undefined);
   const box = useRef<HTMLDivElement>(null);
   // What Reset goes back to: the project as it was when the picker opened.
   const [start] = useState(() => ({
     color: project.color,
+    show: draftColor ?? showsProjectIconColor(project.id),
     icon: projectIconName(project.surface),
   }));
   const [color, setColor] = useState<ProjectRamp>(project.color);
-  const [icon, setIcon] = useState(projectIconName(project.surface));
+  const [show, setShow] = useState(start.show);
+  const displayed = mac && !show ? "glacier" : color;
+  const saved = color === "deep-ocean" ? "slate-blue" : color;
+  const [icon, setIcon] = useState<string>(start.icon);
   const [query, search] = useState("");
   const symbols = PROJECT_ICON_NAMES.filter((name) =>
     name.toLowerCase().includes(query.toLowerCase().trim()),
@@ -127,12 +136,26 @@ export function IconPicker({
     };
   }, [anchor, onClose]);
 
-  const save = (next: { color?: ProjectRamp; icon?: string }) => {
-    const c = next.color ?? color;
+  const save = (next: { color?: ProjectRamp; icon?: string; show?: boolean }) => {
+    const visible = next.show ?? (next.color ? next.color !== "glacier" : show);
+    const c =
+      mac && next.color === "glacier" && next.show === undefined ? color : (next.color ?? color);
+    setShow(visible);
     const i = next.icon ?? icon;
     setColor(c);
     setIcon(i);
-    if (onDraft) return onDraft(c, i);
+    if (onDraft) return onDraft(c, i, visible);
+    if (mac) {
+      // Changing just the symbol preserves the saved ramp, including the legacy blue.
+      if (color === c && icon === i && visible === show) return;
+      update.mutate({
+        project: project.id,
+        ...(visible !== show ? { showIconColor: visible } : {}),
+        ...(color !== c ? { color: c } : {}),
+        ...(icon !== i ? { surface: i === DEFAULT_PROJECT_ICON ? null : i } : {}),
+      });
+      return;
+    }
     update.mutate({
       project: project.id,
       color: c,
@@ -158,18 +181,24 @@ export function IconPicker({
             className={styles.swatch}
             style={{ color: projectIconColor(ramp) }}
             aria-label={label}
-            title={label}
+            title={
+              mac && !show && ramp === saved && ramp !== "glacier"
+                ? `${label} (saved colour)`
+                : label
+            }
             data-none={ramp === "glacier" || undefined}
-            aria-pressed={ramp === (color === "deep-ocean" ? "slate-blue" : color)}
-            onClick={() => save({ color: ramp })}
+            aria-pressed={ramp === (displayed === "deep-ocean" ? "slate-blue" : displayed)}
+            onClick={() => save({ color: mac && ramp === saved ? color : ramp })}
           />
         ))}
       </div>
-      <input
+      <SearchInput
+        arrows
+        layout="solo"
         type="search"
         className={styles.search}
         value={query}
-        onChange={(e) => search(e.target.value)}
+        onValue={search}
         placeholder="Search icons"
         aria-label="Search icons"
       />
@@ -180,7 +209,7 @@ export function IconPicker({
         data-symbols=""
         role="group"
         aria-label="Icon"
-        style={{ color: projectIconColor(color) }}
+        style={{ color: mac && displayed === "glacier" ? "var(--text)" : projectIconColor(color) }}
       >
         {symbols.map((name) => (
           <button
@@ -205,11 +234,7 @@ export function IconPicker({
         >
           Pick for me
         </button>
-        <button
-          type="button"
-          className={styles.reset}
-          onClick={() => save({ color: start.color, icon: start.icon })}
-        >
+        <button type="button" className={styles.reset} onClick={() => save(start)}>
           Reset
         </button>
       </div>

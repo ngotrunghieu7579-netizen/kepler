@@ -2,6 +2,7 @@ import type { Memory, MemoryListRow, SessionRowView } from "@kepler/backend/prot
 import { useId, useMemo, useState } from "react";
 import { ClearIcon, PinIcon, SearchIcon } from "../../components/icons";
 import { contextMenu } from "../../components/native";
+import { SearchInput } from "../../components/SearchInput";
 import { useMemoryMenu } from "../../data/memory-menu";
 import { FAILED, KIND } from "../../panel/labels";
 import { useAppState } from "../../state/app-state";
@@ -104,13 +105,14 @@ export function MemoriesTab({
           <label htmlFor={searchId} className={styles.srOnly}>
             Search this project's memories
           </label>
-          <input
+          <SearchInput
+            layout="group"
             id={searchId}
             type="search"
             className={styles.searchField}
             placeholder="Search this project's memories"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onValue={setQuery}
             onKeyDown={(event) => {
               // Esc clears the words first; with none, Esc is the window's again.
               if (event.key === "Escape" && query !== "") {

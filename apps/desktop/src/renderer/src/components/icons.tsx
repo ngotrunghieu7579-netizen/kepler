@@ -1,12 +1,13 @@
 // The app's one icon set: Lucide (ISC licence, credited in Settings → About), copied in so there is
 // no dependency. One glyph per idea, the same wherever that idea appears: the rail, the palette,
 // the reading panel, the sheets and Settings. Stroke icons in currentColor, so they follow the
-// tokens. Lucide draws on a 24px grid; the stroke is scaled so it is 1.4px on screen at any size.
+// tokens. Lucide draws on a 24px grid; the stroke is scaled to a consistent screen weight at any size.
 import type { ReactNode } from "react";
 
-const STROKE_PX = 1.4;
+import { currentPlatform } from "../data/platform";
 
 export function Icon({ size = 16, children }: { size?: number; children: ReactNode }) {
+  const stroke = currentPlatform() === "darwin" ? 1.25 : 1.4;
   return (
     <svg
       width={size}
@@ -14,7 +15,7 @@ export function Icon({ size = 16, children }: { size?: number; children: ReactNo
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={(STROKE_PX * 24) / size}
+      strokeWidth={(stroke * 24) / size}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

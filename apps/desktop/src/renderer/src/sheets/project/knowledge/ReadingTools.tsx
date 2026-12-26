@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import controls from "../../../components/controls.module.css";
+import { SearchInput } from "../../../components/SearchInput";
 import { useHostMutation } from "../../../data/mutations";
 import { errorSentence } from "../../../rpc";
 import type { KnowledgeView } from "./api";
@@ -22,14 +23,15 @@ export function SubjectSearch({
         focus(query.trim());
       }}
     >
-      <input
+      <SearchInput
+        layout="solo"
         type="search"
         className={controls.field}
         aria-label="Knowledge subject"
         placeholder="Focus on a subject or phrase"
         maxLength={100}
         value={query}
-        onChange={(e) => edit(e.target.value)}
+        onValue={edit}
       />
       <button className={controls.button} type="submit" disabled={!query.trim()}>
         Read

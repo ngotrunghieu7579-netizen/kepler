@@ -1,7 +1,14 @@
 // The preload exposes the port handshake and the shell actions: settings the app owns, where
 // things are on disk, two folder actions, and in-app updates.
 import { contextBridge, type IpcRendererEvent, ipcRenderer } from "electron";
-import type { AlertRequest, MenuCommand, MenuRequest } from "../shared/native";
+import type {
+  AlertRequest,
+  MenuCommand,
+  MenuRequest,
+  SearchEvent,
+  SearchRequest,
+  SystemColors,
+} from "../shared/native";
 import type { PanelPlace } from "../shared/panels";
 import type { UpdateSnapshot } from "../shared/updates";
 
@@ -27,6 +34,23 @@ interface Onboarding {
 contextBridge.exposeInMainWorld("kepler", {
   /** "win32" or "darwin": the renderer says PowerShell or Terminal, claude.exe or claude, and so on. */
   platform: process.platform,
+  getSystemColors: (): Promise<SystemColors | null> => ipcRenderer.invoke("kepler:system-colors"),
+  onSystemColors: (listener: (colors: SystemColors) => void) => {
+    const handler = (_event: unknown, colors: SystemColors) => listener(colors);
+    ipcRenderer.on("kepler:system-colors", handler);
+    return () => {
+      ipcRenderer.off("kepler:system-colors", handler);
+    };
+  },
+  setSearch: (request: SearchRequest): Promise<boolean> =>
+    ipcRenderer.invoke("kepler:search", request),
+  onSearch: (listener: (event: SearchEvent) => void) => {
+    const handler = (_event: unknown, event: SearchEvent) => listener(event);
+    ipcRenderer.on("kepler:search", handler);
+    return () => {
+      ipcRenderer.off("kepler:search", handler);
+    };
+  },
   applyAppearance: (theme: string, scale: number) =>
     ipcRenderer.send("kepler:appearance", theme, scale),
   /** macOS: opens a system menu. Resolves with the id of the row chosen, or null. */
@@ -35,6 +59,14 @@ contextBridge.exposeInMainWorld("kepler", {
   /** macOS: a system alert on the window. Resolves with the index of the button pressed. */
   showAlert: (request: AlertRequest): Promise<number> =>
     ipcRenderer.invoke("kepler:alert", request).catch(sentence),
+  /** macOS: the palette window itself lost focus, including while editing in AppKit. */
+  onPaletteBlur: (listener: () => void) => {
+    const handler = () => listener();
+    ipcRenderer.on("kepler:palette-blur", handler);
+    return () => {
+      ipcRenderer.off("kepler:palette-blur", handler);
+    };
+  },
   /** macOS: moves, shows or hides one of the panel windows the page opened. */
   placePanel: (place: PanelPlace): Promise<void> => ipcRenderer.invoke("kepler:panel", place),
   /** macOS: brings the main window in front of Settings. */

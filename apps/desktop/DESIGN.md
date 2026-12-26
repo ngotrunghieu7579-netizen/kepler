@@ -215,6 +215,10 @@ With reduced motion, skip travel and scaling and keep feedback through focus, se
 
 macOS draws what belongs to it. Memento never imitates it in CSS.
 
+- **Search fields.** Use `SearchInput` for search and filter controls. It places an AppKit `NSSearchField` through the Swift host in `native/mac/Controls.swift`. The page owns queries, results and shortcuts. AppKit draws the field and focus ring. Keep the web input usable if native attachment fails.
+- **Colour and icons.** Use the system accent for controls and links. Pair system green, orange and red with an icon or words for success, warnings and errors. Use Lucide outlines at a 1.25px stroke. A project starts neutral on Mac. Its picker can restore the saved colour without changing the saved symbol.
+- **Navigation.** Sidebar names use 14px type and `--sidebar-label` so they stand out from counts and section labels. Use 9px corners for selectable rows and their moving highlights. Project tabs retain pill ends.
+
 - **Menus.** Every menu is a system menu (`components/native.ts`): `ActionMenu` opens one by itself, and a row gets one with `{...contextMenu(() => entries)}`. A two-finger tap offers what the row's page offers. Only a list with a search field keeps Memento's own menu, because a Mac menu can't filter.
 - **Questions.** `ConfirmDialog` is a system alert on its window. Cancel is last, and both Return and Escape give it.
 - **Glass.** `native/mac/Glass.swift` puts Liquid Glass behind a window, and the page is clear where it shows. In Dark, the Mac workspace uses #181818 with #202020 grouped rows and #2a2a2a raised controls. The workspace curves into the sidebar at its two left corners with no outer gutter. The sidebar uses AppKit's sidebar material with behind-window blending and a single tint (10% in Dark, 15% in Light). Settings uses the same sidebar material, divider and workspace colours. At narrow widths the index moves above the page. Search and the notices use regular glass. Content, rows, buttons, headings and table headers stay flat and solid. Never put glass on glass, and never fade a surface that covers it.

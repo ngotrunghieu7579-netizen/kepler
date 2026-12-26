@@ -8,8 +8,12 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ## Unreleased
 
+## 0.1.0-beta-4.1 (2026-12-26)
+
 ### Changed
 
+- On Mac, search fields use the native macOS search control and focus ring. Links and controls follow your system accent. Success, warning and error indicators use the Mac system colours.
+- On Mac, sidebar names are larger and clearer. List selections have rounder corners and icons have thinner outlines. Projects start with neutral icons. Choose a colour in the icon picker to show it again. Existing project symbols and colours are saved.
 - On Mac, keyboard hints are larger. Hover or focus Back, Search and New memory to see their shortcuts.
 - On Mac, the dark workspace uses a softer charcoal background. The main sidebar meets the workspace at a thin divider and picks up colours from behind the window through the native macOS sidebar blur. With Reduce Transparency or Increase Contrast on, it is solid.
 - On Mac, Search opens as a floating Liquid Glass panel over the window. It closes when you click elsewhere.
@@ -19,6 +23,14 @@ those headings into coloured tags. A tag with no section here makes no release.
 - On Mac, a two-finger tap on text offers Look Up, spelling, Cut, Copy and Paste.
 - On Mac, questions such as Delete forever are system alerts attached to the window. Return and Escape both give the safe answer.
 - On Mac, the menu bar has Settings, New Memory, Search and Undo.
+
+### Fixed
+
+- Beta builds with a patch number now check the same update channel as previous betas.
+
+### Known issues
+
+- If Beta 4 reports that you’re up to date, download Beta 4.1 from the [release page](https://github.com/ngotrunghieu7579-netizen/memento/releases/tag/v0.1.0-beta-4.1).
 
 ## 0.1.0-beta-4 (2026-12-25)
 

@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from "react";
+import type { SystemColors } from "../../../shared/native";
 import { watchPanels } from "../components/GlassPanel";
-import { shortcutHeld } from "../data/platform";
+import { currentPlatform, shortcutHeld } from "../data/platform";
 import { contrast } from "./contrast";
+import { macColors } from "./mac-colors";
 
 export const MIN_SCALE = 80;
 export const MAX_SCALE = 150;
@@ -15,6 +17,17 @@ const subscribe = (listener: () => void) => {
 };
 export const useAppearance = () => useSyncExternalStore(subscribe, () => current);
 
+let systemColors: SystemColors | null = null;
+
+function applySystemColors(colors: SystemColors | null) {
+  if (!colors) return;
+  systemColors = colors;
+  const root = document.documentElement;
+  const palette = macColors(colors, root.dataset.theme === "light" ? "light" : "dark");
+  for (const [name, value] of Object.entries(palette)) root.style.setProperty(`--${name}`, value);
+  root.dataset.systemColors = "";
+}
+
 function applyTheme() {
   const root = document.documentElement;
   root.dataset.theme =
@@ -25,6 +38,7 @@ function applyTheme() {
       : current.theme;
   root.dataset.pointer = String(current.pointer);
   contrast.init();
+  applySystemColors(systemColors);
 }
 
 function apply() {
@@ -64,6 +78,17 @@ export function initAppearance() {
   }
   apply();
   matchMedia("(prefers-color-scheme: light)").addEventListener("change", applyTheme);
+  if (currentPlatform() === "darwin") {
+    window.kepler?.onSystemColors?.(applySystemColors);
+    void window.kepler
+      ?.getSystemColors?.()
+      .then((colors) => {
+        if (!systemColors) applySystemColors(colors);
+      })
+      .catch(() => {
+        /* Keep theme defaults if the native module is unavailable. */
+      });
+  }
   followZoom(window);
   watchPanels((view) => {
     followZoom(view);

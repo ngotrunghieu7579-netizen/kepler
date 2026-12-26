@@ -38,8 +38,17 @@ test("Appearance follows the system and remembers menu zoom", async () => {
     "aria-keyshortcuts",
     `${mod}+K`,
   );
+  if (process.platform === "darwin") {
+    // The toolbar can exist before the first AppKit control is attached to the window.
+    await expect(page.getByLabel("Find a project")).toHaveAttribute("data-native-search", "group");
+  }
   await page.keyboard.press(`${mod}+,`);
   await find(app);
+  if (process.platform === "darwin")
+    await expect(settings.getByLabel("Search settings")).toHaveAttribute(
+      "data-native-search",
+      "group",
+    );
   await expect(root).toHaveAttribute("data-theme", "dark");
   const theme = () => settings.getByLabel("Interface theme");
   await theme().selectOption("system");

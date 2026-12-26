@@ -20,6 +20,7 @@ import {
 } from "../../components/icons";
 import { contextMenu } from "../../components/native";
 import { ResizeHandle } from "../../components/ResizeHandle";
+import { SearchInput } from "../../components/SearchInput";
 import { useElementWidth, useStoredSize } from "../../components/sizes";
 import { useContentChange } from "../../components/useContentChange";
 import { useBackStep } from "../../shell/back-steps";
@@ -110,12 +111,13 @@ export function Search({
   return (
     <label className={s.search}>
       <SearchIcon />
-      <input
+      <SearchInput
+        layout="group"
         type="search"
         aria-label={name}
         placeholder={name}
         value={value}
-        onChange={(e) => change(e.target.value)}
+        onValue={change}
       />
     </label>
   );

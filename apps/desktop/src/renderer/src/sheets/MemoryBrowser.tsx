@@ -33,6 +33,7 @@ import { contextMenu } from "../components/native";
 import { PaneToggle } from "../components/PaneToggle";
 import { ProjectIcon } from "../components/ProjectIcon";
 import { PaneSplitter } from "../components/ResizeHandle";
+import { SearchInput } from "../components/SearchInput";
 import {
   clampSize,
   fitSize,
@@ -571,12 +572,14 @@ function RecordsPane({ project, ids, section }: MemoryBrowserProps) {
         />
         <label className={styles.search}>
           <SearchIcon />
-          <input
+          <SearchInput
+            arrows
+            layout="group"
             ref={search}
             type="search"
             placeholder="Search records"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onValue={setQuery}
             onKeyDown={(e) => {
               if (e.key === "ArrowDown" || e.key === "Enter") {
                 e.preventDefault();

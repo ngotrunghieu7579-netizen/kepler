@@ -21,6 +21,7 @@ import {
 } from "@tanstack/react-query";
 import { rpc } from "../host";
 import { type HostParams, type HostResult, RpcError } from "../rpc";
+import { setProjectIconColorShown, showsProjectIconColor } from "../state/project-icon-color";
 import { alsoMoved, moveSession } from "./session-move";
 import { useUndo } from "./undo";
 
@@ -382,10 +383,12 @@ function projectLabel(fields: ProjectField[], before: Project, after: Project): 
  * edit changed, and only what is still as it left it. Unreadable first: saved, without Undo, and
  * said so. UI-17.
  */
-export function useUpdateProject() {
+export function useUpdateProject(iconProjectId?: string) {
   const { push, notify } = useUndo();
-  return useMutation<Project, Error, UpdateProjectInput>({
-    mutationFn: async (params) => {
+  return useMutation<Project, Error, UpdateProjectInput & { showIconColor?: boolean }>({
+    // Keep rapid colour, symbol and Reset choices in the order they were made.
+    scope: iconProjectId ? { id: `project-icon:${iconProjectId}` } : undefined,
+    mutationFn: async ({ showIconColor, ...params }) => {
       const read = async () => {
         try {
           return (await rpc.call("getProject", { project: params.project })).project;
@@ -394,7 +397,13 @@ export function useUpdateProject() {
         }
       };
       const before = await read();
-      const after = await rpc.call("updateProject", params);
+      const wasShown = showsProjectIconColor(params.project);
+      const visibilityChanged = showIconColor !== undefined && showIconColor !== wasShown;
+      // Switching between the saved colour and neutral is local, with no project write.
+      const localOnly = showIconColor !== undefined && Object.keys(params).length === 1;
+      if (localOnly && !before) throw new Error("Couldn't read the project.");
+      const after = localOnly && before ? before : await rpc.call("updateProject", params);
+      if (visibilityChanged) setProjectIconColorShown(params.project, showIconColor);
       if (!before) {
         notify(`Saved ${quoted(after.name)}. This change can't be undone from here.`);
         return after;
@@ -402,7 +411,7 @@ export function useUpdateProject() {
       const fields = (Object.keys(PROJECT_FIELDS) as ProjectField[]).filter(
         (f) => !same(before[PROJECT_FIELDS[f]], after[PROJECT_FIELDS[f]]),
       );
-      if (fields.length === 0) return after;
+      if (fields.length === 0 && !visibilityChanged) return after;
       push({
         label: projectLabel(fields, before, after),
         undo: async () => {
@@ -412,11 +421,14 @@ export function useUpdateProject() {
           const still = fields.filter((f) =>
             same(now[PROJECT_FIELDS[f]], after[PROJECT_FIELDS[f]]),
           );
-          if (still.length === 0) {
+          const undoVisibility =
+            visibilityChanged && showsProjectIconColor(params.project) === showIconColor;
+          if (still.length === 0 && !undoVisibility) {
             throw new Error("It was changed again since, so there is nothing to undo.");
           }
           for (const f of still) Object.assign(back, { [f]: before[PROJECT_FIELDS[f]] });
-          await rpc.call("updateProject", back);
+          if (still.length) await rpc.call("updateProject", back);
+          if (undoVisibility) setProjectIconColorShown(params.project, wasShown);
         },
       });
       return after;

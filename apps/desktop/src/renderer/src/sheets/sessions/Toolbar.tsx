@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { ArchiveIcon, ClearIcon, SearchIcon } from "../../components/icons";
+import { SearchInput } from "../../components/SearchInput";
 import { SelectionGlide } from "../../components/SelectionGlide";
 import { agentName, sameAgent } from "../../data/agents";
 import styles from "../SessionsSheet.module.css";
@@ -200,7 +201,8 @@ function Search({
   return (
     <label className={styles.search} data-empty={query === "" || undefined}>
       <SearchIcon />
-      <input
+      <SearchInput
+        layout="group"
         ref={inputRef}
         type="search"
         placeholder="Search sessions"
@@ -208,7 +210,7 @@ function Search({
         autoComplete="off"
         spellCheck={false}
         value={query}
-        onChange={(e) => onQuery(e.target.value)}
+        onValue={onQuery}
         onKeyDown={(e) => {
           // Esc clears the field first; with it empty, Esc is the window's again (closes the sheet).
           if (e.key === "Escape" && query !== "") {
@@ -224,6 +226,7 @@ function Search({
         <button
           type="button"
           className={styles.clear}
+          data-search-clear=""
           aria-label="Clear the search"
           onClick={(e) => {
             e.preventDefault();

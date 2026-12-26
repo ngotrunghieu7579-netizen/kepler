@@ -42,9 +42,9 @@
   min-height: 28px;
   padding: 4px 9px;
   border: 0;
-  border-radius: var(--radius-row);
+  border-radius: var(--radius-selection, var(--radius-row));
   background: none;
-  color: var(--tertiary);
+  color: var(--sidebar-label, var(--tertiary));
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -54,7 +54,7 @@
   width: 15px;
   height: 15px;
   flex: none;
-  color: var(--muted);
+  color: var(--sidebar-symbol, var(--muted));
 }
 
 .row:hover,
@@ -125,7 +125,7 @@ kbd.count {
   position: relative;
   display: flex;
   align-items: center;
-  border-radius: var(--radius-row);
+  border-radius: var(--radius-selection, var(--radius-row));
 }
 
 .project[data-current] {
@@ -264,4 +264,21 @@ kbd.count {
 /* On a Mac's glass the sidebar's fills are its chosen row's: clear enough to see through. */
 :root[data-platform="darwin"] .side {
   --raised: var(--nav-chosen);
+  --sidebar-symbol: currentColor;
+}
+
+:root[data-platform="darwin"] .side :is(.row, .projectName) {
+  font-size: var(--size-index-row);
+}
+
+:root[data-platform="darwin"] .project .projectName {
+  padding-left: 6px;
+}
+
+:root[data-platform="darwin"] .iconButton {
+  color: var(--sidebar-label);
+}
+
+:root[data-platform="darwin"] .project:is(:hover, [data-current]) .iconButton {
+  color: var(--text);
 }

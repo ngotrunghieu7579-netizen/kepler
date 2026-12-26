@@ -2,6 +2,7 @@ import type { SearchHit } from "@kepler/backend/protocol";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import controls from "../components/controls.module.css";
 import { SearchIcon } from "../components/icons";
+import { SearchInput } from "../components/SearchInput";
 import { useSearch } from "../data/queries";
 import styles from "./MemoryPicker.module.css";
 
@@ -45,7 +46,8 @@ export function MemoryPicker({ label, excludeId, onPick, onCancel, children, bus
       {children}
       <div className={styles.field}>
         <SearchIcon />
-        <input
+        <SearchInput
+          layout="group"
           ref={input}
           className={styles.input}
           type="search"
@@ -55,7 +57,7 @@ export function MemoryPicker({ label, excludeId, onPick, onCancel, children, bus
           autoComplete="off"
           spellCheck={false}
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onValue={setQuery}
         />
       </div>
       {hits.length > 0 && (

@@ -1,0 +1,19 @@
+/* Only a confirmed native attachment hides the web editor. Its geometry and tab
+   order stay intact. Counters and next/previous buttons remain interactive. */
+input[data-native-search],
+:has(> input[data-native-search="group"]) > :is(svg, kbd, span[aria-hidden="true"]),
+svg:has(+ input[data-native-search="inline"]) {
+  opacity: 0;
+}
+
+:root[data-platform="darwin"] :has(> input[data-native-search="group"]),
+:root[data-platform="darwin"] :focus-within:has(> input[data-native-search="group"]) {
+  background: none;
+  border-color: transparent;
+  outline-width: 0;
+  box-shadow: none;
+}
+
+input[data-native-search] ~ [data-search-clear] {
+  display: none;
+}

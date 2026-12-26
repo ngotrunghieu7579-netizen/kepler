@@ -157,7 +157,10 @@ export function GlassPanel({
         const { view } = made;
         views.add(view);
         stops = [...watchers].map((watch) => watch(view));
-        view.addEventListener("blur", () => live.current.onBlur?.());
+        const blur = () => live.current.onBlur?.();
+        if (name === "memento-search" && window.kepler.onPaletteBlur)
+          stops.push(window.kepler.onPaletteBlur(blur));
+        else view.addEventListener("blur", blur);
         view.addEventListener("pagehide", () => {
           if (gone) return;
           views.delete(view);

@@ -1,6 +1,7 @@
 import type { MemoryListRow } from "@kepler/backend/protocol";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import controls from "../../../components/controls.module.css";
+import { SearchInput } from "../../../components/SearchInput";
 import { errorSentence, RpcError } from "../../../rpc";
 import { type KnowledgeView, type Offer, outline, type Section, type TopicEdit } from "./api";
 import s from "./Knowledge.module.css";
@@ -259,14 +260,15 @@ export function Organize({
                 selected memories will move.
               </p>
             )}
-            <input
+            <SearchInput
+              layout="solo"
               type="search"
               aria-label="Find memories"
               className={controls.field}
               value={query}
               placeholder="Find memories to organize"
-              onChange={(e) => {
-                search(e.target.value);
+              onValue={(next) => {
+                search(next);
                 turn(0);
               }}
             />

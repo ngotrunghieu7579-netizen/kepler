@@ -35,6 +35,7 @@ import {
 import { nativeMenus, openNativeMenu, openNativeMenuUnder } from "../components/native";
 import { PaneToggle } from "../components/PaneToggle";
 import { PaneSplitter } from "../components/ResizeHandle";
+import { SearchInput } from "../components/SearchInput";
 import { SelectionGlide } from "../components/SelectionGlide";
 import { fitSize, useElementWidth, useStoredOpen, useStoredSize } from "../components/sizes";
 import { useContentChange } from "../components/useContentChange";
@@ -434,7 +435,8 @@ export function SkillsSheet() {
         <>
           <label className={styles.search}>
             <SearchIcon />
-            <input
+            <SearchInput
+              layout="group"
               ref={searchBox}
               type="search"
               placeholder="Search skills"
@@ -442,7 +444,7 @@ export function SkillsSheet() {
               autoComplete="off"
               spellCheck={false}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onValue={setQuery}
               onKeyDown={(e) => {
                 if (e.key === "Escape" && query) {
                   e.stopPropagation();
