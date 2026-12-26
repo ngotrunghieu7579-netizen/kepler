@@ -20,13 +20,13 @@ test.afterEach(async () => {
   box = undefined;
 });
 
-test("the window stands on glass, and its content stays solid", async () => {
+test("the sidebar lets the desktop through, and the content stays solid", async () => {
   test.skip(!MAC, "macOS only");
   box = makeSandbox();
   app = await _electron.launch({ executablePath: ELECTRON, args: [APP_DIR], env: box.env });
   const page = await app.firstWindow();
   await expect(page.getByRole("heading", { name: "All projects", level: 1 })).toBeVisible();
-  // The nearest colour behind an element, or null when the page is clear all the way down.
+  // The nearest colour behind an element.
   const behind = (selector: string) =>
     page.evaluate((s) => {
       for (let el = document.querySelector(s); el; el = el.parentElement) {
@@ -35,7 +35,15 @@ test("the window stands on glass, and its content stays solid", async () => {
       }
       return null;
     }, selector);
-  expect(await behind('nav[aria-label="Main"]')).toBeNull();
+  // One tint, and only one: stacked, they would hide what is behind.
+  expect(await behind('nav[aria-label="Main"]')).toMatch(/\/ 0\.45\)$/);
+  expect(
+    await page.evaluate(
+      () =>
+        getComputedStyle(document.querySelector('nav[aria-label="Main"]') as Element)
+          .backgroundColor,
+    ),
+  ).toBe("rgba(0, 0, 0, 0)");
   expect(await behind("h1")).toBe("rgb(15, 15, 15)");
   const session = await page.context().newCDPSession(page);
   for (const feature of ["prefers-reduced-transparency", "prefers-contrast"]) {

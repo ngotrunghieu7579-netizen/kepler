@@ -1,4 +1,5 @@
-// Puts Apple's Liquid Glass (macOS 26 and later) or the older window blur behind a window's page.
+// Puts a Mac material behind a window's page: the sidebar's blur behind a whole window, and Liquid
+// Glass (the older blur before macOS 26) behind a small floating panel.
 // The page is transparent where the material shows. Public AppKit only; called from bridge.c on the
 // main thread, which is the thread Electron's main process runs on.
 import AppKit
@@ -13,7 +14,8 @@ private final class Backdrop: NSView {
 }
 
 @MainActor private func material(radius: CGFloat, blur: Bool) -> (NSView, Int32) {
-  if #available(macOS 26.0, *), !blur {
+  // Glass turns a flat grey on an area as large as a window; there the sidebar's blur keeps the colours.
+  if #available(macOS 26.0, *), !blur, radius > 0 {
     let glass = NSGlassEffectView()
     glass.style = .regular
     glass.cornerRadius = radius
@@ -24,7 +26,8 @@ private final class Backdrop: NSView {
   // A window of its own is a sidebar's material; a small floating panel is a popover's.
   view.material = radius > 0 ? .popover : .sidebar
   view.blendingMode = .behindWindow
-  view.state = .followsWindowActiveState
+  // A sidebar stays see-through behind other windows too; macOS would make it plain grey.
+  view.state = radius > 0 ? .followsWindowActiveState : .active
   if radius > 0 {
     view.wantsLayer = true
     view.layer?.cornerRadius = radius
@@ -34,7 +37,7 @@ private final class Backdrop: NSView {
   return (view, 1)
 }
 
-/// Fills the window behind its page. Returns 2 for Liquid Glass and 1 for the older blur.
+/// Fills the window behind its page. Returns 2 for Liquid Glass and 1 for a blur.
 @MainActor @_cdecl("memento_glass_attach")
 public func attach(_ view: UnsafeMutableRawPointer, _ radius: Double, _ blur: Bool) -> Int32 {
   let root = Unmanaged<NSView>.fromOpaque(view).takeUnretainedValue()

@@ -327,6 +327,7 @@
   --sidebar-width: 240px;
   /* What the window and its sidebar stand on, and the chosen row there. A Mac shows glass (below). */
   --backdrop: var(--side);
+  --window-tint: var(--side);
   --nav-chosen: var(--nav-active);
   --ok: var(--success);
   --warn: var(--conflict-attention);
@@ -415,12 +416,14 @@
   --lift-3: 0 6px 16px rgba(0, 0, 0, 0.1);
 }
 
-/* A Mac window has glass behind its page (main/glass.ts), and the page is clear where it shows: the
-   sidebar and the edge round the content. Nothing here draws glass. Asked for less transparency or
+/* A Mac window has a material behind its page (main/glass.ts), and the page is clear where it shows:
+   the sidebar and the edge round the content, under one light tint of the page's own colour, so the
+   sidebar belongs to the content beside it. Nothing here draws glass. Asked for less transparency or
    more contrast, the page covers it with the same solid colours as on Windows. */
 @media not ((prefers-reduced-transparency: reduce) or (prefers-contrast: more)) {
   :root[data-platform="darwin"] {
     --backdrop: transparent;
+    --window-tint: color-mix(in srgb, var(--side) 45%, transparent);
     --nav-chosen: color-mix(in srgb, var(--text) 12%, transparent);
   }
   /* A panel's fills and lines let the glass through too: made for a black page, they would be holes

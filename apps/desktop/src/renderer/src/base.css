@@ -39,9 +39,9 @@ body {
   user-select: none;
 }
 
-/* A Mac window is clear behind the page. */
+/* A Mac window is clear behind the page, but for its tint. */
 :root[data-platform="darwin"] body {
-  background: var(--backdrop);
+  background: var(--window-tint);
 }
 
 /* A panel window (GlassPanel.tsx): only its content has a surface, cut like the glass behind it. */
@@ -55,6 +55,7 @@ body {
 }
 :root[data-panel="memento-settings"] #panel {
   height: 100%;
+  background: var(--window-tint);
 }
 
 button,

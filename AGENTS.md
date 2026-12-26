@@ -14,4 +14,4 @@ Optional: for caller and impact questions you may use [Graphify](https://github.
 
 ## macOS
 
-Follow "On a Mac" in the [desktop design system](apps/desktop/DESIGN.md). Menus and alerts are the system's, and Liquid Glass comes from the Swift module in `apps/desktop/native/mac`, never from CSS. Use `macos-design-guidelines`, `liquid-glass`, `liquid-glass-motion` and `swiftui-liquid-glass` only for this work, and skip their upstream component installation and registry commands. Gate renderer changes behind `currentPlatform() === "darwin"` and preserve Windows appearance, behaviour and defaults exactly.
+Follow "On a Mac" in the [desktop design system](apps/desktop/DESIGN.md). Menus and alerts are the system's, and materials, Liquid Glass included, come from the Swift module in `apps/desktop/native/mac`, never from CSS. Use `macos-design-guidelines`, `liquid-glass`, `liquid-glass-motion` and `swiftui-liquid-glass` only for this work, and skip their upstream component installation and registry commands. Gate renderer changes behind `currentPlatform() === "darwin"` and preserve Windows appearance, behaviour and defaults exactly.
