@@ -36,7 +36,7 @@ test("the sidebar lets the desktop through, and the content stays solid", async 
       return null;
     }, selector);
   // One tint, and only one: stacked, they would hide what is behind.
-  expect(await behind('nav[aria-label="Main"]')).toMatch(/\/ 0\.45\)$/);
+  expect(await behind('nav[aria-label="Main"]')).toMatch(/\/ 0\.25\)$/);
   expect(
     await page.evaluate(
       () =>

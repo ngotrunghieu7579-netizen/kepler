@@ -1,5 +1,5 @@
-// The material behind a window's page on a Mac: the sidebar's blur behind a window, Liquid Glass behind
-// a floating panel (a blur before macOS 26).
+// The material behind a window's page on a Mac: Liquid Glass from macOS 26 (clear behind a
+// window, regular behind a floating panel), the older blur before it.
 // The page decides where it shows by being transparent there, and covers it when the person asked
 // macOS for less transparency or more contrast (tokens.css). Nothing here on Windows.
 import { createRequire } from "node:module";

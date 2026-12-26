@@ -10,7 +10,7 @@ those headings into coloured tags. A tag with no section here makes no release.
 
 ### Changed
 
-- On Mac, the sidebar uses macOS's own sidebar material, so the colours behind the window show softly through it. With Reduce Transparency or Increase Contrast on, it is solid.
+- On Mac, the sidebar is clear Liquid Glass, so what is behind the window shows through it. Before macOS 26 it is a softer blur. With Reduce Transparency or Increase Contrast on, it is solid.
 - On Mac, Search opens as a floating Liquid Glass panel over the window. It closes when you click elsewhere.
 - On Mac, Settings is a window of its own with the same see-through sidebar, so you can keep using the workspace beside it. ⌘W or Escape closes it.
 - On Mac, the undo message, the update notice and the Get started card float on glass. They never take the keyboard from what you are doing.

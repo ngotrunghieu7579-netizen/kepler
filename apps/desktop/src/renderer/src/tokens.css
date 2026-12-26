@@ -423,7 +423,7 @@
 @media not ((prefers-reduced-transparency: reduce) or (prefers-contrast: more)) {
   :root[data-platform="darwin"] {
     --backdrop: transparent;
-    --window-tint: color-mix(in srgb, var(--side) 45%, transparent);
+    --window-tint: color-mix(in srgb, var(--side) 25%, transparent);
     --nav-chosen: color-mix(in srgb, var(--text) 12%, transparent);
   }
   /* A panel's fills and lines let the glass through too: made for a black page, they would be holes
