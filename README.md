@@ -9,6 +9,13 @@
 
 ![Memento on macOS showing five projects, recent Claude and Codex sessions, and four open handoffs](docs/images/memento-mac.png)
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/agents-dark.png">
+    <img src="docs/images/agents-light.png" width="548" alt="">
+  </picture>
+</p>
+
 <p align="center">Claude Code · Codex · Cursor · GitHub Copilot · Gemini CLI · Claude Desktop · Antigravity · Zed</p>
 
 ## Your agents forget. Memento remembers.
