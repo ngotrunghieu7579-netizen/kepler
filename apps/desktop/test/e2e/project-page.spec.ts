@@ -4,6 +4,7 @@ import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { _electron, type ElectronApplication, expect, type Page, test } from "@playwright/test";
+import { choose, closeMenu, MAC, menuRows } from "./native-ui";
 import { call, connect, makeSandbox, type Sandbox, seed } from "./seed";
 
 const APP_DIR = resolve(__dirname, "..", "..");
@@ -17,7 +18,7 @@ let app: ElectronApplication | undefined;
 /** Opens one of the lists behind the knowledge page. */
 async function openList(page: Page, name: string) {
   await page.getByRole("tabpanel").getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("menuitem", { name, exact: true }).click();
+  if (app) await choose(app, page, name);
 }
 
 test.afterEach(async () => {
@@ -61,10 +62,9 @@ test("project workspace, knowledge, sessions, handoffs and icon choices", async 
   await tabs.getByRole("tab", { name: "Overview" }).click();
   await shot("1-overview");
   await nav.getByRole("button", { name: /^Kepler/ }).click({ button: "right" });
-  const projectMenu = page.getByRole("menu", { name: "Actions for Kepler" });
-  await expect(projectMenu.getByRole("menuitem", { name: "Project settings" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(nav.getByRole("button", { name: "Actions for Kepler" })).toBeFocused();
+  expect(await menuRows(app, page)).toContain("Project settings");
+  await closeMenu(app, page);
+  if (!MAC) await expect(nav.getByRole("button", { name: "Actions for Kepler" })).toBeFocused();
   await tabs.getByRole("tab", { name: "Knowledge" }).click();
   await expect(page.getByRole("heading", { name: "All knowledge" })).toBeVisible();
   const outline = page.getByRole("navigation", { name: "Knowledge sections" });

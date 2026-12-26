@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import type { MenuEntry } from "../../components/ActionMenu";
 import {
   BackIcon,
   ChevronIcon,
@@ -17,6 +18,7 @@ import {
   PaneIcon,
   SearchIcon,
 } from "../../components/icons";
+import { contextMenu } from "../../components/native";
 import { ResizeHandle } from "../../components/ResizeHandle";
 import { useElementWidth, useStoredSize } from "../../components/sizes";
 import { useContentChange } from "../../components/useContentChange";
@@ -93,6 +95,8 @@ export type Entry = {
   action?: string;
   detail: ReactNode;
   extra?: ReactNode;
+  /** A Mac's two-finger tap: what this kind of row offers besides expanding it. */
+  menu?: () => MenuEntry[];
 };
 export function Search({
   name,
@@ -251,6 +255,20 @@ export function ProjectBrowser({
       document.removeEventListener("keydown", onMenuKey, true);
     };
   }, [menu]);
+  const rowMenu = (row: Entry): MenuEntry[] => {
+    setStored(row.id);
+    onSelect?.(row.id);
+    return [
+      { label: "Expand selection", run: () => choose(row, true) },
+      ...(row.open && row.action ? [{ label: row.action, run: row.open }] : []),
+      ...(row.menu?.() ?? [
+        {
+          label: "Copy title",
+          run: () => void navigator.clipboard.writeText(row.title).catch(() => failCopy(true)),
+        },
+      ]),
+    ];
+  };
   const reading = full && !!chosen;
   const detail = useRef<HTMLDivElement>(null);
   useContentChange(detail, chosen && `${reading}/${chosen.id}`);
@@ -356,6 +374,7 @@ export function ProjectBrowser({
                                 y: Math.max(4, Math.min(e.clientY, window.innerHeight - 100)),
                               });
                             }}
+                            {...contextMenu(() => rowMenu(row))}
                             onClick={() => choose(row)}
                             onDoubleClick={() => choose(row, true)}
                             onKeyDown={(e) => {

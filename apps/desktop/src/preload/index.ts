@@ -1,6 +1,7 @@
 // The preload exposes the port handshake and the shell actions: settings the app owns, where
 // things are on disk, two folder actions, and in-app updates.
 import { contextBridge, type IpcRendererEvent, ipcRenderer } from "electron";
+import type { AlertRequest, MenuCommand, MenuRequest } from "../shared/native";
 import type { UpdateSnapshot } from "../shared/updates";
 
 // contextBridge can't pass a MessagePort, so forward it to the page with window.postMessage.
@@ -27,6 +28,18 @@ contextBridge.exposeInMainWorld("kepler", {
   platform: process.platform,
   applyAppearance: (theme: string, scale: number) =>
     ipcRenderer.send("kepler:appearance", theme, scale),
+  /** macOS: opens a system menu. Resolves with the id of the row chosen, or null. */
+  popupMenu: (request: MenuRequest): Promise<string | null> =>
+    ipcRenderer.invoke("kepler:menu", request).catch(sentence),
+  /** macOS: a system alert on the window. Resolves with the index of the button pressed. */
+  showAlert: (request: AlertRequest): Promise<number> =>
+    ipcRenderer.invoke("kepler:alert", request).catch(sentence),
+  /** macOS: a command chosen in the menu bar. Returns an unsubscribe function. */
+  onCommand: (listener: (command: MenuCommand) => void): (() => void) => {
+    const handler = (_event: unknown, command: MenuCommand) => listener(command);
+    ipcRenderer.on("kepler:command", handler);
+    return () => ipcRenderer.off("kepler:command", handler);
+  },
   getGraphicsQuality: (): Promise<GraphicsQuality> => ipcRenderer.invoke("kepler:graphics:get"),
   setGraphicsQuality: (value: GraphicsQuality): Promise<void> =>
     ipcRenderer.invoke("kepler:graphics:set", value).catch(sentence),

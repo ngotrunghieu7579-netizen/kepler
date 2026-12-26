@@ -15,6 +15,7 @@ import {
 import controls from "../../components/controls.module.css";
 import { ChevronIcon, MoreIcon } from "../../components/icons";
 import { Logo } from "../../components/Logo";
+import { nativeMenus, openNativeMenuUnder } from "../../components/native";
 import {
   CLIENT_NAMES,
   type ConnectClient,
@@ -202,6 +203,14 @@ export function AgentMenu({
     return () => document.removeEventListener("mousedown", onDown);
   }, [open]);
 
+  const show = (toggle: boolean) => {
+    if (nativeMenus() && button.current)
+      void openNativeMenuUnder(
+        button.current,
+        items.map((item) => ({ label: item.label, disabled: item.blocked, run: item.run })),
+      );
+    else setOpen((o) => !toggle || !o);
+  };
   const entries = () => [
     ...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
   ];
@@ -248,12 +257,12 @@ export function AgentMenu({
         aria-controls={present ? id : undefined}
         aria-disabled={disabled || undefined}
         onClick={() => {
-          if (!disabled) setOpen((o) => !o);
+          if (!disabled) show(true);
         }}
         onKeyDown={(event) => {
           if (!disabled && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
             event.preventDefault();
-            setOpen(true);
+            show(false);
           }
         }}
       >

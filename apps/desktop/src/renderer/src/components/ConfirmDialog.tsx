@@ -1,7 +1,8 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import styles from "./ConfirmDialog.module.css";
 import controls from "./controls.module.css";
+import { askNative, nativeAlerts, panelOf, plainText } from "./native";
 
 interface Props {
   title: string;
@@ -14,6 +15,8 @@ interface Props {
   /** While the confirmed action runs: both buttons wait. */
   busy?: boolean;
   error?: string | null;
+  /** On a Mac, one button each in place of the confirm button: "Keep this one", "Keep that one". */
+  alternatives?: { label: string; run(): void }[];
 }
 
 /**
@@ -22,7 +25,53 @@ interface Props {
  * focus inside itself, starts on the safe answer and gives focus back when it closes. Esc is
  * the safe answer; it stops there, so the window's Esc chain doesn't also close the panel.
  */
-export function ConfirmDialog({
+export function ConfirmDialog(props: Props) {
+  return nativeAlerts() ? <MacAlert {...props} /> : <PageDialog {...props} />;
+}
+
+/** The same question as a system alert on the window it is asked in. A failure asks it again. */
+function MacAlert(props: Props) {
+  const place = useRef<HTMLSpanElement>(null);
+  const latest = useRef(props);
+  latest.current = props;
+  const [answered, setAnswered] = useState(false);
+  const { busy = false, error } = props;
+  const waiting = answered && (busy || !error);
+  useEffect(() => {
+    if (waiting) return;
+    let gone = false;
+    // After this pass, so a dialog that is taken away at once (StrictMode) never asks.
+    const timer = setTimeout(async () => {
+      const p = latest.current;
+      const before = document.activeElement;
+      const choices = p.alternatives ?? [{ label: p.confirmLabel, run: p.onConfirm }];
+      const detail = [plainText(p.children).replace(/\s+/g, " ").trim(), p.error]
+        .filter(Boolean)
+        .join("\n\n");
+      const index = await askNative({
+        message: p.title,
+        detail: detail || undefined,
+        buttons: [...choices.map((c) => c.label), p.cancelLabel ?? "Cancel"],
+        warning: p.destructive,
+        panel: panelOf(place.current),
+      });
+      if (gone) return;
+      if (before instanceof HTMLElement && before.isConnected) before.focus();
+      const choice = choices[index];
+      if (!choice) return latest.current.onCancel();
+      setAnswered(true);
+      if (p.alternatives) choice.run();
+      else latest.current.onConfirm();
+    });
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+  }, [waiting]);
+  return <span ref={place} hidden />;
+}
+
+function PageDialog({
   title,
   children,
   confirmLabel,

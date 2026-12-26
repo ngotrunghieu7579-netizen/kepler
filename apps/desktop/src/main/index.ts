@@ -26,6 +26,8 @@ import { applyAppMenu, denyPermissions, refuseWebviews } from "./hardening";
 import { type HostSupervisor, isFreshInstall, superviseHost } from "./host";
 import { moveLegacyData } from "./legacy-data";
 import { createLog } from "./log";
+import { alertOptions, parseAlert } from "./native-alert";
+import { parseMenu, popupMenu } from "./native-menu";
 import { type AppPaths, resolvePaths } from "./paths";
 import {
   isGraphicsQuality,
@@ -39,6 +41,7 @@ import {
   writeOnboarding,
   writeUsagePing,
 } from "./settings";
+import { addTextMenu } from "./text-menu";
 import { startUpdates } from "./updates";
 import { startUsagePing } from "./usage-ping";
 import { guardWindow } from "./window-guards";
@@ -168,6 +171,7 @@ function createWindow(host: HostSupervisor): BrowserWindow {
   });
   win.webContents.on("will-navigate", (event) => event.preventDefault());
   refuseWebviews(win.webContents);
+  addTextMenu(win);
   // A page whose process dies, hangs or can't load is never left blank.
   guardWindow(win, { log, load: (hash) => loadApp(win, hash), copyDiagnostics });
 
@@ -212,7 +216,10 @@ app.whenReady().then(async () => {
   });
   nativeTheme.themeSource = "dark";
   // No Electron menu when installed (no DevTools, no Reload); no permissions; see hardening.ts.
-  applyAppMenu(Menu, app.isPackaged);
+  applyAppMenu(Menu, app.isPackaged, process.platform, (command) => {
+    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+    win?.webContents.send("kepler:command", command);
+  });
   denyPermissions(session.defaultSession);
 
   // The packaged page carries the strict policy in a meta tag; the dev server gets it as a header.
@@ -221,6 +228,19 @@ app.whenReady().then(async () => {
     callback({
       responseHeaders: { ...details.responseHeaders, "Content-Security-Policy": [csp] },
     });
+  });
+
+  // The Mac's own menus and alerts; on Windows the page draws its own and never asks.
+  ipcMain.handle("kepler:menu", (event, value: unknown) => {
+    const request = parseMenu(value);
+    const win = BrowserWindow.fromWebContents(event.sender);
+    return win ? popupMenu(Menu, win, request, win.webContents.getZoomFactor()) : null;
+  });
+  ipcMain.handle("kepler:alert", async (event, value: unknown) => {
+    const request = parseAlert(value);
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win) return request.buttons.length - 1;
+    return (await dialog.showMessageBox(win, alertOptions(request))).response;
   });
 
   ipcMain.handle("kepler:graphics:get", () => readGraphicsQuality(paths.dataDir));

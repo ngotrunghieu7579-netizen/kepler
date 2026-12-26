@@ -14,22 +14,26 @@ import { createPortal } from "react-dom";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import controls from "../../components/controls.module.css";
 import { ChevronIcon, DocIcon, FolderIcon, PlusIcon, SearchIcon } from "../../components/icons";
+import { contextMenu } from "../../components/native";
 import { PaneToggle } from "../../components/PaneToggle";
 import { PaneSplitter } from "../../components/ResizeHandle";
 import { useElementWidth, useStoredOpen, useStoredSize } from "../../components/sizes";
 import {
   isDocChangedElsewhere,
+  useDeleteDoc,
   useEmptyDocRecycle,
   useMoveDoc,
   useRestoreDoc,
   useWriteDoc,
 } from "../../data/mutations";
 import { useDocs } from "../../data/queries";
+import { rpc } from "../../host";
 import { formatDay } from "../../panel/labels";
 import { ToolSlot, useProjectValue } from "../project/ProjectBrowser";
 import { DocPane } from "./DocPane";
 import styles from "./DocumentsPage.module.css";
 import { flushDocEditors, moveDocDrafts } from "./doc-drafts";
+import { docMenu, folderMenu } from "./docMenu";
 import {
   baseName,
   buildTree,
@@ -178,6 +182,64 @@ export function DocumentsPage({
     }
   };
 
+  const moveFolder = (folder: FolderNode, parent: string) => {
+    const from = folder.path;
+    const to = joinPath(parent, folder.name);
+    if (pathTaken(all, to) || pending.includes(to)) {
+      setError("A folder or document with that name is already there.");
+    } else if (folder.pending) {
+      // Not on disk yet: only the tree's own note of it moves.
+      setPending((was) => was.map((p) => (p === from ? to : p)));
+      setSelected({ type: "folder", path: to });
+    } else {
+      void moveTo("folder", from, to);
+    }
+  };
+
+  // ---- A row's menu, on a Mac ----
+  const remove = useDeleteDoc();
+  const openOutside = async (path: string) => {
+    setError(null);
+    try {
+      const { file } = await rpc.call("readDoc", { project: projectId, path });
+      await window.kepler.openDocument(file);
+    } catch (err) {
+      setError(message(err));
+    }
+  };
+  const menuOfDoc = (doc: DocListEntry) => {
+    select({ type: "doc", path: doc.path });
+    return docMenu({
+      missing: doc.missing,
+      ready: true,
+      deleting: remove.isPending,
+      folder: parentOf(doc.path),
+      folders,
+      onOpenOutside: () => void openOutside(doc.path),
+      onRename: () => setNaming({ what: "rename", type: "doc", path: doc.path }),
+      onMove: (folder) => void moveTo("doc", doc.path, joinPath(folder, baseName(doc.path))),
+      onDelete: () =>
+        remove.mutate(
+          { project: projectId, path: doc.path },
+          {
+            onSuccess: () => select(null),
+            onError: (e) => setError(`Couldn't delete it. ${e.message}`),
+          },
+        ),
+    });
+  };
+  const menuOfFolder = (folder: FolderNode) => {
+    select({ type: "folder", path: folder.path });
+    return folderMenu({
+      parent: parentOf(folder.path),
+      folders: folders.filter((f) => !isWithin(f, folder.path)),
+      onNewDoc: () => setNaming({ what: "new-doc", in: folder.path }),
+      onNewFolder: () => setNaming({ what: "new-folder", in: folder.path }),
+      onRename: () => setNaming({ what: "rename", type: "folder", path: folder.path }),
+      onMove: (parent) => moveFolder(folder, parent),
+    });
+  };
+
   const submitName = async (name: string): Promise<string | null> => {
     if (!naming) return null;
     const problem = nameProblem(name);
@@ -279,6 +341,9 @@ export function DocumentsPage({
                 if (node.type === "folder") toggle(node.path);
                 select({ type: node.type, path: node.path });
               }}
+              {...contextMenu(() =>
+                node.type === "doc" ? menuOfDoc(node.doc) : menuOfFolder(node),
+              )}
             >
               {node.type === "folder" ? (
                 <span className={styles.chevron} data-open={open ? "" : undefined}>
@@ -457,19 +522,7 @@ export function DocumentsPage({
                     id={folderMoveId}
                     className={controls.select}
                     value={parentOf(selectedFolder.path)}
-                    onChange={(event) => {
-                      const from = selectedFolder.path;
-                      const to = joinPath(event.target.value, selectedFolder.name);
-                      if (pathTaken(all, to) || pending.includes(to)) {
-                        setError("A folder or document with that name is already there.");
-                      } else if (selectedFolder.pending) {
-                        // Not on disk yet: only the tree's own note of it moves.
-                        setPending((was) => was.map((p) => (p === from ? to : p)));
-                        setSelected({ type: "folder", path: to });
-                      } else {
-                        void moveTo("folder", from, to);
-                      }
-                    }}
+                    onChange={(event) => moveFolder(selectedFolder, event.target.value)}
                   >
                     {folders
                       .filter((f) => !isWithin(f, selectedFolder.path))
@@ -528,6 +581,7 @@ export function DocumentsPage({
                       key={d.path}
                       onClick={() => select({ type: "doc", path: d.path })}
                       aria-label={`Open document ${d.path}`}
+                      {...contextMenu(() => menuOfDoc(d))}
                     >
                       <DocIcon />
                       <span>{d.title || withoutMd(baseName(d.path))}</span>

@@ -29,6 +29,7 @@ import {
   SessionsIcon,
   SummariesIcon,
 } from "../components/icons";
+import { contextMenu } from "../components/native";
 import { PaneToggle } from "../components/PaneToggle";
 import { ProjectIcon } from "../components/ProjectIcon";
 import { PaneSplitter } from "../components/ResizeHandle";
@@ -42,6 +43,7 @@ import {
 import { useContentChange } from "../components/useContentChange";
 import { SortMenu } from "../components/ViewOptions";
 import { agentKey, sameAgent } from "../data/agents";
+import { useMemoryMenu } from "../data/memory-menu";
 import { useMemories, useMemory, useProjects, useSearch } from "../data/queries";
 import { FailedWhy } from "../panel/FailedWhy";
 import { BY, FAILED, formatDay, KIND, linkLabel, WHO } from "../panel/labels";
@@ -415,6 +417,8 @@ function RecordsPane({ project, ids, section }: MemoryBrowserProps) {
     projects: projectList,
     clear: clearTicks,
   });
+
+  const memoryMenu = useMemoryMenu();
 
   // The chosen memory stays chosen while it is shown; otherwise the first one is.
   useEffect(() => {
@@ -832,6 +836,17 @@ function RecordsPane({ project, ids, section }: MemoryBrowserProps) {
                         open(m.id);
                     }}
                     onDoubleClick={() => open(m.id)}
+                    {...contextMenu(() => {
+                      setChosen(m.id);
+                      moveTo("list");
+                      return inArchived
+                        ? [
+                            { label: "Open", run: () => open(m.id) },
+                            { label: "Restore", separator: true, run: () => work.restore([m]) },
+                            { label: "Delete forever…", run: () => work.askDelete([m]) },
+                          ]
+                        : memoryMenu(m);
+                    })}
                   >
                     <span className={styles.rowTitle}>
                       <span

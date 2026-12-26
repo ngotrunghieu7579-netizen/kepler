@@ -21,6 +21,7 @@ import { useBackStep } from "../../shell/back-steps";
 import { useAppState } from "../../state/app-state";
 import { ABOUT_ME } from "../BulkBar";
 import { type Entry, ProjectBrowser, useProjectValue } from "../project/ProjectBrowser";
+import { useHandoffMenu } from "./actions";
 import { relativeTime, useHandoff, useHandoffs } from "./api";
 import { Editor } from "./Editor";
 import s from "./Handoffs.module.css";
@@ -98,6 +99,7 @@ export function HandoffsSheet({
     if (!next) back();
     else if (next !== id) dispatch({ type: "openSheet", sheet: "handoffs", target: next });
   }
+  const row = useHandoffMenu(select);
   if (target)
     return (
       <HandoffPage back={back}>
@@ -182,6 +184,7 @@ export function HandoffsSheet({
             relativeTime(h.updated_at, now)
           ),
         extra: h.pulls?.[0] && <PullLink pull={h.pulls[0]} />,
+        menu: () => row.menu(h),
         detail: (
           <div className={s.page} data-handoff-reader="">
             <div className={s.read}>
@@ -218,172 +221,175 @@ export function HandoffsSheet({
   };
   const selectedStatus = archive ? "archived" : status;
   return (
-    <ProjectBrowser
-      name="handoffs"
-      project={owner}
-      entries={entries}
-      selected={selected}
-      onSelect={choose}
-      tools={
-        <>
-          <SearchIcon />
-          <input
-            ref={input}
-            type="search"
-            placeholder="Search handoffs"
-            aria-label="Search handoffs"
-            value={query}
-            onChange={(e) => {
-              search(e.target.value);
-              page(0);
-            }}
-          />
-          {query && (
-            <button
-              type="button"
-              aria-label="Clear search"
-              title="Clear search"
-              onClick={() => {
-                search("");
+    <>
+      <ProjectBrowser
+        name="handoffs"
+        project={owner}
+        entries={entries}
+        selected={selected}
+        onSelect={choose}
+        tools={
+          <>
+            <SearchIcon />
+            <input
+              ref={input}
+              type="search"
+              placeholder="Search handoffs"
+              aria-label="Search handoffs"
+              value={query}
+              onChange={(e) => {
+                search(e.target.value);
                 page(0);
-                input.current?.focus();
               }}
-            >
-              <ClearIcon />
-            </button>
-          )}
-          {!project && filterProject && (
-            <button
-              data-filter=""
-              type="button"
-              aria-label="Remove project filter"
-              onClick={() => selectScope("")}
-            >
-              {projectOptions.find((o) => o.value === filterProject)?.label ?? "Project"}
-              <ClearIcon />
-            </button>
-          )}
-          {selectedStatus && (
-            <button
-              data-filter=""
-              type="button"
-              aria-label="Remove status filter"
-              onClick={() => filterStatus("")}
-            >
-              {states.find((o) => o.value === selectedStatus)?.label}
-              <ClearIcon />
-            </button>
-          )}
-        </>
-      }
-      actions={
-        <>
-          {(!project || project === "general") && (
-            <button
-              type="button"
-              aria-label="New handoff"
-              title="New handoff"
-              onClick={() => (project ? toggleForm(true) : select(`new:${scope}`))}
-            >
-              <PlusIcon />
-            </button>
-          )}
-          <button
-            type="button"
-            aria-label="Permissions"
-            title="Permissions"
-            onClick={() =>
-              dispatch({ type: "openSheet", sheet: "settings", target: "handoff-access" })
-            }
-          >
-            <PrivacyIcon />
-          </button>
-          <ActionMenu
-            name="Handoff filters"
-            icon={<FilterIcon />}
-            active={!!selectedStatus || !!filterProject}
-            entries={[
-              ...(!project
-                ? [
-                    groupByChoice(
-                      "Project",
-                      <ProjectsIcon />,
-                      filterProject,
-                      selectScope,
-                      projectOptions,
-                    ),
-                  ]
-                : []),
-              groupByChoice(
-                "Status",
-                <Status value="open" compact />,
-                selectedStatus,
-                filterStatus,
-                states,
-              ),
-            ]}
-          />
-          <ActionMenu
-            name="Sort handoffs"
-            icon={<DisplayIcon />}
-            entries={choices<Sort & string>(
-              sort ?? "updated",
-              (value) => {
-                setSort(value);
-                page(0);
-              },
-              [
-                { value: "updated", label: "Last updated", icon: <ClockIcon /> },
-                { value: "created", label: "Newest first", icon: <ClockIcon /> },
-                { value: "title", label: "Title", icon: <ListIcon /> },
-              ],
+            />
+            {query && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                title="Clear search"
+                onClick={() => {
+                  search("");
+                  page(0);
+                  input.current?.focus();
+                }}
+              >
+                <ClearIcon />
+              </button>
             )}
-          />
-        </>
-      }
-      empty={
-        list.error ? (
-          <p role="alert">
-            {list.error.message}
-            <button type="button" className={controls.secondary} onClick={() => list.refetch()}>
-              Retry
-            </button>
-          </p>
-        ) : list.isPending ? (
-          <p>Loading handoffs…</p>
-        ) : !rows.length ? (
-          <p>
-            {archive
-              ? "No archived handoffs."
-              : query
-                ? "No matching handoffs."
-                : "No handoffs yet. Start one to save an objective and the work that remains."}
-          </p>
-        ) : null
-      }
-      footer={
-        (offset > 0 || list.data?.next_offset != null) && (
-          <div className={s.actions}>
+            {!project && filterProject && (
+              <button
+                data-filter=""
+                type="button"
+                aria-label="Remove project filter"
+                onClick={() => selectScope("")}
+              >
+                {projectOptions.find((o) => o.value === filterProject)?.label ?? "Project"}
+                <ClearIcon />
+              </button>
+            )}
+            {selectedStatus && (
+              <button
+                data-filter=""
+                type="button"
+                aria-label="Remove status filter"
+                onClick={() => filterStatus("")}
+              >
+                {states.find((o) => o.value === selectedStatus)?.label}
+                <ClearIcon />
+              </button>
+            )}
+          </>
+        }
+        actions={
+          <>
+            {(!project || project === "general") && (
+              <button
+                type="button"
+                aria-label="New handoff"
+                title="New handoff"
+                onClick={() => (project ? toggleForm(true) : select(`new:${scope}`))}
+              >
+                <PlusIcon />
+              </button>
+            )}
             <button
               type="button"
-              className={controls.secondary}
-              disabled={!offset}
-              onClick={() => page(Math.max(0, offset - 30))}
+              aria-label="Permissions"
+              title="Permissions"
+              onClick={() =>
+                dispatch({ type: "openSheet", sheet: "settings", target: "handoff-access" })
+              }
             >
-              Previous
+              <PrivacyIcon />
             </button>
-            <button
-              type="button"
-              className={controls.secondary}
-              disabled={list.data?.next_offset == null}
-              onClick={() => page(list.data?.next_offset ?? 0)}
-            >
-              Next
-            </button>
-          </div>
-        )
-      }
-    />
+            <ActionMenu
+              name="Handoff filters"
+              icon={<FilterIcon />}
+              active={!!selectedStatus || !!filterProject}
+              entries={[
+                ...(!project
+                  ? [
+                      groupByChoice(
+                        "Project",
+                        <ProjectsIcon />,
+                        filterProject,
+                        selectScope,
+                        projectOptions,
+                      ),
+                    ]
+                  : []),
+                groupByChoice(
+                  "Status",
+                  <Status value="open" compact />,
+                  selectedStatus,
+                  filterStatus,
+                  states,
+                ),
+              ]}
+            />
+            <ActionMenu
+              name="Sort handoffs"
+              icon={<DisplayIcon />}
+              entries={choices<Sort & string>(
+                sort ?? "updated",
+                (value) => {
+                  setSort(value);
+                  page(0);
+                },
+                [
+                  { value: "updated", label: "Last updated", icon: <ClockIcon /> },
+                  { value: "created", label: "Newest first", icon: <ClockIcon /> },
+                  { value: "title", label: "Title", icon: <ListIcon /> },
+                ],
+              )}
+            />
+          </>
+        }
+        empty={
+          list.error ? (
+            <p role="alert">
+              {list.error.message}
+              <button type="button" className={controls.secondary} onClick={() => list.refetch()}>
+                Retry
+              </button>
+            </p>
+          ) : list.isPending ? (
+            <p>Loading handoffs…</p>
+          ) : !rows.length ? (
+            <p>
+              {archive
+                ? "No archived handoffs."
+                : query
+                  ? "No matching handoffs."
+                  : "No handoffs yet. Start one to save an objective and the work that remains."}
+            </p>
+          ) : null
+        }
+        footer={
+          (offset > 0 || list.data?.next_offset != null) && (
+            <div className={s.actions}>
+              <button
+                type="button"
+                className={controls.secondary}
+                disabled={!offset}
+                onClick={() => page(Math.max(0, offset - 30))}
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                className={controls.secondary}
+                disabled={list.data?.next_offset == null}
+                onClick={() => page(list.data?.next_offset ?? 0)}
+              >
+                Next
+              </button>
+            </div>
+          )
+        }
+      />
+      {row.dialog}
+    </>
   );
 }
 

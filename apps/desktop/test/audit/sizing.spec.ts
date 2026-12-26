@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { choose } from "../e2e/native-ui";
 import { call, connect, makeSandbox, seed } from "../e2e/seed";
 import { seedEdges } from "./edge-seed";
 import { KEPLER_JS, launch, overflow, type Running, SIZES } from "./harness";
@@ -210,17 +211,17 @@ for (const size of SIZES) {
     });
     await screen("All memories", async () => {
       await page.getByRole("tabpanel").getByRole("button", { name: "More", exact: true }).click();
-      await page.getByRole("menuitem", { name: "All memories" }).click();
+      await choose(run.app, page, "All memories");
       await visible(page.getByText("Backups use the SQLite backup API").first());
     });
     await screen("Selected memories", async () => {
       const rows = page.getByRole("tabpanel").getByRole("option");
       const row = (title: string) => rows.filter({ hasText: title }).first();
-      // Ctrl held with the keyboard, as a person does.
-      await page.keyboard.down("Control");
+      // Ctrl held with the keyboard, as a person does; Command on a Mac, where Ctrl-click is a right-click.
+      await page.keyboard.down("ControlOrMeta");
       await row("Reduced motion is respected").click();
       await row("Delete forever is app-only").click();
-      await page.keyboard.up("Control");
+      await page.keyboard.up("ControlOrMeta");
       await visible(page.getByRole("region", { name: "Bulk actions" }));
     });
     await page.keyboard.press("Escape");

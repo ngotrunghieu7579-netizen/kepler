@@ -4,6 +4,7 @@
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { _electron, type ElectronApplication, expect, type Page, test } from "@playwright/test";
+import { choose } from "./native-ui";
 import { archiveProject, makeSandbox, type Sandbox, seed } from "./seed";
 
 const APP_DIR = resolve(__dirname, "..", "..");
@@ -65,7 +66,7 @@ function knowledge(page: Page) {
     },
     async more(name: string) {
       await panel.getByRole("button", { name: "More", exact: true }).click();
-      await page.getByRole("menuitem", { name, exact: true }).click();
+      if (app) await choose(app, page, name);
     },
     /** The row that opens one of the shown section's memories. */
     async memory(title: string) {

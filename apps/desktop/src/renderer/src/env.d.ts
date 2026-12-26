@@ -22,6 +22,12 @@ interface Window {
     /** The OS: "win32" or "darwin". Missing in tests and the browser preview (counted as Windows). */
     platform?: string;
     applyAppearance?: (theme: string, scale: number) => void;
+    /** macOS only: a system menu. The id of the row chosen, or null. */
+    popupMenu?(request: import("../../shared/native").MenuRequest): Promise<string | null>;
+    /** macOS only: a system alert. The index of the button pressed. */
+    showAlert?(request: import("../../shared/native").AlertRequest): Promise<number>;
+    /** macOS only: a command chosen in the menu bar. */
+    onCommand?(listener: (command: import("../../shared/native").MenuCommand) => void): () => void;
     getGraphicsQuality(): Promise<GraphicsQuality>;
     /** Rejects, with a sentence to show, when config.json can't be written. */
     setGraphicsQuality(value: GraphicsQuality): Promise<void>;

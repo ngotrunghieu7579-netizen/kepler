@@ -19,6 +19,7 @@ import { SideHandle } from "../../components/ResizeHandle";
 import { useElementWidth, useStoredSize } from "../../components/sizes";
 import { AGENT_INFO, agentKey, agentName } from "../../data/agents";
 import { useDoc, useSkill } from "../../data/queries";
+import { useSessionMenu } from "../../data/session-actions";
 import { formatMoment } from "../../panel/labels";
 import { useAppState } from "../../state/app-state";
 import { MemoryBody } from "../docs/MemoryBody";
@@ -312,6 +313,10 @@ export function SessionsView({ project, sessions }: Sessions) {
   const [agent, setAgent] = useProjectValue(project, "sessions.agent", "");
   const [expanded, setExpanded] = useProjectValue(project, "sessions.expanded", new Set<string>());
   const [selected, select] = useProjectValue(project, "sessions.selected", "");
+  const [, dispatch] = useAppState();
+  const sessionMenu = useSessionMenu((id) =>
+    dispatch({ type: "openSheet", sheet: "sessions", target: id }),
+  );
   const filtered = matchingSessions(sessions, agent, query, true).sort((a, b) =>
     dateOrder === "recent"
       ? b.startedAt.localeCompare(a.startedAt)
@@ -362,6 +367,7 @@ export function SessionsView({ project, sessions }: Sessions) {
           ),
           meta: age(r.startedAt),
           detail: <SessionPage id={r.id} embedded onBack={() => search("")} />,
+          menu: () => sessionMenu(r),
         };
       }),
   );

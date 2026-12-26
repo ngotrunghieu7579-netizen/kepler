@@ -3,6 +3,7 @@ import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import controls from "../components/controls.module.css";
 import { ArchiveIcon, MergeIcon, MoreIcon, RestoreIcon, TrashIcon } from "../components/icons";
+import { nativeMenus, openNativeMenuUnder } from "../components/native";
 import {
   useArchiveMemory,
   useDeleteMemoryForever,
@@ -143,7 +144,14 @@ export function MoreMenu({ memory, onMerge }: { memory: Memory; onMerge(): void 
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? `${id}-menu` : undefined}
-        onClick={() => setOpen((o) => !o)}
+        onClick={(e) => {
+          if (nativeMenus())
+            void openNativeMenuUnder(
+              e.currentTarget,
+              items.map(({ label, run }) => ({ label, run })),
+            );
+          else setOpen((o) => !o);
+        }}
       >
         <MoreIcon />
       </button>

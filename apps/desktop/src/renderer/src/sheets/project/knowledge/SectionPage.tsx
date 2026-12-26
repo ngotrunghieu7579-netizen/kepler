@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import controls from "../../../components/controls.module.css";
+import { contextMenu } from "../../../components/native";
+import { useMemoryMenu } from "../../../data/memory-menu";
 import { FAILED, formatDay } from "../../../panel/labels";
 import { ConflictReview } from "../../../shell/ConflictReview";
 import { useAppState } from "../../../state/app-state";
@@ -68,6 +70,7 @@ export function SectionPage({
   show: (view: View) => void;
 }) {
   const [, dispatch] = useAppState();
+  const memoryMenu = useMemoryMenu();
   const [dispute, compare] = useState<string>();
   const heading = useRef<HTMLHeadingElement>(null);
   const timeline = useId();
@@ -350,7 +353,11 @@ export function SectionPage({
           <ul className={s.rows}>
             {memories.map((m) => (
               <li key={m.id}>
-                <button type="button" onClick={() => dispatch({ type: "selectMemory", id: m.id })}>
+                <button
+                  type="button"
+                  onClick={() => dispatch({ type: "selectMemory", id: m.id })}
+                  {...contextMenu(() => memoryMenu(m))}
+                >
                   <i>{numbers.known(m.id)}</i>
                   <span>{m.title}</span>
                   <small>

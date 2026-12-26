@@ -1,7 +1,7 @@
 import type { SessionRowView } from "@kepler/backend/protocol";
 import { describe, expect, it } from "vitest";
 import { buildList } from "../src/renderer/src/sheets/sessions/list-model";
-import { resumeCommand } from "../src/renderer/src/sheets/sessions/ReadingPane";
+import { resumeCommand } from "../src/renderer/src/sheets/sessions/resume";
 import {
   baseName,
   parseSteps,

@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { _electron, type ElectronApplication, expect, type Page, test } from "@playwright/test";
+import { answer, choose } from "./native-ui";
 import { makeSandbox, type Sandbox, seed } from "./seed";
 
 const APP_DIR = resolve(__dirname, "..", "..");
@@ -133,16 +134,13 @@ test("documents: adopted from disk, read, edited with history, changed outside, 
   await expect(scratch.getByRole("textbox")).toBeVisible();
   await scratch.getByRole("button", { name: "Done" }).click();
   await scratch.getByRole("button", { name: "Document actions" }).click();
-  await page
-    .getByRole("menu", { name: "Document actions" })
-    .getByRole("menuitem", { name: "Delete" })
-    .click();
+  await choose(app, page, "Delete");
   const recycle = page.getByRole("region", { name: "Recycle folder" });
   await recycle.getByRole("button", { name: /Recycle folder/ }).click();
   await expect(recycle.getByText("Plans/Scratch.md")).toBeVisible();
   await shot("5-recycle");
   await recycle.getByRole("button", { name: "Empty…" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete forever" }).click();
+  await answer(app, page, "Delete forever");
   await expect(recycle.getByText("Plans/Scratch.md")).toHaveCount(0);
 
   // A save over an outside change is refused. Typing, then a write from outside before the
