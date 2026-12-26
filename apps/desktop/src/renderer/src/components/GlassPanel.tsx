@@ -147,27 +147,32 @@ export function GlassPanel({
     let gone = false;
     let mine: Host | null = null;
     let stops: (() => void)[] = [];
-    void openHost(name).then((made) => {
-      if (gone) return made?.view.close();
-      if (!made) return setFailed(true);
-      mine = made;
-      const { view } = made;
-      views.add(view);
-      stops = [...watchers].map((watch) => watch(view));
-      view.addEventListener("blur", () => live.current.onBlur?.());
-      view.addEventListener("pagehide", () => {
-        if (gone) return;
-        views.delete(view);
-        for (const stop of stops) stop();
-        mine = null;
-        setHost(null);
-        live.current.onClose?.();
-        setClosed((n) => n + 1);
+    // After this pass: a mount that is undone at once (StrictMode, in development) asks for no window.
+    // It would share this one, which goes by name, and take it away again.
+    const timer = setTimeout(() => {
+      void openHost(name).then((made) => {
+        if (gone) return made?.view.close();
+        if (!made) return setFailed(true);
+        mine = made;
+        const { view } = made;
+        views.add(view);
+        stops = [...watchers].map((watch) => watch(view));
+        view.addEventListener("blur", () => live.current.onBlur?.());
+        view.addEventListener("pagehide", () => {
+          if (gone) return;
+          views.delete(view);
+          for (const stop of stops) stop();
+          mine = null;
+          setHost(null);
+          live.current.onClose?.();
+          setClosed((n) => n + 1);
+        });
+        setHost(made);
       });
-      setHost(made);
     });
     return () => {
       gone = true;
+      clearTimeout(timer);
       for (const stop of stops) stop();
       if (mine) {
         views.delete(mine.view);

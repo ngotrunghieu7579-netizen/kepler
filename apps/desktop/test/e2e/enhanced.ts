@@ -119,8 +119,10 @@ export async function seedSessionWithSkill(
 export async function openMemory(app: ElectronApplication, page: Page, title: string) {
   // Ctrl+K is heard only once the shell has drawn.
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+  // A Mac makes Search's window as it starts, before its own is on screen; a key in that instant is lost.
+  const search = await panelPage(app, page, "memento-search");
   await page.keyboard.press("Control+K");
-  const palette = (await panelPage(app, page, "memento-search")).getByRole("dialog", {
+  const palette = search.getByRole("dialog", {
     name: "Search everything",
   });
   await palette.getByRole("combobox").fill(title);

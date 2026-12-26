@@ -4,7 +4,7 @@
 //   installs on its own while the installer is unsigned.
 // - macOS: it reads latest-mac.yml and only says a new version is out; Download opens the release
 //   page. It never downloads: Squirrel.Mac would refuse to install an app that isn't signed.
-import { app, BrowserWindow, ipcMain, shell } from "electron";
+import { app, ipcMain, shell } from "electron";
 import { MacUpdater, NsisUpdater } from "electron-updater";
 import {
   allowsPrerelease,
